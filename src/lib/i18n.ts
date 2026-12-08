@@ -14,7 +14,8 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     inventory: 'FEFO Stock',
     masters: 'Masters',
     saas: 'SaaS Admin',
-    audit: 'Audit Trail'
+    audit: 'Audit Trail',
+    help: 'Help Index'
   },
   hi: {
     dashboard: 'डैशबोर्ड',
@@ -29,7 +30,8 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     inventory: 'FEFO स्टॉक',
     masters: 'मास्टर्स',
     saas: 'SaaS एडमिन',
-    audit: 'ऑडिट लॉग'
+    audit: 'ऑडिट लॉग',
+    help: 'सहायता (Help)'
   }
 };
 

@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard, Building2, Package, ShieldCheck, LogOut,
   ScanBarcode, AlertTriangle, Plus, ArrowRightLeft,
-  FileText, ShoppingCart, IndianRupee, CheckCircle2, Printer, MapPin, Truck, Building, BarChart3, Database, Crown
+  FileText, ShoppingCart, IndianRupee, CheckCircle2, Printer, MapPin, Truck, Building, BarChart3, Database, Crown, Search, HelpCircle
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
@@ -26,8 +26,11 @@ import { PrincipalBiPanel } from './components/PrincipalBiPanel';
 import { ErpIntegrationPanel } from './components/ErpIntegrationPanel';
 import { SaasSuperAdminPanel } from './components/SaasSuperAdminPanel';
 import { t } from './lib/i18n';
+import { AppTabId } from './lib/helpIndex';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { HelpCenterPanel } from './components/HelpCenterPanel';
 
-type Tab = 'dashboard' | 'principal' | 'analytics' | 'erp' | 'saas' | 'sfa' | 'delivery' | 'billing' | 'procurement' | 'collections' | 'inventory' | 'masters' | 'audit';
+type Tab = AppTabId;
 
 export default function App() {
   const { user, loading, switchDemoRole, logout } = useAuth();
@@ -42,6 +45,8 @@ export default function App() {
   const [claims, setClaims] = useState<PrincipalClaim[]>(DEMO_PRINCIPAL_CLAIMS);
   const [organisations, setOrganisations] = useState<TenantOrganisation[]>(DEMO_ORGANISATIONS);
   const [lang, setLang] = useState<AppLanguage>('en');
+  const [showGlobalSearch, setShowGlobalSearch] = useState(false);
+  const [activeHelpId, setActiveHelpId] = useState<string | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(DEMO_AUDIT_LOGS);
   const [showScanner, setShowScanner] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -57,6 +62,22 @@ export default function App() {
   const [payAmount, setPayAmount] = useState<number>(5000);
   const [payMode, setPayMode] = useState<PaymentMode>('UPI');
   const [payRef, setPayRef] = useState<string>('UPI-434299102');
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowGlobalSearch((v) => !v);
+      } else if (e.altKey && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        setShowGlobalSearch(true);
+      } else if (e.key === 'Escape') {
+        setShowGlobalSearch(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   if (loading) {
     return (
@@ -226,6 +247,23 @@ export default function App() {
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowGlobalSearch(true)}
+              className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+              title="Global Search & Go-To (Ctrl+K or Alt+G)"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>Search / Go-To</span>
+              <span className="hidden rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-indigo-500 sm:inline">Alt+G</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('help')}
+              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+              title="Indexed Help Center"
+              aria-label="Help Center"
+            >
+              <HelpCircle className="h-4 w-4" />
+            </button>
             <select
               aria-label="Language"
               value={lang}
@@ -279,7 +317,8 @@ export default function App() {
             ['collections', 'Collections & Ageing', IndianRupee],
             ['inventory', 'FEFO Stock', Package],
             ['masters', 'Masters', Building2],
-            ['audit', 'Audit Trail', ShieldCheck]
+            ['audit', t(lang, 'audit'), ShieldCheck],
+            ['help', t(lang, 'help'), HelpCircle]
           ] as const).map(([id, label, Icon]) => (
             <button
               key={id}
@@ -666,6 +705,13 @@ export default function App() {
           </div>
         )}
 
+        {activeTab === 'help' && (
+          <HelpCenterPanel
+            initialArticleId={activeHelpId}
+            onGoToTab={(tab) => setActiveTab(tab)}
+          />
+        )}
+
         {activeTab === 'audit' && (
           <div className="rounded-2xl bg-white p-5 shadow-sm space-y-2">
             <h2 className="font-semibold text-slate-900">Immutable Audit Trail</h2>
@@ -707,6 +753,21 @@ export default function App() {
           </button>
         ))}
       </nav>
+
+      <GlobalSearchModal
+        isOpen={showGlobalSearch}
+        onClose={() => setShowGlobalSearch(false)}
+        data={{
+          retailers,
+          products: DEMO_PRODUCTS,
+          invoices,
+          purchaseOrders
+        }}
+        onNavigate={(tab, helpId) => {
+          setActiveTab(tab);
+          if (helpId) setActiveHelpId(helpId);
+        }}
+      />
 
       {showScanner && (
         <BarcodeScannerModal

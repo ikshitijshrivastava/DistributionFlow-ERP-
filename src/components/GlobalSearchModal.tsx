@@ -1,0 +1,106 @@
+import React, { useEffect, useState } from 'react';
+import { Search, X, ArrowRight, BookOpen, Compass } from 'lucide-react';
+import {
+  AppTabId,
+  GlobalSearchResult,
+  runGlobalSearch,
+  SearchableData
+} from '../lib/helpIndex';
+
+interface Props {
+  isOpen: boolean;
+  onClose: () => void;
+  data: SearchableData;
+  onNavigate: (tab: AppTabId, helpArticleId?: string) => void;
+}
+
+export const GlobalSearchModal: React.FC<Props> = ({
+  isOpen, onClose, data, onNavigate
+}) => {
+  const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) setQuery('');
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const results = runGlobalSearch(query, data, 18);
+
+  const handleSelect = (item: GlobalSearchResult) => {
+    onNavigate(item.targetTab, item.helpArticleId);
+    onClose();
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/60 p-4 pt-12 md:pt-20"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3.5">
+          <Search className="h-5 w-5 text-indigo-600" />
+          <input
+            type="text"
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Go-To screen, search Retailers, SKUs, Invoices, or Help (e.g. Tally, FEFO, GST)..."
+            className="flex-1 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+          />
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            aria-label="Close Search"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="max-h-[65vh] overflow-y-auto p-2">
+          {results.length === 0 ? (
+            <div className="p-6 text-center text-sm text-slate-500">
+              No matching screens, records, or help articles found for &ldquo;{query}&rdquo;.
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {results.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => handleSelect(item)}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left transition hover:bg-indigo-50"
+                >
+                  <div className="flex items-start gap-3">
+                    {item.kind === 'HELP' ? (
+                      <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    ) : (
+                      <Compass className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+                    )}
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">{item.title}</p>
+                      <p className="text-xs text-slate-500">{item.subtitle}</p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                      {item.badge}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-2 text-[11px] text-slate-500">
+          <span>Tip: Press <strong>Ctrl+K</strong> or <strong>Alt+G</strong> from any screen to open Search &amp; Go-To</span>
+          <span>ESC to close</span>
+        </div>
+      </div>
+    </div>
+  );
+};
