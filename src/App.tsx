@@ -2,17 +2,17 @@ import React, { useState } from 'react';
 import {
   LayoutDashboard, Building2, Package, ShieldCheck, LogOut,
   ScanBarcode, AlertTriangle, Plus, ArrowRightLeft,
-  FileText, ShoppingCart, IndianRupee, CheckCircle2, Printer, MapPin, Truck, Building, BarChart3, Database
+  FileText, ShoppingCart, IndianRupee, CheckCircle2, Printer, MapPin, Truck, Building, BarChart3, Database, Crown
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
   UserRole, InventoryBatch, AuditLog, Retailer,
-  PurchaseOrder, GSTInvoice, PaymentMode, PaymentReceipt, FieldVisit, DeliveryAssignment, PrincipalClaim
+  PurchaseOrder, GSTInvoice, PaymentMode, PaymentReceipt, FieldVisit, DeliveryAssignment, PrincipalClaim, TenantOrganisation, AppLanguage
 } from './types/domain';
 import {
   DEMO_BRANCHES, DEMO_PRINCIPALS, DEMO_RETAILERS,
   DEMO_PRODUCTS, DEMO_BATCHES, DEMO_AUDIT_LOGS,
-  DEMO_SCHEMES, DEMO_PURCHASE_ORDERS, DEMO_INVOICES, DEMO_PAYMENTS, DEMO_VISITS, DEMO_TARGETS, DEMO_DELIVERIES, DEMO_DISTRIBUTOR_SNAPSHOTS, DEMO_PRINCIPAL_CLAIMS
+  DEMO_SCHEMES, DEMO_PURCHASE_ORDERS, DEMO_INVOICES, DEMO_PAYMENTS, DEMO_VISITS, DEMO_TARGETS, DEMO_DELIVERIES, DEMO_DISTRIBUTOR_SNAPSHOTS, DEMO_PRINCIPAL_CLAIMS, DEMO_ORGANISATIONS
 } from './data/demoData';
 import { formatINR, getIndianFinancialYear } from './lib/indianFormat';
 import { allocateStockFEFO, getNearExpiryBatches, getReorderSuggestions } from './lib/fefoEngine';
@@ -24,8 +24,10 @@ import { LoginScreen } from './components/LoginScreen';
 import { SfaDeliveryPanel } from './components/SfaDeliveryPanel';
 import { PrincipalBiPanel } from './components/PrincipalBiPanel';
 import { ErpIntegrationPanel } from './components/ErpIntegrationPanel';
+import { SaasSuperAdminPanel } from './components/SaasSuperAdminPanel';
+import { t } from './lib/i18n';
 
-type Tab = 'dashboard' | 'principal' | 'analytics' | 'erp' | 'sfa' | 'delivery' | 'billing' | 'procurement' | 'collections' | 'inventory' | 'masters' | 'audit';
+type Tab = 'dashboard' | 'principal' | 'analytics' | 'erp' | 'saas' | 'sfa' | 'delivery' | 'billing' | 'procurement' | 'collections' | 'inventory' | 'masters' | 'audit';
 
 export default function App() {
   const { user, loading, switchDemoRole, logout } = useAuth();
@@ -38,6 +40,8 @@ export default function App() {
   const [visits, setVisits] = useState<FieldVisit[]>(DEMO_VISITS);
   const [deliveries, setDeliveries] = useState<DeliveryAssignment[]>(DEMO_DELIVERIES);
   const [claims, setClaims] = useState<PrincipalClaim[]>(DEMO_PRINCIPAL_CLAIMS);
+  const [organisations, setOrganisations] = useState<TenantOrganisation[]>(DEMO_ORGANISATIONS);
+  const [lang, setLang] = useState<AppLanguage>('en');
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(DEMO_AUDIT_LOGS);
   const [showScanner, setShowScanner] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -223,6 +227,15 @@ export default function App() {
           </div>
           <div className="flex items-center gap-2">
             <select
+              aria-label="Language"
+              value={lang}
+              onChange={(e) => setLang(e.target.value as AppLanguage)}
+              className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-700"
+            >
+              <option value="en">EN</option>
+              <option value="hi">हिन्दी</option>
+            </select>
+            <select
               aria-label="Switch Role"
               value={user.role}
               onChange={(e) => switchDemoRole(e.target.value as UserRole)}
@@ -257,7 +270,8 @@ export default function App() {
             ['dashboard', 'Dashboard', LayoutDashboard],
             ['principal', 'Principal Portal', Building],
             ['analytics', 'BI & Reports', BarChart3],
-            ['erp', 'Tally / SAP Sync', Database],
+            ['erp', t(lang, 'erp'), Database],
+            ['saas', t(lang, 'saas'), Crown],
             ['sfa', 'Field Sales (SFA)', MapPin],
             ['delivery', 'Delivery & POD', Truck],
             ['billing', 'GST Billing & Schemes', FileText],
@@ -334,6 +348,27 @@ export default function App() {
             setClaims={setClaims}
             products={DEMO_PRODUCTS}
             batches={batches}
+            onAudit={pushAudit}
+            onNotify={(msg) => setStatusBanner(msg)}
+          />
+        )}
+
+        {activeTab === 'saas' && (
+          <SaasSuperAdminPanel
+            user={user}
+            organisations={organisations}
+            setOrganisations={setOrganisations}
+            backupCollections={{
+              retailers,
+              batches,
+              purchaseOrders,
+              invoices,
+              payments,
+              visits,
+              deliveries,
+              claims,
+              auditLogs
+            }}
             onAudit={pushAudit}
             onNotify={(msg) => setStatusBanner(msg)}
           />

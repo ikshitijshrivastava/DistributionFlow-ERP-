@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "5.0.0-phase5",
+  "version": "6.0.0-commercial",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -149,6 +149,18 @@ service cloud.firestore {
       }
     }
 
+
+    // SaaS Super-Admin & Subscription Plan Configuration
+    match /saas_config/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && exists(/databases/$(database)/documents/saas_admins/$(request.auth.uid));
+    }
+
+    match /saas_admins/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false; // Managed via Firebase Console only
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

@@ -378,3 +378,43 @@ export interface IntegrationLogEntry {
   errors: string[];
   createdAt: string;
 }
+
+// ===== PHASE 6: COMMERCIAL SAAS, SUBSCRIPTIONS & I18N =====
+
+export type SubscriptionPlanId = 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE';
+
+export type SaasFeatureFlag =
+  | 'GST_BILLING'
+  | 'FEFO_INVENTORY'
+  | 'SFA_MOBILE'
+  | 'DELIVERY_POD'
+  | 'PRINCIPAL_PORTAL'
+  | 'TALLY_XML_EXPORT'
+  | 'SAP_ADAPTER';
+
+export interface SubscriptionPlan {
+  id: SubscriptionPlanId;
+  name: string;
+  monthlyPriceINR: number;
+  maxUsers: number;
+  maxWarehouses: number;
+  maxMonthlyInvoices: number;
+  features: SaasFeatureFlag[];
+}
+
+export interface TenantOrganisation {
+  tenantId: string;
+  companyName: string;
+  gstin: string;
+  stateCode: string;
+  ownerEmail: string;
+  planId: SubscriptionPlanId;
+  status: 'TRIAL' | 'ACTIVE' | 'SUSPENDED';
+  trialEndsAt?: string;
+  activeUsersCount: number;
+  warehousesCount: number;
+  monthlyInvoicesCount: number;
+  createdAt: string;
+}
+
+export type AppLanguage = 'en' | 'hi';
