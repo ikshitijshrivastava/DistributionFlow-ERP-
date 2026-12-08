@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import {
   LayoutDashboard, Building2, Package, ShieldCheck, LogOut,
   ScanBarcode, AlertTriangle, Plus, ArrowRightLeft,
-  FileText, ShoppingCart, IndianRupee, CheckCircle2, Printer, MapPin, Truck, Building, BarChart3
+  FileText, ShoppingCart, IndianRupee, CheckCircle2, Printer, MapPin, Truck, Building, BarChart3, Database
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
@@ -23,8 +23,9 @@ import { BarcodeScannerModal } from './components/BarcodeScannerModal';
 import { LoginScreen } from './components/LoginScreen';
 import { SfaDeliveryPanel } from './components/SfaDeliveryPanel';
 import { PrincipalBiPanel } from './components/PrincipalBiPanel';
+import { ErpIntegrationPanel } from './components/ErpIntegrationPanel';
 
-type Tab = 'dashboard' | 'principal' | 'analytics' | 'sfa' | 'delivery' | 'billing' | 'procurement' | 'collections' | 'inventory' | 'masters' | 'audit';
+type Tab = 'dashboard' | 'principal' | 'analytics' | 'erp' | 'sfa' | 'delivery' | 'billing' | 'procurement' | 'collections' | 'inventory' | 'masters' | 'audit';
 
 export default function App() {
   const { user, loading, switchDemoRole, logout } = useAuth();
@@ -256,6 +257,7 @@ export default function App() {
             ['dashboard', 'Dashboard', LayoutDashboard],
             ['principal', 'Principal Portal', Building],
             ['analytics', 'BI & Reports', BarChart3],
+            ['erp', 'Tally / SAP Sync', Database],
             ['sfa', 'Field Sales (SFA)', MapPin],
             ['delivery', 'Delivery & POD', Truck],
             ['billing', 'GST Billing & Schemes', FileText],
@@ -332,6 +334,18 @@ export default function App() {
             setClaims={setClaims}
             products={DEMO_PRODUCTS}
             batches={batches}
+            onAudit={pushAudit}
+            onNotify={(msg) => setStatusBanner(msg)}
+          />
+        )}
+
+        {activeTab === 'erp' && (
+          <ErpIntegrationPanel
+            user={user}
+            invoices={invoices}
+            payments={payments}
+            retailers={retailers}
+            products={DEMO_PRODUCTS}
             onAudit={pushAudit}
             onNotify={(msg) => setStatusBanner(msg)}
           />

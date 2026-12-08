@@ -119,6 +119,13 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+
+      match /integration_logs/{logId} {
+        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']);
+        allow create: if hasRole(tenantId, ['distributor_owner', 'accountant']);
+        allow update, delete: if false;
+      }
+
       match /audit_logs/{logId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']);
         allow create: if isTenantMember(tenantId);

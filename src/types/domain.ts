@@ -357,3 +357,24 @@ export interface ProductPerformanceMetric {
   currentStockUnits: number;
   stockClassification: 'FAST_MOVING' | 'SLOW_MOVING' | 'DEAD_STOCK';
 }
+
+// ===== PHASE 5: TALLYPRIME, SAP & NIC E-INVOICE INTEGRATIONS =====
+
+export type ErpTargetSystem = 'TALLY_PRIME' | 'SAP_B1' | 'SAP_S4HANA' | 'NIC_EINVOICE';
+
+export interface SapFieldMapping {
+  entity: 'INVOICE' | 'CUSTOMER' | 'PRODUCT';
+  sourceField: string;
+  sapB1Field: string;
+  sapS4Field: string;
+}
+
+export interface IntegrationLogEntry {
+  id: string;
+  targetSystem: ErpTargetSystem;
+  direction: 'EXPORT' | 'IMPORT' | 'MOCK_SYNC';
+  recordCount: number;
+  status: 'SUCCESS' | 'PARTIAL_ERROR' | 'FAILED';
+  errors: string[];
+  createdAt: string;
+}
