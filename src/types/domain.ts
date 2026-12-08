@@ -311,3 +311,49 @@ export interface DeliveryAssignment {
   cashCollected: number;
   updatedAt: string;
 }
+
+// ===== PHASE 4: PRINCIPAL COMPANY PORTAL & BI ANALYTICS =====
+
+export interface DistributorSnapshot {
+  tenantId: string;
+  distributorName: string;
+  city: string;
+  stateCode: string;
+  territory: string;
+  authorizedPrincipalIds: string[];
+  primarySalesMTD: number;    // Principal -> Distributor
+  secondarySalesMTD: number;  // Distributor -> Retailers
+  monthlyTarget: number;
+  closingStockValue: number;
+  nearExpiryStockValue: number;
+  outstandingReceivables: number;
+  pendingClaimsAmount: number;
+}
+
+export type ClaimStatus = 'SUBMITTED' | 'APPROVED' | 'SETTLED' | 'REJECTED';
+
+export interface PrincipalClaim {
+  id: string;
+  claimNumber: string;
+  principalId: string;
+  tenantId: string;
+  distributorName: string;
+  type: 'SCHEME_REIMBURSEMENT' | 'EXPIRY_RETURN' | 'DAMAGE_CLAIM';
+  amount: number;
+  date: string;
+  status: ClaimStatus;
+}
+
+export interface ProductPerformanceMetric {
+  skuId: string;
+  skuName: string;
+  brand: string;
+  category: string;
+  unitsSold: number;
+  revenue: number;
+  costOfGoods: number;
+  grossMargin: number;
+  marginPercent: number;
+  currentStockUnits: number;
+  stockClassification: 'FAST_MOVING' | 'SLOW_MOVING' | 'DEAD_STOCK';
+}

@@ -126,6 +126,22 @@ service cloud.firestore {
       }
     }
 
+
+    // Principal Company Portal (Strict Authorized-Distributor Visibility)
+    match /principals/{principalId} {
+      allow read: if isSignedIn() && exists(/databases/$(database)/documents/principals/$(principalId)/admins/$(request.auth.uid));
+      match /authorized_distributors/{tenantId} {
+        allow read: if isSignedIn() && (
+          exists(/databases/$(database)/documents/principals/$(principalId)/admins/$(request.auth.uid))
+          || isTenantMember(tenantId)
+        );
+        allow write: if hasRole(tenantId, ['distributor_owner']);
+      }
+      match /claims/{claimId} {
+        allow read, write: if isSignedIn() && exists(/databases/$(database)/documents/principals/$(principalId)/admins/$(request.auth.uid));
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

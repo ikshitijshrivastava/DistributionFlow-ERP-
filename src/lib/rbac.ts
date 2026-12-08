@@ -13,6 +13,8 @@ export type Permission =
   | 'record_collections'
   | 'manage_sfa_visits'
   | 'manage_deliveries'
+  | 'view_principal_portal'
+  | 'view_bi_analytics'
   | 'view_audit_logs'
   | 'view_inventory';
 
@@ -21,16 +23,18 @@ const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'manage_tenant', 'manage_branches', 'manage_retailers', 'manage_principals',
     'manage_products', 'adjust_stock', 'manage_purchases', 'create_sales_order',
     'generate_gst_invoice', 'record_collections', 'manage_sfa_visits',
-    'manage_deliveries', 'view_audit_logs', 'view_inventory'
+    'manage_deliveries', 'view_principal_portal', 'view_bi_analytics',
+    'view_audit_logs', 'view_inventory'
   ],
   sales_manager: [
     'manage_retailers', 'manage_principals', 'manage_products',
     'create_sales_order', 'generate_gst_invoice', 'record_collections',
-    'manage_sfa_visits', 'manage_deliveries', 'view_inventory'
+    'manage_sfa_visits', 'manage_deliveries', 'view_bi_analytics', 'view_inventory'
   ],
   accountant: [
     'manage_retailers', 'manage_principals', 'manage_purchases',
-    'generate_gst_invoice', 'record_collections', 'view_audit_logs', 'view_inventory'
+    'generate_gst_invoice', 'record_collections', 'view_bi_analytics',
+    'view_audit_logs', 'view_inventory'
   ],
   warehouse_manager: [
     'manage_branches', 'manage_products', 'adjust_stock',
@@ -42,7 +46,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   ],
   delivery_exec: ['record_collections', 'manage_deliveries', 'view_inventory'],
   retailer: ['create_sales_order', 'view_inventory'],
-  principal_admin: ['view_inventory']
+  principal_admin: ['view_principal_portal', 'view_bi_analytics', 'view_inventory']
 };
 
 export function hasPermission(user: UserProfile | null, permission: Permission): boolean {

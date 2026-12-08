@@ -2,17 +2,17 @@ import React, { useState } from 'react';
 import {
   LayoutDashboard, Building2, Package, ShieldCheck, LogOut,
   ScanBarcode, AlertTriangle, Plus, ArrowRightLeft,
-  FileText, ShoppingCart, IndianRupee, CheckCircle2, Printer, MapPin, Truck
+  FileText, ShoppingCart, IndianRupee, CheckCircle2, Printer, MapPin, Truck, Building, BarChart3
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
   UserRole, InventoryBatch, AuditLog, Retailer,
-  PurchaseOrder, GSTInvoice, PaymentMode, PaymentReceipt, FieldVisit, DeliveryAssignment
+  PurchaseOrder, GSTInvoice, PaymentMode, PaymentReceipt, FieldVisit, DeliveryAssignment, PrincipalClaim
 } from './types/domain';
 import {
   DEMO_BRANCHES, DEMO_PRINCIPALS, DEMO_RETAILERS,
   DEMO_PRODUCTS, DEMO_BATCHES, DEMO_AUDIT_LOGS,
-  DEMO_SCHEMES, DEMO_PURCHASE_ORDERS, DEMO_INVOICES, DEMO_PAYMENTS, DEMO_VISITS, DEMO_TARGETS, DEMO_DELIVERIES
+  DEMO_SCHEMES, DEMO_PURCHASE_ORDERS, DEMO_INVOICES, DEMO_PAYMENTS, DEMO_VISITS, DEMO_TARGETS, DEMO_DELIVERIES, DEMO_DISTRIBUTOR_SNAPSHOTS, DEMO_PRINCIPAL_CLAIMS
 } from './data/demoData';
 import { formatINR, getIndianFinancialYear } from './lib/indianFormat';
 import { allocateStockFEFO, getNearExpiryBatches, getReorderSuggestions } from './lib/fefoEngine';
@@ -22,8 +22,9 @@ import { hasPermission } from './lib/rbac';
 import { BarcodeScannerModal } from './components/BarcodeScannerModal';
 import { LoginScreen } from './components/LoginScreen';
 import { SfaDeliveryPanel } from './components/SfaDeliveryPanel';
+import { PrincipalBiPanel } from './components/PrincipalBiPanel';
 
-type Tab = 'dashboard' | 'sfa' | 'delivery' | 'billing' | 'procurement' | 'collections' | 'inventory' | 'masters' | 'audit';
+type Tab = 'dashboard' | 'principal' | 'analytics' | 'sfa' | 'delivery' | 'billing' | 'procurement' | 'collections' | 'inventory' | 'masters' | 'audit';
 
 export default function App() {
   const { user, loading, switchDemoRole, logout } = useAuth();
@@ -35,6 +36,7 @@ export default function App() {
   const [payments, setPayments] = useState<PaymentReceipt[]>(DEMO_PAYMENTS);
   const [visits, setVisits] = useState<FieldVisit[]>(DEMO_VISITS);
   const [deliveries, setDeliveries] = useState<DeliveryAssignment[]>(DEMO_DELIVERIES);
+  const [claims, setClaims] = useState<PrincipalClaim[]>(DEMO_PRINCIPAL_CLAIMS);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(DEMO_AUDIT_LOGS);
   const [showScanner, setShowScanner] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -252,6 +254,8 @@ export default function App() {
         <div className="mb-6 hidden flex-wrap gap-2 md:flex print:hidden">
           {([
             ['dashboard', 'Dashboard', LayoutDashboard],
+            ['principal', 'Principal Portal', Building],
+            ['analytics', 'BI & Reports', BarChart3],
             ['sfa', 'Field Sales (SFA)', MapPin],
             ['delivery', 'Delivery & POD', Truck],
             ['billing', 'GST Billing & Schemes', FileText],
@@ -316,6 +320,21 @@ export default function App() {
               </div>
             )}
           </div>
+        )}
+
+        {(activeTab === 'principal' || activeTab === 'analytics') && (
+          <PrincipalBiPanel
+            mode={activeTab}
+            user={user}
+            principals={DEMO_PRINCIPALS}
+            snapshots={DEMO_DISTRIBUTOR_SNAPSHOTS}
+            claims={claims}
+            setClaims={setClaims}
+            products={DEMO_PRODUCTS}
+            batches={batches}
+            onAudit={pushAudit}
+            onNotify={(msg) => setStatusBanner(msg)}
+          />
         )}
 
         {(activeTab === 'sfa' || activeTab === 'delivery') && (

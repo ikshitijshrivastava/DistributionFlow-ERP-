@@ -1,6 +1,6 @@
 import {
   BranchWarehouse, PrincipalCompany, Retailer, ProductSKU,
-  InventoryBatch, AuditLog, TradeScheme, PurchaseOrder, GSTInvoice, PaymentReceipt, FieldVisit, SalesTarget, DeliveryAssignment
+  InventoryBatch, AuditLog, TradeScheme, PurchaseOrder, GSTInvoice, PaymentReceipt, FieldVisit, SalesTarget, DeliveryAssignment, DistributorSnapshot, PrincipalClaim
 } from '../types/domain';
 
 export const DEMO_BRANCHES: BranchWarehouse[] = [
@@ -138,5 +138,78 @@ export const DEMO_DELIVERIES: DeliveryAssignment[] = [
     status: 'DISPATCHED',
     cashCollected: 0,
     updatedAt: '2026-12-08T09:00:00.000Z'
+  }
+];
+
+export const DEMO_DISTRIBUTOR_SNAPSHOTS: DistributorSnapshot[] = [
+  {
+    tenantId: 'tenant-sharma-blr',
+    distributorName: 'Sharma Distributors (Bengaluru)',
+    city: 'Bengaluru',
+    stateCode: '29',
+    territory: 'Karnataka-South',
+    authorizedPrincipalIds: ['pr-01', 'pr-02'],
+    primarySalesMTD: 1250000,
+    secondarySalesMTD: 1120000,
+    monthlyTarget: 1200000,
+    closingStockValue: 485000,
+    nearExpiryStockValue: 32000,
+    outstandingReceivables: 215000,
+    pendingClaimsAmount: 18500
+  },
+  {
+    tenantId: 'tenant-kaveri-mys',
+    distributorName: 'Kaveri Agencies (Mysuru)',
+    city: 'Mysuru',
+    stateCode: '29',
+    territory: 'Karnataka-West',
+    authorizedPrincipalIds: ['pr-01'],
+    primarySalesMTD: 780000,
+    secondarySalesMTD: 690000,
+    monthlyTarget: 750000,
+    closingStockValue: 310000,
+    nearExpiryStockValue: 14500,
+    outstandingReceivables: 128000,
+    pendingClaimsAmount: 9200
+  },
+  {
+    tenantId: 'tenant-chennai-unauth',
+    distributorName: 'Coromandel Traders (Chennai)',
+    city: 'Chennai',
+    stateCode: '33',
+    territory: 'Tamil Nadu-North',
+    authorizedPrincipalIds: ['pr-02'], // Not authorized for pr-01
+    primarySalesMTD: 940000,
+    secondarySalesMTD: 880000,
+    monthlyTarget: 900000,
+    closingStockValue: 295000,
+    nearExpiryStockValue: 8000,
+    outstandingReceivables: 164000,
+    pendingClaimsAmount: 5500
+  }
+];
+
+export const DEMO_PRINCIPAL_CLAIMS: PrincipalClaim[] = [
+  {
+    id: 'clm-01',
+    claimNumber: 'CLM/26-27/014',
+    principalId: 'pr-01',
+    tenantId: 'tenant-sharma-blr',
+    distributorName: 'Sharma Distributors (Bengaluru)',
+    type: 'SCHEME_REIMBURSEMENT',
+    amount: 18500,
+    date: '2026-12-04',
+    status: 'SUBMITTED'
+  },
+  {
+    id: 'clm-02',
+    claimNumber: 'CLM/26-27/015',
+    principalId: 'pr-01',
+    tenantId: 'tenant-kaveri-mys',
+    distributorName: 'Kaveri Agencies (Mysuru)',
+    type: 'EXPIRY_RETURN',
+    amount: 9200,
+    date: '2026-12-06',
+    status: 'SUBMITTED'
   }
 ];
