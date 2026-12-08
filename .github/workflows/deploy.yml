@@ -61,20 +61,20 @@ jobs:
 
       - name: Build Production PWA
         env:
-          VITE_FIREBASE_API_KEY: ${{ secrets.AIzaSyD0voVgMbL8Vf-ImP83pZil4lVuT5BWYmA }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.distributionflow-erp.firebaseapp.com }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.distributionflow-erp }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.distributionflow-erp.firebasestorage.app }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.575835706510 }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.1:575835706510:web:507b0e70d89a8a859ca5df }}
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
         run: npm run build
 
       - name: Deploy to Cloudflare Pages
-        if: ${{ secrets. != '' && secrets.3805f59f4549c87c410c578e389a56a1 != '' }}
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
         uses: cloudflare/pages-action@v1
         with:
-          apiToken: ${{ secrets. }}
-          accountId: ${{ secrets.3805f59f4549c87c410c578e389a56a1 }}
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           projectName: distributionflow-erp
           directory: dist
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
