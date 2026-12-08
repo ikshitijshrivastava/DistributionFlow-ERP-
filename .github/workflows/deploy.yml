@@ -61,12 +61,12 @@ jobs:
 
       - name: Build Production PWA
         env:
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_API_KEY: ${{ secrets.AIzaSyD0voVgMbL8Vf-ImP83pZil4lVuT5BWYmA }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.distributionflow-erp.firebaseapp.com }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.distributionflow-erp }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.distributionflow-erp.firebasestorage.app }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.575835706510 }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.1:575835706510:web:507b0e70d89a8a859ca5df }}
         run: npm run build
 
       - name: Deploy to Cloudflare Pages
