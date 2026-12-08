@@ -37,14 +37,13 @@ jobs:
             echo "No new ZIP archive found; building current repository files."
           fi
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
+          node-version: '22'
 
       - name: Install dependencies
-        run: npm ci || npm install
+        run: npm install --no-audit --no-fund
 
       - name: TypeScript Type Check
         run: npm run typecheck
@@ -58,6 +57,7 @@ jobs:
         with:
           name: phase1-test-report
           path: test-report.json
+          if-no-files-found: ignore
 
       - name: Build Production PWA
         env:
@@ -70,8 +70,13 @@ jobs:
         run: npm run build
 
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=distributionflow-erp
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare secrets not configured yet. Skipping live deployment."
+            exit 0
+          fi
+          npx --yes wrangler@latest pages project create distributionflow-erp --production-branch=main || true
+          npx --yes wrangler@latest pages deploy dist --project-name=distributionflow-erp
