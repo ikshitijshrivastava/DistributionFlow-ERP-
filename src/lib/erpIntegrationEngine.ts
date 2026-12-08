@@ -85,8 +85,7 @@ export function generateTallySalesVoucherXml(
           </VOUCHER>
         </TALLYMESSAGE>`;
     })
-    .join('
-');
+    .join('\n');
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <ENVELOPE>
@@ -141,8 +140,7 @@ export function generateTallyReceiptXml(
           </VOUCHER>
         </TALLYMESSAGE>`;
     })
-    .join('
-');
+    .join('\n');
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <ENVELOPE>
