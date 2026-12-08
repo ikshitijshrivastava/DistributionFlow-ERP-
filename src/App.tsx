@@ -20,12 +20,11 @@ import { calculateGSTInvoice } from './lib/gstEngine';
 import { checkRetailerCreditLimit, calculateAgeingBuckets, applyPaymentToInvoices } from './lib/orderToCashEngine';
 import { hasPermission } from './lib/rbac';
 import { BarcodeScannerModal } from './components/BarcodeScannerModal';
-import { LoginScreen } from './components/LoginScreen';
 
 type Tab = 'dashboard' | 'billing' | 'procurement' | 'collections' | 'inventory' | 'masters' | 'audit';
 
 export default function App() {
-  const { user, loading, switchDemoRole, logout } = useAuth();
+  const { user, loginDemo, switchDemoRole, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [retailers, setRetailers] = useState<Retailer[]>(DEMO_RETAILERS);
   const [batches, setBatches] = useState<InventoryBatch[]>(DEMO_BATCHES);
@@ -48,16 +47,28 @@ export default function App() {
   const [payMode, setPayMode] = useState<PaymentMode>('UPI');
   const [payRef, setPayRef] = useState<string>('UPI-434299102');
 
-  if (loading) {
+  if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-300">
-        Loading DistributionFlow-ERP...
+      <div className="flex min-h-screen items-center justify-center bg-slate-900 p-4">
+        <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-2xl">
+          <div className="mb-6">
+            <span className="inline-block rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700">
+              Phase 2 • Indian DMS + GST Billing
+            </span>
+            <h1 className="mt-3 text-2xl font-bold text-slate-900">DistributionFlow-ERP</h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Multi-tenant Distribution Management with FEFO Inventory, Schemes, GST Invoicing &amp; Collections.
+            </p>
+          </div>
+          <button
+            onClick={() => loginDemo('distributor_owner')}
+            className="w-full rounded-xl bg-indigo-600 py-3.5 font-semibold text-white shadow-sm hover:bg-indigo-700"
+          >
+            Enter Distributor Workspace (Demo Mode)
+          </button>
+        </div>
       </div>
     );
-  }
-
-  if (!user) {
-    return <LoginScreen />;
   }
 
   const pushAudit = (action: string, entityType: string, entityId: string, summary: string) => {
