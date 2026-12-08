@@ -42,8 +42,12 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      -       - name: Install dependencies
+        run: |
+          rm -rf node_modules package-lock.json
+          npm install --no-audit --no-fund --include=optional
+          npm install --no-save @rollup/rollup-linux-x64-gnu || true
+
 
       - name: TypeScript Type Check
         run: npm run typecheck
