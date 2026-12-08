@@ -1,4 +1,7 @@
-import { BranchWarehouse, PrincipalCompany, Retailer, ProductSKU, InventoryBatch, AuditLog } from '../types/domain';
+import {
+  BranchWarehouse, PrincipalCompany, Retailer, ProductSKU,
+  InventoryBatch, AuditLog, TradeScheme, PurchaseOrder, GSTInvoice, PaymentReceipt
+} from '../types/domain';
 
 export const DEMO_BRANCHES: BranchWarehouse[] = [
   { id: 'br-blr-01', name: 'Bengaluru Central Warehouse', code: 'BLR-HQ', type: 'both', city: 'Bengaluru', stateCode: '29', gstin: '29AABCU9603R1ZM', active: true },
@@ -11,8 +14,9 @@ export const DEMO_PRINCIPALS: PrincipalCompany[] = [
 ];
 
 export const DEMO_RETAILERS: Retailer[] = [
-  { id: 'ret-01', name: 'Sri Venkateshwara Super Mart', gstin: '29AABCS1234F1Z2', phone: '9845123456', address: '12th Main, Indiranagar', city: 'Bengaluru', stateCode: '29', territory: 'BLR-East', segment: 'A_KEY', creditLimit: 250000, outstandingBalance: 84500, active: true },
-  { id: 'ret-02', name: 'Lakshmi Kirana & General Stores', phone: '9900112244', address: '4th Cross, Jayanagar', city: 'Bengaluru', stateCode: '29', territory: 'BLR-South', segment: 'B_REGULAR', creditLimit: 75000, outstandingBalance: 18200, active: true }
+  { id: 'ret-01', name: 'Sri Venkateshwara Super Mart', gstin: '29AABCS1234F1Z2', phone: '9845123456', address: '12th Main, Indiranagar', city: 'Bengaluru', stateCode: '29', territory: 'BLR-East', segment: 'A_KEY', creditLimit: 250000, outstandingBalance: 14800, active: true },
+  { id: 'ret-02', name: 'Lakshmi Kirana & General Stores', phone: '9900112244', address: '4th Cross, Jayanagar', city: 'Bengaluru', stateCode: '29', territory: 'BLR-South', segment: 'B_REGULAR', creditLimit: 75000, outstandingBalance: 6200, active: true },
+  { id: 'ret-03', name: 'Hosur Highway Wholesale Mart', gstin: '33AABCH5555K1Z8', phone: '9840099112', address: 'SIPCOT Phase 1', city: 'Hosur', stateCode: '33', territory: 'TN-Border', segment: 'WHOLESALE', creditLimit: 400000, outstandingBalance: 0, active: true }
 ];
 
 export const DEMO_PRODUCTS: ProductSKU[] = [
@@ -26,6 +30,53 @@ export const DEMO_BATCHES: InventoryBatch[] = [
   { id: 'bat-03', skuId: 'sku-02', warehouseId: 'br-blr-01', batchNumber: 'DM26C04', mfgDate: '2026-07-10', expiryDate: '2027-01-10', qtyAvailable: 28, mrp: 480, purchasePrice: 365, sellingPrice: 410 }
 ];
 
+export const DEMO_SCHEMES: TradeScheme[] = [
+  { id: 'sch-01', name: 'Buy 10+ Boxes Get 5% Slab Off', skuId: 'sku-01', type: 'SLAB_DISCOUNT', minQty: 10, discountPercent: 5, active: true },
+  { id: 'sch-02', name: 'Buy 10 Cases Get 1 Free', skuId: 'sku-02', type: 'FREE_QTY', minQty: 10, freeQty: 1, active: true }
+];
+
+export const DEMO_PURCHASE_ORDERS: PurchaseOrder[] = [
+  {
+    id: 'po-01',
+    poNumber: 'PO/26-27/001',
+    principalId: 'pr-02',
+    warehouseId: 'br-blr-01',
+    orderDate: '2026-12-05',
+    status: 'ORDERED',
+    lines: [{ skuId: 'sku-02', qtyOrdered: 60, purchasePrice: 365, gstRate: 12 }],
+    totalAmount: 24528
+  }
+];
+
+export const DEMO_INVOICES: GSTInvoice[] = [
+  {
+    id: 'inv-01',
+    invoiceNumber: 'INV/26-27/001',
+    salesOrderId: 'so-01',
+    retailerId: 'ret-01',
+    retailerName: 'Sri Venkateshwara Super Mart',
+    retailerGstin: '29AABCS1234F1Z2',
+    sellerStateCode: '29',
+    buyerStateCode: '29',
+    supplyType: 'INTRA_STATE',
+    invoiceDate: '2026-11-02',
+    dueDate: '2026-11-17',
+    lines: [],
+    totalTaxableValue: 12542.37,
+    totalCgst: 1128.81,
+    totalSgst: 1128.81,
+    totalIgst: 0,
+    totalCess: 0,
+    roundOff: 0.01,
+    grandTotal: 14800,
+    amountPaid: 0,
+    balanceDue: 14800,
+    status: 'UNPAID'
+  }
+];
+
+export const DEMO_PAYMENTS: PaymentReceipt[] = [];
+
 export const DEMO_AUDIT_LOGS: AuditLog[] = [
-  { id: 'aud-01', actorUid: 'demo-owner', actorName: 'Anand Sharma', actorRole: 'distributor_owner', action: 'SYSTEM_INIT', entityType: 'tenant', entityId: 'demo-tenant', summary: 'Initialized Phase 1 Distributor Masters & FEFO Inventory Ledger', createdAt: new Date().toISOString() }
+  { id: 'aud-01', actorUid: 'demo-owner', actorName: 'Anand Sharma', actorRole: 'distributor_owner', action: 'SYSTEM_INIT', entityType: 'tenant', entityId: 'demo-tenant', summary: 'Initialized Phase 2: Procurement, GST Billing & Collections', createdAt: new Date().toISOString() }
 ];

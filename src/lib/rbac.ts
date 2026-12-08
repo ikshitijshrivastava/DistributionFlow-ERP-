@@ -7,20 +7,33 @@ export type Permission =
   | 'manage_principals'
   | 'manage_products'
   | 'adjust_stock'
+  | 'manage_purchases'
+  | 'create_sales_order'
+  | 'generate_gst_invoice'
+  | 'record_collections'
   | 'view_audit_logs'
   | 'view_inventory';
 
 const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   distributor_owner: [
     'manage_tenant', 'manage_branches', 'manage_retailers', 'manage_principals',
-    'manage_products', 'adjust_stock', 'view_audit_logs', 'view_inventory'
+    'manage_products', 'adjust_stock', 'manage_purchases', 'create_sales_order',
+    'generate_gst_invoice', 'record_collections', 'view_audit_logs', 'view_inventory'
   ],
-  sales_manager: ['manage_retailers', 'manage_principals', 'manage_products', 'view_inventory'],
-  accountant: ['manage_retailers', 'manage_principals', 'view_audit_logs', 'view_inventory'],
-  warehouse_manager: ['manage_branches', 'manage_products', 'adjust_stock', 'view_inventory'],
-  sales_rep: ['manage_retailers', 'view_inventory'],
-  delivery_exec: ['view_inventory'],
-  retailer: ['view_inventory'],
+  sales_manager: [
+    'manage_retailers', 'manage_principals', 'manage_products',
+    'create_sales_order', 'generate_gst_invoice', 'record_collections', 'view_inventory'
+  ],
+  accountant: [
+    'manage_retailers', 'manage_principals', 'manage_purchases',
+    'generate_gst_invoice', 'record_collections', 'view_audit_logs', 'view_inventory'
+  ],
+  warehouse_manager: [
+    'manage_branches', 'manage_products', 'adjust_stock', 'manage_purchases', 'view_inventory'
+  ],
+  sales_rep: ['manage_retailers', 'create_sales_order', 'record_collections', 'view_inventory'],
+  delivery_exec: ['record_collections', 'view_inventory'],
+  retailer: ['create_sales_order', 'view_inventory'],
   principal_admin: ['view_inventory']
 };
 

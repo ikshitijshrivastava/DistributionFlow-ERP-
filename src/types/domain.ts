@@ -93,6 +93,9 @@ export interface InventoryBatch {
 export type StockMovementType =
   | 'OPENING'
   | 'PURCHASE_IN'
+  | 'SALES_OUT'
+  | 'SALES_RETURN_IN'
+  | 'PURCHASE_RETURN_OUT'
   | 'TRANSFER_OUT'
   | 'TRANSFER_IN'
   | 'DAMAGE'
@@ -122,4 +125,129 @@ export interface AuditLog {
   entityId: string;
   summary: string;
   createdAt: string;
+}
+
+// ===== PHASE 2: PROCUREMENT, SCHEMES, ORDER-TO-CASH, GST & COLLECTIONS =====
+
+export type SchemeType = 'SLAB_DISCOUNT' | 'FREE_QTY';
+
+export interface TradeScheme {
+  id: string;
+  name: string;
+  skuId: string;
+  type: SchemeType;
+  minQty: number;
+  discountPercent?: number; // For SLAB_DISCOUNT
+  freeQty?: number;         // For FREE_QTY (e.g., Buy 10 Get 1 Free)
+  active: boolean;
+}
+
+export interface PurchaseOrderLine {
+  skuId: string;
+  qtyOrdered: number;
+  purchasePrice: number;
+  gstRate: number;
+}
+
+export type PurchaseOrderStatus = 'DRAFT' | 'ORDERED' | 'RECEIVED' | 'CANCELLED';
+
+export interface PurchaseOrder {
+  id: string;
+  poNumber: string;
+  principalId: string;
+  warehouseId: string;
+  orderDate: string;
+  status: PurchaseOrderStatus;
+  lines: PurchaseOrderLine[];
+  totalAmount: number;
+}
+
+export interface GSTLineItem {
+  skuId: string;
+  skuName: string;
+  hsnCode: string;
+  qty: number;
+  freeQty: number;
+  unitPrice: number;
+  discountPercent: number;
+  discountAmount: number;
+  taxableValue: number;
+  gstRate: number;
+  cessRate: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  cessAmount: number;
+  lineTotal: number;
+}
+
+export type SalesOrderStatus = 'DRAFT' | 'APPROVED' | 'INVOICED' | 'CANCELLED';
+
+export interface SalesOrder {
+  id: string;
+  orderNumber: string;
+  retailerId: string;
+  warehouseId: string;
+  orderDate: string;
+  status: SalesOrderStatus;
+  lines: Array<{
+    skuId: string;
+    qty: number;
+    unitPrice: number;
+    discountPercent?: number;
+  }>;
+  estimatedTotal: number;
+}
+
+export interface GSTInvoice {
+  id: string;
+  invoiceNumber: string;
+  salesOrderId: string;
+  retailerId: string;
+  retailerName: string;
+  retailerGstin?: string;
+  sellerStateCode: string;
+  buyerStateCode: string;
+  supplyType: 'INTRA_STATE' | 'INTER_STATE';
+  invoiceDate: string;
+  dueDate: string;
+  lines: GSTLineItem[];
+  totalTaxableValue: number;
+  totalCgst: number;
+  totalSgst: number;
+  totalIgst: number;
+  totalCess: number;
+  roundOff: number;
+  grandTotal: number;
+  amountPaid: number;
+  balanceDue: number;
+  status: 'UNPAID' | 'PARTIAL' | 'PAID';
+}
+
+export interface CreditNote {
+  id: string;
+  creditNoteNumber: string;
+  invoiceId: string;
+  retailerId: string;
+  reason: 'SALES_RETURN' | 'RATE_DIFFERENCE' | 'DAMAGE_CLAIM';
+  date: string;
+  taxableAmount: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  totalCredit: number;
+}
+
+export type PaymentMode = 'CASH' | 'UPI' | 'BANK_TRANSFER' | 'CHEQUE';
+
+export interface PaymentReceipt {
+  id: string;
+  receiptNumber: string;
+  retailerId: string;
+  invoiceId?: string;
+  amount: number;
+  mode: PaymentMode;
+  referenceNo: string;
+  date: string;
+  collectedBy: string;
 }

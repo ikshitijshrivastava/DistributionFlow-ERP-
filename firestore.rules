@@ -23,7 +23,6 @@ service cloud.firestore {
       return isTenantMember(tenantId) && userRole(tenantId) in roles;
     }
 
-    // Strict Multi-Tenant Isolation Root
     match /tenants/{tenantId} {
       allow read: if isTenantMember(tenantId);
       allow write: if hasRole(tenantId, ['distributor_owner']);
@@ -63,23 +62,52 @@ service cloud.firestore {
       match /inventory_batches/{batchId} {
         allow read: if isTenantMember(tenantId);
         allow create, update: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager']);
-        allow delete: if false; // Never hard-delete stock batches; use stock adjustments
+        allow delete: if false;
       }
 
       match /stock_movements/{movementId} {
         allow read: if isTenantMember(tenantId);
         allow create: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager']);
-        allow update, delete: if false; // Immutable ledger
+        allow update, delete: if false;
+      }
+
+      match /schemes/{schemeId} {
+        allow read: if isTenantMember(tenantId);
+        allow write: if hasRole(tenantId, ['distributor_owner', 'sales_manager']);
+      }
+
+      match /purchase_orders/{poId} {
+        allow read: if isTenantMember(tenantId);
+        allow create, update: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager', 'accountant']);
+        allow delete: if false;
+      }
+
+      match /sales_orders/{orderId} {
+        allow read: if isTenantMember(tenantId);
+        allow create, update: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep', 'retailer']);
+        allow delete: if false;
+      }
+
+      match /invoices/{invoiceId} {
+        allow read: if isTenantMember(tenantId);
+        allow create: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']);
+        allow update: if hasRole(tenantId, ['distributor_owner', 'accountant']); // Payment status updates only
+        allow delete: if false; // GST invoices are immutable
+      }
+
+      match /payments/{paymentId} {
+        allow read: if isTenantMember(tenantId);
+        allow create: if hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager', 'sales_rep', 'delivery_exec']);
+        allow update, delete: if false;
       }
 
       match /audit_logs/{logId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']);
         allow create: if isTenantMember(tenantId);
-        allow update, delete: if false; // Strictly append-only
+        allow update, delete: if false;
       }
     }
 
-    // Default deny everything else
     match /{document=**} {
       allow read, write: if false;
     }

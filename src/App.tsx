@@ -1,29 +1,51 @@
 import React, { useState } from 'react';
 import {
   LayoutDashboard, Building2, Package, ShieldCheck, LogOut,
-  ScanBarcode, AlertTriangle, Plus, ArrowRightLeft
+  ScanBarcode, AlertTriangle, Plus, ArrowRightLeft,
+  FileText, ShoppingCart, IndianRupee, CheckCircle2, Printer
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
-import { UserRole, InventoryBatch, AuditLog } from './types/domain';
+import {
+  UserRole, InventoryBatch, AuditLog, Retailer,
+  PurchaseOrder, GSTInvoice, PaymentMode, PaymentReceipt
+} from './types/domain';
 import {
   DEMO_BRANCHES, DEMO_PRINCIPALS, DEMO_RETAILERS,
-  DEMO_PRODUCTS, DEMO_BATCHES, DEMO_AUDIT_LOGS
+  DEMO_PRODUCTS, DEMO_BATCHES, DEMO_AUDIT_LOGS,
+  DEMO_SCHEMES, DEMO_PURCHASE_ORDERS, DEMO_INVOICES, DEMO_PAYMENTS
 } from './data/demoData';
 import { formatINR, getIndianFinancialYear } from './lib/indianFormat';
 import { allocateStockFEFO, getNearExpiryBatches, getReorderSuggestions } from './lib/fefoEngine';
+import { calculateGSTInvoice } from './lib/gstEngine';
+import { checkRetailerCreditLimit, calculateAgeingBuckets, applyPaymentToInvoices } from './lib/orderToCashEngine';
 import { hasPermission } from './lib/rbac';
 import { BarcodeScannerModal } from './components/BarcodeScannerModal';
 
-type Tab = 'dashboard' | 'masters' | 'inventory' | 'audit';
+type Tab = 'dashboard' | 'billing' | 'procurement' | 'collections' | 'inventory' | 'masters' | 'audit';
 
 export default function App() {
   const { user, loginDemo, switchDemoRole, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
+  const [retailers, setRetailers] = useState<Retailer[]>(DEMO_RETAILERS);
   const [batches, setBatches] = useState<InventoryBatch[]>(DEMO_BATCHES);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>(DEMO_PURCHASE_ORDERS);
+  const [invoices, setInvoices] = useState<GSTInvoice[]>(DEMO_INVOICES);
+  const [payments, setPayments] = useState<PaymentReceipt[]>(DEMO_PAYMENTS);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(DEMO_AUDIT_LOGS);
   const [showScanner, setShowScanner] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [fefoQty, setFefoQty] = useState(50);
+  const [statusBanner, setStatusBanner] = useState<string | null>(null);
+
+  // Phase 2 Billing Form State
+  const [selectedRetailerId, setSelectedRetailerId] = useState<string>(DEMO_RETAILERS[0].id);
+  const [selectedSkuId, setSelectedSkuId] = useState<string>(DEMO_PRODUCTS[0].id);
+  const [orderQty, setOrderQty] = useState<number>(12);
+
+  // Phase 2 Collections Form State
+  const [payRetailerId, setPayRetailerId] = useState<string>(DEMO_RETAILERS[0].id);
+  const [payAmount, setPayAmount] = useState<number>(5000);
+  const [payMode, setPayMode] = useState<PaymentMode>('UPI');
+  const [payRef, setPayRef] = useState<string>('UPI-434299102');
 
   if (!user) {
     return (
@@ -31,11 +53,11 @@ export default function App() {
         <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-2xl">
           <div className="mb-6">
             <span className="inline-block rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700">
-              Phase 1 • Indian DMS
+              Phase 2 • Indian DMS + GST Billing
             </span>
             <h1 className="mt-3 text-2xl font-bold text-slate-900">DistributionFlow-ERP</h1>
             <p className="mt-1 text-sm text-slate-500">
-              Multi-tenant Distribution Management System with FEFO Inventory &amp; 8-Role RBAC.
+              Multi-tenant Distribution Management with FEFO Inventory, Schemes, GST Invoicing &amp; Collections.
             </p>
           </div>
           <button
@@ -44,47 +66,164 @@ export default function App() {
           >
             Enter Distributor Workspace (Demo Mode)
           </button>
-          <p className="mt-4 text-center text-xs text-slate-400">
-            Configure Firebase Secrets in GitHub to enable live cloud sync.
-          </p>
         </div>
       </div>
     );
   }
 
-  const nearExpiry = getNearExpiryBatches(batches, 60);
-  const reorderList = getReorderSuggestions(DEMO_PRODUCTS, batches);
-  const fefoPreview = allocateStockFEFO(batches, 'sku-01', 'br-blr-01', fefoQty);
-
-  const handleStockAdjustment = (batchId: string, delta: number, reason: string) => {
-    setBatches((prev) =>
-      prev.map((b) => (b.id === batchId ? { ...b, qtyAvailable: Math.max(0, b.qtyAvailable + delta) } : b))
-    );
+  const pushAudit = (action: string, entityType: string, entityId: string, summary: string) => {
     setAuditLogs((prev) => [
       {
         id: `aud-${Date.now()}`,
         actorUid: user.uid,
         actorName: user.displayName,
         actorRole: user.role,
-        action: delta >= 0 ? 'STOCK_IN' : 'STOCK_ADJUST_OUT',
-        entityType: 'inventory_batch',
-        entityId: batchId,
-        summary: `${reason} (${delta > 0 ? '+' : ''}${delta} units)`,
+        action,
+        entityType,
+        entityId,
+        summary,
         createdAt: new Date().toISOString()
       },
       ...prev
     ]);
   };
 
+  const nearExpiry = getNearExpiryBatches(batches, 60);
+  const reorderList = getReorderSuggestions(DEMO_PRODUCTS, batches);
+  const ageing = calculateAgeingBuckets(invoices);
+
+  // Live GST Preview for selected retailer & SKU
+  const selectedRetailer = retailers.find((r) => r.id === selectedRetailerId) ?? retailers[0];
+  const selectedSku = DEMO_PRODUCTS.find((p) => p.id === selectedSkuId) ?? DEMO_PRODUCTS[0];
+  const sellerBranch = DEMO_BRANCHES[0]; // Karnataka (29)
+  const gstPreview = calculateGSTInvoice(
+    [{ sku: selectedSku, qty: Math.max(1, orderQty) }],
+    sellerBranch.stateCode,
+    selectedRetailer.stateCode,
+    DEMO_SCHEMES
+  );
+  const creditCheck = checkRetailerCreditLimit(selectedRetailer, gstPreview.grandTotal);
+
+  const handleGenerateInvoice = () => {
+    const totalNeeded = gstPreview.lines[0].qty + gstPreview.lines[0].freeQty;
+    const fefo = allocateStockFEFO(batches, selectedSku.id, sellerBranch.id, totalNeeded);
+    if (!fefo.fulfilled) {
+      setStatusBanner(`Insufficient non-expired stock! Shortfall: ${fefo.shortfallQty} ${selectedSku.uom}. Receive a GRN first.`);
+      return;
+    }
+
+    // Deduct FEFO batches
+    const deductMap = new Map(fefo.allocations.map((a) => [a.batchId, a.allocatedQty]));
+    setBatches((prev) =>
+      prev.map((b) =>
+        deductMap.has(b.id) ? { ...b, qtyAvailable: b.qtyAvailable - (deductMap.get(b.id) ?? 0) } : b
+      )
+    );
+
+    const invNum = `INV/26-27/${String(invoices.length + 1).padStart(3, '0')}`;
+    const today = new Date().toISOString().slice(0, 10);
+    const newInv: GSTInvoice = {
+      id: `inv-${Date.now()}`,
+      invoiceNumber: invNum,
+      salesOrderId: `so-${Date.now()}`,
+      retailerId: selectedRetailer.id,
+      retailerName: selectedRetailer.name,
+      retailerGstin: selectedRetailer.gstin,
+      sellerStateCode: sellerBranch.stateCode,
+      buyerStateCode: selectedRetailer.stateCode,
+      supplyType: gstPreview.supplyType,
+      invoiceDate: today,
+      dueDate: today,
+      lines: gstPreview.lines,
+      totalTaxableValue: gstPreview.totalTaxableValue,
+      totalCgst: gstPreview.totalCgst,
+      totalSgst: gstPreview.totalSgst,
+      totalIgst: gstPreview.totalIgst,
+      totalCess: gstPreview.totalCess,
+      roundOff: gstPreview.roundOff,
+      grandTotal: gstPreview.grandTotal,
+      amountPaid: 0,
+      balanceDue: gstPreview.grandTotal,
+      status: 'UNPAID'
+    };
+
+    setInvoices((prev) => [newInv, ...prev]);
+    setRetailers((prev) =>
+      prev.map((r) =>
+        r.id === selectedRetailer.id
+          ? { ...r, outstandingBalance: r.outstandingBalance + newInv.grandTotal }
+          : r
+      )
+    );
+    pushAudit('GST_INVOICE_CREATED', 'invoice', newInv.id, `Generated ${invNum} for ${selectedRetailer.name} (${formatINR(newInv.grandTotal)}, ${newInv.supplyType})`);
+    setStatusBanner(`Invoice ${invNum} generated for ${formatINR(newInv.grandTotal)} & FEFO stock deducted.`);
+  };
+
+  const handleReceiveGRN = (po: PurchaseOrder) => {
+    if (po.status === 'RECEIVED') return;
+    const newBatches: InventoryBatch[] = po.lines.map((line, idx) => {
+      const sku = DEMO_PRODUCTS.find((p) => p.id === line.skuId)!;
+      return {
+        id: `bat-grn-${Date.now()}-${idx}`,
+        skuId: line.skuId,
+        warehouseId: po.warehouseId,
+        batchNumber: `GRN${String(Date.now()).slice(-5)}`,
+        mfgDate: new Date().toISOString().slice(0, 10),
+        expiryDate: '2027-12-31',
+        qtyAvailable: line.qtyOrdered,
+        mrp: sku.mrp,
+        purchasePrice: line.purchasePrice,
+        sellingPrice: sku.sellingPrice
+      };
+    });
+
+    setBatches((prev) => [...newBatches, ...prev]);
+    setPurchaseOrders((prev) => prev.map((p) => (p.id === po.id ? { ...p, status: 'RECEIVED' } : p)));
+    pushAudit('GRN_RECEIVED', 'purchase_order', po.id, `Received GRN for ${po.poNumber} into ${po.warehouseId}`);
+    setStatusBanner(`GRN received for ${po.poNumber}. New stock batches added to inventory.`);
+  };
+
+  const handleRecordPayment = () => {
+    if (payAmount <= 0) return;
+    const { updatedInvoices } = applyPaymentToInvoices(invoices, payRetailerId, payAmount);
+    setInvoices(updatedInvoices);
+    setRetailers((prev) =>
+      prev.map((r) =>
+        r.id === payRetailerId
+          ? { ...r, outstandingBalance: Math.max(0, r.outstandingBalance - payAmount) }
+          : r
+      )
+    );
+    const receipt: PaymentReceipt = {
+      id: `rcpt-${Date.now()}`,
+      receiptNumber: `RCPT/26-27/${String(payments.length + 1).padStart(3, '0')}`,
+      retailerId: payRetailerId,
+      amount: payAmount,
+      mode: payMode,
+      referenceNo: payRef,
+      date: new Date().toISOString().slice(0, 10),
+      collectedBy: user.displayName
+    };
+    setPayments((prev) => [receipt, ...prev]);
+    pushAudit('PAYMENT_COLLECTED', 'payment', receipt.id, `Collected ${formatINR(payAmount)} via ${payMode} (${payRef})`);
+    setStatusBanner(`Payment ${receipt.receiptNumber} of ${formatINR(payAmount)} reconciled against oldest open invoices.`);
+  };
+
+  const handleStockAdjustment = (batchId: string, delta: number, reason: string) => {
+    setBatches((prev) =>
+      prev.map((b) => (b.id === batchId ? { ...b, qtyAvailable: Math.max(0, b.qtyAvailable + delta) } : b))
+    );
+    pushAudit(delta >= 0 ? 'STOCK_IN' : 'STOCK_ADJUST_OUT', 'inventory_batch', batchId, `${reason} (${delta > 0 ? '+' : ''}${delta} units)`);
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 pb-20 md:pb-0">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white px-4 py-3">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white px-4 py-3 print:hidden">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
           <div>
             <h1 className="text-lg font-bold text-slate-900">DistributionFlow-ERP</h1>
             <p className="text-xs text-slate-500">
-              Sharma Distributors (BLR) • {getIndianFinancialYear()}
+              Sharma Distributors (BLR • State 29) • {getIndianFinancialYear()}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -110,20 +249,28 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="mx-auto max-w-6xl p-4">
-        {/* Desktop Navigation */}
-        <div className="mb-6 hidden gap-2 md:flex">
+        {statusBanner && (
+          <div className="mb-4 flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900 print:hidden">
+            <span>{statusBanner}</span>
+            <button onClick={() => setStatusBanner(null)} className="font-semibold text-indigo-700">Dismiss</button>
+          </div>
+        )}
+
+        <div className="mb-6 hidden flex-wrap gap-2 md:flex print:hidden">
           {([
             ['dashboard', 'Dashboard', LayoutDashboard],
-            ['masters', 'Masters (Branches / Retailers)', Building2],
-            ['inventory', 'Products & FEFO Inventory', Package],
+            ['billing', 'GST Billing & Schemes', FileText],
+            ['procurement', 'Purchase & GRN', ShoppingCart],
+            ['collections', 'Collections & Ageing', IndianRupee],
+            ['inventory', 'FEFO Stock', Package],
+            ['masters', 'Masters', Building2],
             ['audit', 'Audit Trail', ShieldCheck]
           ] as const).map(([id, label, Icon]) => (
             <button
               key={id}
               onClick={() => setActiveTab(id)}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition ${
+              className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition ${
                 activeTab === id ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'
               }`}
             >
@@ -137,20 +284,20 @@ export default function App() {
           <div className="space-y-6">
             <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
               <div className="rounded-2xl bg-white p-4 shadow-sm">
-                <p className="text-xs text-slate-500">Active SKUs</p>
-                <p className="mt-1 text-2xl font-bold">{DEMO_PRODUCTS.length}</p>
+                <p className="text-xs text-slate-500">Total Receivables</p>
+                <p className="mt-1 text-xl font-bold text-slate-900">{formatINR(ageing.totalOutstanding)}</p>
               </div>
               <div className="rounded-2xl bg-white p-4 shadow-sm">
-                <p className="text-xs text-slate-500">Active Retailers</p>
-                <p className="mt-1 text-2xl font-bold">{DEMO_RETAILERS.length}</p>
+                <p className="text-xs text-slate-500">GST Invoices</p>
+                <p className="mt-1 text-xl font-bold text-slate-900">{invoices.length}</p>
               </div>
               <div className="rounded-2xl bg-amber-50 p-4 shadow-sm">
-                <p className="text-xs text-amber-700">Near-Expiry Batches (60d)</p>
-                <p className="mt-1 text-2xl font-bold text-amber-800">{nearExpiry.length}</p>
+                <p className="text-xs text-amber-700">Near-Expiry (60d)</p>
+                <p className="mt-1 text-xl font-bold text-amber-800">{nearExpiry.length}</p>
               </div>
               <div className="rounded-2xl bg-rose-50 p-4 shadow-sm">
                 <p className="text-xs text-rose-700">Reorder Alerts</p>
-                <p className="mt-1 text-2xl font-bold text-rose-800">{reorderList.length}</p>
+                <p className="mt-1 text-xl font-bold text-rose-800">{reorderList.length}</p>
               </div>
             </div>
 
@@ -177,45 +324,199 @@ export default function App() {
           </div>
         )}
 
-        {activeTab === 'masters' && (
+        {activeTab === 'billing' && (
           <div className="grid gap-6 md:grid-cols-2">
-            <div className="rounded-2xl bg-white p-5 shadow-sm">
-              <h2 className="mb-3 font-semibold text-slate-900">Branches &amp; Warehouses</h2>
-              <div className="space-y-3">
-                {DEMO_BRANCHES.map((b) => (
-                  <div key={b.id} className="rounded-xl border border-slate-100 p-3">
-                    <div className="flex justify-between">
-                      <span className="font-medium">{b.name}</span>
-                      <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-mono">{b.code}</span>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-500">{b.city} • State Code {b.stateCode} {b.gstin ? `• GSTIN: ${b.gstin}` : ''}</p>
-                  </div>
-                ))}
+            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
+              <h2 className="font-semibold text-slate-900">Create GST Tax Invoice (Auto-Scheme + FEFO)</h2>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Retailer / Buyer</label>
+                <select
+                  value={selectedRetailerId}
+                  onChange={(e) => setSelectedRetailerId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                >
+                  {retailers.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} (State {r.stateCode} • {r.stateCode === '29' ? 'Intra-State CGST+SGST' : 'Inter-State IGST'})
+                    </option>
+                  ))}
+                </select>
               </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-2">
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Product SKU</label>
+                  <select
+                    value={selectedSkuId}
+                    onChange={(e) => setSelectedSkuId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                  >
+                    {DEMO_PRODUCTS.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name} ({p.gstRate}% GST)</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Quantity</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={orderQty}
+                    onChange={(e) => setOrderQty(Number(e.target.value))}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-4 text-xs space-y-1.5">
+                <div className="flex justify-between"><span>Supply Type:</span><strong>{gstPreview.supplyType}</strong></div>
+                <div className="flex justify-between"><span>Auto Scheme Applied:</span><strong>{gstPreview.lines[0].discountPercent}% Off / +{gstPreview.lines[0].freeQty} Free</strong></div>
+                <div className="flex justify-between"><span>Taxable Value:</span><span>{formatINR(gstPreview.totalTaxableValue)}</span></div>
+                {gstPreview.supplyType === 'INTRA_STATE' ? (
+                  <>
+                    <div className="flex justify-between"><span>CGST ({selectedSku.gstRate / 2}%):</span><span>{formatINR(gstPreview.totalCgst)}</span></div>
+                    <div className="flex justify-between"><span>SGST ({selectedSku.gstRate / 2}%):</span><span>{formatINR(gstPreview.totalSgst)}</span></div>
+                  </>
+                ) : (
+                  <div className="flex justify-between"><span>IGST ({selectedSku.gstRate}%):</span><span>{formatINR(gstPreview.totalIgst)}</span></div>
+                )}
+                <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-bold text-slate-900">
+                  <span>Grand Total (Rounded):</span><span>{formatINR(gstPreview.grandTotal)}</span>
+                </div>
+              </div>
+
+              {!creditCheck.allowed && (
+                <div className="rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-700">
+                  Credit Limit Warning: Exceeds limit by {formatINR(creditCheck.excessAmount)}
+                </div>
+              )}
+
+              {hasPermission(user, 'generate_gst_invoice') ? (
+                <button
+                  onClick={handleGenerateInvoice}
+                  className="w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white hover:bg-indigo-700"
+                >
+                  Generate GST Invoice &amp; Deduct FEFO Stock
+                </button>
+              ) : (
+                <p className="text-xs text-rose-600">Current role ({user.role}) cannot finalize GST invoices.</p>
+              )}
             </div>
 
-            <div className="rounded-2xl bg-white p-5 shadow-sm">
-              <h2 className="mb-3 font-semibold text-slate-900">Retailers &amp; Credit Exposure</h2>
-              <div className="space-y-3">
-                {DEMO_RETAILERS.map((r) => (
-                  <div key={r.id} className="rounded-xl border border-slate-100 p-3">
-                    <div className="flex justify-between">
-                      <span className="font-medium">{r.name}</span>
-                      <span className="rounded bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700">{r.segment}</span>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-500">{r.territory} • {r.phone}</p>
-                    <p className="mt-1 text-xs font-medium text-slate-700">
-                      Outstanding: {formatINR(r.outstandingBalance)} / Limit: {formatINR(r.creditLimit)}
-                    </p>
+            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-semibold text-slate-900">Recent GST Invoices</h2>
+                <button onClick={() => window.print()} className="flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 print:hidden">
+                  <Printer className="h-3.5 w-3.5" /> Print / Save PDF
+                </button>
+              </div>
+              {invoices.map((inv) => (
+                <div key={inv.id} className="rounded-xl border border-slate-100 p-3 text-xs space-y-1">
+                  <div className="flex justify-between font-semibold text-slate-900">
+                    <span>{inv.invoiceNumber} • {inv.retailerName}</span>
+                    <span>{formatINR(inv.grandTotal)}</span>
                   </div>
+                  <div className="flex justify-between text-slate-500">
+                    <span>{inv.invoiceDate} • {inv.supplyType}</span>
+                    <span className={inv.status === 'PAID' ? 'text-emerald-600 font-semibold' : 'text-amber-600 font-semibold'}>
+                      {inv.status} (Due: {formatINR(inv.balanceDue)})
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'procurement' && (
+          <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
+            <h2 className="font-semibold text-slate-900">Purchase Orders &amp; Goods Receipt (GRN)</h2>
+            {purchaseOrders.map((po) => {
+              const principal = DEMO_PRINCIPALS.find((p) => p.id === po.principalId);
+              return (
+                <div key={po.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-4">
+                  <div>
+                    <p className="font-semibold text-slate-900">{po.poNumber} — {principal?.name}</p>
+                    <p className="text-xs text-slate-500">Date: {po.orderDate} • Total: {formatINR(po.totalAmount)} • Status: <strong>{po.status}</strong></p>
+                  </div>
+                  {po.status !== 'RECEIVED' && hasPermission(user, 'manage_purchases') ? (
+                    <button
+                      onClick={() => handleReceiveGRN(po)}
+                      className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      <CheckCircle2 className="h-4 w-4" /> Receive GRN into Stock
+                    </button>
+                  ) : (
+                    <span className="rounded-lg bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Stock Received</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {activeTab === 'collections' && (
+          <div className="grid gap-6 md:grid-cols-2">
+            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
+              <h2 className="font-semibold text-slate-900">Record Retailer Collection</h2>
+              <select
+                value={payRetailerId}
+                onChange={(e) => setPayRetailerId(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+              >
+                {retailers.map((r) => (
+                  <option key={r.id} value={r.id}>{r.name} (Due: {formatINR(r.outstandingBalance)})</option>
                 ))}
+              </select>
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="number"
+                  min={1}
+                  value={payAmount}
+                  onChange={(e) => setPayAmount(Number(e.target.value))}
+                  className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold"
+                  placeholder="Amount (INR)"
+                />
+                <select
+                  value={payMode}
+                  onChange={(e) => setPayMode(e.target.value as PaymentMode)}
+                  className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                >
+                  <option value="UPI">UPI</option>
+                  <option value="CASH">Cash</option>
+                  <option value="BANK_TRANSFER">Bank (NEFT/IMPS)</option>
+                  <option value="CHEQUE">Cheque</option>
+                </select>
+              </div>
+              <input
+                type="text"
+                value={payRef}
+                onChange={(e) => setPayRef(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                placeholder="UTR / UPI Ref / Cheque No"
+              />
+              <button
+                onClick={handleRecordPayment}
+                className="w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
+              >
+                Record &amp; Reconcile Payment
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
+              <h2 className="font-semibold text-slate-900">Receivables Ageing Report</h2>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="rounded-xl bg-slate-50 p-3"><p className="text-slate-500">0–30 Days</p><p className="mt-1 text-base font-bold">{formatINR(ageing.bucket0to30)}</p></div>
+                <div className="rounded-xl bg-amber-50 p-3"><p className="text-amber-700">31–60 Days</p><p className="mt-1 text-base font-bold text-amber-800">{formatINR(ageing.bucket31to60)}</p></div>
+                <div className="rounded-xl bg-orange-50 p-3"><p className="text-orange-700">61–90 Days</p><p className="mt-1 text-base font-bold text-orange-800">{formatINR(ageing.bucket61to90)}</p></div>
+                <div className="rounded-xl bg-rose-50 p-3"><p className="text-rose-700">90+ Days</p><p className="mt-1 text-base font-bold text-rose-800">{formatINR(ageing.bucket90Plus)}</p></div>
               </div>
             </div>
           </div>
         )}
 
         {activeTab === 'inventory' && (
-          <div className="space-y-6">
+          <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-3">
               <input
                 type="text"
@@ -231,122 +532,94 @@ export default function App() {
                 <ScanBarcode className="h-4 w-4" /> Scan Barcode
               </button>
             </div>
-
-            <div className="rounded-2xl bg-white p-5 shadow-sm">
-              <h2 className="mb-3 font-semibold text-slate-900">Batch &amp; Expiry Ledger (FEFO Ready)</h2>
-              <div className="space-y-3">
-                {batches
-                  .filter((b) => {
-                    const sku = DEMO_PRODUCTS.find((p) => p.id === b.skuId);
-                    if (!searchQuery.trim()) return true;
-                    const q = searchQuery.toLowerCase();
-                    return sku?.name.toLowerCase().includes(q) || sku?.barcode.includes(q) || b.batchNumber.toLowerCase().includes(q);
-                  })
-                  .map((b) => {
-                    const sku = DEMO_PRODUCTS.find((p) => p.id === b.skuId);
-                    return (
-                      <div key={b.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-3">
-                        <div>
-                          <p className="font-medium text-slate-900">{sku?.name}</p>
-                          <p className="text-xs text-slate-500">
-                            Batch: <span className="font-mono">{b.batchNumber}</span> • Exp: {b.expiryDate} • HSN: {sku?.hsnCode} ({sku?.gstRate}% GST)
-                          </p>
-                          <p className="text-xs text-slate-600">
-                            MRP: {formatINR(b.mrp)} • Sell: {formatINR(b.sellingPrice)}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="rounded-lg bg-emerald-50 px-3 py-1 text-sm font-bold text-emerald-700">
-                            {b.qtyAvailable} {sku?.uom}
-                          </span>
-                          {hasPermission(user, 'adjust_stock') && (
-                            <>
-                              <button
-                                onClick={() => handleStockAdjustment(b.id, 10, 'Manual Stock Receipt')}
-                                className="rounded-lg bg-indigo-50 p-2 text-indigo-700 hover:bg-indigo-100"
-                                title="Add +10"
-                              >
-                                <Plus className="h-4 w-4" />
-                              </button>
-                              <button
-                                onClick={() => handleStockAdjustment(b.id, -5, 'Damage / Sample Write-off')}
-                                className="rounded-lg bg-rose-50 p-2 text-rose-700 hover:bg-rose-100"
-                                title="Deduct -5"
-                              >
-                                <ArrowRightLeft className="h-4 w-4" />
-                              </button>
-                            </>
-                          )}
-                        </div>
+            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
+              <h2 className="font-semibold text-slate-900">Batch &amp; Expiry Ledger (FEFO Ready)</h2>
+              {batches
+                .filter((b) => {
+                  const sku = DEMO_PRODUCTS.find((p) => p.id === b.skuId);
+                  if (!searchQuery.trim()) return true;
+                  const q = searchQuery.toLowerCase();
+                  return sku?.name.toLowerCase().includes(q) || sku?.barcode.includes(q) || b.batchNumber.toLowerCase().includes(q);
+                })
+                .map((b) => {
+                  const sku = DEMO_PRODUCTS.find((p) => p.id === b.skuId);
+                  return (
+                    <div key={b.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-3">
+                      <div>
+                        <p className="font-medium text-slate-900">{sku?.name}</p>
+                        <p className="text-xs text-slate-500">Batch: <span className="font-mono">{b.batchNumber}</span> • Exp: {b.expiryDate} • HSN: {sku?.hsnCode}</p>
                       </div>
-                    );
-                  })}
-              </div>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-lg bg-emerald-50 px-3 py-1 text-sm font-bold text-emerald-700">{b.qtyAvailable} {sku?.uom}</span>
+                        {hasPermission(user, 'adjust_stock') && (
+                          <>
+                            <button onClick={() => handleStockAdjustment(b.id, 10, 'Manual Receipt')} className="rounded-lg bg-indigo-50 p-2 text-indigo-700"><Plus className="h-4 w-4" /></button>
+                            <button onClick={() => handleStockAdjustment(b.id, -5, 'Damage Write-off')} className="rounded-lg bg-rose-50 p-2 text-rose-700"><ArrowRightLeft className="h-4 w-4" /></button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
             </div>
+          </div>
+        )}
 
-            <div className="rounded-2xl bg-indigo-50/70 p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-semibold text-indigo-950">FEFO Allocation Preview (FreshGlow Soap)</h3>
-                  <p className="text-xs text-indigo-700">Automatically picks earliest non-expired batch first</p>
+        {activeTab === 'masters' && (
+          <div className="grid gap-6 md:grid-cols-2">
+            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
+              <h2 className="font-semibold text-slate-900">Branches &amp; Warehouses</h2>
+              {DEMO_BRANCHES.map((b) => (
+                <div key={b.id} className="rounded-xl border border-slate-100 p-3 text-sm">
+                  <p className="font-medium">{b.name} ({b.code})</p>
+                  <p className="text-xs text-slate-500">{b.city} • State {b.stateCode}</p>
                 </div>
-                <input
-                  type="number"
-                  min={1}
-                  value={fefoQty}
-                  onChange={(e) => setFefoQty(Number(e.target.value))}
-                  className="w-24 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-sm font-semibold"
-                />
-              </div>
-              <div className="mt-3 space-y-1 text-xs text-indigo-900">
-                {fefoPreview.allocations.map((a) => (
-                  <div key={a.batchId}>
-                    • Batch <strong>{a.batchNumber}</strong> (Exp {a.expiryDate}): Allocate <strong>{a.allocatedQty}</strong> units
-                  </div>
-                ))}
-                {!fefoPreview.fulfilled && (
-                  <div className="font-semibold text-rose-700">Shortfall: {fefoPreview.shortfallQty} units</div>
-                )}
-              </div>
+              ))}
+            </div>
+            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
+              <h2 className="font-semibold text-slate-900">Retailers &amp; Credit Exposure</h2>
+              {retailers.map((r) => (
+                <div key={r.id} className="rounded-xl border border-slate-100 p-3 text-sm">
+                  <p className="font-medium">{r.name}</p>
+                  <p className="text-xs text-slate-500">Outstanding: {formatINR(r.outstandingBalance)} / Limit: {formatINR(r.creditLimit)}</p>
+                </div>
+              ))}
             </div>
           </div>
         )}
 
         {activeTab === 'audit' && (
-          <div className="rounded-2xl bg-white p-5 shadow-sm">
-            <h2 className="mb-3 font-semibold text-slate-900">Immutable Audit Trail</h2>
+          <div className="rounded-2xl bg-white p-5 shadow-sm space-y-2">
+            <h2 className="font-semibold text-slate-900">Immutable Audit Trail</h2>
             {!hasPermission(user, 'view_audit_logs') ? (
               <p className="text-sm text-rose-600">Access Denied: Only Distributor Owners &amp; Accountants can view audit logs.</p>
             ) : (
-              <div className="space-y-2">
-                {auditLogs.map((log) => (
-                  <div key={log.id} className="rounded-xl border border-slate-100 p-3 text-sm">
-                    <div className="flex justify-between">
-                      <span className="font-semibold text-slate-800">{log.action}</span>
-                      <span className="text-xs text-slate-400">{new Date(log.createdAt).toLocaleString('en-IN')}</span>
-                    </div>
-                    <p className="text-slate-600">{log.summary}</p>
-                    <p className="mt-1 text-xs text-slate-400">By {log.actorName} ({log.actorRole})</p>
+              auditLogs.map((log) => (
+                <div key={log.id} className="rounded-xl border border-slate-100 p-3 text-sm">
+                  <div className="flex justify-between">
+                    <span className="font-semibold text-slate-800">{log.action}</span>
+                    <span className="text-xs text-slate-400">{new Date(log.createdAt).toLocaleString('en-IN')}</span>
                   </div>
-                ))}
-              </div>
+                  <p className="text-slate-600">{log.summary}</p>
+                </div>
+              ))
             )}
           </div>
         )}
       </main>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 flex justify-around border-t border-slate-200 bg-white py-2 md:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-30 flex justify-around border-t border-slate-200 bg-white py-2 md:hidden print:hidden">
         {([
           ['dashboard', 'Home', LayoutDashboard],
-          ['masters', 'Masters', Building2],
-          ['inventory', 'Stock', Package],
-          ['audit', 'Audit', ShieldCheck]
+          ['billing', 'GST Bill', FileText],
+          ['procurement', 'GRN', ShoppingCart],
+          ['collections', 'Collect', IndianRupee],
+          ['inventory', 'Stock', Package]
         ] as const).map(([id, label, Icon]) => (
           <button
             key={id}
             onClick={() => setActiveTab(id)}
-            className={`flex flex-col items-center gap-1 px-3 py-1 text-xs ${
+            className={`flex flex-col items-center gap-1 px-2 py-1 text-xs ${
               activeTab === id ? 'font-semibold text-indigo-600' : 'text-slate-500'
             }`}
           >
