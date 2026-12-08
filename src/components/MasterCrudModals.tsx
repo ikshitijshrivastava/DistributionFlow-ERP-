@@ -1,0 +1,334 @@
+import React, { useState } from 'react';
+import { X } from 'lucide-react';
+import {
+  BranchWarehouse,
+  PrincipalCompany,
+  ProductSKU,
+  PurchaseOrder,
+  Retailer,
+  RetailerSegment
+} from '../types/domain';
+import { INDIAN_STATE_CODES, isValidGSTIN, isValidIndianMobile } from '../lib/indianFormat';
+
+export type CrudModalType = 'retailer' | 'product' | 'branch' | 'po';
+
+interface Props {
+  type: CrudModalType;
+  editingRetailer?: Retailer | null;
+  editingProduct?: ProductSKU | null;
+  editingBranch?: BranchWarehouse | null;
+  principals: PrincipalCompany[];
+  branches: BranchWarehouse[];
+  products: ProductSKU[];
+  onClose: () => void;
+  onSaveRetailer: (r: Retailer) => void;
+  onSaveProduct: (p: ProductSKU) => void;
+  onSaveBranch: (b: BranchWarehouse) => void;
+  onSavePO: (po: PurchaseOrder) => void;
+}
+
+export const MasterCrudModals: React.FC<Props> = ({
+  type,
+  editingRetailer,
+  editingProduct,
+  editingBranch,
+  principals,
+  branches,
+  products,
+  onClose,
+  onSaveRetailer,
+  onSaveProduct,
+  onSaveBranch,
+  onSavePO
+}) => {
+  const [error, setError] = useState<string | null>(null);
+
+  // Retailer state
+  const [rName, setRName] = useState(editingRetailer?.name ?? '');
+  const [rGstin, setRGstin] = useState(editingRetailer?.gstin ?? '');
+  const [rPhone, setRPhone] = useState(editingRetailer?.phone ?? '');
+  const [rAddress, setRAddress] = useState(editingRetailer?.address ?? '');
+  const [rCity, setRCity] = useState(editingRetailer?.city ?? 'Bengaluru');
+  const [rState, setRState] = useState(editingRetailer?.stateCode ?? '29');
+  const [rTerritory, setRTerritory] = useState(editingRetailer?.territory ?? 'BLR-East');
+  const [rSegment, setRSegment] = useState<RetailerSegment>(editingRetailer?.segment ?? 'B_REGULAR');
+  const [rCredit, setRCredit] = useState(editingRetailer?.creditLimit ?? 100000);
+
+  // Product SKU state
+  const [pCode, setPCode] = useState(editingProduct?.skuCode ?? '');
+  const [pBarcode, setPBarcode] = useState(editingProduct?.barcode ?? '');
+  const [pName, setPName] = useState(editingProduct?.name ?? '');
+  const [pBrand, setPBrand] = useState(editingProduct?.brand ?? '');
+  const [pCat, setPCat] = useState(editingProduct?.category ?? 'FMCG');
+  const [pPrincipal, setPPrincipal] = useState(editingProduct?.principalId ?? (principals[0]?.id ?? 'pr-01'));
+  const [pHsn, setPHsn] = useState(editingProduct?.hsnCode ?? '34011190');
+  const [pGst, setPGst] = useState(editingProduct?.gstRate ?? 18);
+  const [pUom, setPUom] = useState<ProductSKU['uom']>(editingProduct?.uom ?? 'BOX');
+  const [pMrp, setPMrp] = useState(editingProduct?.mrp ?? 200);
+  const [pPurchase, setPPurchase] = useState(editingProduct?.purchasePrice ?? 140);
+  const [pSell, setPSell] = useState(editingProduct?.sellingPrice ?? 165);
+  const [pReorder, setPReorder] = useState(editingProduct?.reorderLevel ?? 30);
+
+  // Branch state
+  const [bName, setBName] = useState(editingBranch?.name ?? '');
+  const [bCode, setBCode] = useState(editingBranch?.code ?? '');
+  const [bType, setBType] = useState<BranchWarehouse['type']>(editingBranch?.type ?? 'warehouse');
+  const [bCity, setBCity] = useState(editingBranch?.city ?? 'Bengaluru');
+  const [bState, setBState] = useState(editingBranch?.stateCode ?? '29');
+  const [bGstin, setBGstin] = useState(editingBranch?.gstin ?? '');
+
+  // PO state
+  const [poPrincipal, setPoPrincipal] = useState(principals[0]?.id ?? 'pr-01');
+  const [poWarehouse, setPoWarehouse] = useState(branches[0]?.id ?? 'br-blr-01');
+  const [poSku, setPoSku] = useState(products[0]?.id ?? 'sku-01');
+  const [poQty, setPoQty] = useState(50);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (type === 'retailer') {
+      if (rGstin.trim() && !isValidGSTIN(rGstin)) {
+        setError('Invalid 15-character Indian GSTIN format.');
+        return;
+      }
+      if (!isValidIndianMobile(rPhone)) {
+        setError('Enter a valid 10-digit Indian mobile number (starting with 6-9).');
+        return;
+      }
+      onSaveRetailer({
+        id: editingRetailer?.id ?? `ret-${Date.now()}`,
+        name: rName.trim(),
+        gstin: rGstin.trim() ? rGstin.trim().toUpperCase() : undefined,
+        phone: rPhone.trim(),
+        address: rAddress.trim(),
+        city: rCity.trim(),
+        stateCode: rState,
+        territory: rTerritory.trim(),
+        segment: rSegment,
+        creditLimit: Math.max(0, rCredit),
+        outstandingBalance: editingRetailer?.outstandingBalance ?? 0,
+        active: true
+      });
+      onClose();
+      return;
+    }
+
+    if (type === 'product') {
+      if (pHsn.trim().length < 4) {
+        setError('HSN code must be at least 4 digits.');
+        return;
+      }
+      onSaveProduct({
+        id: editingProduct?.id ?? `sku-${Date.now()}`,
+        skuCode: pCode.trim().toUpperCase(),
+        barcode: pBarcode.trim() || `890${Date.now().toString().slice(-10)}`,
+        name: pName.trim(),
+        brand: pBrand.trim(),
+        category: pCat.trim(),
+        principalId: pPrincipal,
+        hsnCode: pHsn.trim(),
+        gstRate: pGst,
+        cessRate: 0,
+        uom: pUom,
+        mrp: Math.max(1, pMrp),
+        purchasePrice: Math.max(1, pPurchase),
+        sellingPrice: Math.max(1, pSell),
+        reorderLevel: Math.max(1, pReorder),
+        active: true
+      });
+      onClose();
+      return;
+    }
+
+    if (type === 'branch') {
+      if (bGstin.trim() && !isValidGSTIN(bGstin)) {
+        setError('Invalid branch GSTIN format.');
+        return;
+      }
+      onSaveBranch({
+        id: editingBranch?.id ?? `br-${Date.now()}`,
+        name: bName.trim(),
+        code: bCode.trim().toUpperCase(),
+        type: bType,
+        city: bCity.trim(),
+        stateCode: bState,
+        gstin: bGstin.trim() ? bGstin.trim().toUpperCase() : undefined,
+        active: true
+      });
+      onClose();
+      return;
+    }
+
+    if (type === 'po') {
+      const sku = products.find((p) => p.id === poSku);
+      if (!sku) return;
+      const qty = Math.max(1, poQty);
+      const base = qty * sku.purchasePrice;
+      const totalWithGst = Math.round(base + (base * sku.gstRate) / 100);
+      onSavePO({
+        id: `po-${Date.now()}`,
+        poNumber: `PO/26-27/${String(Date.now()).slice(-3)}`,
+        principalId: poPrincipal,
+        warehouseId: poWarehouse,
+        orderDate: new Date().toISOString().slice(0, 10),
+        status: 'ORDERED',
+        lines: [{ skuId: sku.id, qtyOrdered: qty, purchasePrice: sku.purchasePrice, gstRate: sku.gstRate }],
+        totalAmount: totalWithGst
+      });
+      onClose();
+    }
+  };
+
+  const titles: Record<CrudModalType, string> = {
+    retailer: editingRetailer ? 'Edit Retailer' : 'Add New Retailer',
+    product: editingProduct ? 'Edit Product SKU' : 'Add New Product SKU',
+    branch: editingBranch ? 'Edit Branch / Warehouse' : 'Add New Branch / Warehouse',
+    po: 'Create Purchase Order (Principal)'
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" onClick={onClose}>
+      <div
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-base font-bold text-slate-900">{titles[type]}</h3>
+          <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {error && (
+          <div className="mb-4 rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-700">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+          {type === 'retailer' && (
+            <>
+              <input required value={rName} onChange={(e) => setRName(e.target.value)} placeholder="Retailer / Shop Name *" className="w-full rounded-xl border border-slate-200 px-3 py-2.5" />
+              <div className="grid grid-cols-2 gap-2.5">
+                <input required value={rPhone} onChange={(e) => setRPhone(e.target.value)} placeholder="10-Digit Mobile *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+                <input value={rGstin} onChange={(e) => setRGstin(e.target.value)} placeholder="GSTIN (Optional)" className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono" />
+              </div>
+              <input required value={rAddress} onChange={(e) => setRAddress(e.target.value)} placeholder="Street Address *" className="w-full rounded-xl border border-slate-200 px-3 py-2.5" />
+              <div className="grid grid-cols-2 gap-2.5">
+                <input required value={rCity} onChange={(e) => setRCity(e.target.value)} placeholder="City *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+                <select value={rState} onChange={(e) => setRState(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2.5">
+                  {Object.entries(INDIAN_STATE_CODES).map(([code, name]) => (
+                    <option key={code} value={code}>{code} - {name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <input required value={rTerritory} onChange={(e) => setRTerritory(e.target.value)} placeholder="Territory *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+                <select value={rSegment} onChange={(e) => setRSegment(e.target.value as RetailerSegment)} className="rounded-xl border border-slate-200 px-3 py-2.5">
+                  <option value="A_KEY">A - Key Account</option>
+                  <option value="B_REGULAR">B - Regular</option>
+                  <option value="C_SMALL">C - Small</option>
+                  <option value="WHOLESALE">Wholesale</option>
+                </select>
+                <input type="number" min={0} value={rCredit} onChange={(e) => setRCredit(Number(e.target.value))} placeholder="Credit Limit ₹" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+              </div>
+            </>
+          )}
+
+          {type === 'product' && (
+            <>
+              <input required value={pName} onChange={(e) => setPName(e.target.value)} placeholder="Product Name *" className="w-full rounded-xl border border-slate-200 px-3 py-2.5" />
+              <div className="grid grid-cols-2 gap-2.5">
+                <input required value={pCode} onChange={(e) => setPCode(e.target.value)} placeholder="SKU Code (e.g. HCG-09) *" className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono" />
+                <input value={pBarcode} onChange={(e) => setPBarcode(e.target.value)} placeholder="EAN-13 Barcode" className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono" />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <input required value={pBrand} onChange={(e) => setPBrand(e.target.value)} placeholder="Brand *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+                <input required value={pCat} onChange={(e) => setPCat(e.target.value)} placeholder="Category *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <input required value={pHsn} onChange={(e) => setPHsn(e.target.value)} placeholder="HSN Code *" className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono" />
+                <select value={pGst} onChange={(e) => setPGst(Number(e.target.value))} className="rounded-xl border border-slate-200 px-3 py-2.5">
+                  <option value={0}>0% GST</option>
+                  <option value={5}>5% GST</option>
+                  <option value={12}>12% GST</option>
+                  <option value={18}>18% GST</option>
+                  <option value={28}>28% GST</option>
+                </select>
+                <select value={pUom} onChange={(e) => setPUom(e.target.value as ProductSKU['uom'])} className="rounded-xl border border-slate-200 px-3 py-2.5">
+                  <option value="PCS">PCS</option>
+                  <option value="BOX">BOX</option>
+                  <option value="CASE">CASE</option>
+                  <option value="KG">KG</option>
+                  <option value="LTR">LTR</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                <div><label className="text-[10px] text-slate-500">MRP ₹</label><input type="number" min={1} value={pMrp} onChange={(e) => setPMrp(Number(e.target.value))} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>
+                <div><label className="text-[10px] text-slate-500">Buy ₹</label><input type="number" min={1} value={pPurchase} onChange={(e) => setPPurchase(Number(e.target.value))} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>
+                <div><label className="text-[10px] text-slate-500">Sell ₹</label><input type="number" min={1} value={pSell} onChange={(e) => setPSell(Number(e.target.value))} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>
+                <div><label className="text-[10px] text-slate-500">Reorder</label><input type="number" min={1} value={pReorder} onChange={(e) => setPReorder(Number(e.target.value))} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>
+              </div>
+              <select value={pPrincipal} onChange={(e) => setPPrincipal(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5">
+                {principals.map((pr) => (
+                  <option key={pr.id} value={pr.id}>Principal: {pr.name}</option>
+                ))}
+              </select>
+            </>
+          )}
+
+          {type === 'branch' && (
+            <>
+              <input required value={bName} onChange={(e) => setBName(e.target.value)} placeholder="Branch / Warehouse Name *" className="w-full rounded-xl border border-slate-200 px-3 py-2.5" />
+              <div className="grid grid-cols-2 gap-2.5">
+                <input required value={bCode} onChange={(e) => setBCode(e.target.value)} placeholder="Code (e.g. BLR-03) *" className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono" />
+                <select value={bType} onChange={(e) => setBType(e.target.value as BranchWarehouse['type'])} className="rounded-xl border border-slate-200 px-3 py-2.5">
+                  <option value="warehouse">Warehouse</option>
+                  <option value="branch">Branch</option>
+                  <option value="both">Both</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <input required value={bCity} onChange={(e) => setBCity(e.target.value)} placeholder="City *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+                <select value={bState} onChange={(e) => setBState(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2.5">
+                  {Object.entries(INDIAN_STATE_CODES).map(([code, name]) => (
+                    <option key={code} value={code}>{code} - {name}</option>
+                  ))}
+                </select>
+              </div>
+              <input value={bGstin} onChange={(e) => setBGstin(e.target.value)} placeholder="Branch GSTIN (Optional)" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 font-mono" />
+            </>
+          )}
+
+          {type === 'po' && (
+            <>
+              <select value={poPrincipal} onChange={(e) => setPoPrincipal(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5">
+                {principals.map((pr) => (
+                  <option key={pr.id} value={pr.id}>Principal: {pr.name}</option>
+                ))}
+              </select>
+              <select value={poWarehouse} onChange={(e) => setPoWarehouse(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5">
+                {branches.map((br) => (
+                  <option key={br.id} value={br.id}>Target Warehouse: {br.name}</option>
+                ))}
+              </select>
+              <div className="grid grid-cols-3 gap-2.5">
+                <select value={poSku} onChange={(e) => setPoSku(e.target.value)} className="col-span-2 rounded-xl border border-slate-200 px-3 py-2.5">
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} (₹{p.purchasePrice})</option>
+                  ))}
+                </select>
+                <input type="number" min={1} value={poQty} onChange={(e) => setPoQty(Number(e.target.value))} placeholder="Order Qty" className="rounded-xl border border-slate-200 px-3 py-2.5 font-semibold" />
+              </div>
+            </>
+          )}
+
+          <button type="submit" className="w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white hover:bg-indigo-700">
+            Save Record
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+};

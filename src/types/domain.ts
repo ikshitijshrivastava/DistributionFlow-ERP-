@@ -206,6 +206,8 @@ export interface GSTInvoice {
   retailerId: string;
   retailerName: string;
   retailerGstin?: string;
+  sellerName?: string;
+  sellerGstin?: string;
   sellerStateCode: string;
   buyerStateCode: string;
   supplyType: 'INTRA_STATE' | 'INTER_STATE';
@@ -307,6 +309,7 @@ export interface DeliveryAssignment {
   invoiceAmount: number;
   status: DeliveryStatus;
   podReceiverName?: string;
+  podSignatureDataUrl?: string;
   failureReason?: string;
   cashCollected: number;
   updatedAt: string;
