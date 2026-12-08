@@ -18,18 +18,18 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Auto-backup & Extract ZIP if uploaded
+      - name: Auto-backup & Extract Latest ZIP if uploaded
         run: |
-          ZIP_FILE=$(ls distributionflow-erp-phase*.zip 2>/dev/null | head -n 1 || true)
+          ZIP_FILE=$(ls -t distributionflow-erp-phase*.zip 2>/dev/null | head -n 1 || true)
           if [ -n "$ZIP_FILE" ]; then
-            echo "Found uploaded package: $ZIP_FILE"
+            echo "Found latest uploaded package: $ZIP_FILE"
             BACKUP_BRANCH="backup/pre-$(date +%Y%m%d-%H%M%S)"
             git config user.name "DistributionFlow-ERP Bot"
             git config user.email "bot@distributionflow-erp.local"
             git branch "$BACKUP_BRANCH" || true
             git push origin "$BACKUP_BRANCH" || true
             unzip -o "$ZIP_FILE" -x ".github/workflows/*" -d .
-            rm -f "$ZIP_FILE"
+            rm -f distributionflow-erp-phase*.zip
             git add -A
             git commit -m "chore: auto-extract $ZIP_FILE (backup: $BACKUP_BRANCH)" || true
             git push origin main || true
@@ -57,7 +57,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phase2-test-report
+          name: phase3-test-report
           path: test-report.json
           if-no-files-found: ignore
 
