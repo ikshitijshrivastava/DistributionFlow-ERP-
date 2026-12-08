@@ -251,3 +251,63 @@ export interface PaymentReceipt {
   date: string;
   collectedBy: string;
 }
+
+// ===== PHASE 3: SALES FORCE AUTOMATION (SFA) & DELIVERY =====
+
+export type VisitStatus = 'PLANNED' | 'CHECKED_IN' | 'ORDER_BOOKED' | 'NO_ORDER';
+
+export interface FieldVisit {
+  id: string;
+  retailerId: string;
+  retailerName: string;
+  territory: string;
+  salespersonUid: string;
+  date: string;
+  status: VisitStatus;
+  gpsConsent: boolean;
+  lat?: number;
+  lng?: number;
+  checkInTime?: string;
+  orderAmount?: number;
+  notes?: string;
+}
+
+export interface SalesTarget {
+  id: string;
+  salespersonUid: string;
+  salespersonName: string;
+  month: string; // YYYY-MM
+  targetAmount: number;
+  achievedAmount: number;
+  baseIncentivePercent: number;
+}
+
+export interface OfflineOrderItem {
+  id: string;
+  retailerId: string;
+  retailerName: string;
+  skuId: string;
+  skuName: string;
+  qty: number;
+  estimatedTotal: number;
+  createdAt: string;
+  synced: boolean;
+}
+
+export type DeliveryStatus = 'DISPATCHED' | 'DELIVERED' | 'PARTIAL' | 'FAILED';
+
+export interface DeliveryAssignment {
+  id: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  retailerId: string;
+  retailerName: string;
+  routeName: string;
+  assignedTo: string;
+  invoiceAmount: number;
+  status: DeliveryStatus;
+  podReceiverName?: string;
+  failureReason?: string;
+  cashCollected: number;
+  updatedAt: string;
+}

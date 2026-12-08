@@ -1,6 +1,6 @@
 import {
   BranchWarehouse, PrincipalCompany, Retailer, ProductSKU,
-  InventoryBatch, AuditLog, TradeScheme, PurchaseOrder, GSTInvoice, PaymentReceipt
+  InventoryBatch, AuditLog, TradeScheme, PurchaseOrder, GSTInvoice, PaymentReceipt, FieldVisit, SalesTarget, DeliveryAssignment
 } from '../types/domain';
 
 export const DEMO_BRANCHES: BranchWarehouse[] = [
@@ -79,4 +79,64 @@ export const DEMO_PAYMENTS: PaymentReceipt[] = [];
 
 export const DEMO_AUDIT_LOGS: AuditLog[] = [
   { id: 'aud-01', actorUid: 'demo-owner', actorName: 'Anand Sharma', actorRole: 'distributor_owner', action: 'SYSTEM_INIT', entityType: 'tenant', entityId: 'demo-tenant', summary: 'Initialized Phase 2: Procurement, GST Billing & Collections', createdAt: new Date().toISOString() }
+];
+
+export const DEMO_VISITS: FieldVisit[] = [
+  {
+    id: 'vis-01',
+    retailerId: 'ret-01',
+    retailerName: 'Sri Venkateshwara Super Mart',
+    territory: 'BLR-East',
+    salespersonUid: 'demo-sales_rep',
+    date: '2026-12-08',
+    status: 'PLANNED',
+    gpsConsent: false
+  },
+  {
+    id: 'vis-02',
+    retailerId: 'ret-02',
+    retailerName: 'Lakshmi Kirana & General Stores',
+    territory: 'BLR-South',
+    salespersonUid: 'demo-sales_rep',
+    date: '2026-12-08',
+    status: 'PLANNED',
+    gpsConsent: false
+  }
+];
+
+export const DEMO_TARGETS: SalesTarget[] = [
+  {
+    id: 'tgt-01',
+    salespersonUid: 'demo-sales_rep',
+    salespersonName: 'Karthik Rao (BLR-East)',
+    month: '2026-12',
+    targetAmount: 250000,
+    achievedAmount: 215000,
+    baseIncentivePercent: 1.5
+  },
+  {
+    id: 'tgt-02',
+    salespersonUid: 'rep-02',
+    salespersonName: 'Meena Kumari (BLR-South)',
+    month: '2026-12',
+    targetAmount: 180000,
+    achievedAmount: 192000,
+    baseIncentivePercent: 1.5
+  }
+];
+
+export const DEMO_DELIVERIES: DeliveryAssignment[] = [
+  {
+    id: 'del-01',
+    invoiceId: 'inv-01',
+    invoiceNumber: 'INV/26-27/001',
+    retailerId: 'ret-01',
+    retailerName: 'Sri Venkateshwara Super Mart',
+    routeName: 'Indiranagar Morning Van',
+    assignedTo: 'Ramesh (Delivery Exec)',
+    invoiceAmount: 14800,
+    status: 'DISPATCHED',
+    cashCollected: 0,
+    updatedAt: '2026-12-08T09:00:00.000Z'
+  }
 ];

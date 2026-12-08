@@ -101,6 +101,24 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+
+      match /visits/{visitId} {
+        allow read: if isTenantMember(tenantId);
+        allow create, update: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep']);
+        allow delete: if false;
+      }
+
+      match /targets/{targetId} {
+        allow read: if isTenantMember(tenantId);
+        allow write: if hasRole(tenantId, ['distributor_owner', 'sales_manager']);
+      }
+
+      match /deliveries/{deliveryId} {
+        allow read: if isTenantMember(tenantId);
+        allow create, update: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'warehouse_manager', 'delivery_exec']);
+        allow delete: if false;
+      }
+
       match /audit_logs/{logId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']);
         allow create: if isTenantMember(tenantId);

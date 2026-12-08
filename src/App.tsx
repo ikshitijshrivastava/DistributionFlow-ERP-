@@ -2,17 +2,17 @@ import React, { useState } from 'react';
 import {
   LayoutDashboard, Building2, Package, ShieldCheck, LogOut,
   ScanBarcode, AlertTriangle, Plus, ArrowRightLeft,
-  FileText, ShoppingCart, IndianRupee, CheckCircle2, Printer
+  FileText, ShoppingCart, IndianRupee, CheckCircle2, Printer, MapPin, Truck
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
   UserRole, InventoryBatch, AuditLog, Retailer,
-  PurchaseOrder, GSTInvoice, PaymentMode, PaymentReceipt
+  PurchaseOrder, GSTInvoice, PaymentMode, PaymentReceipt, FieldVisit, DeliveryAssignment
 } from './types/domain';
 import {
   DEMO_BRANCHES, DEMO_PRINCIPALS, DEMO_RETAILERS,
   DEMO_PRODUCTS, DEMO_BATCHES, DEMO_AUDIT_LOGS,
-  DEMO_SCHEMES, DEMO_PURCHASE_ORDERS, DEMO_INVOICES, DEMO_PAYMENTS
+  DEMO_SCHEMES, DEMO_PURCHASE_ORDERS, DEMO_INVOICES, DEMO_PAYMENTS, DEMO_VISITS, DEMO_TARGETS, DEMO_DELIVERIES
 } from './data/demoData';
 import { formatINR, getIndianFinancialYear } from './lib/indianFormat';
 import { allocateStockFEFO, getNearExpiryBatches, getReorderSuggestions } from './lib/fefoEngine';
@@ -20,17 +20,21 @@ import { calculateGSTInvoice } from './lib/gstEngine';
 import { checkRetailerCreditLimit, calculateAgeingBuckets, applyPaymentToInvoices } from './lib/orderToCashEngine';
 import { hasPermission } from './lib/rbac';
 import { BarcodeScannerModal } from './components/BarcodeScannerModal';
+import { LoginScreen } from './components/LoginScreen';
+import { SfaDeliveryPanel } from './components/SfaDeliveryPanel';
 
-type Tab = 'dashboard' | 'billing' | 'procurement' | 'collections' | 'inventory' | 'masters' | 'audit';
+type Tab = 'dashboard' | 'sfa' | 'delivery' | 'billing' | 'procurement' | 'collections' | 'inventory' | 'masters' | 'audit';
 
 export default function App() {
-  const { user, loginDemo, switchDemoRole, logout } = useAuth();
+  const { user, loading, switchDemoRole, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [retailers, setRetailers] = useState<Retailer[]>(DEMO_RETAILERS);
   const [batches, setBatches] = useState<InventoryBatch[]>(DEMO_BATCHES);
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>(DEMO_PURCHASE_ORDERS);
   const [invoices, setInvoices] = useState<GSTInvoice[]>(DEMO_INVOICES);
   const [payments, setPayments] = useState<PaymentReceipt[]>(DEMO_PAYMENTS);
+  const [visits, setVisits] = useState<FieldVisit[]>(DEMO_VISITS);
+  const [deliveries, setDeliveries] = useState<DeliveryAssignment[]>(DEMO_DELIVERIES);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(DEMO_AUDIT_LOGS);
   const [showScanner, setShowScanner] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -47,28 +51,16 @@ export default function App() {
   const [payMode, setPayMode] = useState<PaymentMode>('UPI');
   const [payRef, setPayRef] = useState<string>('UPI-434299102');
 
-  if (!user) {
+  if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-900 p-4">
-        <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-2xl">
-          <div className="mb-6">
-            <span className="inline-block rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700">
-              Phase 2 • Indian DMS + GST Billing
-            </span>
-            <h1 className="mt-3 text-2xl font-bold text-slate-900">DistributionFlow-ERP</h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Multi-tenant Distribution Management with FEFO Inventory, Schemes, GST Invoicing &amp; Collections.
-            </p>
-          </div>
-          <button
-            onClick={() => loginDemo('distributor_owner')}
-            className="w-full rounded-xl bg-indigo-600 py-3.5 font-semibold text-white shadow-sm hover:bg-indigo-700"
-          >
-            Enter Distributor Workspace (Demo Mode)
-          </button>
-        </div>
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-300">
+        Loading DistributionFlow-ERP...
       </div>
     );
+  }
+
+  if (!user) {
+    return <LoginScreen />;
   }
 
   const pushAudit = (action: string, entityType: string, entityId: string, summary: string) => {
@@ -260,6 +252,8 @@ export default function App() {
         <div className="mb-6 hidden flex-wrap gap-2 md:flex print:hidden">
           {([
             ['dashboard', 'Dashboard', LayoutDashboard],
+            ['sfa', 'Field Sales (SFA)', MapPin],
+            ['delivery', 'Delivery & POD', Truck],
             ['billing', 'GST Billing & Schemes', FileText],
             ['procurement', 'Purchase & GRN', ShoppingCart],
             ['collections', 'Collections & Ageing', IndianRupee],
@@ -322,6 +316,22 @@ export default function App() {
               </div>
             )}
           </div>
+        )}
+
+        {(activeTab === 'sfa' || activeTab === 'delivery') && (
+          <SfaDeliveryPanel
+            mode={activeTab}
+            user={user}
+            retailers={retailers}
+            products={DEMO_PRODUCTS}
+            visits={visits}
+            setVisits={setVisits}
+            targets={DEMO_TARGETS}
+            deliveries={deliveries}
+            setDeliveries={setDeliveries}
+            onAudit={pushAudit}
+            onNotify={(msg) => setStatusBanner(msg)}
+          />
         )}
 
         {activeTab === 'billing' && (
@@ -612,7 +622,8 @@ export default function App() {
         {([
           ['dashboard', 'Home', LayoutDashboard],
           ['billing', 'GST Bill', FileText],
-          ['procurement', 'GRN', ShoppingCart],
+          ['sfa', 'SFA', MapPin],
+          ['delivery', 'Deliver', Truck],
           ['collections', 'Collect', IndianRupee],
           ['inventory', 'Stock', Package]
         ] as const).map(([id, label, Icon]) => (
