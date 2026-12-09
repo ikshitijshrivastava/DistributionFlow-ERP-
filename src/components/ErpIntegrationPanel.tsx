@@ -26,7 +26,12 @@ import {
   buildGstr1Summary
 } from '../lib/enterpriseOpsEngine';
 import { formatINR } from '../lib/indianFormat';
-import { buildEWayBillJson, EWAY_BILL_THRESHOLD_INR, isEWayBillRequired, isValidIndianVehicleNumber } from '../lib/bulkOpsEngine';
+import {
+  buildEWayBillJson,
+  EWAY_BILL_THRESHOLD_INR,
+  isEWayBillRequired,
+  isValidIndianVehicleNumber
+} from '../lib/bulkOpsEngine';
 import { hasPermission } from '../lib/rbac';
 
 interface Props {
@@ -55,35 +60,7 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
   const [ewayToPin, setEwayToPin] = useState<string>('560038');
 
   if (!hasPermission(user, 'manage_erp_integrations')) {
-    const handleEWayBillExport = () => {
-    const inv = invoices.find((i) => i.id === (ewayInvoiceId || invoices[0]?.id));
-    if (!inv) {
-      onNotify('Select a GST Invoice first to generate an E-Way Bill JSON.');
-      return;
-    }
-    if (ewayMode === '1' && !isValidIndianVehicleNumber(ewayVehicleNo)) {
-      onNotify('Invalid Indian Vehicle Number (expected e.g. KA01AB1234 or 22BH1234AA).');
-      return;
-    }
-    const payload = buildEWayBillJson(inv, companySettings, {
-      transMode: ewayMode,
-      transDistanceKm: ewayDistance,
-      transporterName: ewayTransporter,
-      transporterId: ewayTransporterId,
-      vehicleNo: ewayVehicleNo,
-      fromPincode: companySettings.pincode || '560058',
-      toPincode: ewayToPin || '560001'
-    });
-    downloadFile(
-      `NIC-EWayBill-${inv.invoiceNumber.replace(/[^a-zA-Z0-9]+/g, '-')}.json`,
-      JSON.stringify(payload, null, 2),
-      'application/json'
-    );
-    recordLog('NIC_EINVOICE', 'EXPORT', 1);
-    onNotify(`Exported NIC E-Way Bill (v1.03) JSON for ${inv.invoiceNumber} (Vehicle: ${ewayVehicleNo.toUpperCase()}).`);
-  };
-
-  return (
+    return (
       <div className="rounded-2xl bg-white p-6 text-sm text-rose-600 shadow-sm">
         Access Denied: ERP &amp; GST Compliance tools require <strong>Owner / Admin</strong> or <strong>Accountant</strong> role.
       </div>
@@ -174,6 +151,34 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
       onNotify(`Downloaded Complete GSTR-1 JSON return for period ${filingPeriod}.`);
     }
     recordLog('NIC_EINVOICE', 'EXPORT', invoices.length + creditNotes.length);
+  };
+
+  const handleEWayBillExport = () => {
+    const inv = invoices.find((i) => i.id === (ewayInvoiceId || invoices[0]?.id));
+    if (!inv) {
+      onNotify('Select a GST Invoice first to generate an E-Way Bill JSON.');
+      return;
+    }
+    if (ewayMode === '1' && !isValidIndianVehicleNumber(ewayVehicleNo)) {
+      onNotify('Invalid Indian Vehicle Number (expected e.g. KA01AB1234 or 22BH1234AA).');
+      return;
+    }
+    const payload = buildEWayBillJson(inv, companySettings, {
+      transMode: ewayMode,
+      transDistanceKm: ewayDistance,
+      transporterName: ewayTransporter,
+      transporterId: ewayTransporterId,
+      vehicleNo: ewayVehicleNo,
+      fromPincode: companySettings.pincode || '560058',
+      toPincode: ewayToPin || '560001'
+    });
+    downloadFile(
+      `NIC-EWayBill-${inv.invoiceNumber.replace(/[^a-zA-Z0-9]+/g, '-')}.json`,
+      JSON.stringify(payload, null, 2),
+      'application/json'
+    );
+    recordLog('NIC_EINVOICE', 'EXPORT', 1);
+    onNotify(`Exported NIC E-Way Bill (v1.03) JSON for ${inv.invoiceNumber} (Vehicle: ${ewayVehicleNo.toUpperCase()}).`);
   };
 
   return (
