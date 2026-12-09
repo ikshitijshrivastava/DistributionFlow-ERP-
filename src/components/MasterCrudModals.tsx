@@ -10,13 +10,14 @@ import {
 } from '../types/domain';
 import { INDIAN_STATE_CODES, isValidGSTIN, isValidIndianMobile } from '../lib/indianFormat';
 
-export type CrudModalType = 'retailer' | 'product' | 'branch' | 'po';
+export type CrudModalType = 'retailer' | 'product' | 'branch' | 'principal' | 'po';
 
 interface Props {
   type: CrudModalType;
   editingRetailer?: Retailer | null;
   editingProduct?: ProductSKU | null;
   editingBranch?: BranchWarehouse | null;
+  editingPrincipal?: PrincipalCompany | null;
   principals: PrincipalCompany[];
   branches: BranchWarehouse[];
   products: ProductSKU[];
@@ -24,6 +25,7 @@ interface Props {
   onSaveRetailer: (r: Retailer) => void;
   onSaveProduct: (p: ProductSKU) => void;
   onSaveBranch: (b: BranchWarehouse) => void;
+  onSavePrincipal: (pr: PrincipalCompany) => void;
   onSavePO: (po: PurchaseOrder) => void;
 }
 
@@ -32,6 +34,7 @@ export const MasterCrudModals: React.FC<Props> = ({
   editingRetailer,
   editingProduct,
   editingBranch,
+  editingPrincipal,
   principals,
   branches,
   products,
@@ -39,6 +42,7 @@ export const MasterCrudModals: React.FC<Props> = ({
   onSaveRetailer,
   onSaveProduct,
   onSaveBranch,
+  onSavePrincipal,
   onSavePO
 }) => {
   const [error, setError] = useState<string | null>(null);
@@ -77,10 +81,18 @@ export const MasterCrudModals: React.FC<Props> = ({
   const [bState, setBState] = useState(editingBranch?.stateCode ?? '29');
   const [bGstin, setBGstin] = useState(editingBranch?.gstin ?? '');
 
+  // Principal Company state
+  const [prName, setPrName] = useState(editingPrincipal?.name ?? '');
+  const [prGstin, setPrGstin] = useState(editingPrincipal?.gstin ?? '');
+  const [prState, setPrState] = useState(editingPrincipal?.stateCode ?? '27');
+  const [prContact, setPrContact] = useState(editingPrincipal?.contactName ?? '');
+  const [prPhone, setPrPhone] = useState(editingPrincipal?.phone ?? '');
+  const [prTerms, setPrTerms] = useState(editingPrincipal?.paymentTermsDays ?? 21);
+
   // PO state
-  const [poPrincipal, setPoPrincipal] = useState(principals[0]?.id ?? 'pr-01');
-  const [poWarehouse, setPoWarehouse] = useState(branches[0]?.id ?? 'br-blr-01');
-  const [poSku, setPoSku] = useState(products[0]?.id ?? 'sku-01');
+  const [poPrincipal, setPoPrincipal] = useState(principals[0]?.id ?? '');
+  const [poWarehouse, setPoWarehouse] = useState(branches[0]?.id ?? '');
+  const [poSku, setPoSku] = useState(products[0]?.id ?? '');
   const [poQty, setPoQty] = useState(50);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -126,7 +138,7 @@ export const MasterCrudModals: React.FC<Props> = ({
         name: pName.trim(),
         brand: pBrand.trim(),
         category: pCat.trim(),
-        principalId: pPrincipal,
+        principalId: pPrincipal || (principals[0]?.id ?? 'pr-01'),
         hsnCode: pHsn.trim(),
         gstRate: pGst,
         cessRate: 0,
@@ -160,20 +172,46 @@ export const MasterCrudModals: React.FC<Props> = ({
       return;
     }
 
+    if (type === 'principal') {
+      if (!isValidGSTIN(prGstin)) {
+        setError('Principal Company requires a valid 15-character Indian GSTIN.');
+        return;
+      }
+      if (!isValidIndianMobile(prPhone)) {
+        setError('Enter a valid 10-digit Indian mobile number for the Principal contact.');
+        return;
+      }
+      const cleanGstin = prGstin.trim().toUpperCase();
+      onSavePrincipal({
+        id: editingPrincipal?.id ?? `pr-${Date.now()}`,
+        name: prName.trim(),
+        gstin: cleanGstin,
+        stateCode: prState || cleanGstin.slice(0, 2),
+        contactName: prContact.trim(),
+        phone: prPhone.trim(),
+        paymentTermsDays: Math.max(0, prTerms),
+        active: true
+      });
+      onClose();
+      return;
+    }
+
     if (type === 'po') {
       const sku = products.find((p) => p.id === (poSku || products[0]?.id));
       if (!sku) {
         setError('Please add at least one Product SKU in Masters before creating a Purchase Order.');
         return;
       }
+      const activePrincipal = poPrincipal || principals[0]?.id || 'pr-01';
+      const activeWarehouse = poWarehouse || branches[0]?.id || 'br-hq-01';
       const qty = Math.max(1, poQty);
       const base = qty * sku.purchasePrice;
       const totalWithGst = Math.round(base + (base * sku.gstRate) / 100);
       onSavePO({
         id: `po-${Date.now()}`,
         poNumber: `PO/26-27/${String(Date.now()).slice(-3)}`,
-        principalId: poPrincipal,
-        warehouseId: poWarehouse,
+        principalId: activePrincipal,
+        warehouseId: activeWarehouse,
         orderDate: new Date().toISOString().slice(0, 10),
         status: 'ORDERED',
         lines: [{ skuId: sku.id, qtyOrdered: qty, purchasePrice: sku.purchasePrice, gstRate: sku.gstRate }],
@@ -187,6 +225,7 @@ export const MasterCrudModals: React.FC<Props> = ({
     retailer: editingRetailer ? 'Edit Retailer' : 'Add New Retailer',
     product: editingProduct ? 'Edit Product SKU' : 'Add New Product SKU',
     branch: editingBranch ? 'Edit Branch / Warehouse' : 'Add New Branch / Warehouse',
+    principal: editingPrincipal ? 'Edit Principal / Supplier' : 'Add New Principal / Supplier',
     po: 'Create Purchase Order (Principal)'
   };
 
@@ -273,11 +312,13 @@ export const MasterCrudModals: React.FC<Props> = ({
                 <div><label className="text-[10px] text-slate-500">Sell ₹</label><input type="number" min={1} value={pSell} onChange={(e) => setPSell(Number(e.target.value))} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>
                 <div><label className="text-[10px] text-slate-500">Reorder</label><input type="number" min={1} value={pReorder} onChange={(e) => setPReorder(Number(e.target.value))} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>
               </div>
-              <select value={pPrincipal} onChange={(e) => setPPrincipal(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5">
-                {principals.map((pr) => (
-                  <option key={pr.id} value={pr.id}>Principal: {pr.name}</option>
-                ))}
-              </select>
+              {principals.length > 0 && (
+                <select value={pPrincipal} onChange={(e) => setPPrincipal(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5">
+                  {principals.map((pr) => (
+                    <option key={pr.id} value={pr.id}>Principal: {pr.name}</option>
+                  ))}
+                </select>
+              )}
             </>
           )}
 
@@ -304,20 +345,46 @@ export const MasterCrudModals: React.FC<Props> = ({
             </>
           )}
 
+          {type === 'principal' && (
+            <>
+              <input required value={prName} onChange={(e) => setPrName(e.target.value)} placeholder="Principal / Manufacturer Legal Name *" className="w-full rounded-xl border border-slate-200 px-3 py-2.5" />
+              <div className="grid grid-cols-2 gap-2.5">
+                <input required value={prGstin} onChange={(e) => setPrGstin(e.target.value.toUpperCase())} placeholder="15-Digit GSTIN *" className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono uppercase" />
+                <select value={prState} onChange={(e) => setPrState(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2.5">
+                  {Object.entries(INDIAN_STATE_CODES).map(([code, name]) => (
+                    <option key={code} value={code}>{code} - {name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <input required value={prContact} onChange={(e) => setPrContact(e.target.value)} placeholder="Key Account Manager Name *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+                <input required value={prPhone} onChange={(e) => setPrPhone(e.target.value)} placeholder="10-Digit Mobile *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] text-slate-500">Supplier Credit Payment Terms (Days)</label>
+                <input type="number" min={0} value={prTerms} onChange={(e) => setPrTerms(Number(e.target.value))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 font-semibold" />
+              </div>
+            </>
+          )}
+
           {type === 'po' && (
             <>
-              <select value={poPrincipal} onChange={(e) => setPoPrincipal(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5">
-                {principals.map((pr) => (
-                  <option key={pr.id} value={pr.id}>Principal: {pr.name}</option>
-                ))}
+              <select value={poPrincipal || principals[0]?.id || ''} onChange={(e) => setPoPrincipal(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5">
+                {principals.length > 0 ? (
+                  principals.map((pr) => (
+                    <option key={pr.id} value={pr.id}>Principal: {pr.name}</option>
+                  ))
+                ) : (
+                  <option value="pr-01">Default Supplier</option>
+                )}
               </select>
-              <select value={poWarehouse} onChange={(e) => setPoWarehouse(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5">
+              <select value={poWarehouse || branches[0]?.id || ''} onChange={(e) => setPoWarehouse(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5">
                 {branches.map((br) => (
                   <option key={br.id} value={br.id}>Target Warehouse: {br.name}</option>
                 ))}
               </select>
               <div className="grid grid-cols-3 gap-2.5">
-                <select value={poSku} onChange={(e) => setPoSku(e.target.value)} className="col-span-2 rounded-xl border border-slate-200 px-3 py-2.5">
+                <select value={poSku || products[0]?.id || ''} onChange={(e) => setPoSku(e.target.value)} className="col-span-2 rounded-xl border border-slate-200 px-3 py-2.5">
                   {products.map((p) => (
                     <option key={p.id} value={p.id}>{p.name} (₹{p.purchasePrice})</option>
                   ))}

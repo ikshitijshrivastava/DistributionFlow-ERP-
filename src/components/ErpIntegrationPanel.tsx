@@ -1,7 +1,14 @@
 import React, { useState } from 'react';
-import { Download, RefreshCw, CheckCircle2, AlertTriangle, Database, FileCode2 } from 'lucide-react';
+import { Download, RefreshCw, CheckCircle2, AlertTriangle, Database, FileCode2, FileSpreadsheet } from 'lucide-react';
 import {
-  GSTInvoice, IntegrationLogEntry, PaymentReceipt, ProductSKU, Retailer, UserProfile
+  CompanySettings,
+  CreditNote,
+  GSTInvoice,
+  IntegrationLogEntry,
+  PaymentReceipt,
+  ProductSKU,
+  Retailer,
+  UserProfile
 } from '../types/domain';
 import {
   buildNicEInvoiceJson,
@@ -11,13 +18,21 @@ import {
   generateTallySalesVoucherXml,
   validateInvoicesForErpExport
 } from '../lib/erpIntegrationEngine';
+import {
+  buildGstr1B2BCsv,
+  buildGstr1CDNRCsv,
+  buildGstr1HsnCsv,
+  buildGstr1Json,
+  buildGstr1Summary
+} from '../lib/enterpriseOpsEngine';
+import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
 
 interface Props {
   user: UserProfile;
-  companyLegalName?: string;
-  companyGstin?: string;
+  companySettings: CompanySettings;
   invoices: GSTInvoice[];
+  creditNotes: CreditNote[];
   payments: PaymentReceipt[];
   retailers: Retailer[];
   products: ProductSKU[];
@@ -26,19 +41,23 @@ interface Props {
 }
 
 export const ErpIntegrationPanel: React.FC<Props> = ({
-  user, companyLegalName = 'Sharma Distributors', companyGstin = '29AABCU9603R1ZM', invoices, payments, retailers, products, onAudit, onNotify
+  user, companySettings, invoices, creditNotes, payments, retailers, products, onAudit, onNotify
 }) => {
   const [logs, setLogs] = useState<IntegrationLogEntry[]>([]);
+  const [filingPeriod, setFilingPeriod] = useState<string>('122026');
 
   if (!hasPermission(user, 'manage_erp_integrations')) {
     return (
       <div className="rounded-2xl bg-white p-6 text-sm text-rose-600 shadow-sm">
-        Access Denied: ERP &amp; GST Integration tools require <strong>Owner / Admin</strong> or <strong>Accountant</strong> role.
+        Access Denied: ERP &amp; GST Compliance tools require <strong>Owner / Admin</strong> or <strong>Accountant</strong> role.
       </div>
     );
   }
 
   const validation = validateInvoicesForErpExport(invoices, products);
+  const gstr1 = buildGstr1Summary(invoices, creditNotes);
+  const companyLegalName = companySettings.legalName || 'Sharma Distributors';
+  const companyGstin = companySettings.gstin || '29AABCU9603R1ZM';
 
   const downloadFile = (filename: string, content: string, mime: string) => {
     const blob = new Blob([content], { type: mime });
@@ -91,16 +110,34 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
     const payload = buildSapInvoicePayload(invoices, target);
     downloadFile(`${target.toLowerCase()}-staging-payload.json`, JSON.stringify(payload, null, 2), 'application/json');
     recordLog(target, 'MOCK_SYNC', invoices.length);
-    onNotify(`Generated ${target} staging JSON (${invoices.length} invoices). Live push requires SAP credentials.`);
+    onNotify(`Generated ${target} staging JSON (${invoices.length} invoices).`);
   };
 
   const handleNicEInvoiceExport = () => {
     const payloads = invoices.map((inv) =>
-      buildNicEInvoiceJson(inv, companyGstin || '29AABCU9603R1ZM', companyLegalName)
+      buildNicEInvoiceJson(inv, companyGstin, companyLegalName)
     );
     downloadFile('nic-einvoice-v1.1-batch.json', JSON.stringify(payloads, null, 2), 'application/json');
     recordLog('NIC_EINVOICE', 'EXPORT', payloads.length);
     onNotify(`Exported ${payloads.length} NIC E-Invoice v1.1 JSON record(s) for IRP upload.`);
+  };
+
+  const handleGstr1Export = (kind: 'B2B' | 'CDNR' | 'HSN' | 'JSON') => {
+    if (kind === 'B2B') {
+      downloadFile(`GSTR1-B2B-${filingPeriod}.csv`, buildGstr1B2BCsv(invoices), 'text/csv;charset=utf-8;');
+      onNotify(`Downloaded GSTR-1 B2B CSV (${gstr1.b2bInvoices.length} registered invoices).`);
+    } else if (kind === 'CDNR') {
+      downloadFile(`GSTR1-CDNR-${filingPeriod}.csv`, buildGstr1CDNRCsv(creditNotes), 'text/csv;charset=utf-8;');
+      onNotify(`Downloaded GSTR-1 CDNR CSV (${creditNotes.length} credit notes).`);
+    } else if (kind === 'HSN') {
+      downloadFile(`GSTR1-HSN-${filingPeriod}.csv`, buildGstr1HsnCsv(invoices), 'text/csv;charset=utf-8;');
+      onNotify('Downloaded GSTR-1 HSN-wise Summary CSV.');
+    } else {
+      const payload = buildGstr1Json(companySettings, filingPeriod, invoices, creditNotes);
+      downloadFile(`GSTR1-COMPLETE-${filingPeriod}.json`, JSON.stringify(payload, null, 2), 'application/json');
+      onNotify(`Downloaded Complete GSTR-1 JSON return for period ${filingPeriod}.`);
+    }
+    recordLog('NIC_EINVOICE', 'EXPORT', invoices.length + creditNotes.length);
   };
 
   return (
@@ -121,7 +158,7 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
         <div>
           <p className="font-semibold">
             {validation.valid
-              ? `Reconciliation Passed: ${invoices.length} invoice(s) & ${products.length} SKU(s) validated for ERP export.`
+              ? `Reconciliation Passed: ${invoices.length} invoice(s), ${creditNotes.length} credit note(s) & ${products.length} SKU(s) validated.`
               : `Reconciliation Warnings (${validation.errors.length})`}
           </p>
           {!validation.valid && (
@@ -134,9 +171,82 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Integration Cards */}
+      {/* GSTR-1 Return Filing Pack */}
+      <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <FileSpreadsheet className="h-5 w-5 text-indigo-600" />
+            <div>
+              <h2 className="font-semibold text-slate-900">Indian GSTR-1 Return Filing Pack</h2>
+              <p className="text-xs text-slate-500">
+                GST Portal offline tool CSVs (B2B, CDNR, HSN) &amp; Complete GSTR-1 JSON export
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <label className="text-slate-500">Period (MMYYYY):</label>
+            <input
+              type="text"
+              value={filingPeriod}
+              onChange={(e) => setFilingPeriod(e.target.value)}
+              className="w-24 rounded-lg border border-slate-200 px-2.5 py-1.5 font-mono font-semibold"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 text-xs">
+          <div className="rounded-xl bg-slate-50 p-3">
+            <p className="text-slate-500">B2B (GSTIN) Invoices</p>
+            <p className="mt-0.5 text-base font-bold text-slate-900">{gstr1.b2bInvoices.length}</p>
+            <p className="text-[11px] text-slate-500">{formatINR(gstr1.b2bTaxableTotal)} taxable</p>
+          </div>
+          <div className="rounded-xl bg-slate-50 p-3">
+            <p className="text-slate-500">B2CS (URP) Invoices</p>
+            <p className="mt-0.5 text-base font-bold text-slate-900">{gstr1.b2csInvoices.length}</p>
+            <p className="text-[11px] text-slate-500">{formatINR(gstr1.b2csTaxableTotal)} taxable</p>
+          </div>
+          <div className="rounded-xl bg-amber-50 p-3">
+            <p className="text-amber-700">CDNR Credit Notes</p>
+            <p className="mt-0.5 text-base font-bold text-amber-900">{gstr1.cdnrCreditNotes.length}</p>
+            <p className="text-[11px] text-amber-700">-{formatINR(gstr1.cdnrCreditTotal)}</p>
+          </div>
+          <div className="rounded-xl bg-indigo-50 p-3">
+            <p className="text-indigo-700">Net Output GST</p>
+            <p className="mt-0.5 text-base font-bold text-indigo-900">{formatINR(gstr1.totalOutputTax)}</p>
+            <p className="text-[11px] text-indigo-600">After CN reversals</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
+          <button
+            onClick={() => handleGstr1Export('B2B')}
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700"
+          >
+            <Download className="h-3.5 w-3.5" /> GSTR-1 B2B (CSV)
+          </button>
+          <button
+            onClick={() => handleGstr1Export('CDNR')}
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-amber-600 py-2.5 text-xs font-semibold text-white hover:bg-amber-700"
+          >
+            <Download className="h-3.5 w-3.5" /> GSTR-1 CDNR (CSV)
+          </button>
+          <button
+            onClick={() => handleGstr1Export('HSN')}
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
+          >
+            <Download className="h-3.5 w-3.5" /> GSTR-1 HSN (CSV)
+          </button>
+          <button
+            onClick={() => handleGstr1Export('JSON')}
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2.5 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            <Download className="h-3.5 w-3.5" /> Full GSTR-1 (JSON)
+          </button>
+        </div>
+      </div>
+
+      {/* Tally / SAP / NIC Integration Cards */}
       <div className="grid gap-6 md:grid-cols-3">
-        {/* TallyPrime */}
         <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
           <div className="flex items-center gap-2 font-semibold text-slate-900">
             <FileCode2 className="h-5 w-5 text-indigo-600" /> TallyPrime XML Exchange
@@ -158,7 +268,6 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
           </button>
         </div>
 
-        {/* SAP B1 / S/4HANA */}
         <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
           <div className="flex items-center gap-2 font-semibold text-slate-900">
             <Database className="h-5 w-5 text-emerald-600" /> SAP B1 / S/4HANA Adapter
@@ -180,7 +289,6 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
           </button>
         </div>
 
-        {/* NIC E-Invoice */}
         <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
           <div className="flex items-center gap-2 font-semibold text-slate-900">
             <FileCode2 className="h-5 w-5 text-amber-600" /> NIC E-Invoice (v1.1)

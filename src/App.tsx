@@ -5,7 +5,7 @@ import {
   FileText, ShoppingCart, IndianRupee, CheckCircle2, MapPin, Truck,
   Building, BarChart3, Database, Crown, Search, HelpCircle,
   Menu, X, Phone, MessageCircle, Edit3, Cloud, HardDrive,
-  Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Sparkles
+  Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Sparkles, Percent
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
@@ -18,16 +18,17 @@ import {
   InventoryBatch,
   PaymentMode,
   PaymentReceipt,
+  PrincipalCompany,
   ProductSKU,
   PurchaseOrder,
   Retailer,
+  StockMovement,
   TenantInvite,
+  TradeScheme,
   UserRole
 } from './types/domain';
 import {
   DEMO_DISTRIBUTOR_SNAPSHOTS,
-  DEMO_PRINCIPALS,
-  DEMO_SCHEMES,
   DEMO_TARGETS
 } from './data/demoData';
 import { formatINR, getIndianFinancialYear, normalizeIndianPhoneForLinks } from './lib/indianFormat';
@@ -54,6 +55,8 @@ import { GstBillingPanel } from './components/GstBillingPanel';
 import { CrudModalType, MasterCrudModals } from './components/MasterCrudModals';
 import { TeamManagementPanel } from './components/TeamManagementPanel';
 import { CompanySettingsPanel } from './components/CompanySettingsPanel';
+import { SchemesAndTransferPanel } from './components/SchemesAndTransferPanel';
+import { buildWhatsAppPaymentReminderUrl } from './lib/enterpriseOpsEngine';
 
 interface SidebarGroup {
   title: string;
@@ -64,9 +67,12 @@ export default function App() {
   const { user, loading, demoMode, companyName, switchDemoRole, logout } = useAuth();
   const {
     branches, setBranches,
+    principals, setPrincipals,
     retailers, setRetailers,
     products, setProducts,
     batches, setBatches,
+    schemes, setSchemes,
+    stockMovements, setStockMovements,
     purchaseOrders, setPurchaseOrders,
     invoices, setInvoices,
     creditNotes, setCreditNotes,
@@ -106,6 +112,7 @@ export default function App() {
   const [editingRetailer, setEditingRetailer] = useState<Retailer | null>(null);
   const [editingProduct, setEditingProduct] = useState<ProductSKU | null>(null);
   const [editingBranch, setEditingBranch] = useState<BranchWarehouse | null>(null);
+  const [editingPrincipal, setEditingPrincipal] = useState<PrincipalCompany | null>(null);
 
   // Collections Form State
   const [payRetailerId, setPayRetailerId] = useState<string>(retailers[0]?.id ?? '');
@@ -189,7 +196,8 @@ export default function App() {
         ['billing', t(lang, 'billing'), FileText],
         ['procurement', t(lang, 'procurement'), ShoppingCart],
         ['collections', t(lang, 'collections'), IndianRupee],
-        ['inventory', t(lang, 'inventory'), Package]
+        ['inventory', t(lang, 'inventory'), Package],
+        ['schemes', t(lang, 'schemes'), Percent]
       ]
     },
     {
@@ -368,6 +376,45 @@ export default function App() {
     setStatusBanner(`Product SKU "${p.name}" saved.`);
   };
 
+  const handleSavePrincipal = (pr: PrincipalCompany) => {
+    setPrincipals((prev) => {
+      const exists = prev.some((x) => x.id === pr.id);
+      return exists ? prev.map((x) => (x.id === pr.id ? pr : x)) : [pr, ...prev];
+    });
+    syncDoc('principals', pr);
+    pushAudit('PRINCIPAL_SAVED', 'principal', pr.id, `Saved principal ${pr.name} (${pr.gstin})`);
+    setStatusBanner(`Principal "${pr.name}" saved.`);
+  };
+
+  const handleSaveScheme = (sch: TradeScheme) => {
+    setSchemes((prev) => {
+      const exists = prev.some((x) => x.id === sch.id);
+      return exists ? prev.map((x) => (x.id === sch.id ? sch : x)) : [sch, ...prev];
+    });
+    syncDoc('schemes', sch);
+    pushAudit('SCHEME_SAVED', 'scheme', sch.id, `Saved trade scheme "${sch.name}" (${sch.active ? 'ACTIVE' : 'PAUSED'})`);
+  };
+
+  const handleExecuteTransfer = (
+    updatedBatches: InventoryBatch[],
+    changedBatches: InventoryBatch[],
+    movements: StockMovement[]
+  ) => {
+    setBatches(updatedBatches);
+    setStockMovements((prev) => [...movements, ...prev]);
+    syncMany('inventory_batches', changedBatches);
+    syncMany('stock_movements', movements);
+    const outMov = movements[0];
+    if (outMov) {
+      pushAudit(
+        'STOCK_TRANSFER',
+        'stock_movement',
+        outMov.id,
+        `Transferred ${Math.abs(outMov.quantityDelta)} units from ${outMov.warehouseId} to ${outMov.targetWarehouseId}`
+      );
+    }
+  };
+
   const handleSaveBranch = (b: BranchWarehouse) => {
     setBranches((prev) => {
       const exists = prev.some((x) => x.id === b.id);
@@ -426,7 +473,7 @@ export default function App() {
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v8.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v9.0</p>
             </div>
           )}
           <button
@@ -766,6 +813,20 @@ export default function App() {
             </div>
           )}
 
+          {activeTab === 'schemes' && (
+            <SchemesAndTransferPanel
+              user={user}
+              branches={branches}
+              products={products}
+              batches={batches}
+              schemes={schemes}
+              stockMovements={stockMovements}
+              onSaveScheme={handleSaveScheme}
+              onExecuteTransfer={handleExecuteTransfer}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
+          )}
+
           {activeTab === 'billing' && (
             <GstBillingPanel
               user={user}
@@ -774,7 +835,7 @@ export default function App() {
               retailers={retailers}
               products={products}
               batches={batches}
-              schemes={DEMO_SCHEMES}
+              schemes={schemes}
               invoices={invoices}
               creditNotes={creditNotes}
               onAllocateInvoiceNumber={handleAllocateInvoiceNumber}
@@ -810,7 +871,7 @@ export default function App() {
             <PrincipalBiPanel
               mode={activeTab}
               user={user}
-              principals={DEMO_PRINCIPALS}
+              principals={principals}
               snapshots={DEMO_DISTRIBUTOR_SNAPSHOTS}
               claims={claims}
               setClaims={setClaims}
@@ -829,9 +890,12 @@ export default function App() {
               backupCollections={{
                 companySettings: [companySettings],
                 branches,
+                principals,
                 retailers,
                 products,
                 batches,
+                schemes,
+                stockMovements,
                 purchaseOrders,
                 invoices,
                 creditNotes,
@@ -849,9 +913,9 @@ export default function App() {
           {activeTab === 'erp' && (
             <ErpIntegrationPanel
               user={user}
-              companyLegalName={companySettings.legalName}
-              companyGstin={companySettings.gstin}
+              companySettings={companySettings}
               invoices={invoices}
+              creditNotes={creditNotes}
               payments={payments}
               retailers={retailers}
               products={products}
@@ -895,7 +959,7 @@ export default function App() {
                 <p className="text-xs text-slate-500">No purchase orders created yet.</p>
               ) : (
                 purchaseOrders.map((po) => {
-                  const principal = DEMO_PRINCIPALS.find((p) => p.id === po.principalId);
+                  const principal = principals.find((p) => p.id === po.principalId);
                   return (
                     <div key={po.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-4">
                       <div>
@@ -959,12 +1023,33 @@ export default function App() {
                   className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
                   placeholder="UTR / UPI Ref / Cheque No"
                 />
-                <button
-                  onClick={handleRecordPayment}
-                  className="w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
-                >
-                  Record &amp; Reconcile Payment
-                </button>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    onClick={handleRecordPayment}
+                    className="w-full rounded-xl bg-emerald-600 py-3 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    Record &amp; Reconcile Payment
+                  </button>
+                  {(() => {
+                    const targetRet = retailers.find((r) => r.id === payRetailerId);
+                    if (!targetRet) return null;
+                    return (
+                      <a
+                        href={buildWhatsAppPaymentReminderUrl(
+                          targetRet.phone,
+                          targetRet.name,
+                          targetRet.outstandingBalance,
+                          companySettings
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 py-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                      >
+                        <MessageCircle className="h-4 w-4" /> WhatsApp Reminder
+                      </a>
+                    );
+                  })()}
+                </div>
               </div>
 
               <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
@@ -1126,6 +1211,45 @@ export default function App() {
 
               <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
                 <div className="flex items-center justify-between">
+                  <h2 className="font-semibold text-slate-900">Principal Companies &amp; Suppliers ({principals.length})</h2>
+                  {hasPermission(user, 'manage_principals') && (
+                    <button
+                      onClick={() => { setEditingPrincipal(null); setCrudModal('principal'); }}
+                      className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add Principal
+                    </button>
+                  )}
+                </div>
+                {principals.length === 0 ? (
+                  <p className="text-xs text-slate-500">No principal suppliers added yet.</p>
+                ) : (
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {principals.map((pr) => (
+                      <div key={pr.id} className="flex items-center justify-between rounded-xl border border-slate-100 p-3 text-xs">
+                        <div>
+                          <p className="font-semibold text-slate-900">{pr.name}</p>
+                          <p className="text-slate-500">
+                            GSTIN: <span className="font-mono">{pr.gstin}</span> • {pr.contactName} ({pr.phone}) • {pr.paymentTermsDays}d Terms
+                          </p>
+                        </div>
+                        {hasPermission(user, 'manage_principals') && (
+                          <button
+                            onClick={() => { setEditingPrincipal(pr); setCrudModal('principal'); }}
+                            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                            title="Edit Principal"
+                          >
+                            <Edit3 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
+                <div className="flex items-center justify-between">
                   <h2 className="font-semibold text-slate-900">Product SKU Master ({products.length})</h2>
                   {hasPermission(user, 'manage_products') && (
                     <button
@@ -1234,7 +1358,8 @@ export default function App() {
           editingRetailer={editingRetailer}
           editingProduct={editingProduct}
           editingBranch={editingBranch}
-          principals={DEMO_PRINCIPALS}
+          editingPrincipal={editingPrincipal}
+          principals={principals}
           branches={branches}
           products={products}
           onClose={() => {
@@ -1242,10 +1367,12 @@ export default function App() {
             setEditingRetailer(null);
             setEditingProduct(null);
             setEditingBranch(null);
+            setEditingPrincipal(null);
           }}
           onSaveRetailer={handleSaveRetailer}
           onSaveProduct={handleSaveProduct}
           onSaveBranch={handleSaveBranch}
+          onSavePrincipal={handleSavePrincipal}
           onSavePO={handleSavePO}
         />
       )}

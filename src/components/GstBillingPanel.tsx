@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw } from 'lucide-react';
+import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy } from 'lucide-react';
 import {
   BranchWarehouse,
   CompanySettings,
@@ -15,6 +15,7 @@ import { calculateGSTInvoice, summarizeHSN } from '../lib/gstEngine';
 import { allocateStockFEFO } from '../lib/fefoEngine';
 import { checkRetailerCreditLimit } from '../lib/orderToCashEngine';
 import { calculateGstCreditNote } from '../lib/teamCompanyEngine';
+import { buildUpiPaymentLink, buildWhatsAppInvoiceUrl } from '../lib/enterpriseOpsEngine';
 import { amountToIndianWords, formatINR, INDIAN_STATE_CODES } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
 
@@ -69,6 +70,7 @@ export const GstBillingPanel: React.FC<Props> = ({
   );
   const [isGenerating, setIsGenerating] = useState(false);
   const [printInvoice, setPrintInvoice] = useState<GSTInvoice | null>(null);
+  const [printFormat, setPrintFormat] = useState<'A4' | 'THERMAL'>('A4');
 
   // Credit Note / Sales Return Modal State
   const [cnTargetInvoice, setCnTargetInvoice] = useState<GSTInvoice | null>(null);
@@ -415,19 +417,31 @@ export const GstBillingPanel: React.FC<Props> = ({
                         {inv.status} (Due: {formatINR(inv.balanceDue)})
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5 pt-1">
+                    <div className="grid grid-cols-3 gap-1.5 pt-1">
                       <button
                         onClick={() => setPrintInvoice(inv)}
                         className="flex items-center justify-center gap-1 rounded-lg bg-slate-100 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
                       >
-                        <Eye className="h-3.5 w-3.5" /> Print PDF
+                        <Eye className="h-3.5 w-3.5" /> Print
                       </button>
+                      <a
+                        href={buildWhatsAppInvoiceUrl(
+                          retailers.find((r) => r.id === inv.retailerId)?.phone ?? '',
+                          inv,
+                          companySettings
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center justify-center gap-1 rounded-lg bg-emerald-50 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                      </a>
                       {hasPermission(user, 'generate_gst_invoice') && (
                         <button
                           onClick={() => openCreditNoteModal(inv)}
                           className="flex items-center justify-center gap-1 rounded-lg bg-amber-50 py-1.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
                         >
-                          <RotateCcw className="h-3.5 w-3.5" /> Credit Note
+                          <RotateCcw className="h-3.5 w-3.5" /> CN
                         </button>
                       )}
                     </div>
@@ -549,15 +563,65 @@ export const GstBillingPanel: React.FC<Props> = ({
       {/* Print-Ready Official Indian GST Tax Invoice Modal */}
       {printInvoice && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/70 p-4 print:static print:bg-white print:p-0">
-          <div className="print-only-container w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3 print:hidden">
-              <span className="text-sm font-bold text-slate-900">Indian GST Tax Invoice Preview</span>
+          <div className={`print-only-container w-full rounded-2xl bg-white p-6 shadow-2xl ${printFormat === 'THERMAL' ? 'max-w-sm print-thermal-80mm' : 'max-w-3xl'}`}>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 print:hidden">
               <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-slate-900">Tax Invoice</span>
+                <div className="flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setPrintFormat('A4')}
+                    className={`rounded-md px-2.5 py-1 ${printFormat === 'A4' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
+                  >
+                    A4 GST
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPrintFormat('THERMAL')}
+                    className={`rounded-md px-2.5 py-1 ${printFormat === 'THERMAL' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
+                  >
+                    80mm POS
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {companySettings.upiId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const link = buildUpiPaymentLink(
+                        companySettings.upiId,
+                        companySettings.legalName,
+                        printInvoice.balanceDue || printInvoice.grandTotal,
+                        printInvoice.invoiceNumber
+                      );
+                      if (link && typeof navigator !== 'undefined' && navigator.clipboard) {
+                        void navigator.clipboard.writeText(link);
+                        onNotify(`Copied NPCI UPI Pay link for ${printInvoice.invoiceNumber}.`);
+                      }
+                    }}
+                    className="flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                  >
+                    <Copy className="h-3.5 w-3.5" /> Copy UPI Link
+                  </button>
+                )}
+                <a
+                  href={buildWhatsAppInvoiceUrl(
+                    retailers.find((r) => r.id === printInvoice.retailerId)?.phone ?? '',
+                    printInvoice,
+                    companySettings
+                  )}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                </a>
                 <button
                   onClick={() => window.print()}
-                  className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
                 >
-                  <Printer className="h-4 w-4" /> Print / Save PDF
+                  <Printer className="h-4 w-4" /> Print / PDF
                 </button>
                 <button
                   onClick={() => setPrintInvoice(null)}

@@ -10,11 +10,14 @@ import {
   InventoryBatch,
   PaymentReceipt,
   PrincipalClaim,
+  PrincipalCompany,
   ProductSKU,
   PurchaseOrder,
   Retailer,
+  StockMovement,
   TenantInvite,
   TenantOrganisation,
+  TradeScheme,
   UserProfile
 } from '../types/domain';
 import {
@@ -26,9 +29,11 @@ import {
   DEMO_ORGANISATIONS,
   DEMO_PAYMENTS,
   DEMO_PRINCIPAL_CLAIMS,
+  DEMO_PRINCIPALS,
   DEMO_PRODUCTS,
   DEMO_PURCHASE_ORDERS,
   DEMO_RETAILERS,
+  DEMO_SCHEMES,
   DEMO_VISITS
 } from '../data/demoData';
 import {
@@ -54,9 +59,12 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
   const liveCloud = Boolean(user && !demoMode && isFirebaseConfigured);
 
   const [branches, setBranches] = useState<BranchWarehouse[]>(demoMode ? DEMO_BRANCHES : []);
+  const [principals, setPrincipals] = useState<PrincipalCompany[]>(demoMode ? DEMO_PRINCIPALS : []);
   const [retailers, setRetailers] = useState<Retailer[]>(demoMode ? DEMO_RETAILERS : []);
   const [products, setProducts] = useState<ProductSKU[]>(demoMode ? DEMO_PRODUCTS : []);
   const [batches, setBatches] = useState<InventoryBatch[]>(demoMode ? DEMO_BATCHES : []);
+  const [schemes, setSchemes] = useState<TradeScheme[]>(demoMode ? DEMO_SCHEMES : []);
+  const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>(demoMode ? DEMO_PURCHASE_ORDERS : []);
   const [invoices, setInvoices] = useState<GSTInvoice[]>(demoMode ? DEMO_INVOICES : []);
   const [creditNotes, setCreditNotes] = useState<CreditNote[]>([]);
@@ -85,11 +93,13 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     setPendingSyncs(loadPendingSyncQueue(tenantId));
 
     if (!liveCloud) {
-      // Demo Mode: Hydrate from localStorage with realistic Sharma Distributors dataset
       setBranches(loadLocalState(`${tenantId}_branches`, DEMO_BRANCHES));
+      setPrincipals(loadLocalState(`${tenantId}_principals`, DEMO_PRINCIPALS));
       setRetailers(loadLocalState(`${tenantId}_retailers`, DEMO_RETAILERS));
       setProducts(loadLocalState(`${tenantId}_products`, DEMO_PRODUCTS));
       setBatches(loadLocalState(`${tenantId}_inventory_batches`, DEMO_BATCHES));
+      setSchemes(loadLocalState(`${tenantId}_schemes`, DEMO_SCHEMES));
+      setStockMovements(loadLocalState(`${tenantId}_stock_movements`, []));
       setPurchaseOrders(loadLocalState(`${tenantId}_purchase_orders`, DEMO_PURCHASE_ORDERS));
       setInvoices(loadLocalState(`${tenantId}_invoices`, DEMO_INVOICES));
       setCreditNotes(loadLocalState(`${tenantId}_credit_notes`, []));
@@ -107,11 +117,14 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
       return;
     }
 
-    // Live Firebase Account: Clean empty workspace (never bleed Sharma Distributors demo data!)
+    // Live Firebase Account: Clean empty workspace
     setBranches([]);
+    setPrincipals([]);
     setRetailers([]);
     setProducts([]);
     setBatches([]);
+    setSchemes([]);
+    setStockMovements([]);
     setPurchaseOrders([]);
     setInvoices([]);
     setCreditNotes([]);
@@ -134,9 +147,14 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
         setBranches(items);
         setSyncStatus('CLOUD_LIVE');
       }, onErr),
+      subscribeFirestoreCollection<PrincipalCompany>(tenantId, 'principals', setPrincipals, onErr),
       subscribeFirestoreCollection<Retailer>(tenantId, 'retailers', setRetailers, onErr),
       subscribeFirestoreCollection<ProductSKU>(tenantId, 'products', setProducts, onErr),
       subscribeFirestoreCollection<InventoryBatch>(tenantId, 'inventory_batches', setBatches, onErr),
+      subscribeFirestoreCollection<TradeScheme>(tenantId, 'schemes', setSchemes, onErr),
+      subscribeFirestoreCollection<StockMovement>(tenantId, 'stock_movements', (items) => {
+        setStockMovements([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+      }, onErr),
       subscribeFirestoreCollection<PurchaseOrder>(tenantId, 'purchase_orders', (items) => {
         setPurchaseOrders([...items].sort((a, b) => b.orderDate.localeCompare(a.orderDate)));
       }, onErr),
@@ -171,9 +189,12 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
 
   // Persist Demo Mode changes to localStorage
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_branches`, branches); }, [user, liveCloud, tenantId, branches]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_principals`, principals); }, [user, liveCloud, tenantId, principals]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_retailers`, retailers); }, [user, liveCloud, tenantId, retailers]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_products`, products); }, [user, liveCloud, tenantId, products]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_inventory_batches`, batches); }, [user, liveCloud, tenantId, batches]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_schemes`, schemes); }, [user, liveCloud, tenantId, schemes]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_stock_movements`, stockMovements); }, [user, liveCloud, tenantId, stockMovements]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_purchase_orders`, purchaseOrders); }, [user, liveCloud, tenantId, purchaseOrders]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_invoices`, invoices); }, [user, liveCloud, tenantId, invoices]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_credit_notes`, creditNotes); }, [user, liveCloud, tenantId, creditNotes]);
@@ -257,18 +278,22 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
 
   const loadSampleStarterData = async () => {
     setBranches(DEMO_BRANCHES);
+    setPrincipals(DEMO_PRINCIPALS);
     setRetailers(DEMO_RETAILERS);
     setProducts(DEMO_PRODUCTS);
     setBatches(DEMO_BATCHES);
+    setSchemes(DEMO_SCHEMES);
     setPurchaseOrders(DEMO_PURCHASE_ORDERS);
     setVisits(DEMO_VISITS);
     setDeliveries(DEMO_DELIVERIES);
     if (liveCloud) {
       await Promise.all([
         upsertFirestoreBatch(tenantId, 'branches', DEMO_BRANCHES),
+        upsertFirestoreBatch(tenantId, 'principals', DEMO_PRINCIPALS),
         upsertFirestoreBatch(tenantId, 'retailers', DEMO_RETAILERS),
         upsertFirestoreBatch(tenantId, 'products', DEMO_PRODUCTS),
         upsertFirestoreBatch(tenantId, 'inventory_batches', DEMO_BATCHES),
+        upsertFirestoreBatch(tenantId, 'schemes', DEMO_SCHEMES),
         upsertFirestoreBatch(tenantId, 'purchase_orders', DEMO_PURCHASE_ORDERS),
         upsertFirestoreBatch(tenantId, 'visits', DEMO_VISITS),
         upsertFirestoreBatch(tenantId, 'deliveries', DEMO_DELIVERIES)
@@ -278,9 +303,12 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
 
   return {
     branches, setBranches,
+    principals, setPrincipals,
     retailers, setRetailers,
     products, setProducts,
     batches, setBatches,
+    schemes, setSchemes,
+    stockMovements, setStockMovements,
     purchaseOrders, setPurchaseOrders,
     invoices, setInvoices,
     creditNotes, setCreditNotes,
