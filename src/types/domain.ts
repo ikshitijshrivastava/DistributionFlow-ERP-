@@ -206,8 +206,6 @@ export interface GSTInvoice {
   retailerId: string;
   retailerName: string;
   retailerGstin?: string;
-  sellerName?: string;
-  sellerGstin?: string;
   sellerStateCode: string;
   buyerStateCode: string;
   supplyType: 'INTRA_STATE' | 'INTER_STATE';
@@ -309,7 +307,6 @@ export interface DeliveryAssignment {
   invoiceAmount: number;
   status: DeliveryStatus;
   podReceiverName?: string;
-  podSignatureDataUrl?: string;
   failureReason?: string;
   cashCollected: number;
   updatedAt: string;
@@ -360,64 +357,3 @@ export interface ProductPerformanceMetric {
   currentStockUnits: number;
   stockClassification: 'FAST_MOVING' | 'SLOW_MOVING' | 'DEAD_STOCK';
 }
-
-// ===== PHASE 5: TALLYPRIME, SAP & NIC E-INVOICE INTEGRATIONS =====
-
-export type ErpTargetSystem = 'TALLY_PRIME' | 'SAP_B1' | 'SAP_S4HANA' | 'NIC_EINVOICE';
-
-export interface SapFieldMapping {
-  entity: 'INVOICE' | 'CUSTOMER' | 'PRODUCT';
-  sourceField: string;
-  sapB1Field: string;
-  sapS4Field: string;
-}
-
-export interface IntegrationLogEntry {
-  id: string;
-  targetSystem: ErpTargetSystem;
-  direction: 'EXPORT' | 'IMPORT' | 'MOCK_SYNC';
-  recordCount: number;
-  status: 'SUCCESS' | 'PARTIAL_ERROR' | 'FAILED';
-  errors: string[];
-  createdAt: string;
-}
-
-// ===== PHASE 6: COMMERCIAL SAAS, SUBSCRIPTIONS & I18N =====
-
-export type SubscriptionPlanId = 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE';
-
-export type SaasFeatureFlag =
-  | 'GST_BILLING'
-  | 'FEFO_INVENTORY'
-  | 'SFA_MOBILE'
-  | 'DELIVERY_POD'
-  | 'PRINCIPAL_PORTAL'
-  | 'TALLY_XML_EXPORT'
-  | 'SAP_ADAPTER';
-
-export interface SubscriptionPlan {
-  id: SubscriptionPlanId;
-  name: string;
-  monthlyPriceINR: number;
-  maxUsers: number;
-  maxWarehouses: number;
-  maxMonthlyInvoices: number;
-  features: SaasFeatureFlag[];
-}
-
-export interface TenantOrganisation {
-  tenantId: string;
-  companyName: string;
-  gstin: string;
-  stateCode: string;
-  ownerEmail: string;
-  planId: SubscriptionPlanId;
-  status: 'TRIAL' | 'ACTIVE' | 'SUSPENDED';
-  trialEndsAt?: string;
-  activeUsersCount: number;
-  warehousesCount: number;
-  monthlyInvoicesCount: number;
-  createdAt: string;
-}
-
-export type AppLanguage = 'en' | 'hi';

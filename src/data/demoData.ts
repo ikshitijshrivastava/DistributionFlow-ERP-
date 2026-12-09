@@ -1,6 +1,6 @@
 import {
   BranchWarehouse, PrincipalCompany, Retailer, ProductSKU,
-  InventoryBatch, AuditLog, TradeScheme, PurchaseOrder, GSTInvoice, PaymentReceipt, FieldVisit, SalesTarget, DeliveryAssignment, DistributorSnapshot, PrincipalClaim, TenantOrganisation
+  InventoryBatch, AuditLog, TradeScheme, PurchaseOrder, GSTInvoice, PaymentReceipt, FieldVisit, SalesTarget, DeliveryAssignment, DistributorSnapshot, PrincipalClaim
 } from '../types/domain';
 
 export const DEMO_BRANCHES: BranchWarehouse[] = [
@@ -211,35 +211,5 @@ export const DEMO_PRINCIPAL_CLAIMS: PrincipalClaim[] = [
     amount: 9200,
     date: '2026-12-06',
     status: 'SUBMITTED'
-  }
-];
-
-export const DEMO_ORGANISATIONS: TenantOrganisation[] = [
-  {
-    tenantId: 'tenant-sharma-blr',
-    companyName: 'Sharma Distributors Pvt Ltd',
-    gstin: '29AABCU9603R1ZM',
-    stateCode: '29',
-    ownerEmail: 'owner@sharmadistributors.in',
-    planId: 'GROWTH',
-    status: 'ACTIVE',
-    activeUsersCount: 12,
-    warehousesCount: 2,
-    monthlyInvoicesCount: 640,
-    createdAt: '2026-04-01'
-  },
-  {
-    tenantId: 'tenant-kaveri-mys',
-    companyName: 'Kaveri Agencies (Mysuru)',
-    gstin: '29AABCK4411M1Z3',
-    stateCode: '29',
-    ownerEmail: 'admin@kaveriagencies.in',
-    planId: 'STARTER',
-    status: 'TRIAL',
-    trialEndsAt: '2026-12-22',
-    activeUsersCount: 4,
-    warehousesCount: 1,
-    monthlyInvoicesCount: 112,
-    createdAt: '2026-12-01'
   }
 ];

@@ -24,10 +24,8 @@ service cloud.firestore {
     }
 
     match /tenants/{tenantId} {
-      // Allow new signed-up user to provision their own tenant root once
-      allow create: if isSignedIn() && request.resource.data.ownerUid == request.auth.uid;
       allow read: if isTenantMember(tenantId);
-      allow update, delete: if hasRole(tenantId, ['distributor_owner']);
+      allow write: if hasRole(tenantId, ['distributor_owner']);
 
       match /settings/{docId} {
         allow read: if isTenantMember(tenantId);
@@ -35,14 +33,8 @@ service cloud.firestore {
       }
 
       match /users/{userId} {
-        // Allow self-provisioning as distributor_owner for newly created tenant
-        allow create: if isSignedIn()
-          && request.auth.uid == userId
-          && request.resource.data.role == 'distributor_owner'
-          && request.resource.data.active == true
-          && !exists(tenantUserPath(tenantId));
-        allow read: if isTenantMember(tenantId) || (isSignedIn() && request.auth.uid == userId);
-        allow update, delete: if hasRole(tenantId, ['distributor_owner']);
+        allow read: if isTenantMember(tenantId);
+        allow write: if hasRole(tenantId, ['distributor_owner']);
       }
 
       match /branches/{branchId} {
@@ -69,7 +61,7 @@ service cloud.firestore {
 
       match /inventory_batches/{batchId} {
         allow read: if isTenantMember(tenantId);
-        allow create, update: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant']);
+        allow create, update: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager']);
         allow delete: if false;
       }
 
@@ -99,8 +91,8 @@ service cloud.firestore {
       match /invoices/{invoiceId} {
         allow read: if isTenantMember(tenantId);
         allow create: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']);
-        allow update: if hasRole(tenantId, ['distributor_owner', 'accountant']);
-        allow delete: if false;
+        allow update: if hasRole(tenantId, ['distributor_owner', 'accountant']); // Payment status updates only
+        allow delete: if false; // GST invoices are immutable
       }
 
       match /payments/{paymentId} {
@@ -108,6 +100,7 @@ service cloud.firestore {
         allow create: if hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager', 'sales_rep', 'delivery_exec']);
         allow update, delete: if false;
       }
+
 
       match /visits/{visitId} {
         allow read: if isTenantMember(tenantId);
@@ -126,18 +119,13 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      match /integration_logs/{logId} {
-        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']);
-        allow create: if hasRole(tenantId, ['distributor_owner', 'accountant']);
-        allow update, delete: if false;
-      }
-
       match /audit_logs/{logId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']);
         allow create: if isTenantMember(tenantId);
         allow update, delete: if false;
       }
     }
+
 
     // Principal Company Portal (Strict Authorized-Distributor Visibility)
     match /principals/{principalId} {
@@ -152,17 +140,6 @@ service cloud.firestore {
       match /claims/{claimId} {
         allow read, write: if isSignedIn() && exists(/databases/$(database)/documents/principals/$(principalId)/admins/$(request.auth.uid));
       }
-    }
-
-    // SaaS Super-Admin & Subscription Plan Configuration
-    match /saas_config/{docId} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn() && exists(/databases/$(database)/documents/saas_admins/$(request.auth.uid));
-    }
-
-    match /saas_admins/{uid} {
-      allow read: if isSignedIn() && request.auth.uid == uid;
-      allow write: if false;
     }
 
     match /{document=**} {
