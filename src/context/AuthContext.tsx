@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -42,6 +42,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState<boolean>(isFirebaseConfigured);
   const [demoMode, setDemoMode] = useState<boolean>(false);
   const [companyName, setCompanyName] = useState<string>('Sharma Distributors (BLR)');
+  const isRegisteringRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
@@ -50,6 +51,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
+      if (isRegisteringRef.current) {
+        return;
+      }
       if (fbUser) {
         setDemoMode(false);
         const email = fbUser.email ?? '';
@@ -61,7 +65,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setUser(resolved.profile);
             setCompanyName(resolved.companyName);
           } else {
-            // First-time sign-in without user_directory (e.g. legacy account): provision clean owner tenant
             const provisioned = await provisionOwnerTenantInFirestore(
               fbUser.uid,
               email,
@@ -95,28 +98,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     inviteCode?: string
   ) => {
     if (!auth) throw new Error('Firebase Authentication is not configured in this build.');
-    const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-    const cleanName = displayName.trim() || (email.split('@')[0] || 'User');
-    await updateProfile(cred.user, { displayName: cleanName });
+    isRegisteringRef.current = true;
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      const cleanName = displayName.trim() || (email.split('@')[0] || 'User');
+      await updateProfile(cred.user, { displayName: cleanName });
 
-    if (inviteCode && inviteCode.trim()) {
-      const joined = await joinTenantWithInviteCode(
-        cred.user.uid,
-        cred.user.email ?? email.trim(),
-        cleanName,
-        inviteCode.trim()
-      );
-      setUser(joined.profile);
-      setCompanyName(joined.companyName);
-    } else {
-      const provisioned = await provisionOwnerTenantInFirestore(
-        cred.user.uid,
-        cred.user.email ?? email.trim(),
-        cleanName,
-        orgName.trim()
-      );
-      setUser(provisioned.profile);
-      setCompanyName(provisioned.companyName);
+      if (inviteCode && inviteCode.trim()) {
+        try {
+          const joined = await joinTenantWithInviteCode(
+            cred.user.uid,
+            cred.user.email ?? email.trim(),
+            cleanName,
+            inviteCode.trim()
+          );
+          setDemoMode(false);
+          setUser(joined.profile);
+          setCompanyName(joined.companyName);
+        } catch (err) {
+          // Clean up newly created Auth user if invite code was invalid/expired
+          try {
+            await cred.user.delete();
+          } catch {
+            await signOut(auth);
+          }
+          throw err;
+        }
+      } else {
+        const provisioned = await provisionOwnerTenantInFirestore(
+          cred.user.uid,
+          cred.user.email ?? email.trim(),
+          cleanName,
+          orgName.trim()
+        );
+        setDemoMode(false);
+        setUser(provisioned.profile);
+        setCompanyName(provisioned.companyName);
+      }
+      setLoading(false);
+    } finally {
+      isRegisteringRef.current = false;
     }
   };
 

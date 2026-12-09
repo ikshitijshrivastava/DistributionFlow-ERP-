@@ -88,8 +88,8 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
   };
 
   const handleCaptureFieldOrder = () => {
-    const ret = retailers.find((r) => r.id === quickRetailerId);
-    const sku = products.find((p) => p.id === quickSkuId);
+    const ret = retailers.find((r) => r.id === (quickRetailerId || retailers[0]?.id));
+    const sku = products.find((p) => p.id === (quickSkuId || products[0]?.id));
     if (!ret || !sku) return;
 
     const item: OfflineOrderItem = {
@@ -261,7 +261,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
               )}
             </div>
             <select
-              value={quickRetailerId}
+              value={quickRetailerId || retailers[0]?.id || ''}
               onChange={(e) => setQuickRetailerId(e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
             >
@@ -271,7 +271,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
             </select>
             <div className="grid grid-cols-3 gap-2">
               <select
-                value={quickSkuId}
+                value={quickSkuId || products[0]?.id || ''}
                 onChange={(e) => setQuickSkuId(e.target.value)}
                 className="col-span-2 rounded-xl border border-slate-200 px-3 py-2 text-sm"
               >

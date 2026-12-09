@@ -161,8 +161,11 @@ export const MasterCrudModals: React.FC<Props> = ({
     }
 
     if (type === 'po') {
-      const sku = products.find((p) => p.id === poSku);
-      if (!sku) return;
+      const sku = products.find((p) => p.id === (poSku || products[0]?.id));
+      if (!sku) {
+        setError('Please add at least one Product SKU in Masters before creating a Purchase Order.');
+        return;
+      }
       const qty = Math.max(1, poQty);
       const base = qty * sku.purchasePrice;
       const totalWithGst = Math.round(base + (base * sku.gstRate) / 100);

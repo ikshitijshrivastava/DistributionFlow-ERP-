@@ -39,8 +39,10 @@ describe('Phase 6: Commercial SaaS Plans, Quotas, Backup & i18n', () => {
   });
 
   it('translates UI keys for English and Hindi with English fallback', () => {
-    expect(t('en', 'billing')).toBe('GST Billing & Schemes');
-    expect(t('hi', 'billing')).toBe('GST बिलिंग और स्कीम');
+    expect(t('en', 'billing')).toBe('GST Billing & Returns');
+    expect(t('hi', 'billing')).toBe('GST बिलिंग और रिटर्न');
+    expect(t('en', 'team')).toBe('Team & Invites');
+    expect(t('hi', 'team')).toBe('टीम और इनवाइट');
     expect(t('hi', 'nonexistent_key')).toBe('nonexistent_key');
   });
 });
