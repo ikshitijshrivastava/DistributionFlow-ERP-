@@ -1,26 +1,30 @@
 import React, { useState } from 'react';
-import { Crown, Plus, Download, CheckCircle2, AlertTriangle, Shield } from 'lucide-react';
+import { Crown, Plus, Download, Upload, CheckCircle2, AlertTriangle, Shield } from 'lucide-react';
 import { SubscriptionPlanId, TenantOrganisation, UserProfile } from '../types/domain';
 import { buildTenantBackupPayload, checkTenantQuotas, SAAS_PLANS } from '../lib/saasEngine';
 import { formatINR, isValidGSTIN } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
+import { ParsedTenantBackup, validateAndParseTenantBackup } from '../lib/phase11Engine';
 
 interface Props {
   user: UserProfile;
   organisations: TenantOrganisation[];
   setOrganisations: React.Dispatch<React.SetStateAction<TenantOrganisation[]>>;
   backupCollections: Record<string, unknown[]>;
+  onRestoreBackup?: (data: Record<string, unknown[]>) => Promise<void>;
   onAudit: (action: string, entityType: string, entityId: string, summary: string) => void;
   onNotify: (msg: string) => void;
 }
 
 export const SaasSuperAdminPanel: React.FC<Props> = ({
-  user, organisations, setOrganisations, backupCollections, onAudit, onNotify
+  user, organisations, setOrganisations, backupCollections, onRestoreBackup, onAudit, onNotify
 }) => {
   const [newName, setNewName] = useState('');
   const [newGstin, setNewGstin] = useState('29AABCT1234R1Z5');
   const [newEmail, setNewEmail] = useState('');
   const [newPlan, setNewPlan] = useState<SubscriptionPlanId>('TRIAL');
+  const [parsedBackup, setParsedBackup] = useState<ParsedTenantBackup | null>(null);
+  const [restoring, setRestoring] = useState(false);
 
   if (!hasPermission(user, 'manage_saas_admin')) {
     return (
@@ -80,6 +84,31 @@ export const SaasSuperAdminPanel: React.FC<Props> = ({
     onNotify('Downloaded full tenant JSON backup archive.');
   };
 
+  const handleBackupFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const parsed = validateAndParseTenantBackup(String(reader.result ?? ''));
+      setParsedBackup(parsed);
+    };
+    reader.readAsText(file);
+  };
+
+  const handleConfirmRestore = async () => {
+    if (!parsedBackup?.valid || !onRestoreBackup) return;
+    setRestoring(true);
+    try {
+      await onRestoreBackup(parsedBackup.data);
+      const total = Object.values(parsedBackup.recordCounts).reduce((s, n) => s + n, 0);
+      onAudit('TENANT_BACKUP_RESTORED', 'tenant', user.tenantId, `Restored ${total} record(s) from JSON backup (schema ${parsedBackup.schemaVersion})`);
+      onNotify(`Successfully restored ${total} record(s) from backup archive.`);
+      setParsedBackup(null);
+    } finally {
+      setRestoring(false);
+    }
+  };
+
   const mrr = organisations
     .filter((o) => o.status === 'ACTIVE')
     .reduce((sum, o) => sum + SAAS_PLANS[o.planId].monthlyPriceINR, 0);
@@ -102,16 +131,61 @@ export const SaasSuperAdminPanel: React.FC<Props> = ({
             {organisations.filter((o) => o.status === 'ACTIVE').length}
           </p>
         </div>
-        <div className="flex flex-col justify-between rounded-2xl bg-slate-900 p-4 text-white shadow-sm">
-          <p className="text-xs text-slate-300">Tenant Data Portability</p>
+        <div className="flex flex-col justify-between gap-1.5 rounded-2xl bg-slate-900 p-4 text-white shadow-sm">
+          <p className="text-xs text-slate-300">Backup &amp; Disaster Recovery</p>
           <button
             onClick={handleDownloadBackup}
-            className="mt-2 flex items-center justify-center gap-1.5 rounded-xl bg-indigo-500 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-400"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400"
           >
-            <Download className="h-3.5 w-3.5" /> Export Full Backup
+            <Download className="h-3.5 w-3.5" /> Export JSON
           </button>
+          <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-700">
+            <Upload className="h-3.5 w-3.5" /> Restore JSON
+            <input type="file" accept=".json,application/json" onChange={handleBackupFileSelect} className="hidden" />
+          </label>
         </div>
       </div>
+
+      {parsedBackup && (
+        <div className={`rounded-2xl border p-4 text-xs space-y-2.5 ${parsedBackup.valid ? 'border-indigo-200 bg-indigo-50 text-indigo-950' : 'border-rose-200 bg-rose-50 text-rose-800'}`}>
+          {parsedBackup.valid ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold">
+                  Backup Archive Verified (Schema {parsedBackup.schemaVersion} • Source: {parsedBackup.sourceTenantId ?? 'Unknown'})
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    disabled={restoring}
+                    onClick={() => void handleConfirmRestore()}
+                    className="rounded-lg bg-indigo-600 px-3.5 py-1.5 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    {restoring ? 'Restoring...' : 'Confirm & Restore Now'}
+                  </button>
+                  <button
+                    onClick={() => setParsedBackup(null)}
+                    className="rounded-lg bg-white px-3 py-1.5 font-semibold text-slate-700"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(parsedBackup.recordCounts).map(([k, count]) => (
+                  <span key={k} className="rounded bg-white px-2 py-0.5 font-mono text-[11px]">
+                    {k}: <strong>{count}</strong>
+                  </span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center justify-between">
+              <span>{parsedBackup.error}</span>
+              <button onClick={() => setParsedBackup(null)} className="font-semibold underline">Dismiss</button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Onboard New Distributor Organisation */}
       <form onSubmit={handleOnboardOrg} className="rounded-2xl bg-white p-5 shadow-sm space-y-3">

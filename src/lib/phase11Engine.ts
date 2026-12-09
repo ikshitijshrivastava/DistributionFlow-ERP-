@@ -1,0 +1,331 @@
+import {
+  CreditNote,
+  DebitNote,
+  GSTInvoice,
+  PrincipalCompany,
+  ProductSKU,
+  PurchaseInvoice,
+  PurchaseOrder,
+  Retailer,
+  SalesOrder,
+  TradeScheme
+} from '../types/domain';
+import { calculateGSTInvoice, round2 } from './gstEngine';
+
+// ===== 1. B2B SALES ORDER PIPELINE =====
+
+export function buildSalesOrderDraft(
+  orderNumber: string,
+  retailer: Retailer,
+  warehouseId: string,
+  sellerStateCode: string,
+  items: Array<{ sku: ProductSKU; qty: number; manualDiscountPercent?: number }>,
+  schemes: TradeScheme[],
+  source: SalesOrder['source'],
+  createdBy: string,
+  notes?: string
+): SalesOrder {
+  const calc = calculateGSTInvoice(items, sellerStateCode, retailer.stateCode, schemes);
+  return {
+    id: `so-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    orderNumber,
+    retailerId: retailer.id,
+    retailerName: retailer.name,
+    warehouseId,
+    orderDate: new Date().toISOString().slice(0, 10),
+    status: 'DRAFT',
+    source,
+    createdBy,
+    notes: notes?.trim() || undefined,
+    lines: calc.lines.map((l) => ({
+      skuId: l.skuId,
+      qty: l.qty,
+      unitPrice: l.unitPrice,
+      discountPercent: l.discountPercent
+    })),
+    estimatedTotal: calc.grandTotal
+  };
+}
+
+// ===== 2. SUPPLIER PURCHASE BILLS (ITC), DEBIT NOTES & AP RECONCILIATION =====
+
+export function createPurchaseInvoiceFromPO(
+  po: PurchaseOrder,
+  principal: PrincipalCompany | undefined,
+  sellerStateCode: string,
+  supplierInvoiceNo?: string
+): PurchaseInvoice {
+  const buyerState = sellerStateCode || '29';
+  const supplierState = principal?.stateCode || buyerState;
+  const isIntra = supplierState === buyerState;
+
+  let taxableValue = 0;
+  let cgstAmount = 0;
+  let sgstAmount = 0;
+  let igstAmount = 0;
+
+  for (const line of po.lines) {
+    const lineTaxable = round2(line.qtyOrdered * line.purchasePrice);
+    taxableValue = round2(taxableValue + lineTaxable);
+    if (isIntra) {
+      cgstAmount = round2(cgstAmount + (lineTaxable * (line.gstRate / 2)) / 100);
+      sgstAmount = round2(sgstAmount + (lineTaxable * (line.gstRate / 2)) / 100);
+    } else {
+      igstAmount = round2(igstAmount + (lineTaxable * line.gstRate) / 100);
+    }
+  }
+
+  const grandTotal = Math.round(taxableValue + cgstAmount + sgstAmount + igstAmount);
+  const today = new Date();
+  const terms = principal?.paymentTermsDays ?? 21;
+  const due = new Date(today.getTime() + terms * 24 * 60 * 60 * 1000);
+
+  return {
+    id: `pinv-${Date.now()}`,
+    supplierInvoiceNo: supplierInvoiceNo?.trim() || `SUP/${po.poNumber.replace(/^PO\//, '')}`,
+    poId: po.id,
+    poNumber: po.poNumber,
+    principalId: po.principalId,
+    principalName: principal?.name ?? po.principalId,
+    principalGstin: principal?.gstin,
+    supplyType: isIntra ? 'INTRA_STATE' : 'INTER_STATE',
+    invoiceDate: today.toISOString().slice(0, 10),
+    dueDate: due.toISOString().slice(0, 10),
+    taxableValue,
+    cgstAmount,
+    sgstAmount,
+    igstAmount,
+    grandTotal,
+    amountPaid: 0,
+    balanceDue: grandTotal,
+    status: 'UNPAID'
+  };
+}
+
+export function calculateGstDebitNote(
+  bill: PurchaseInvoice,
+  requestedTaxableReturn: number,
+  reason: DebitNote['reason'],
+  debitNoteNumber: string,
+  date: string = new Date().toISOString().slice(0, 10),
+  notes?: string
+): DebitNote {
+  const maxTaxable = Math.max(0, bill.taxableValue);
+  const taxableAmount = round2(Math.min(Math.max(0, requestedTaxableReturn), maxTaxable));
+  const ratio = maxTaxable > 0 ? taxableAmount / maxTaxable : 0;
+
+  let cgstAmount = 0;
+  let sgstAmount = 0;
+  let igstAmount = 0;
+
+  if (bill.supplyType === 'INTRA_STATE') {
+    cgstAmount = round2(bill.cgstAmount * ratio);
+    sgstAmount = round2(bill.sgstAmount * ratio);
+  } else {
+    igstAmount = round2(bill.igstAmount * ratio);
+  }
+
+  const totalDebit = Math.min(
+    round2(taxableAmount + cgstAmount + sgstAmount + igstAmount),
+    bill.grandTotal
+  );
+
+  return {
+    id: `dn-${Date.now()}`,
+    debitNoteNumber,
+    purchaseInvoiceId: bill.id,
+    supplierInvoiceNo: bill.supplierInvoiceNo,
+    principalId: bill.principalId,
+    principalName: bill.principalName,
+    supplyType: bill.supplyType,
+    reason,
+    date,
+    taxableAmount,
+    cgstAmount,
+    sgstAmount,
+    igstAmount,
+    totalDebit,
+    notes: notes?.trim() || undefined
+  };
+}
+
+export function applySupplierPaymentToBills(
+  bills: PurchaseInvoice[],
+  principalId: string,
+  paymentAmount: number
+): { updatedBills: PurchaseInvoice[]; unallocatedAdvance: number } {
+  let remaining = round2(Math.max(0, paymentAmount));
+  const openIds = bills
+    .filter((b) => b.principalId === principalId && b.balanceDue > 0)
+    .sort((a, b) => a.invoiceDate.localeCompare(b.invoiceDate))
+    .map((b) => b.id);
+
+  const alloc = new Map<string, number>();
+  for (const id of openIds) {
+    if (remaining <= 0) break;
+    const bill = bills.find((b) => b.id === id)!;
+    const pay = round2(Math.min(bill.balanceDue, remaining));
+    alloc.set(id, pay);
+    remaining = round2(remaining - pay);
+  }
+
+  const updatedBills = bills.map((bill) => {
+    const paidNow = alloc.get(bill.id);
+    if (!paidNow) return bill;
+    const newPaid = round2(bill.amountPaid + paidNow);
+    const newDue = round2(Math.max(0, bill.grandTotal - newPaid));
+    return {
+      ...bill,
+      amountPaid: newPaid,
+      balanceDue: newDue,
+      status: newDue <= 0 ? ('PAID' as const) : ('PARTIAL' as const)
+    };
+  });
+
+  return { updatedBills, unallocatedAdvance: remaining };
+}
+
+// ===== 3. INDIAN GSTR-3B NET GST LIABILITY ENGINE =====
+
+export interface Gstr3bSummary {
+  grossOutputCgst: number;
+  grossOutputSgst: number;
+  grossOutputIgst: number;
+  grossOutputCess: number;
+  creditNoteTaxReversal: number;
+  netOutputTax: number;
+
+  grossInputCgst: number;
+  grossInputSgst: number;
+  grossInputIgst: number;
+  debitNoteItcReversal: number;
+  netEligibleItc: number;
+
+  netCashGstPayable: number;
+  carryForwardItcCredit: number;
+}
+
+export function computeGstr3bSummary(
+  salesInvoices: GSTInvoice[],
+  creditNotes: CreditNote[],
+  purchaseInvoices: PurchaseInvoice[],
+  debitNotes: DebitNote[]
+): Gstr3bSummary {
+  const grossOutputCgst = round2(salesInvoices.reduce((s, i) => s + i.totalCgst, 0));
+  const grossOutputSgst = round2(salesInvoices.reduce((s, i) => s + i.totalSgst, 0));
+  const grossOutputIgst = round2(salesInvoices.reduce((s, i) => s + i.totalIgst, 0));
+  const grossOutputCess = round2(salesInvoices.reduce((s, i) => s + i.totalCess, 0));
+  const creditNoteTaxReversal = round2(
+    creditNotes.reduce((s, c) => s + c.cgstAmount + c.sgstAmount + c.igstAmount, 0)
+  );
+  const netOutputTax = round2(
+    Math.max(0, grossOutputCgst + grossOutputSgst + grossOutputIgst + grossOutputCess - creditNoteTaxReversal)
+  );
+
+  const grossInputCgst = round2(purchaseInvoices.reduce((s, p) => s + p.cgstAmount, 0));
+  const grossInputSgst = round2(purchaseInvoices.reduce((s, p) => s + p.sgstAmount, 0));
+  const grossInputIgst = round2(purchaseInvoices.reduce((s, p) => s + p.igstAmount, 0));
+  const debitNoteItcReversal = round2(
+    debitNotes.reduce((s, d) => s + d.cgstAmount + d.sgstAmount + d.igstAmount, 0)
+  );
+  const netEligibleItc = round2(
+    Math.max(0, grossInputCgst + grossInputSgst + grossInputIgst - debitNoteItcReversal)
+  );
+
+  const netCashGstPayable = round2(Math.max(0, netOutputTax - netEligibleItc));
+  const carryForwardItcCredit = round2(Math.max(0, netEligibleItc - netOutputTax));
+
+  return {
+    grossOutputCgst,
+    grossOutputSgst,
+    grossOutputIgst,
+    grossOutputCess,
+    creditNoteTaxReversal,
+    netOutputTax,
+    grossInputCgst,
+    grossInputSgst,
+    grossInputIgst,
+    debitNoteItcReversal,
+    netEligibleItc,
+    netCashGstPayable,
+    carryForwardItcCredit
+  };
+}
+
+// ===== 4. TENANT JSON BACKUP VALIDATOR & RESTORE PARSER =====
+
+export interface ParsedTenantBackup {
+  valid: boolean;
+  error?: string;
+  schemaVersion?: string;
+  exportedAt?: string;
+  sourceTenantId?: string;
+  recordCounts: Record<string, number>;
+  data: Record<string, unknown[]>;
+}
+
+const RESTORABLE_KEYS = [
+  'companySettings',
+  'branches',
+  'principals',
+  'retailers',
+  'products',
+  'batches',
+  'schemes',
+  'stockMovements',
+  'purchaseOrders',
+  'salesOrders',
+  'invoices',
+  'creditNotes',
+  'payments',
+  'purchaseInvoices',
+  'debitNotes',
+  'supplierPayments',
+  'visits',
+  'deliveries',
+  'claims',
+  'auditLogs'
+];
+
+export function validateAndParseTenantBackup(rawJson: string): ParsedTenantBackup {
+  try {
+    const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || !parsed.data || typeof parsed.data !== 'object') {
+      return { valid: false, error: 'Invalid backup file: missing root "data" object.', recordCounts: {}, data: {} };
+    }
+
+    const rawData = parsed.data as Record<string, unknown>;
+    const cleanData: Record<string, unknown[]> = {};
+    const recordCounts: Record<string, number> = {};
+    let totalRecords = 0;
+
+    for (const key of RESTORABLE_KEYS) {
+      const val = rawData[key];
+      if (Array.isArray(val)) {
+        cleanData[key] = val;
+        recordCounts[key] = val.length;
+        totalRecords += val.length;
+      }
+    }
+
+    if (totalRecords === 0) {
+      return {
+        valid: false,
+        error: 'Backup file contains 0 recognized DistributionFlow-ERP records.',
+        recordCounts: {},
+        data: {}
+      };
+    }
+
+    return {
+      valid: true,
+      schemaVersion: typeof parsed.schemaVersion === 'string' ? parsed.schemaVersion : 'unknown',
+      exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : undefined,
+      sourceTenantId: typeof parsed.tenantId === 'string' ? parsed.tenantId : undefined,
+      recordCounts,
+      data: cleanData
+    };
+  } catch {
+    return { valid: false, error: 'Malformed JSON file. Please select a valid DistributionFlow-ERP backup.', recordCounts: {}, data: {} };
+  }
+}

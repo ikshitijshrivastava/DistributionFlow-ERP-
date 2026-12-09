@@ -3,6 +3,7 @@ import { AppLanguage } from '../types/domain';
 const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
   en: {
     dashboard: 'Dashboard',
+    orders: 'B2B Orders',
     principal: 'Principal Portal',
     analytics: 'BI & Reports',
     erp: 'Tally / SAP / GSTR-1',
@@ -10,6 +11,7 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     delivery: 'Delivery & POD',
     billing: 'GST Billing & Returns',
     procurement: 'Purchase & GRN',
+    payables: 'Payables & GSTR-3B',
     collections: 'Collections & Ageing',
     ledger: 'Party Ledger',
     inventory: 'FEFO Stock',
@@ -23,6 +25,7 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
   },
   hi: {
     dashboard: 'डैशबोर्ड',
+    orders: 'B2B ऑर्डर पोर्टल',
     principal: 'प्रिंसिपल पोर्टल',
     analytics: 'रिपोर्ट और विश्लेषण',
     erp: 'टैली / SAP / GSTR-1',
@@ -30,6 +33,7 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     delivery: 'डिलीवरी और POD',
     billing: 'GST बिलिंग और रिटर्न',
     procurement: 'खरीद और GRN',
+    payables: 'सप्लायर भुगतान व GSTR-3B',
     collections: 'कलेक्शन और बकाया',
     ledger: 'पार्टी लेजर',
     inventory: 'FEFO स्टॉक',

@@ -1,0 +1,422 @@
+import React, { useState } from 'react';
+import { ClipboardCheck, Plus, Trash2, CheckCircle2, XCircle, ArrowRight } from 'lucide-react';
+import {
+  BranchWarehouse,
+  CompanySettings,
+  GSTInvoice,
+  InventoryBatch,
+  ProductSKU,
+  Retailer,
+  SalesOrder,
+  TradeScheme,
+  UserProfile
+} from '../types/domain';
+import { buildSalesOrderDraft } from '../lib/phase11Engine';
+import { calculateGSTInvoice } from '../lib/gstEngine';
+import { allocateStockFEFO } from '../lib/fefoEngine';
+import { checkRetailerCreditLimit } from '../lib/orderToCashEngine';
+import { formatINR } from '../lib/indianFormat';
+import { hasPermission } from '../lib/rbac';
+
+interface OrderCartRow {
+  skuId: string;
+  qty: number;
+}
+
+interface Props {
+  user: UserProfile;
+  companySettings: CompanySettings;
+  sellerBranch: BranchWarehouse;
+  retailers: Retailer[];
+  products: ProductSKU[];
+  batches: InventoryBatch[];
+  schemes: TradeScheme[];
+  salesOrders: SalesOrder[];
+  onSaveOrder: (order: SalesOrder) => void;
+  onAllocateInvoiceNumber: () => Promise<string>;
+  onConvertToInvoice: (
+    order: SalesOrder,
+    invoice: GSTInvoice,
+    updatedBatches: InventoryBatch[],
+    retailerId: string
+  ) => void;
+  onNotify: (msg: string) => void;
+}
+
+export const SalesOrderPortalPanel: React.FC<Props> = ({
+  user,
+  companySettings,
+  sellerBranch,
+  retailers,
+  products,
+  batches,
+  schemes,
+  salesOrders,
+  onSaveOrder,
+  onAllocateInvoiceNumber,
+  onConvertToInvoice,
+  onNotify
+}) => {
+  const [retailerId, setRetailerId] = useState<string>(retailers[0]?.id ?? '');
+  const [pickSkuId, setPickSkuId] = useState<string>(products[0]?.id ?? '');
+  const [pickQty, setPickQty] = useState<number>(10);
+  const [notes, setNotes] = useState<string>('');
+  const [cart, setCart] = useState<OrderCartRow[]>([]);
+  const [convertingId, setConvertingId] = useState<string | null>(null);
+
+  const selectedRetailer = retailers.find((r) => r.id === (retailerId || retailers[0]?.id)) ?? retailers[0];
+  const sellerStateCode = companySettings.stateCode || sellerBranch.stateCode || '29';
+  const canCreateOrder = hasPermission(user, 'create_sales_order');
+  const canApproveAndBill = hasPermission(user, 'generate_gst_invoice');
+
+  const handleAddLine = () => {
+    const skuId = pickSkuId || products[0]?.id;
+    if (!skuId) return;
+    const qty = Math.max(1, pickQty);
+    setCart((prev) => {
+      const existing = prev.find((r) => r.skuId === skuId);
+      if (existing) {
+        return prev.map((r) => (r.skuId === skuId ? { ...r, qty: r.qty + qty } : r));
+      }
+      return [...prev, { skuId, qty }];
+    });
+  };
+
+  const handleRemoveLine = (skuId: string) => {
+    setCart((prev) => prev.filter((r) => r.skuId !== skuId));
+  };
+
+  const cartItems = cart
+    .map((r) => {
+      const sku = products.find((p) => p.id === r.skuId);
+      return sku ? { sku, qty: r.qty } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  const preview =
+    selectedRetailer && cartItems.length > 0
+      ? calculateGSTInvoice(cartItems, sellerStateCode, selectedRetailer.stateCode, schemes)
+      : null;
+
+  const creditCheck =
+    selectedRetailer && preview ? checkRetailerCreditLimit(selectedRetailer, preview.grandTotal) : null;
+
+  const handleSubmitOrder = () => {
+    if (!selectedRetailer || cartItems.length === 0) return;
+    const orderNum = `SO/26-27/${String(salesOrders.length + 1).padStart(3, '0')}`;
+    const source: SalesOrder['source'] =
+      user.role === 'retailer'
+        ? 'B2B_PORTAL'
+        : user.role === 'sales_rep'
+          ? 'SFA_FIELD'
+          : 'BACKOFFICE';
+
+    const draft = buildSalesOrderDraft(
+      orderNum,
+      selectedRetailer,
+      sellerBranch.id,
+      sellerStateCode,
+      cartItems,
+      schemes,
+      source,
+      user.displayName,
+      notes
+    );
+    onSaveOrder(draft);
+    setCart([]);
+    setNotes('');
+    onNotify(`Sales Order ${draft.orderNumber} submitted for ${selectedRetailer.name} (${formatINR(draft.estimatedTotal)}).`);
+  };
+
+  const handleStatusChange = (order: SalesOrder, status: 'APPROVED' | 'CANCELLED') => {
+    const updated: SalesOrder = {
+      ...order,
+      status,
+      approvedBy: status === 'APPROVED' ? user.displayName : undefined,
+      approvedAt: status === 'APPROVED' ? new Date().toISOString() : undefined
+    };
+    onSaveOrder(updated);
+    onNotify(`Order ${order.orderNumber} marked ${status}.`);
+  };
+
+  const handleConvertOrderToInvoice = async (order: SalesOrder) => {
+    if (convertingId) return;
+    const ret = retailers.find((r) => r.id === order.retailerId);
+    if (!ret) {
+      onNotify('Retailer record not found for this Sales Order.');
+      return;
+    }
+
+    const lineItems = order.lines
+      .map((l) => {
+        const sku = products.find((p) => p.id === l.skuId);
+        return sku ? { sku, qty: l.qty, unitPrice: l.unitPrice, manualDiscountPercent: l.discountPercent } : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    if (lineItems.length === 0) {
+      onNotify('No valid product SKUs found on this Sales Order.');
+      return;
+    }
+
+    setConvertingId(order.id);
+    try {
+      const gst = calculateGSTInvoice(lineItems, sellerStateCode, ret.stateCode, schemes);
+      let workingBatches = batches.map((b) => ({ ...b }));
+
+      for (const line of gst.lines) {
+        const totalNeeded = line.qty + line.freeQty;
+        const fefo = allocateStockFEFO(workingBatches, line.skuId, order.warehouseId || sellerBranch.id, totalNeeded);
+        if (!fefo.fulfilled) {
+          onNotify(`Insufficient non-expired stock for ${line.skuName} (shortfall: ${fefo.shortfallQty}). Receive GRN first.`);
+          return;
+        }
+        const deductMap = new Map(fefo.allocations.map((a) => [a.batchId, a.allocatedQty]));
+        workingBatches = workingBatches.map((b) =>
+          deductMap.has(b.id) ? { ...b, qtyAvailable: b.qtyAvailable - (deductMap.get(b.id) ?? 0) } : b
+        );
+      }
+
+      const invNum = await onAllocateInvoiceNumber();
+      const today = new Date().toISOString().slice(0, 10);
+      const due = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+      const newInv: GSTInvoice = {
+        id: `inv-${Date.now()}`,
+        invoiceNumber: invNum,
+        salesOrderId: order.id,
+        retailerId: ret.id,
+        retailerName: ret.name,
+        retailerGstin: ret.gstin,
+        sellerName: companySettings.legalName,
+        sellerGstin: companySettings.gstin || sellerBranch.gstin || '',
+        sellerStateCode,
+        buyerStateCode: ret.stateCode,
+        supplyType: gst.supplyType,
+        invoiceDate: today,
+        dueDate: due,
+        lines: gst.lines,
+        totalTaxableValue: gst.totalTaxableValue,
+        totalCgst: gst.totalCgst,
+        totalSgst: gst.totalSgst,
+        totalIgst: gst.totalIgst,
+        totalCess: gst.totalCess,
+        roundOff: gst.roundOff,
+        grandTotal: gst.grandTotal,
+        amountPaid: 0,
+        balanceDue: gst.grandTotal,
+        status: 'UNPAID'
+      };
+
+      const invoicedOrder: SalesOrder = {
+        ...order,
+        status: 'INVOICED',
+        approvedBy: order.approvedBy ?? user.displayName,
+        approvedAt: order.approvedAt ?? new Date().toISOString(),
+        convertedInvoiceNumber: invNum
+      };
+
+      onConvertToInvoice(invoicedOrder, newInv, workingBatches, ret.id);
+      onNotify(`Converted ${order.orderNumber} into GST Tax Invoice ${invNum} (${formatINR(newInv.grandTotal)}) & deducted FEFO stock.`);
+    } finally {
+      setConvertingId(null);
+    }
+  };
+
+  if (!selectedRetailer || products.length === 0) {
+    return (
+      <div className="rounded-2xl bg-white p-6 text-sm text-slate-600 shadow-sm">
+        Add at least one Retailer and Product SKU in <strong>Masters</strong> to use the B2B Sales Order Portal.
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-5">
+      {/* Left 2 cols: Place B2B / Field Order */}
+      <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4 lg:col-span-2">
+        <div className="flex items-center gap-2">
+          <ClipboardCheck className="h-5 w-5 text-indigo-600" />
+          <div>
+            <h2 className="font-semibold text-slate-900">B2B Self-Order &amp; Field Booking</h2>
+            <p className="text-xs text-slate-500">Submit multi-SKU orders for manager approval &amp; 1-click invoicing</p>
+          </div>
+        </div>
+
+        <div className="space-y-3 text-xs">
+          <div>
+            <label className="mb-1 block font-medium text-slate-600">Retailer</label>
+            <select
+              value={selectedRetailer.id}
+              onChange={(e) => setRetailerId(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2"
+            >
+              {retailers.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name} (Due: {formatINR(r.outstandingBalance)} / Limit: {formatINR(r.creditLimit)})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-12 gap-2">
+            <select
+              value={pickSkuId || products[0]?.id || ''}
+              onChange={(e) => setPickSkuId(e.target.value)}
+              className="col-span-7 rounded-xl border border-slate-200 px-2.5 py-2"
+            >
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({formatINR(p.sellingPrice)})
+                </option>
+              ))}
+            </select>
+            <input
+              type="number"
+              min={1}
+              value={pickQty}
+              onChange={(e) => setPickQty(Number(e.target.value))}
+              className="col-span-2 rounded-xl border border-slate-200 px-2 py-2 font-semibold"
+            />
+            <button
+              type="button"
+              onClick={handleAddLine}
+              className="col-span-3 flex items-center justify-center gap-1 rounded-xl bg-slate-900 px-2 py-2 font-semibold text-white hover:bg-slate-800"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add
+            </button>
+          </div>
+
+          {cartItems.length > 0 && preview && (
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              {preview.lines.map((l) => (
+                <div key={l.skuId} className="flex items-center justify-between text-[11px]">
+                  <div>
+                    <span className="font-semibold text-slate-900">{l.skuName}</span>
+                    <span className="ml-1.5 text-slate-500">
+                      × {l.qty}{l.freeQty > 0 ? ` (+${l.freeQty} free)` : ''}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold">{formatINR(l.lineTotal)}</span>
+                    <button onClick={() => handleRemoveLine(l.skuId)} className="text-rose-500">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+              <div className="flex justify-between border-t border-slate-200 pt-2 text-xs font-bold text-slate-900">
+                <span>Estimated GST Total:</span>
+                <span>{formatINR(preview.grandTotal)}</span>
+              </div>
+              {creditCheck && !creditCheck.allowed && (
+                <p className="rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-medium text-rose-700">
+                  Credit Warning: Exceeds credit limit by {formatINR(creditCheck.excessAmount)}
+                </p>
+              )}
+            </div>
+          )}
+
+          <input
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Delivery instructions or order note (optional)"
+            className="w-full rounded-xl border border-slate-200 px-3 py-2"
+          />
+
+          {canCreateOrder && (
+            <button
+              type="button"
+              disabled={cartItems.length === 0}
+              onClick={handleSubmitOrder}
+              className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              Submit B2B Sales Order
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Right 3 cols: Order Approval & Invoice Conversion Queue */}
+      <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3 lg:col-span-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-semibold text-slate-900">Sales Order Approval &amp; Conversion Queue ({salesOrders.length})</h2>
+          <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+            {salesOrders.filter((o) => o.status === 'DRAFT' || o.status === 'APPROVED').length} Actionable
+          </span>
+        </div>
+
+        {salesOrders.length === 0 ? (
+          <p className="text-xs text-slate-500">No B2B sales orders submitted yet.</p>
+        ) : (
+          <div className="space-y-3">
+            {salesOrders.map((order) => {
+              const ret = retailers.find((r) => r.id === order.retailerId);
+              return (
+                <div key={order.id} className="rounded-xl border border-slate-100 p-4 text-xs space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-mono font-bold text-slate-900">{order.orderNumber}</span>
+                      <span className="ml-2 font-semibold text-slate-800">{order.retailerName ?? ret?.name ?? order.retailerId}</span>
+                      {order.source && (
+                        <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                          {order.source}
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        order.status === 'INVOICED'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : order.status === 'APPROVED'
+                            ? 'bg-indigo-50 text-indigo-700'
+                            : order.status === 'CANCELLED'
+                              ? 'bg-rose-50 text-rose-700'
+                              : 'bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      {order.status}
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-slate-500">
+                    Date: {order.orderDate} • {order.lines.length} SKU line(s) • Est. Value: <strong>{formatINR(order.estimatedTotal)}</strong>
+                    {order.convertedInvoiceNumber ? ` • Billed as ${order.convertedInvoiceNumber}` : ''}
+                  </p>
+                  {order.notes && <p className="text-[11px] italic text-slate-600">Note: {order.notes}</p>}
+
+                  {canApproveAndBill && (order.status === 'DRAFT' || order.status === 'APPROVED') && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {order.status === 'DRAFT' && (
+                        <button
+                          onClick={() => handleStatusChange(order, 'APPROVED')}
+                          className="flex items-center gap-1 rounded-lg bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Approve
+                        </button>
+                      )}
+                      <button
+                        disabled={convertingId === order.id}
+                        onClick={() => void handleConvertOrderToInvoice(order)}
+                        className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        <ArrowRight className="h-3.5 w-3.5" />
+                        {convertingId === order.id ? 'Converting...' : 'Convert to GST Invoice'}
+                      </button>
+                      <button
+                        onClick={() => handleStatusChange(order, 'CANCELLED')}
+                        className="flex items-center gap-1 rounded-lg bg-rose-50 px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100"
+                      >
+                        <XCircle className="h-3.5 w-3.5" /> Reject
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

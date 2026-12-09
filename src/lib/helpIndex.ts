@@ -8,8 +8,10 @@ export type AppTabId =
   | 'saas'
   | 'sfa'
   | 'delivery'
+  | 'orders'
   | 'billing'
   | 'procurement'
+  | 'payables'
   | 'collections'
   | 'ledger'
   | 'inventory'
@@ -48,8 +50,10 @@ export interface GoToDestination {
 
 export const GOTO_DESTINATIONS: GoToDestination[] = [
   { tab: 'dashboard', label: 'Dashboard', shortcut: 'G D', description: 'KPIs, receivables, near-expiry & reorder alerts', keywords: ['home', 'kpi', 'overview', 'alerts'] },
+  { tab: 'orders', label: 'B2B Sales Orders & Approvals', shortcut: 'G O', description: 'Retailer self-ordering, order approval & 1-click convert to GST Invoice', keywords: ['order', 'sales order', 'b2b', 'approve', 'retailer portal', 'convert'] },
   { tab: 'billing', label: 'GST Billing & Schemes', shortcut: 'G B', description: 'Create CGST/SGST/IGST tax invoices with auto-schemes', keywords: ['invoice', 'gst', 'tax', 'cgst', 'sgst', 'igst', 'scheme', 'bill', 'credit note', 'return'] },
   { tab: 'procurement', label: 'Purchase & GRN', shortcut: 'G P', description: 'Principal purchase orders and Goods Receipt Notes', keywords: ['po', 'grn', 'purchase', 'procurement', 'inward'] },
+  { tab: 'payables', label: 'Supplier Payables & GSTR-3B', shortcut: 'G Y', description: 'Principal bills (ITC), Debit Notes, supplier payouts & GSTR-3B net GST', keywords: ['payable', 'ap', 'gstr3b', 'gstr-3b', 'itc', 'input tax', 'debit note', 'purchase return', 'supplier'] },
   { tab: 'collections', label: 'Collections & Ageing', shortcut: 'G C', description: 'UPI/Cash/Bank receipts and 0-90+ day ageing buckets', keywords: ['payment', 'receipt', 'upi', 'cash', 'ageing', 'outstanding', 'credit'] },
   { tab: 'ledger', label: 'Retailer Party Ledger', shortcut: 'G K', description: 'Chronological Dr/Cr statement, running balance, PDF & WhatsApp share', keywords: ['ledger', 'statement', 'account', 'khata', 'debit', 'credit', 'party', 'balance'] },
   { tab: 'inventory', label: 'FEFO Stock & Batches', shortcut: 'G I', description: 'Batch/expiry ledger, barcode scanner & stock adjustments', keywords: ['stock', 'batch', 'expiry', 'fefo', 'barcode', 'warehouse'] },
@@ -61,7 +65,7 @@ export const GOTO_DESTINATIONS: GoToDestination[] = [
   { tab: 'erp', label: 'Tally / SAP / E-Invoice', shortcut: 'G E', description: 'TallyPrime XML, SAP B1/S4HANA JSON & NIC E-Invoice v1.1', keywords: ['tally', 'xml', 'sap', 'odata', 'einvoice', 'nic', 'irp', 'gstr1', 'gstr-1', 'b2b', 'cdnr', 'filing', 'eway', 'e-way', 'vehicle'] },
   { tab: 'masters', label: 'Masters (Branches & Retailers)', shortcut: 'G R', description: 'Warehouses, retailers, territories & credit limits', keywords: ['master', 'branch', 'retailer', 'customer', 'credit limit', 'csv', 'bulk import', 'upload'] },
   { tab: 'team', label: 'Team & Staff Invites', shortcut: 'G T', description: 'Generate staff invite codes & manage locked user roles', keywords: ['team', 'staff', 'invite', 'code', 'user', 'role', 'rbac'] },
-  { tab: 'settings', label: 'Company & GST Settings', shortcut: 'G O', description: 'Legal name, GSTIN, invoice prefix, bank & UPI details', keywords: ['company', 'settings', 'gstin', 'bank', 'upi', 'prefix', 'profile'] },
+  { tab: 'settings', label: 'Company & GST Settings', shortcut: 'G F', description: 'Legal name, GSTIN, invoice prefix, bank & UPI details', keywords: ['company', 'settings', 'gstin', 'bank', 'upi', 'prefix', 'profile'] },
   { tab: 'saas', label: 'SaaS Admin & Backup', shortcut: 'G X', description: 'Tenant onboarding, subscription plans, quotas & JSON backup', keywords: ['saas', 'plan', 'subscription', 'tenant', 'backup', 'quota'] },
   { tab: 'audit', label: 'Immutable Audit Trail', shortcut: 'G U', description: 'Append-only transaction log for owners & accountants', keywords: ['audit', 'log', 'security', 'compliance', 'history'] },
   { tab: 'help', label: 'Indexed Help Center', shortcut: 'G H', description: 'Searchable guides, workflows & shortcuts', keywords: ['help', 'docs', 'guide', 'manual', 'support', 'faq'] }
@@ -227,6 +231,21 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     keywords: ['csv', 'import', 'bulk', 'ledger', 'statement', 'khata', 'eway', 'e-way', 'pick sheet', 'van load', 'dispatch'],
     relatedTab: 'ledger'
+  },
+  {
+    id: 'help-12',
+    code: 'H-1001',
+    category: 'GST Billing & Schemes',
+    title: 'B2B Sales Orders, Supplier Payables (ITC), GSTR-3B & Backup Restore',
+    summary: 'Approve retailer B2B orders into GST invoices, reconcile Input Tax Credit (ITC) & Debit Notes in GSTR-3B, and restore tenant backups.',
+    steps: [
+      'Open B2B Orders to submit retailer/field orders, review credit limits, approve pending orders, and convert directly into FEFO-deducted GST Tax Invoices.',
+      'Receiving a GRN automatically records a Supplier Purchase Bill with Input CGST+SGST or IGST credit under Payables & GSTR-3B.',
+      'Use Payables & GSTR-3B to view Net Cash GST Payable (Output GST minus Eligible ITC), issue GST Debit Notes for purchase returns, and record Principal payouts.',
+      'In SaaS Admin, use Restore Backup (JSON) to validate and recover any previously exported DistributionFlow-ERP tenant archive.'
+    ],
+    keywords: ['b2b', 'sales order', 'approve', 'gstr3b', 'gstr-3b', 'itc', 'debit note', 'payable', 'restore', 'backup'],
+    relatedTab: 'orders'
   }
 ];
 

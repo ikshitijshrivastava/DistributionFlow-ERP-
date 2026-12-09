@@ -150,6 +150,24 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      match /purchase_invoices/{billId} {
+        allow read: if isTenantMember(tenantId);
+        allow create, update: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager']);
+        allow delete: if false;
+      }
+
+      match /debit_notes/{noteId} {
+        allow read: if isTenantMember(tenantId);
+        allow create: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager']);
+        allow update, delete: if false;
+      }
+
+      match /supplier_payments/{paymentId} {
+        allow read: if isTenantMember(tenantId);
+        allow create: if hasRole(tenantId, ['distributor_owner', 'accountant']);
+        allow update, delete: if false;
+      }
+
       match /sales_orders/{orderId} {
         allow read: if isTenantMember(tenantId);
         allow create, update: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep', 'retailer']);

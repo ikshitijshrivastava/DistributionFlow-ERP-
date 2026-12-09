@@ -1,6 +1,6 @@
 import {
   BranchWarehouse, PrincipalCompany, Retailer, ProductSKU,
-  InventoryBatch, AuditLog, TradeScheme, PurchaseOrder, GSTInvoice, PaymentReceipt, FieldVisit, SalesTarget, DeliveryAssignment, DistributorSnapshot, PrincipalClaim, TenantOrganisation
+  InventoryBatch, AuditLog, TradeScheme, PurchaseOrder, GSTInvoice, PaymentReceipt, FieldVisit, SalesTarget, DeliveryAssignment, DistributorSnapshot, PrincipalClaim, TenantOrganisation, SalesOrder, PurchaseInvoice
 } from '../types/domain';
 
 export const DEMO_BRANCHES: BranchWarehouse[] = [
@@ -241,5 +241,48 @@ export const DEMO_ORGANISATIONS: TenantOrganisation[] = [
     warehousesCount: 1,
     monthlyInvoicesCount: 112,
     createdAt: '2026-12-01'
+  }
+];
+
+export const DEMO_SALES_ORDERS: SalesOrder[] = [
+  {
+    id: 'so-demo-01',
+    orderNumber: 'SO/26-27/001',
+    retailerId: 'ret-01',
+    retailerName: 'Sri Venkateshwara Super Mart',
+    warehouseId: 'br-blr-01',
+    orderDate: '2026-12-08',
+    status: 'DRAFT',
+    source: 'B2B_PORTAL',
+    createdBy: 'Retailer Self-Order',
+    notes: 'Urgent weekend replenishment',
+    lines: [
+      { skuId: 'sku-01', qty: 10, unitPrice: 134, discountPercent: 5 },
+      { skuId: 'sku-02', qty: 5, unitPrice: 410, discountPercent: 0 }
+    ],
+    estimatedTotal: 3800
+  }
+];
+
+export const DEMO_PURCHASE_INVOICES: PurchaseInvoice[] = [
+  {
+    id: 'pinv-01',
+    supplierInvoiceNo: 'HCG/26-27/8841',
+    poId: 'po-init',
+    poNumber: 'PO/26-27/000',
+    principalId: 'pr-01',
+    principalName: 'Hindustan Consumer Goods Ltd',
+    principalGstin: '27AAACH1111A1Z5',
+    supplyType: 'INTER_STATE',
+    invoiceDate: '2026-11-28',
+    dueDate: '2026-12-19',
+    taxableValue: 18000,
+    cgstAmount: 0,
+    sgstAmount: 0,
+    igstAmount: 3240,
+    grandTotal: 21240,
+    amountPaid: 10000,
+    balanceDue: 11240,
+    status: 'PARTIAL'
   }
 ];

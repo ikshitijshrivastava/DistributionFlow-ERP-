@@ -187,9 +187,16 @@ export interface SalesOrder {
   id: string;
   orderNumber: string;
   retailerId: string;
+  retailerName?: string;
   warehouseId: string;
   orderDate: string;
   status: SalesOrderStatus;
+  source?: 'B2B_PORTAL' | 'SFA_FIELD' | 'BACKOFFICE';
+  createdBy?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  convertedInvoiceNumber?: string;
+  notes?: string;
   lines: Array<{
     skuId: string;
     qty: number;
@@ -467,4 +474,57 @@ export interface CompanySettings {
   ifscCode: string;
   upiId: string;
   termsAndConditions: string;
+}
+
+// ===== PHASE 11: SUPPLIER PAYABLES (AP), ITC / GSTR-3B & DEBIT NOTES =====
+
+export interface PurchaseInvoice {
+  id: string;
+  supplierInvoiceNo: string;
+  poId?: string;
+  poNumber?: string;
+  principalId: string;
+  principalName: string;
+  principalGstin?: string;
+  supplyType: 'INTRA_STATE' | 'INTER_STATE';
+  invoiceDate: string;
+  dueDate: string;
+  taxableValue: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  grandTotal: number;
+  amountPaid: number;
+  balanceDue: number;
+  status: 'UNPAID' | 'PARTIAL' | 'PAID';
+}
+
+export interface DebitNote {
+  id: string;
+  debitNoteNumber: string;
+  purchaseInvoiceId: string;
+  supplierInvoiceNo?: string;
+  principalId: string;
+  principalName: string;
+  supplyType: 'INTRA_STATE' | 'INTER_STATE';
+  reason: 'PURCHASE_RETURN' | 'EXPIRY_CLAIM' | 'RATE_DIFFERENCE';
+  date: string;
+  taxableAmount: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  totalDebit: number;
+  notes?: string;
+}
+
+export interface SupplierPayment {
+  id: string;
+  voucherNumber: string;
+  principalId: string;
+  principalName: string;
+  amount: number;
+  mode: PaymentMode;
+  referenceNo: string;
+  date: string;
+  paidBy: string;
 }

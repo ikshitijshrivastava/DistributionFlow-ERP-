@@ -5,7 +5,7 @@ import {
   FileText, ShoppingCart, IndianRupee, CheckCircle2, MapPin, Truck,
   Building, BarChart3, Database, Crown, Search, HelpCircle,
   Menu, X, Phone, MessageCircle, Edit3, Cloud, HardDrive,
-  Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Sparkles, Percent, BookText, Upload
+  Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Sparkles, Percent, BookText, Upload, ClipboardCheck, Wallet
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
@@ -14,15 +14,19 @@ import {
   BranchWarehouse,
   CompanySettings,
   CreditNote,
+  DebitNote,
   GSTInvoice,
   InventoryBatch,
   PaymentMode,
   PaymentReceipt,
   PrincipalCompany,
   ProductSKU,
+  PurchaseInvoice,
   PurchaseOrder,
   Retailer,
+  SalesOrder,
   StockMovement,
+  SupplierPayment,
   TenantInvite,
   TradeScheme,
   UserRole
@@ -58,6 +62,10 @@ import { CompanySettingsPanel } from './components/CompanySettingsPanel';
 import { SchemesAndTransferPanel } from './components/SchemesAndTransferPanel';
 import { PartyLedgerPanel } from './components/PartyLedgerPanel';
 import { BulkImportKind, BulkImportModal } from './components/BulkImportModal';
+import { SalesOrderPortalPanel } from './components/SalesOrderPortalPanel';
+import { SupplierPayablesPanel } from './components/SupplierPayablesPanel';
+import { VisualChartsWidget } from './components/VisualChartsWidget';
+import { computeGstr3bSummary, createPurchaseInvoiceFromPO } from './lib/phase11Engine';
 import { buildWhatsAppPaymentReminderUrl } from './lib/enterpriseOpsEngine';
 
 interface SidebarGroup {
@@ -76,9 +84,13 @@ export default function App() {
     schemes, setSchemes,
     stockMovements, setStockMovements,
     purchaseOrders, setPurchaseOrders,
+    salesOrders, setSalesOrders,
     invoices, setInvoices,
     creditNotes, setCreditNotes,
     payments, setPayments,
+    purchaseInvoices, setPurchaseInvoices,
+    debitNotes, setDebitNotes,
+    supplierPayments, setSupplierPayments,
     visits, setVisits,
     deliveries, setDeliveries,
     claims, setClaims,
@@ -93,6 +105,7 @@ export default function App() {
     pendingSyncs,
     retryPendingSyncs,
     loadSampleStarterData,
+    restoreFromBackupData,
     liveCloud,
     syncDoc,
     syncMany
@@ -180,6 +193,9 @@ export default function App() {
   const nearExpiry = getNearExpiryBatches(batches, 60);
   const reorderList = getReorderSuggestions(products, batches);
   const ageing = calculateAgeingBuckets(invoices);
+  const gstr3b = computeGstr3bSummary(invoices, creditNotes, purchaseInvoices, debitNotes);
+  const totalBilled = invoices.reduce((s, i) => s + i.grandTotal, 0);
+  const totalCollected = payments.reduce((s, p) => s + p.amount, 0);
   const sellerBranch = branches[0] ?? {
     id: 'br-hq-01',
     name: `${activeCompanyTitle} — Main Warehouse`,
@@ -196,8 +212,10 @@ export default function App() {
       title: 'Operations',
       items: [
         ['dashboard', t(lang, 'dashboard'), LayoutDashboard],
+        ['orders', t(lang, 'orders'), ClipboardCheck],
         ['billing', t(lang, 'billing'), FileText],
         ['procurement', t(lang, 'procurement'), ShoppingCart],
+        ['payables', t(lang, 'payables'), Wallet],
         ['collections', t(lang, 'collections'), IndianRupee],
         ['ledger', t(lang, 'ledger'), BookText],
         ['inventory', t(lang, 'inventory'), Package],
@@ -314,10 +332,14 @@ export default function App() {
     const updatedPo: PurchaseOrder = { ...po, status: 'RECEIVED' };
     setBatches((prev) => [...newBatches, ...prev]);
     setPurchaseOrders((prev) => prev.map((p) => (p.id === po.id ? updatedPo : p)));
+    const principal = principals.find((p) => p.id === po.principalId);
+    const newBill = createPurchaseInvoiceFromPO(po, principal, companySettings.stateCode || sellerBranch.stateCode);
+    setPurchaseInvoices((prev) => [newBill, ...prev]);
     syncMany('inventory_batches', newBatches);
     syncDoc('purchase_orders', updatedPo);
-    pushAudit('GRN_RECEIVED', 'purchase_order', po.id, `Received GRN for ${po.poNumber} into ${po.warehouseId}`);
-    setStatusBanner(`GRN received for ${po.poNumber}. New stock batches added and synced.`);
+    syncDoc('purchase_invoices', newBill);
+    pushAudit('GRN_RECEIVED', 'purchase_order', po.id, `Received GRN for ${po.poNumber} & recorded Supplier Bill ${newBill.supplierInvoiceNo} (ITC: ${formatINR(newBill.cgstAmount + newBill.sgstAmount + newBill.igstAmount)})`);
+    setStatusBanner(`GRN received for ${po.poNumber}. Stock batches & Supplier ITC Bill ${newBill.supplierInvoiceNo} recorded.`);
   };
 
   const handleRecordPayment = () => {
@@ -429,6 +451,42 @@ export default function App() {
     setStatusBanner(`Branch "${b.name}" saved.`);
   };
 
+  const handleSaveSalesOrder = (order: SalesOrder) => {
+    setSalesOrders((prev) => {
+      const exists = prev.some((x) => x.id === order.id);
+      return exists ? prev.map((x) => (x.id === order.id ? order : x)) : [order, ...prev];
+    });
+    syncDoc('sales_orders', order);
+    pushAudit('SALES_ORDER_UPDATED', 'sales_order', order.id, `Sales Order ${order.orderNumber} (${order.status}) — ${formatINR(order.estimatedTotal)}`);
+  };
+
+  const handleConvertOrderToInvoice = (
+    invoicedOrder: SalesOrder,
+    newInv: GSTInvoice,
+    updatedBatches: InventoryBatch[],
+    retailerId: string
+  ) => {
+    setSalesOrders((prev) => prev.map((o) => (o.id === invoicedOrder.id ? invoicedOrder : o)));
+    syncDoc('sales_orders', invoicedOrder);
+    handleCreateInvoice(newInv, updatedBatches, retailerId);
+  };
+
+  const handleCreateDebitNote = (dn: DebitNote, updatedBill: PurchaseInvoice) => {
+    setDebitNotes((prev) => [dn, ...prev]);
+    setPurchaseInvoices((prev) => prev.map((b) => (b.id === updatedBill.id ? updatedBill : b)));
+    syncDoc('debit_notes', dn);
+    syncDoc('purchase_invoices', updatedBill);
+    pushAudit('GST_DEBIT_NOTE_ISSUED', 'debit_note', dn.id, `Issued ${dn.debitNoteNumber} (${formatINR(dn.totalDebit)}, ${dn.reason}) to ${dn.principalName}`);
+  };
+
+  const handleRecordSupplierPayment = (payment: SupplierPayment, updatedBills: PurchaseInvoice[]) => {
+    setSupplierPayments((prev) => [payment, ...prev]);
+    setPurchaseInvoices(updatedBills);
+    syncDoc('supplier_payments', payment);
+    syncMany('purchase_invoices', updatedBills.filter((b) => b.principalId === payment.principalId));
+    pushAudit('SUPPLIER_PAYMENT_RECORDED', 'supplier_payment', payment.id, `Paid ${formatINR(payment.amount)} to ${payment.principalName} via ${payment.mode} (${payment.referenceNo})`);
+  };
+
   const handleBulkImportRetailers = (items: Retailer[]) => {
     setRetailers((prev) => [...items, ...prev]);
     syncMany('retailers', items);
@@ -498,7 +556,7 @@ export default function App() {
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v10.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v11.0</p>
             </div>
           )}
           <button
@@ -812,6 +870,13 @@ export default function App() {
                 </div>
               </div>
 
+              <VisualChartsWidget
+                ageing={ageing}
+                gstr3b={gstr3b}
+                totalBilled={totalBilled}
+                totalCollected={totalCollected}
+              />
+
               {reorderList.length > 0 && (
                 <div className="rounded-2xl border border-rose-200 bg-white p-5">
                   <h2 className="mb-3 flex items-center gap-2 font-semibold text-rose-700">
@@ -836,6 +901,38 @@ export default function App() {
                 </div>
               )}
             </div>
+          )}
+
+          {activeTab === 'orders' && (
+            <SalesOrderPortalPanel
+              user={user}
+              companySettings={companySettings}
+              sellerBranch={sellerBranch}
+              retailers={retailers}
+              products={products}
+              batches={batches}
+              schemes={schemes}
+              salesOrders={salesOrders}
+              onSaveOrder={handleSaveSalesOrder}
+              onAllocateInvoiceNumber={handleAllocateInvoiceNumber}
+              onConvertToInvoice={handleConvertOrderToInvoice}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
+          )}
+
+          {activeTab === 'payables' && (
+            <SupplierPayablesPanel
+              user={user}
+              principals={principals}
+              salesInvoices={invoices}
+              creditNotes={creditNotes}
+              purchaseInvoices={purchaseInvoices}
+              debitNotes={debitNotes}
+              supplierPayments={supplierPayments}
+              onCreateDebitNote={handleCreateDebitNote}
+              onRecordSupplierPayment={handleRecordSupplierPayment}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
           )}
 
           {activeTab === 'schemes' && (
@@ -922,14 +1019,19 @@ export default function App() {
                 schemes,
                 stockMovements,
                 purchaseOrders,
+                salesOrders,
                 invoices,
                 creditNotes,
                 payments,
+                purchaseInvoices,
+                debitNotes,
+                supplierPayments,
                 visits,
                 deliveries,
                 claims,
                 auditLogs
               }}
+              onRestoreBackup={restoreFromBackupData}
               onAudit={pushAudit}
               onNotify={(msg) => setStatusBanner(msg)}
             />
