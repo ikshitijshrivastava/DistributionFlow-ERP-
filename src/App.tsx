@@ -5,7 +5,7 @@ import {
   FileText, ShoppingCart, IndianRupee, CheckCircle2, MapPin, Truck,
   Building, BarChart3, Database, Crown, Search, HelpCircle,
   Menu, X, Phone, MessageCircle, Edit3, Cloud, HardDrive,
-  Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Sparkles, Percent
+  Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Sparkles, Percent, BookText, Upload
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
@@ -56,6 +56,8 @@ import { CrudModalType, MasterCrudModals } from './components/MasterCrudModals';
 import { TeamManagementPanel } from './components/TeamManagementPanel';
 import { CompanySettingsPanel } from './components/CompanySettingsPanel';
 import { SchemesAndTransferPanel } from './components/SchemesAndTransferPanel';
+import { PartyLedgerPanel } from './components/PartyLedgerPanel';
+import { BulkImportKind, BulkImportModal } from './components/BulkImportModal';
 import { buildWhatsAppPaymentReminderUrl } from './lib/enterpriseOpsEngine';
 
 interface SidebarGroup {
@@ -113,6 +115,7 @@ export default function App() {
   const [editingProduct, setEditingProduct] = useState<ProductSKU | null>(null);
   const [editingBranch, setEditingBranch] = useState<BranchWarehouse | null>(null);
   const [editingPrincipal, setEditingPrincipal] = useState<PrincipalCompany | null>(null);
+  const [bulkImportKind, setBulkImportKind] = useState<BulkImportKind | null>(null);
 
   // Collections Form State
   const [payRetailerId, setPayRetailerId] = useState<string>(retailers[0]?.id ?? '');
@@ -196,6 +199,7 @@ export default function App() {
         ['billing', t(lang, 'billing'), FileText],
         ['procurement', t(lang, 'procurement'), ShoppingCart],
         ['collections', t(lang, 'collections'), IndianRupee],
+        ['ledger', t(lang, 'ledger'), BookText],
         ['inventory', t(lang, 'inventory'), Package],
         ['schemes', t(lang, 'schemes'), Percent]
       ]
@@ -425,6 +429,27 @@ export default function App() {
     setStatusBanner(`Branch "${b.name}" saved.`);
   };
 
+  const handleBulkImportRetailers = (items: Retailer[]) => {
+    setRetailers((prev) => [...items, ...prev]);
+    syncMany('retailers', items);
+    pushAudit('BULK_IMPORT_RETAILERS', 'retailer', 'csv-import', `Bulk imported ${items.length} retailer(s) via CSV`);
+    setStatusBanner(`Imported ${items.length} retailer(s) from CSV and synced.`);
+  };
+
+  const handleBulkImportProducts = (items: ProductSKU[]) => {
+    setProducts((prev) => [...items, ...prev]);
+    syncMany('products', items);
+    pushAudit('BULK_IMPORT_PRODUCTS', 'product', 'csv-import', `Bulk imported ${items.length} product SKU(s) via CSV`);
+    setStatusBanner(`Imported ${items.length} product SKU(s) from CSV and synced.`);
+  };
+
+  const handleBulkImportBatches = (items: InventoryBatch[]) => {
+    setBatches((prev) => [...items, ...prev]);
+    syncMany('inventory_batches', items);
+    pushAudit('BULK_IMPORT_BATCHES', 'inventory_batch', 'csv-import', `Bulk imported ${items.length} opening stock batch(es) via CSV`);
+    setStatusBanner(`Imported ${items.length} opening stock batch(es) from CSV and synced.`);
+  };
+
   const handleSavePO = (po: PurchaseOrder) => {
     setPurchaseOrders((prev) => [po, ...prev]);
     syncDoc('purchase_orders', po);
@@ -473,7 +498,7 @@ export default function App() {
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v9.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v10.0</p>
             </div>
           )}
           <button
@@ -933,6 +958,7 @@ export default function App() {
               visits={visits}
               setVisits={setVisits}
               targets={DEMO_TARGETS}
+              invoices={invoices}
               deliveries={deliveries}
               setDeliveries={setDeliveries}
               onSyncVisit={(v) => syncDoc('visits', v)}
@@ -981,6 +1007,17 @@ export default function App() {
                 })
               )}
             </div>
+          )}
+
+          {activeTab === 'ledger' && (
+            <PartyLedgerPanel
+              companySettings={companySettings}
+              retailers={retailers}
+              invoices={invoices}
+              payments={payments}
+              creditNotes={creditNotes}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
           )}
 
           {activeTab === 'collections' && (
@@ -1088,6 +1125,14 @@ export default function App() {
                     <Plus className="h-4 w-4" /> Add Product SKU
                   </button>
                 )}
+                {hasPermission(user, 'adjust_stock') && (
+                  <button
+                    onClick={() => setBulkImportKind('batches')}
+                    className="flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <Upload className="h-4 w-4" /> Bulk CSV Import
+                  </button>
+                )}
               </div>
 
               <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
@@ -1129,6 +1174,28 @@ export default function App() {
 
           {activeTab === 'masters' && (
             <div className="space-y-6">
+              {(hasPermission(user, 'manage_retailers') || hasPermission(user, 'manage_products')) && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs">
+                  <div>
+                    <p className="font-bold text-indigo-900">Migrating from Tally or Excel?</p>
+                    <p className="text-indigo-700">Bulk import Retailers, Product SKUs, or Opening FEFO Stock Batches using validated CSV templates.</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => setBulkImportKind('retailers')}
+                      className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-semibold text-white hover:bg-indigo-700"
+                    >
+                      <Upload className="h-3.5 w-3.5" /> Bulk Import Retailers CSV
+                    </button>
+                    <button
+                      onClick={() => setBulkImportKind('products')}
+                      className="flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 font-semibold text-indigo-700 shadow-sm hover:bg-indigo-50"
+                    >
+                      <Upload className="h-3.5 w-3.5" /> Bulk Import SKUs CSV
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="grid gap-6 md:grid-cols-2">
                 <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
                   <div className="flex items-center justify-between">
@@ -1374,6 +1441,19 @@ export default function App() {
           onSaveBranch={handleSaveBranch}
           onSavePrincipal={handleSavePrincipal}
           onSavePO={handleSavePO}
+        />
+      )}
+
+      {bulkImportKind && (
+        <BulkImportModal
+          initialKind={bulkImportKind}
+          principals={principals}
+          branches={branches}
+          products={products}
+          onClose={() => setBulkImportKind(null)}
+          onImportRetailers={handleBulkImportRetailers}
+          onImportProducts={handleBulkImportProducts}
+          onImportBatches={handleBulkImportBatches}
         />
       )}
 

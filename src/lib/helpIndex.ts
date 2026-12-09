@@ -11,6 +11,7 @@ export type AppTabId =
   | 'billing'
   | 'procurement'
   | 'collections'
+  | 'ledger'
   | 'inventory'
   | 'schemes'
   | 'masters'
@@ -50,14 +51,15 @@ export const GOTO_DESTINATIONS: GoToDestination[] = [
   { tab: 'billing', label: 'GST Billing & Schemes', shortcut: 'G B', description: 'Create CGST/SGST/IGST tax invoices with auto-schemes', keywords: ['invoice', 'gst', 'tax', 'cgst', 'sgst', 'igst', 'scheme', 'bill', 'credit note', 'return'] },
   { tab: 'procurement', label: 'Purchase & GRN', shortcut: 'G P', description: 'Principal purchase orders and Goods Receipt Notes', keywords: ['po', 'grn', 'purchase', 'procurement', 'inward'] },
   { tab: 'collections', label: 'Collections & Ageing', shortcut: 'G C', description: 'UPI/Cash/Bank receipts and 0-90+ day ageing buckets', keywords: ['payment', 'receipt', 'upi', 'cash', 'ageing', 'outstanding', 'credit'] },
+  { tab: 'ledger', label: 'Retailer Party Ledger', shortcut: 'G K', description: 'Chronological Dr/Cr statement, running balance, PDF & WhatsApp share', keywords: ['ledger', 'statement', 'account', 'khata', 'debit', 'credit', 'party', 'balance'] },
   { tab: 'inventory', label: 'FEFO Stock & Batches', shortcut: 'G I', description: 'Batch/expiry ledger, barcode scanner & stock adjustments', keywords: ['stock', 'batch', 'expiry', 'fefo', 'barcode', 'warehouse'] },
   { tab: 'schemes', label: 'Trade Schemes & Stock Transfers', shortcut: 'G W', description: 'Create slab/free-qty trade schemes & inter-warehouse batch transfers', keywords: ['scheme', 'discount', 'free qty', 'slab', 'transfer', 'depot', 'branch', 'movement'] },
   { tab: 'sfa', label: 'Field Sales (SFA)', shortcut: 'G S', description: 'Attendance, beat plans, GPS check-in, offline orders & targets', keywords: ['sfa', 'beat', 'visit', 'gps', 'offline', 'target', 'incentive'] },
   { tab: 'delivery', label: 'Delivery & POD', shortcut: 'G L', description: 'Route assignments, Proof of Delivery & cash reconciliation', keywords: ['delivery', 'pod', 'route', 'dispatch', 'logistics'] },
   { tab: 'principal', label: 'Principal Company Portal', shortcut: 'G M', description: 'Authorized distributor network, primary vs secondary & claims', keywords: ['principal', 'manufacturer', 'secondary', 'claims'] },
   { tab: 'analytics', label: 'BI & Profitability Reports', shortcut: 'G A', description: 'Margin %, fast/slow/dead stock & Excel/PDF exports', keywords: ['bi', 'analytics', 'margin', 'profit', 'excel', 'csv', 'report'] },
-  { tab: 'erp', label: 'Tally / SAP / E-Invoice', shortcut: 'G E', description: 'TallyPrime XML, SAP B1/S4HANA JSON & NIC E-Invoice v1.1', keywords: ['tally', 'xml', 'sap', 'odata', 'einvoice', 'nic', 'irp', 'gstr1', 'gstr-1', 'b2b', 'cdnr', 'filing'] },
-  { tab: 'masters', label: 'Masters (Branches & Retailers)', shortcut: 'G R', description: 'Warehouses, retailers, territories & credit limits', keywords: ['master', 'branch', 'retailer', 'customer', 'credit limit'] },
+  { tab: 'erp', label: 'Tally / SAP / E-Invoice', shortcut: 'G E', description: 'TallyPrime XML, SAP B1/S4HANA JSON & NIC E-Invoice v1.1', keywords: ['tally', 'xml', 'sap', 'odata', 'einvoice', 'nic', 'irp', 'gstr1', 'gstr-1', 'b2b', 'cdnr', 'filing', 'eway', 'e-way', 'vehicle'] },
+  { tab: 'masters', label: 'Masters (Branches & Retailers)', shortcut: 'G R', description: 'Warehouses, retailers, territories & credit limits', keywords: ['master', 'branch', 'retailer', 'customer', 'credit limit', 'csv', 'bulk import', 'upload'] },
   { tab: 'team', label: 'Team & Staff Invites', shortcut: 'G T', description: 'Generate staff invite codes & manage locked user roles', keywords: ['team', 'staff', 'invite', 'code', 'user', 'role', 'rbac'] },
   { tab: 'settings', label: 'Company & GST Settings', shortcut: 'G O', description: 'Legal name, GSTIN, invoice prefix, bank & UPI details', keywords: ['company', 'settings', 'gstin', 'bank', 'upi', 'prefix', 'profile'] },
   { tab: 'saas', label: 'SaaS Admin & Backup', shortcut: 'G X', description: 'Tenant onboarding, subscription plans, quotas & JSON backup', keywords: ['saas', 'plan', 'subscription', 'tenant', 'backup', 'quota'] },
@@ -210,6 +212,21 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     keywords: ['gstr1', 'gstr-1', 'b2b', 'cdnr', 'scheme', 'transfer', 'whatsapp', 'upi', 'thermal', '80mm'],
     relatedTab: 'schemes'
+  },
+  {
+    id: 'help-11',
+    code: 'H-901',
+    category: 'Getting Started',
+    title: 'Bulk CSV Import, Party Ledger Statements, E-Way Bills & Van Pick Sheets',
+    summary: 'Migrate masters from Excel/Tally via CSV, print/WhatsApp retailer statements, generate NIC E-Way Bill JSON, and print route pick sheets.',
+    steps: [
+      'In Masters or FEFO Stock, tap Bulk CSV Import to download sample CSV templates, validate Retailers/SKUs/Batches row-by-row, and import in one click.',
+      'Open Party Ledger to view any retailer\'s running Debit/Credit statement across GST Invoices, Credit Notes, and Payments, then Print PDF, Export CSV, or send via WhatsApp.',
+      'In Tally / SAP / GSTR-1, use the Indian GST E-Way Bill (v1.03) section to validate vehicle numbers and export NIC E-Way Bill JSON for invoices >= ₹50,000.',
+      'In Delivery & POD, dispatch unassigned GST Invoices to a delivery route and print the consolidated Van Load / SKU Pick Sheet for warehouse loading.'
+    ],
+    keywords: ['csv', 'import', 'bulk', 'ledger', 'statement', 'khata', 'eway', 'e-way', 'pick sheet', 'van load', 'dispatch'],
+    relatedTab: 'ledger'
   }
 ];
 

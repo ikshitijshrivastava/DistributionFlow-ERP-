@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
-  MapPin, WifiOff, RefreshCw, Truck, CheckCircle2, XCircle, Target, Clock, Phone, MessageCircle
+  MapPin, WifiOff, RefreshCw, Truck, CheckCircle2, XCircle, Target, Clock, Phone, MessageCircle, ClipboardList, Printer, Plus, X
 } from 'lucide-react';
 import {
-  DeliveryAssignment, FieldVisit, OfflineOrderItem,
+  DeliveryAssignment, FieldVisit, GSTInvoice, OfflineOrderItem,
   ProductSKU, Retailer, SalesTarget, UserProfile
 } from '../types/domain';
 import { formatINR, normalizeIndianPhoneForLinks } from '../lib/indianFormat';
@@ -16,6 +16,7 @@ import {
 import { loadOfflineOrderQueue, saveOfflineOrderQueue } from '../lib/storageService';
 import { hasPermission } from '../lib/rbac';
 import { SignaturePad } from './SignaturePad';
+import { buildVanLoadSheet } from '../lib/bulkOpsEngine';
 
 interface Props {
   mode: 'sfa' | 'delivery';
@@ -25,6 +26,7 @@ interface Props {
   visits: FieldVisit[];
   setVisits: React.Dispatch<React.SetStateAction<FieldVisit[]>>;
   targets: SalesTarget[];
+  invoices?: GSTInvoice[];
   deliveries: DeliveryAssignment[];
   setDeliveries: React.Dispatch<React.SetStateAction<DeliveryAssignment[]>>;
   onSyncVisit?: (visit: FieldVisit) => void;
@@ -35,7 +37,7 @@ interface Props {
 
 export const SfaDeliveryPanel: React.FC<Props> = ({
   mode, user, retailers, products, visits, setVisits,
-  targets, deliveries, setDeliveries, onSyncVisit, onSyncDelivery, onAudit, onNotify
+  targets, invoices = [], deliveries, setDeliveries, onSyncVisit, onSyncDelivery, onAudit, onNotify
 }) => {
   const [attendanceMarked, setAttendanceMarked] = useState(false);
   const [gpsConsent, setGpsConsent] = useState(true);
@@ -49,6 +51,11 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
   const [podName, setPodName] = useState('Store Manager');
   const [podCash, setPodCash] = useState(14800);
   const [podSignature, setPodSignature] = useState<string | undefined>(undefined);
+  const [dispatchInvoiceId, setDispatchInvoiceId] = useState<string>('');
+  const [dispatchRoute, setDispatchRoute] = useState<string>('Indiranagar Morning Van');
+  const [dispatchExec, setDispatchExec] = useState<string>('Ramesh (Delivery Exec)');
+  const [showPickSheet, setShowPickSheet] = useState<boolean>(false);
+  const [pickSheetRoute, setPickSheetRoute] = useState<string>('ALL');
 
   useEffect(() => {
     saveOfflineOrderQueue(user.tenantId, offlineQueue);
@@ -345,6 +352,40 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
 
   // Delivery & POD Mode
   const summary = reconcileDeliveryRun(deliveries);
+  const dispatchedIds = new Set(deliveries.map((d) => d.invoiceId));
+  const unassignedInvoices = invoices.filter((inv) => !dispatchedIds.has(inv.id));
+  const routeNames = Array.from(new Set(deliveries.map((d) => d.routeName)));
+  const vanLoadSheet = buildVanLoadSheet(pickSheetRoute, deliveries, invoices, products);
+
+  const handleDispatchInvoice = () => {
+    const inv = unassignedInvoices.find((i) => i.id === (dispatchInvoiceId || unassignedInvoices[0]?.id));
+    if (!inv) {
+      onNotify('No unassigned GST invoices available to dispatch.');
+      return;
+    }
+    const assignment: DeliveryAssignment = {
+      id: `del-${Date.now()}`,
+      invoiceId: inv.id,
+      invoiceNumber: inv.invoiceNumber,
+      retailerId: inv.retailerId,
+      retailerName: inv.retailerName,
+      routeName: dispatchRoute.trim() || 'Main Delivery Route',
+      assignedTo: dispatchExec.trim() || 'Delivery Executive',
+      invoiceAmount: inv.grandTotal,
+      status: 'DISPATCHED',
+      cashCollected: 0,
+      updatedAt: new Date().toISOString()
+    };
+    setDeliveries((prev) => [assignment, ...prev]);
+    onSyncDelivery?.(assignment);
+    onAudit(
+      'INVOICE_DISPATCHED',
+      'delivery',
+      assignment.id,
+      `Dispatched ${inv.invoiceNumber} (${inv.retailerName}) on ${assignment.routeName}`
+    );
+    onNotify(`Dispatched ${inv.invoiceNumber} onto route "${assignment.routeName}".`);
+  };
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -366,7 +407,157 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
+      {/* Dispatch Unassigned GST Invoices to Delivery Route */}
+      {hasPermission(user, 'manage_deliveries') && (
+        <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3 print:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+              <Plus className="h-4 w-4 text-indigo-600" /> Dispatch GST Invoice to Route ({unassignedInvoices.length} Pending)
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowPickSheet(true)}
+              className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              <ClipboardList className="h-3.5 w-3.5" /> Van Load / Pick Sheet
+            </button>
+          </div>
+          {unassignedInvoices.length === 0 ? (
+            <p className="text-xs text-slate-500">All GST invoices are already assigned to delivery routes.</p>
+          ) : (
+            <div className="grid gap-2.5 md:grid-cols-4 text-xs">
+              <select
+                value={dispatchInvoiceId || unassignedInvoices[0]?.id || ''}
+                onChange={(e) => setDispatchInvoiceId(e.target.value)}
+                className="rounded-xl border border-slate-200 px-3 py-2 md:col-span-2"
+              >
+                {unassignedInvoices.map((inv) => (
+                  <option key={inv.id} value={inv.id}>
+                    {inv.invoiceNumber} — {inv.retailerName} ({formatINR(inv.grandTotal)})
+                  </option>
+                ))}
+              </select>
+              <input
+                value={dispatchRoute}
+                onChange={(e) => setDispatchRoute(e.target.value)}
+                placeholder="Route / Van Name"
+                className="rounded-xl border border-slate-200 px-3 py-2"
+              />
+              <div className="flex gap-2">
+                <input
+                  value={dispatchExec}
+                  onChange={(e) => setDispatchExec(e.target.value)}
+                  placeholder="Driver / Exec"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-200 px-2.5 py-2"
+                />
+                <button
+                  type="button"
+                  onClick={handleDispatchInvoice}
+                  className="shrink-0 rounded-xl bg-indigo-600 px-3.5 py-2 font-semibold text-white hover:bg-indigo-700"
+                >
+                  Dispatch
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Printable Van Load / SKU Pick Sheet Modal */}
+      {showPickSheet && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/70 p-4 print:static print:bg-white print:p-0"
+          onClick={() => setShowPickSheet(false)}
+        >
+          <div
+            className="print-only-container w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl space-y-4 text-xs"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 print:hidden">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-slate-900">Van Load / Warehouse Pick Sheet</span>
+                <select
+                  value={pickSheetRoute}
+                  onChange={(e) => setPickSheetRoute(e.target.value)}
+                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
+                >
+                  <option value="ALL">All Routes</option>
+                  {routeNames.map((rn) => (
+                    <option key={rn} value={rn}>{rn}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => window.print()}
+                  className="flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-2 font-semibold text-white"
+                >
+                  <Printer className="h-3.5 w-3.5" /> Print Pick Sheet
+                </button>
+                <button onClick={() => setShowPickSheet(false)} className="rounded-lg p-1 text-slate-500">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="border-b-2 border-slate-900 pb-2">
+              <p className="text-[11px] font-bold uppercase text-indigo-700">WAREHOUSE LOADING &amp; PICK MANIFEST</p>
+              <h3 className="text-base font-bold text-slate-900">{vanLoadSheet.routeName}</h3>
+              <p className="text-slate-600">
+                Stops: <strong>{vanLoadSheet.stopCount}</strong> • Total Pick Units: <strong>{vanLoadSheet.totalPickUnits}</strong> • Manifest Value: <strong>{formatINR(vanLoadSheet.totalInvoiceValue)}</strong>
+              </p>
+            </div>
+
+            <div>
+              <p className="mb-1.5 font-bold uppercase text-slate-600">1. Consolidated SKU Pick List (Load into Van)</p>
+              <table className="w-full border-collapse border border-slate-300 text-left text-[11px]">
+                <thead className="bg-slate-100">
+                  <tr>
+                    <th className="border border-slate-300 p-2">SKU Code</th>
+                    <th className="border border-slate-300 p-2">Product Name</th>
+                    <th className="border border-slate-300 p-2 text-right">Billed</th>
+                    <th className="border border-slate-300 p-2 text-right">Free</th>
+                    <th className="border border-slate-300 p-2 text-right">Total Pick</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {vanLoadSheet.skuRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="border border-slate-300 p-3 text-center text-slate-400">
+                        Dispatch newly created multi-line GST invoices to see consolidated SKU pick quantities.
+                      </td>
+                    </tr>
+                  ) : (
+                    vanLoadSheet.skuRows.map((row) => (
+                      <tr key={row.skuId}>
+                        <td className="border border-slate-300 p-2 font-mono">{row.skuCode}</td>
+                        <td className="border border-slate-300 p-2 font-medium">{row.skuName}</td>
+                        <td className="border border-slate-300 p-2 text-right">{row.billedQty}</td>
+                        <td className="border border-slate-300 p-2 text-right">{row.freeQty}</td>
+                        <td className="border border-slate-300 p-2 text-right font-bold">{row.totalPickQty} {row.uom}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div>
+              <p className="mb-1.5 font-bold uppercase text-slate-600">2. Stop-by-Stop Delivery Manifest</p>
+              <div className="space-y-1.5">
+                {vanLoadSheet.stops.map((st, idx) => (
+                  <div key={st.id} className="flex justify-between rounded border border-slate-200 px-3 py-1.5 text-[11px]">
+                    <span><strong>#{idx + 1}</strong> {st.invoiceNumber} — {st.retailerName} ({st.assignedTo})</span>
+                    <span className="font-semibold">{formatINR(st.invoiceAmount)} • {st.status}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4 print:hidden">
         <h2 className="flex items-center gap-2 font-semibold text-slate-900">
           <Truck className="h-4 w-4 text-indigo-600" /> Delivery Route &amp; Digital Signature POD
         </h2>

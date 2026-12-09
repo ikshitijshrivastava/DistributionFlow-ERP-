@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, RefreshCw, CheckCircle2, AlertTriangle, Database, FileCode2, FileSpreadsheet } from 'lucide-react';
+import { Download, RefreshCw, CheckCircle2, AlertTriangle, Database, FileCode2, FileSpreadsheet, Truck } from 'lucide-react';
 import {
   CompanySettings,
   CreditNote,
@@ -26,6 +26,7 @@ import {
   buildGstr1Summary
 } from '../lib/enterpriseOpsEngine';
 import { formatINR } from '../lib/indianFormat';
+import { buildEWayBillJson, EWAY_BILL_THRESHOLD_INR, isEWayBillRequired, isValidIndianVehicleNumber } from '../lib/bulkOpsEngine';
 import { hasPermission } from '../lib/rbac';
 
 interface Props {
@@ -45,9 +46,44 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
 }) => {
   const [logs, setLogs] = useState<IntegrationLogEntry[]>([]);
   const [filingPeriod, setFilingPeriod] = useState<string>('122026');
+  const [ewayInvoiceId, setEwayInvoiceId] = useState<string>(invoices[0]?.id ?? '');
+  const [ewayVehicleNo, setEwayVehicleNo] = useState<string>('KA01AB1234');
+  const [ewayTransporter, setEwayTransporter] = useState<string>('VRL Logistics Ltd');
+  const [ewayTransporterId, setEwayTransporterId] = useState<string>('');
+  const [ewayMode, setEwayMode] = useState<'1' | '2' | '3' | '4'>('1');
+  const [ewayDistance, setEwayDistance] = useState<number>(45);
+  const [ewayToPin, setEwayToPin] = useState<string>('560038');
 
   if (!hasPermission(user, 'manage_erp_integrations')) {
-    return (
+    const handleEWayBillExport = () => {
+    const inv = invoices.find((i) => i.id === (ewayInvoiceId || invoices[0]?.id));
+    if (!inv) {
+      onNotify('Select a GST Invoice first to generate an E-Way Bill JSON.');
+      return;
+    }
+    if (ewayMode === '1' && !isValidIndianVehicleNumber(ewayVehicleNo)) {
+      onNotify('Invalid Indian Vehicle Number (expected e.g. KA01AB1234 or 22BH1234AA).');
+      return;
+    }
+    const payload = buildEWayBillJson(inv, companySettings, {
+      transMode: ewayMode,
+      transDistanceKm: ewayDistance,
+      transporterName: ewayTransporter,
+      transporterId: ewayTransporterId,
+      vehicleNo: ewayVehicleNo,
+      fromPincode: companySettings.pincode || '560058',
+      toPincode: ewayToPin || '560001'
+    });
+    downloadFile(
+      `NIC-EWayBill-${inv.invoiceNumber.replace(/[^a-zA-Z0-9]+/g, '-')}.json`,
+      JSON.stringify(payload, null, 2),
+      'application/json'
+    );
+    recordLog('NIC_EINVOICE', 'EXPORT', 1);
+    onNotify(`Exported NIC E-Way Bill (v1.03) JSON for ${inv.invoiceNumber} (Vehicle: ${ewayVehicleNo.toUpperCase()}).`);
+  };
+
+  return (
       <div className="rounded-2xl bg-white p-6 text-sm text-rose-600 shadow-sm">
         Access Denied: ERP &amp; GST Compliance tools require <strong>Owner / Admin</strong> or <strong>Accountant</strong> role.
       </div>
@@ -243,6 +279,115 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
             <Download className="h-3.5 w-3.5" /> Full GSTR-1 (JSON)
           </button>
         </div>
+      </div>
+
+      {/* Indian GST E-Way Bill (v1.03) Generator */}
+      <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Truck className="h-5 w-5 text-emerald-600" />
+            <div>
+              <h2 className="font-semibold text-slate-900">Indian GST E-Way Bill (v1.03) JSON Generator</h2>
+              <p className="text-xs text-slate-500">
+                Mandatory for consignments &ge; {formatINR(EWAY_BILL_THRESHOLD_INR)} — ready for NIC E-Way Bill portal offline JSON upload
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
+            {invoices.filter(isEWayBillRequired).length} Invoice(s) &ge; ₹50,000
+          </span>
+        </div>
+
+        {invoices.length === 0 ? (
+          <p className="text-xs text-slate-500">Generate a GST Invoice first to prepare an E-Way Bill.</p>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-3 text-xs">
+            <div className="md:col-span-2">
+              <label className="mb-1 block font-medium text-slate-600">Select Invoice</label>
+              <select
+                value={ewayInvoiceId || invoices[0]?.id || ''}
+                onChange={(e) => setEwayInvoiceId(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2"
+              >
+                {invoices.map((inv) => (
+                  <option key={inv.id} value={inv.id}>
+                    {inv.invoiceNumber} — {inv.retailerName} ({formatINR(inv.grandTotal)}) {isEWayBillRequired(inv) ? '• E-WAY MANDATORY' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-600">Vehicle No (Road) *</label>
+              <input
+                value={ewayVehicleNo}
+                onChange={(e) => setEwayVehicleNo(e.target.value.toUpperCase())}
+                placeholder="KA01AB1234"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono uppercase"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-600">Transporter Name</label>
+              <input
+                value={ewayTransporter}
+                onChange={(e) => setEwayTransporter(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="mb-1 block font-medium text-slate-600">Mode</label>
+                <select
+                  value={ewayMode}
+                  onChange={(e) => setEwayMode(e.target.value as '1' | '2' | '3' | '4')}
+                  className="w-full rounded-xl border border-slate-200 px-2 py-2"
+                >
+                  <option value="1">1 - Road</option>
+                  <option value="2">2 - Rail</option>
+                  <option value="3">3 - Air</option>
+                  <option value="4">4 - Ship</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-slate-600">Dist (km)</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={ewayDistance}
+                  onChange={(e) => setEwayDistance(Number(e.target.value))}
+                  className="w-full rounded-xl border border-slate-200 px-2 py-2 font-semibold"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="mb-1 block font-medium text-slate-600">To Pincode</label>
+                <input
+                  value={ewayToPin}
+                  onChange={(e) => setEwayToPin(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-2 py-2 font-mono"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-slate-600">Trans. GSTIN</label>
+                <input
+                  value={ewayTransporterId}
+                  onChange={(e) => setEwayTransporterId(e.target.value.toUpperCase())}
+                  placeholder="Optional"
+                  className="w-full rounded-xl border border-slate-200 px-2 py-2 font-mono uppercase"
+                />
+              </div>
+            </div>
+            <div className="md:col-span-3">
+              <button
+                type="button"
+                onClick={handleEWayBillExport}
+                className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
+              >
+                <Download className="h-4 w-4" /> Export NIC E-Way Bill (v1.03) JSON
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Tally / SAP / NIC Integration Cards */}
