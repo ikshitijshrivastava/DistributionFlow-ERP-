@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Printer, Eye, X, FileText } from 'lucide-react';
+import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw } from 'lucide-react';
 import {
   BranchWarehouse,
+  CompanySettings,
+  CreditNote,
   GSTInvoice,
   InventoryBatch,
   ProductSKU,
@@ -12,6 +14,7 @@ import {
 import { calculateGSTInvoice, summarizeHSN } from '../lib/gstEngine';
 import { allocateStockFEFO } from '../lib/fefoEngine';
 import { checkRetailerCreditLimit } from '../lib/orderToCashEngine';
+import { calculateGstCreditNote } from '../lib/teamCompanyEngine';
 import { amountToIndianWords, formatINR, INDIAN_STATE_CODES } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
 
@@ -24,31 +27,37 @@ interface CartRow {
 
 interface Props {
   user: UserProfile;
-  companyName: string;
+  companySettings: CompanySettings;
   sellerBranch: BranchWarehouse;
   retailers: Retailer[];
   products: ProductSKU[];
   batches: InventoryBatch[];
   schemes: TradeScheme[];
   invoices: GSTInvoice[];
+  creditNotes: CreditNote[];
+  onAllocateInvoiceNumber: () => Promise<string>;
   onCreateInvoice: (
     invoice: GSTInvoice,
     updatedBatches: InventoryBatch[],
     retailerId: string
   ) => void;
+  onCreateCreditNote: (note: CreditNote, invoice: GSTInvoice) => void;
   onNotify: (msg: string) => void;
 }
 
 export const GstBillingPanel: React.FC<Props> = ({
   user,
-  companyName,
+  companySettings,
   sellerBranch,
   retailers,
   products,
   batches,
   schemes,
   invoices,
+  creditNotes,
+  onAllocateInvoiceNumber,
   onCreateInvoice,
+  onCreateCreditNote,
   onNotify
 }) => {
   const [selectedRetailerId, setSelectedRetailerId] = useState<string>(retailers[0]?.id ?? '');
@@ -61,10 +70,17 @@ export const GstBillingPanel: React.FC<Props> = ({
   const [isGenerating, setIsGenerating] = useState(false);
   const [printInvoice, setPrintInvoice] = useState<GSTInvoice | null>(null);
 
+  // Credit Note / Sales Return Modal State
+  const [cnTargetInvoice, setCnTargetInvoice] = useState<GSTInvoice | null>(null);
+  const [cnReason, setCnReason] = useState<CreditNote['reason']>('SALES_RETURN');
+  const [cnTaxableAmount, setCnTaxableAmount] = useState<number>(0);
+  const [cnNotes, setCnNotes] = useState<string>('');
+
   const selectedRetailer = retailers.find((r) => r.id === selectedRetailerId) ?? retailers[0];
+  const sellerStateCode = companySettings.stateCode || sellerBranch.stateCode || '29';
 
   const handleAddToCart = () => {
-    const sku = products.find((p) => p.id === addSkuId);
+    const sku = products.find((p) => p.id === (addSkuId || products[0]?.id));
     if (!sku) return;
     const cleanQty = Math.max(1, addQty);
     const cleanDisc = Math.max(0, Math.min(50, addDiscount));
@@ -104,7 +120,7 @@ export const GstBillingPanel: React.FC<Props> = ({
           qty: i.qty,
           manualDiscountPercent: i.manualDiscountPercent
         })),
-        sellerBranch.stateCode,
+        sellerStateCode,
         selectedRetailer.stateCode,
         schemes
       )
@@ -115,12 +131,11 @@ export const GstBillingPanel: React.FC<Props> = ({
       ? checkRetailerCreditLimit(selectedRetailer, gstPreview.grandTotal)
       : null;
 
-  const handleGenerateInvoice = () => {
+  const handleGenerateInvoice = async () => {
     if (isGenerating || !selectedRetailer || !gstPreview || gstPreview.lines.length === 0) return;
     setIsGenerating(true);
 
     try {
-      // Atomic multi-SKU FEFO check & allocation across all lines
       let workingBatches = batches.map((b) => ({ ...b }));
       for (const line of gstPreview.lines) {
         const totalNeeded = line.qty + line.freeQty;
@@ -137,7 +152,7 @@ export const GstBillingPanel: React.FC<Props> = ({
         );
       }
 
-      const invNum = `INV/26-27/${String(invoices.length + 1).padStart(3, '0')}`;
+      const invNum = await onAllocateInvoiceNumber();
       const today = new Date().toISOString().slice(0, 10);
       const due = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
@@ -148,9 +163,9 @@ export const GstBillingPanel: React.FC<Props> = ({
         retailerId: selectedRetailer.id,
         retailerName: selectedRetailer.name,
         retailerGstin: selectedRetailer.gstin,
-        sellerName: companyName,
-        sellerGstin: sellerBranch.gstin ?? '29AABCU9603R1ZM',
-        sellerStateCode: sellerBranch.stateCode,
+        sellerName: companySettings.legalName,
+        sellerGstin: companySettings.gstin || sellerBranch.gstin || '',
+        sellerStateCode,
         buyerStateCode: selectedRetailer.stateCode,
         supplyType: gstPreview.supplyType,
         invoiceDate: today,
@@ -177,10 +192,35 @@ export const GstBillingPanel: React.FC<Props> = ({
     }
   };
 
-  if (!selectedRetailer) {
+  const openCreditNoteModal = (inv: GSTInvoice) => {
+    setCnTargetInvoice(inv);
+    setCnReason('SALES_RETURN');
+    setCnTaxableAmount(Math.min(inv.totalTaxableValue, Math.round(inv.totalTaxableValue * 0.25) || inv.totalTaxableValue));
+    setCnNotes('');
+  };
+
+  const cnPreview = cnTargetInvoice
+    ? calculateGstCreditNote(
+        cnTargetInvoice,
+        cnTaxableAmount,
+        cnReason,
+        `CN/26-27/${String(creditNotes.length + 1).padStart(3, '0')}`,
+        new Date().toISOString().slice(0, 10),
+        cnNotes.trim() || undefined
+      )
+    : null;
+
+  const handleConfirmCreditNote = () => {
+    if (!cnTargetInvoice || !cnPreview || cnPreview.totalCredit <= 0) return;
+    onCreateCreditNote(cnPreview, cnTargetInvoice);
+    setCnTargetInvoice(null);
+    onNotify(`GST Credit Note ${cnPreview.creditNoteNumber} (${formatINR(cnPreview.totalCredit)}) issued against ${cnTargetInvoice.invoiceNumber}.`);
+  };
+
+  if (!selectedRetailer || products.length === 0) {
     return (
       <div className="rounded-2xl bg-white p-6 text-sm text-slate-600 shadow-sm">
-        Add at least one Retailer in Masters to create GST Invoices.
+        Add at least one Retailer and one Product SKU in <strong>Masters</strong> (or load Sample Starter Data from the Dashboard) to create GST Invoices.
       </div>
     );
   }
@@ -208,18 +248,17 @@ export const GstBillingPanel: React.FC<Props> = ({
             >
               {retailers.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.name} (State {r.stateCode} • {r.stateCode === sellerBranch.stateCode ? 'Intra-State CGST+SGST' : 'Inter-State IGST'})
+                  {r.name} (State {r.stateCode} • {r.stateCode === sellerStateCode ? 'Intra-State CGST+SGST' : 'Inter-State IGST'})
                 </option>
               ))}
             </select>
           </div>
 
-          {/* Add Line Item Bar */}
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
             <p className="text-xs font-semibold text-slate-700">Add Product SKU to Invoice Cart</p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
               <select
-                value={addSkuId}
+                value={addSkuId || products[0]?.id}
                 onChange={(e) => setAddSkuId(e.target.value)}
                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs sm:col-span-6"
               >
@@ -256,7 +295,6 @@ export const GstBillingPanel: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Cart Table */}
           {gstPreview && gstPreview.lines.length > 0 ? (
             <div className="space-y-3">
               <div className="overflow-x-auto rounded-xl border border-slate-200">
@@ -289,7 +327,7 @@ export const GstBillingPanel: React.FC<Props> = ({
                               className="w-16 rounded border border-slate-200 px-2 py-1 text-xs font-semibold"
                             />
                           </td>
-                          <td className="p-2.5 text-[11px] text-emerald-700 font-medium">
+                          <td className="p-2.5 text-[11px] font-medium text-emerald-700">
                             {line.discountPercent > 0 ? `${line.discountPercent}% Off ` : ''}
                             {line.freeQty > 0 ? `+${line.freeQty} Free` : line.discountPercent === 0 ? '—' : ''}
                           </td>
@@ -311,7 +349,6 @@ export const GstBillingPanel: React.FC<Props> = ({
                 </table>
               </div>
 
-              {/* Tax Totals */}
               <div className="rounded-xl bg-slate-50 p-4 text-xs space-y-1.5">
                 <div className="flex justify-between"><span>Supply Type:</span><strong>{gstPreview.supplyType}</strong></div>
                 <div className="flex justify-between"><span>Total Taxable Value:</span><span>{formatINR(gstPreview.totalTaxableValue)}</span></div>
@@ -322,9 +359,6 @@ export const GstBillingPanel: React.FC<Props> = ({
                   </>
                 ) : (
                   <div className="flex justify-between"><span>Total IGST:</span><span>{formatINR(gstPreview.totalIgst)}</span></div>
-                )}
-                {gstPreview.totalCess > 0 && (
-                  <div className="flex justify-between"><span>Total Cess:</span><span>{formatINR(gstPreview.totalCess)}</span></div>
                 )}
                 <div className="flex justify-between"><span>Round Off:</span><span>{formatINR(gstPreview.roundOff)}</span></div>
                 <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-bold text-slate-900">
@@ -344,10 +378,10 @@ export const GstBillingPanel: React.FC<Props> = ({
               {hasPermission(user, 'generate_gst_invoice') ? (
                 <button
                   disabled={isGenerating}
-                  onClick={handleGenerateInvoice}
+                  onClick={() => void handleGenerateInvoice()}
                   className="w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                 >
-                  {isGenerating ? 'Generating Invoice...' : 'Generate GST Invoice & Deduct FEFO Stock'}
+                  {isGenerating ? 'Allocating Invoice # & FEFO Stock...' : 'Generate GST Invoice & Deduct FEFO Stock'}
                 </button>
               ) : (
                 <p className="text-xs text-rose-600">Current role ({user.role}) cannot finalize GST invoices.</p>
@@ -360,34 +394,157 @@ export const GstBillingPanel: React.FC<Props> = ({
           )}
         </div>
 
-        {/* Right 2 cols: Recent GST Invoices */}
-        <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3 lg:col-span-2">
-          <h2 className="font-semibold text-slate-900">Recent GST Invoices ({invoices.length})</h2>
-          <div className="space-y-2.5 max-h-[540px] overflow-y-auto">
-            {invoices.map((inv) => (
-              <div key={inv.id} className="rounded-xl border border-slate-100 p-3 text-xs space-y-1.5">
-                <div className="flex justify-between font-semibold text-slate-900">
-                  <span>{inv.invoiceNumber}</span>
-                  <span>{formatINR(inv.grandTotal)}</span>
+        {/* Right 2 cols: Recent GST Invoices & Credit Notes */}
+        <div className="space-y-4 lg:col-span-2">
+          <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
+            <h2 className="font-semibold text-slate-900">Recent GST Invoices ({invoices.length})</h2>
+            <div className="space-y-2.5 max-h-[360px] overflow-y-auto">
+              {invoices.length === 0 ? (
+                <p className="text-xs text-slate-500">No invoices generated yet.</p>
+              ) : (
+                invoices.map((inv) => (
+                  <div key={inv.id} className="rounded-xl border border-slate-100 p-3 text-xs space-y-1.5">
+                    <div className="flex justify-between font-semibold text-slate-900">
+                      <span>{inv.invoiceNumber}</span>
+                      <span>{formatINR(inv.grandTotal)}</span>
+                    </div>
+                    <p className="text-slate-600">{inv.retailerName}</p>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                      <span>{inv.invoiceDate} • {inv.supplyType}</span>
+                      <span className={inv.status === 'PAID' ? 'font-semibold text-emerald-600' : 'font-semibold text-amber-600'}>
+                        {inv.status} (Due: {formatINR(inv.balanceDue)})
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 pt-1">
+                      <button
+                        onClick={() => setPrintInvoice(inv)}
+                        className="flex items-center justify-center gap-1 rounded-lg bg-slate-100 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
+                      >
+                        <Eye className="h-3.5 w-3.5" /> Print PDF
+                      </button>
+                      {hasPermission(user, 'generate_gst_invoice') && (
+                        <button
+                          onClick={() => openCreditNoteModal(inv)}
+                          className="flex items-center justify-center gap-1 rounded-lg bg-amber-50 py-1.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" /> Credit Note
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white p-5 shadow-sm space-y-2.5">
+            <h2 className="font-semibold text-slate-900">Issued GST Credit Notes ({creditNotes.length})</h2>
+            {creditNotes.length === 0 ? (
+              <p className="text-xs text-slate-500">No sales return credit notes issued yet.</p>
+            ) : (
+              creditNotes.slice(0, 6).map((cn) => (
+                <div key={cn.id} className="rounded-xl border border-amber-100 bg-amber-50/40 p-3 text-xs space-y-0.5">
+                  <div className="flex justify-between font-semibold text-slate-900">
+                    <span>{cn.creditNoteNumber}</span>
+                    <span className="text-rose-700">-{formatINR(cn.totalCredit)}</span>
+                  </div>
+                  <p className="text-[11px] text-slate-600">
+                    Against {cn.invoiceNumber ?? cn.invoiceId} • {cn.reason} • {cn.date}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Tax Reversal: CGST {formatINR(cn.cgstAmount)} • SGST {formatINR(cn.sgstAmount)} • IGST {formatINR(cn.igstAmount)}
+                  </p>
                 </div>
-                <p className="text-slate-600">{inv.retailerName}</p>
-                <div className="flex items-center justify-between text-[11px] text-slate-500">
-                  <span>{inv.invoiceDate} • {inv.supplyType}</span>
-                  <span className={inv.status === 'PAID' ? 'font-semibold text-emerald-600' : 'font-semibold text-amber-600'}>
-                    {inv.status} (Due: {formatINR(inv.balanceDue)})
-                  </span>
-                </div>
-                <button
-                  onClick={() => setPrintInvoice(inv)}
-                  className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-100 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
-                >
-                  <Eye className="h-3.5 w-3.5" /> View / Print Tax Invoice PDF
-                </button>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </div>
+
+      {/* Create GST Credit Note / Sales Return Modal */}
+      {cnTargetInvoice && cnPreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 print:hidden"
+          onClick={() => setCnTargetInvoice(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4 text-xs"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">Issue GST Credit Note</h3>
+              <button onClick={() => setCnTargetInvoice(null)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="text-slate-600">
+              Original Invoice: <strong>{cnTargetInvoice.invoiceNumber}</strong> ({cnTargetInvoice.retailerName}) • Max Taxable: <strong>{formatINR(cnTargetInvoice.totalTaxableValue)}</strong>
+            </p>
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">Credit Note Reason</label>
+                <select
+                  value={cnReason}
+                  onChange={(e) => setCnReason(e.target.value as CreditNote['reason'])}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                >
+                  <option value="SALES_RETURN">Sales Return (Goods Returned)</option>
+                  <option value="RATE_DIFFERENCE">Rate / Scheme Difference</option>
+                  <option value="DAMAGE_CLAIM">Transit / Expiry Damage Claim</option>
+                </select>
+              </div>
+              <div>
+                <div className="mb-1 flex justify-between">
+                  <label className="font-medium text-slate-700">Taxable Return Value (INR)</label>
+                  <button
+                    type="button"
+                    onClick={() => setCnTaxableAmount(cnTargetInvoice.totalTaxableValue)}
+                    className="font-semibold text-indigo-600 hover:underline"
+                  >
+                    Full Invoice
+                  </button>
+                </div>
+                <input
+                  type="number"
+                  min={1}
+                  max={cnTargetInvoice.totalTaxableValue}
+                  step="0.01"
+                  value={cnTaxableAmount}
+                  onChange={(e) => setCnTaxableAmount(Number(e.target.value))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                />
+              </div>
+              <input
+                type="text"
+                value={cnNotes}
+                onChange={(e) => setCnNotes(e.target.value)}
+                placeholder="Optional remarks (e.g., 2 damaged boxes returned)"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2"
+              />
+              <div className="rounded-xl bg-amber-50 p-3 space-y-1">
+                <div className="flex justify-between"><span>Taxable Reversal:</span><span>{formatINR(cnPreview.taxableAmount)}</span></div>
+                {cnTargetInvoice.supplyType === 'INTRA_STATE' ? (
+                  <>
+                    <div className="flex justify-between"><span>CGST Reversal:</span><span>{formatINR(cnPreview.cgstAmount)}</span></div>
+                    <div className="flex justify-between"><span>SGST Reversal:</span><span>{formatINR(cnPreview.sgstAmount)}</span></div>
+                  </>
+                ) : (
+                  <div className="flex justify-between"><span>IGST Reversal:</span><span>{formatINR(cnPreview.igstAmount)}</span></div>
+                )}
+                <div className="flex justify-between border-t border-amber-200 pt-1.5 text-sm font-bold text-slate-900">
+                  <span>Total Credit Note:</span><span>{formatINR(cnPreview.totalCredit)}</span>
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={handleConfirmCreditNote}
+              className="w-full rounded-xl bg-amber-600 py-2.5 text-sm font-semibold text-white hover:bg-amber-700"
+            >
+              Confirm &amp; Issue Credit Note ({cnPreview.creditNoteNumber})
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Print-Ready Official Indian GST Tax Invoice Modal */}
       {printInvoice && (
@@ -412,13 +569,15 @@ export const GstBillingPanel: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Official Tax Invoice Content */}
             <div className="space-y-4 text-xs text-slate-800">
               <div className="flex flex-wrap justify-between border-b-2 border-slate-900 pb-3">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">TAX INVOICE</p>
-                  <h3 className="text-lg font-bold text-slate-900">{printInvoice.sellerName ?? companyName}</h3>
-                  <p>GSTIN: <span className="font-mono font-semibold">{printInvoice.sellerGstin ?? '29AABCU9603R1ZM'}</span></p>
+                  <h3 className="text-lg font-bold text-slate-900">{printInvoice.sellerName || companySettings.legalName}</h3>
+                  {companySettings.address && (
+                    <p>{companySettings.address}{companySettings.city ? `, ${companySettings.city}` : ''}{companySettings.pincode ? ` - ${companySettings.pincode}` : ''}</p>
+                  )}
+                  <p>GSTIN: <span className="font-mono font-semibold">{printInvoice.sellerGstin || companySettings.gstin || 'Unregistered'}</span></p>
                   <p>State: {INDIAN_STATE_CODES[printInvoice.sellerStateCode] ?? printInvoice.sellerStateCode} ({printInvoice.sellerStateCode})</p>
                 </div>
                 <div className="text-right">
@@ -436,7 +595,6 @@ export const GstBillingPanel: React.FC<Props> = ({
                 <p>Place of Supply: {INDIAN_STATE_CODES[printInvoice.buyerStateCode] ?? printInvoice.buyerStateCode} ({printInvoice.buyerStateCode})</p>
               </div>
 
-              {/* Line Items Table */}
               <table className="w-full border-collapse border border-slate-300 text-left text-[11px]">
                 <thead className="bg-slate-100">
                   <tr>
@@ -476,7 +634,6 @@ export const GstBillingPanel: React.FC<Props> = ({
                 </tbody>
               </table>
 
-              {/* HSN-Wise Tax Summary Table */}
               {printInvoice.lines.length > 0 && (
                 <div>
                   <p className="mb-1 text-[11px] font-bold uppercase text-slate-600">HSN / SAC Tax Summary</p>
@@ -507,14 +664,22 @@ export const GstBillingPanel: React.FC<Props> = ({
                 </div>
               )}
 
-              {/* Totals & Amount in Words */}
               <div className="grid gap-4 border-t border-slate-300 pt-3 sm:grid-cols-2">
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold uppercase text-slate-500">Amount Chargeable (In Words)</p>
                   <p className="font-semibold text-slate-900">{amountToIndianWords(printInvoice.grandTotal)}</p>
-                  <p className="pt-4 text-[10px] text-slate-500">
-                    Declaration: We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
-                  </p>
+                  {(companySettings.bankName || companySettings.upiId) && (
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-[11px]">
+                      <p className="font-bold text-slate-700">Bank &amp; UPI Payment Details</p>
+                      {companySettings.bankName && (
+                        <p>{companySettings.bankName} • A/C: <span className="font-mono">{companySettings.accountNumber}</span> • IFSC: <span className="font-mono">{companySettings.ifscCode}</span></p>
+                      )}
+                      {companySettings.upiId && (
+                        <p>UPI ID: <span className="font-mono font-semibold text-indigo-700">{companySettings.upiId}</span></p>
+                      )}
+                    </div>
+                  )}
+                  <p className="text-[10px] text-slate-500">{companySettings.termsAndConditions}</p>
                 </div>
                 <div className="space-y-1 text-right">
                   <div className="flex justify-between"><span>Taxable Total:</span><span>{formatINR(printInvoice.totalTaxableValue)}</span></div>
@@ -530,7 +695,7 @@ export const GstBillingPanel: React.FC<Props> = ({
                   <div className="flex justify-between border-t border-slate-900 pt-1 text-sm font-bold text-slate-900">
                     <span>Grand Total:</span><span>{formatINR(printInvoice.grandTotal)}</span>
                   </div>
-                  <p className="pt-6 text-[11px] font-semibold">For {printInvoice.sellerName ?? companyName}</p>
+                  <p className="pt-6 text-[11px] font-semibold">For {printInvoice.sellerName || companySettings.legalName}</p>
                   <p className="text-[10px] text-slate-500">Authorised Signatory</p>
                 </div>
               </div>

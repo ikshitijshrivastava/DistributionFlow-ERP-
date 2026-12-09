@@ -15,6 +15,8 @@ import { hasPermission } from '../lib/rbac';
 
 interface Props {
   user: UserProfile;
+  companyLegalName?: string;
+  companyGstin?: string;
   invoices: GSTInvoice[];
   payments: PaymentReceipt[];
   retailers: Retailer[];
@@ -24,7 +26,7 @@ interface Props {
 }
 
 export const ErpIntegrationPanel: React.FC<Props> = ({
-  user, invoices, payments, retailers, products, onAudit, onNotify
+  user, companyLegalName = 'Sharma Distributors', companyGstin = '29AABCU9603R1ZM', invoices, payments, retailers, products, onAudit, onNotify
 }) => {
   const [logs, setLogs] = useState<IntegrationLogEntry[]>([]);
 
@@ -72,14 +74,14 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
   };
 
   const handleTallySalesExport = () => {
-    const xml = generateTallySalesVoucherXml(invoices, 'Sharma Distributors');
+    const xml = generateTallySalesVoucherXml(invoices, companyLegalName);
     downloadFile('tallyprime-sales-vouchers.xml', xml, 'application/xml;charset=utf-8;');
     recordLog('TALLY_PRIME', 'EXPORT', invoices.length);
     onNotify(`Exported ${invoices.length} GST Sales Voucher(s) in TallyPrime XML format.`);
   };
 
   const handleTallyReceiptExport = () => {
-    const xml = generateTallyReceiptXml(payments, retailers, 'Sharma Distributors');
+    const xml = generateTallyReceiptXml(payments, retailers, companyLegalName);
     downloadFile('tallyprime-receipt-vouchers.xml', xml, 'application/xml;charset=utf-8;');
     recordLog('TALLY_PRIME', 'EXPORT', payments.length);
     onNotify(`Exported ${payments.length} Receipt Voucher(s) in TallyPrime XML format.`);
@@ -94,7 +96,7 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
 
   const handleNicEInvoiceExport = () => {
     const payloads = invoices.map((inv) =>
-      buildNicEInvoiceJson(inv, '29AABCU9603R1ZM', 'Sharma Distributors Pvt Ltd')
+      buildNicEInvoiceJson(inv, companyGstin || '29AABCU9603R1ZM', companyLegalName)
     );
     downloadFile('nic-einvoice-v1.1-batch.json', JSON.stringify(payloads, null, 2), 'application/json');
     recordLog('NIC_EINVOICE', 'EXPORT', payloads.length);

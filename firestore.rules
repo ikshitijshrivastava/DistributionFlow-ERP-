@@ -6,12 +6,23 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function tenantDocPath(tenantId) {
+      return /databases/$(database)/documents/tenants/$(tenantId);
+    }
+
     function tenantUserPath(tenantId) {
       return /databases/$(database)/documents/tenants/$(tenantId)/users/$(request.auth.uid);
     }
 
+    function isTenantOwnerDoc(tenantId) {
+      return isSignedIn()
+        && exists(tenantDocPath(tenantId))
+        && get(tenantDocPath(tenantId)).data.ownerUid == request.auth.uid;
+    }
+
     function isTenantMember(tenantId) {
-      return isSignedIn() && exists(tenantUserPath(tenantId))
+      return isSignedIn()
+        && exists(tenantUserPath(tenantId))
         && get(tenantUserPath(tenantId)).data.active == true;
     }
 
@@ -23,23 +34,80 @@ service cloud.firestore {
       return isTenantMember(tenantId) && userRole(tenantId) in roles;
     }
 
+    function hasValidStaffInvite(tenantId, role, code) {
+      return code is string
+        && exists(/databases/$(database)/documents/tenant_invites/$(code))
+        && get(/databases/$(database)/documents/tenant_invites/$(code)).data.active == true
+        && get(/databases/$(database)/documents/tenant_invites/$(code)).data.tenantId == tenantId
+        && get(/databases/$(database)/documents/tenant_invites/$(code)).data.role == role
+        && role in ['sales_manager', 'accountant', 'warehouse_manager', 'sales_rep', 'delivery_exec'];
+    }
+
+    // Per-user tenant mapping directory (strictly private to the authenticated user)
+    match /user_directory/{uid} {
+      allow read, create, update: if isSignedIn() && request.auth.uid == uid;
+      allow delete: if false;
+    }
+
+    // Staff Invite Codes (Owner creates/revokes; signed-in user can validate by exact code and redeem once)
+    match /tenant_invites/{inviteCode} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && hasRole(resource.data.tenantId, ['distributor_owner']);
+      allow create: if isSignedIn()
+        && hasRole(request.resource.data.tenantId, ['distributor_owner'])
+        && request.resource.data.role in ['sales_manager', 'accountant', 'warehouse_manager', 'sales_rep', 'delivery_exec'];
+      allow update: if isSignedIn() && (
+        hasRole(resource.data.tenantId, ['distributor_owner'])
+        || (
+          resource.data.active == true
+          && request.resource.data.active == false
+          && request.resource.data.usedByUid == request.auth.uid
+          && request.resource.data.tenantId == resource.data.tenantId
+          && request.resource.data.role == resource.data.role
+        )
+      );
+      allow delete: if isSignedIn() && hasRole(resource.data.tenantId, ['distributor_owner']);
+    }
+
+    // Multi-Tenant Distributor Root
     match /tenants/{tenantId} {
-      allow read: if isTenantMember(tenantId);
-      allow write: if hasRole(tenantId, ['distributor_owner']);
+      // Only create a brand-new tenant where caller is the declared ownerUid
+      allow create: if isSignedIn()
+        && !exists(tenantDocPath(tenantId))
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow read: if isTenantMember(tenantId) || isTenantOwnerDoc(tenantId);
+      allow update, delete: if hasRole(tenantId, ['distributor_owner']);
 
       match /settings/{docId} {
-        allow read: if isTenantMember(tenantId);
-        allow write: if hasRole(tenantId, ['distributor_owner', 'accountant']);
+        allow read: if isTenantMember(tenantId) || isTenantOwnerDoc(tenantId);
+        allow write: if hasRole(tenantId, ['distributor_owner', 'accountant'])
+          || (docId == 'counters' && hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']))
+          || (docId == 'company' && isTenantOwnerDoc(tenantId));
       }
 
       match /users/{userId} {
-        allow read: if isTenantMember(tenantId);
-        allow write: if hasRole(tenantId, ['distributor_owner']);
+        // P0 SECURITY FIX: Self-provisioning strictly requires owning the tenant doc OR holding a valid invite code
+        allow create: if isSignedIn() && (
+          (
+            request.auth.uid == userId
+            && isTenantOwnerDoc(tenantId)
+            && request.resource.data.role == 'distributor_owner'
+            && request.resource.data.active == true
+          )
+          || (
+            request.auth.uid == userId
+            && request.resource.data.active == true
+            && hasValidStaffInvite(tenantId, request.resource.data.role, request.resource.data.inviteCode)
+          )
+          || hasRole(tenantId, ['distributor_owner'])
+        );
+        allow read: if isTenantMember(tenantId) || (isSignedIn() && request.auth.uid == userId);
+        allow update, delete: if hasRole(tenantId, ['distributor_owner']);
       }
 
       match /branches/{branchId} {
         allow read: if isTenantMember(tenantId);
-        allow write: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager']);
+        allow write: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager']) || isTenantOwnerDoc(tenantId);
       }
 
       match /principals/{principalId} {
@@ -61,7 +129,7 @@ service cloud.firestore {
 
       match /inventory_batches/{batchId} {
         allow read: if isTenantMember(tenantId);
-        allow create, update: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager']);
+        allow create, update: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant']);
         allow delete: if false;
       }
 
@@ -91,8 +159,14 @@ service cloud.firestore {
       match /invoices/{invoiceId} {
         allow read: if isTenantMember(tenantId);
         allow create: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']);
-        allow update: if hasRole(tenantId, ['distributor_owner', 'accountant']); // Payment status updates only
-        allow delete: if false; // GST invoices are immutable
+        allow update: if hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']);
+        allow delete: if false;
+      }
+
+      match /credit_notes/{noteId} {
+        allow read: if isTenantMember(tenantId);
+        allow create: if hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']);
+        allow update, delete: if false;
       }
 
       match /payments/{paymentId} {
@@ -100,7 +174,6 @@ service cloud.firestore {
         allow create: if hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager', 'sales_rep', 'delivery_exec']);
         allow update, delete: if false;
       }
-
 
       match /visits/{visitId} {
         allow read: if isTenantMember(tenantId);
@@ -119,13 +192,18 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      match /integration_logs/{logId} {
+        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']);
+        allow create: if hasRole(tenantId, ['distributor_owner', 'accountant']);
+        allow update, delete: if false;
+      }
+
       match /audit_logs/{logId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']);
-        allow create: if isTenantMember(tenantId);
+        allow create: if isTenantMember(tenantId) || isTenantOwnerDoc(tenantId);
         allow update, delete: if false;
       }
     }
-
 
     // Principal Company Portal (Strict Authorized-Distributor Visibility)
     match /principals/{principalId} {
@@ -140,6 +218,17 @@ service cloud.firestore {
       match /claims/{claimId} {
         allow read, write: if isSignedIn() && exists(/databases/$(database)/documents/principals/$(principalId)/admins/$(request.auth.uid));
       }
+    }
+
+    // SaaS Super-Admin & Subscription Plan Configuration
+    match /saas_config/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && exists(/databases/$(database)/documents/saas_admins/$(request.auth.uid));
+    }
+
+    match /saas_admins/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
     }
 
     match /{document=**} {

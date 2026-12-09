@@ -9,14 +9,26 @@ import {
 } from 'firebase/auth';
 import { UserProfile, UserRole } from '../types/domain';
 import { auth, isFirebaseConfigured } from '../lib/firebase';
+import {
+  joinTenantWithInviteCode,
+  provisionOwnerTenantInFirestore,
+  resolveUserProfileFromFirestore
+} from '../lib/storageService';
 
 interface AuthContextValue {
   user: UserProfile | null;
   loading: boolean;
   demoMode: boolean;
   firebaseReady: boolean;
+  companyName: string;
   loginWithEmail: (email: string, password: string) => Promise<void>;
-  registerWithEmail: (email: string, password: string, displayName: string, companyName: string) => Promise<void>;
+  registerWithEmail: (
+    email: string,
+    password: string,
+    displayName: string,
+    companyName: string,
+    inviteCode?: string
+  ) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   loginDemo: (role?: UserRole) => void;
   switchDemoRole: (role: UserRole) => void;
@@ -29,6 +41,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(isFirebaseConfigured);
   const [demoMode, setDemoMode] = useState<boolean>(false);
+  const [companyName, setCompanyName] = useState<string>('Sharma Distributors (BLR)');
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
@@ -39,20 +52,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
       if (fbUser) {
         setDemoMode(false);
-        setUser({
-          uid: fbUser.uid,
-          email: fbUser.email ?? '',
-          displayName: fbUser.displayName ?? (fbUser.email?.split('@')[0] || 'Distributor User'),
-          role: 'distributor_owner',
-          tenantId: `tenant-${fbUser.uid.slice(0, 8)}`,
-          branchIds: ['br-blr-01', 'br-mys-02'],
-          territoryIds: ['BLR-East', 'BLR-South'],
-          active: true
-        });
+        const email = fbUser.email ?? '';
+        const name = fbUser.displayName ?? (email.split('@')[0] || 'Distributor User');
+
+        void (async () => {
+          const resolved = await resolveUserProfileFromFirestore(fbUser.uid, email, name);
+          if (resolved) {
+            setUser(resolved.profile);
+            setCompanyName(resolved.companyName);
+          } else {
+            // First-time sign-in without user_directory (e.g. legacy account): provision clean owner tenant
+            const provisioned = await provisionOwnerTenantInFirestore(
+              fbUser.uid,
+              email,
+              name,
+              `${name} Distributors`
+            );
+            setUser(provisioned.profile);
+            setCompanyName(provisioned.companyName);
+          }
+          setLoading(false);
+        })();
       } else {
         setUser((prev) => (demoMode ? prev : null));
+        setLoading(false);
       }
-      setLoading(false);
     });
 
     return () => unsubscribe();
@@ -67,12 +91,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     email: string,
     password: string,
     displayName: string,
-    _companyName: string
+    orgName: string,
+    inviteCode?: string
   ) => {
     if (!auth) throw new Error('Firebase Authentication is not configured in this build.');
     const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-    if (displayName.trim()) {
-      await updateProfile(cred.user, { displayName: displayName.trim() });
+    const cleanName = displayName.trim() || (email.split('@')[0] || 'User');
+    await updateProfile(cred.user, { displayName: cleanName });
+
+    if (inviteCode && inviteCode.trim()) {
+      const joined = await joinTenantWithInviteCode(
+        cred.user.uid,
+        cred.user.email ?? email.trim(),
+        cleanName,
+        inviteCode.trim()
+      );
+      setUser(joined.profile);
+      setCompanyName(joined.companyName);
+    } else {
+      const provisioned = await provisionOwnerTenantInFirestore(
+        cred.user.uid,
+        cred.user.email ?? email.trim(),
+        cleanName,
+        orgName.trim()
+      );
+      setUser(provisioned.profile);
+      setCompanyName(provisioned.companyName);
     }
   };
 
@@ -83,6 +127,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginDemo = (role: UserRole = 'distributor_owner') => {
     setDemoMode(true);
+    setCompanyName('Sharma Distributors (BLR)');
     setUser({
       uid: `demo-${role}`,
       email: `${role}@sharmadistributors.in`,
@@ -95,8 +140,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   };
 
+  // Strictly locked to Demo Mode — never allow client-side role elevation on real Firebase accounts
   const switchDemoRole = (role: UserRole) => {
-    if (!user) return;
+    if (!user || !demoMode) return;
     setUser({ ...user, role });
   };
 
@@ -115,6 +161,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         demoMode,
         firebaseReady: isFirebaseConfigured,
+        companyName,
         loginWithEmail,
         registerWithEmail,
         resetPassword,

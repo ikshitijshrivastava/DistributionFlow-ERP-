@@ -1,19 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  MapPin, WifiOff, RefreshCw, Truck, CheckCircle2, XCircle, Target, Clock
+  MapPin, WifiOff, RefreshCw, Truck, CheckCircle2, XCircle, Target, Clock, Phone, MessageCircle
 } from 'lucide-react';
 import {
   DeliveryAssignment, FieldVisit, OfflineOrderItem,
   ProductSKU, Retailer, SalesTarget, UserProfile
 } from '../types/domain';
-import { formatINR } from '../lib/indianFormat';
+import { formatINR, normalizeIndianPhoneForLinks } from '../lib/indianFormat';
 import {
   calculateSalesIncentive,
   enqueueOfflineOrder,
   markOfflineOrdersSynced,
   reconcileDeliveryRun
 } from '../lib/sfaDeliveryEngine';
+import { loadOfflineOrderQueue, saveOfflineOrderQueue } from '../lib/storageService';
 import { hasPermission } from '../lib/rbac';
+import { SignaturePad } from './SignaturePad';
 
 interface Props {
   mode: 'sfa' | 'delivery';
@@ -25,34 +27,46 @@ interface Props {
   targets: SalesTarget[];
   deliveries: DeliveryAssignment[];
   setDeliveries: React.Dispatch<React.SetStateAction<DeliveryAssignment[]>>;
+  onSyncVisit?: (visit: FieldVisit) => void;
+  onSyncDelivery?: (delivery: DeliveryAssignment) => void;
   onAudit: (action: string, entityType: string, entityId: string, summary: string) => void;
   onNotify: (msg: string) => void;
 }
 
 export const SfaDeliveryPanel: React.FC<Props> = ({
   mode, user, retailers, products, visits, setVisits,
-  targets, deliveries, setDeliveries, onAudit, onNotify
+  targets, deliveries, setDeliveries, onSyncVisit, onSyncDelivery, onAudit, onNotify
 }) => {
   const [attendanceMarked, setAttendanceMarked] = useState(false);
   const [gpsConsent, setGpsConsent] = useState(true);
   const [offlineMode, setOfflineMode] = useState(false);
-  const [offlineQueue, setOfflineQueue] = useState<OfflineOrderItem[]>([]);
+  const [offlineQueue, setOfflineQueue] = useState<OfflineOrderItem[]>(() =>
+    loadOfflineOrderQueue(user.tenantId)
+  );
   const [quickRetailerId, setQuickRetailerId] = useState(retailers[0]?.id ?? '');
   const [quickSkuId, setQuickSkuId] = useState(products[0]?.id ?? '');
   const [quickQty, setQuickQty] = useState(5);
   const [podName, setPodName] = useState('Store Manager');
   const [podCash, setPodCash] = useState(14800);
+  const [podSignature, setPodSignature] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    saveOfflineOrderQueue(user.tenantId, offlineQueue);
+  }, [user.tenantId, offlineQueue]);
 
   const handleCheckIn = (visit: FieldVisit) => {
     const completeCheckIn = (lat?: number, lng?: number) => {
       const now = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-      setVisits((prev) =>
-        prev.map((v) =>
-          v.id === visit.id
-            ? { ...v, status: 'CHECKED_IN', gpsConsent, lat, lng, checkInTime: now }
-            : v
-        )
-      );
+      const updated: FieldVisit = {
+        ...visit,
+        status: 'CHECKED_IN',
+        gpsConsent,
+        lat,
+        lng,
+        checkInTime: now
+      };
+      setVisits((prev) => prev.map((v) => (v.id === visit.id ? updated : v)));
+      onSyncVisit?.(updated);
       onAudit(
         'SFA_VISIT_CHECKIN',
         'visit',
@@ -99,7 +113,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
     );
     onNotify(
       offlineMode
-        ? `Saved offline order for ${ret.name}. Tap "Sync Queue" when back online.`
+        ? `Saved offline order locally for ${ret.name} (safe across browser refresh). Tap Sync when online.`
         : `Field order booked for ${ret.name} (${formatINR(item.estimatedTotal)}).`
     );
   };
@@ -121,27 +135,24 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
     reason?: string
   ) => {
     const collected = status === 'FAILED' ? 0 : Math.max(0, podCash);
-    setDeliveries((prev) =>
-      prev.map((d) =>
-        d.id === delivery.id
-          ? {
-              ...d,
-              status,
-              podReceiverName: status === 'FAILED' ? undefined : podName,
-              failureReason: reason,
-              cashCollected: collected,
-              updatedAt: new Date().toISOString()
-            }
-          : d
-      )
-    );
+    const updated: DeliveryAssignment = {
+      ...delivery,
+      status,
+      podReceiverName: status === 'FAILED' ? undefined : podName,
+      podSignatureDataUrl: status === 'FAILED' ? undefined : podSignature,
+      failureReason: reason,
+      cashCollected: collected,
+      updatedAt: new Date().toISOString()
+    };
+    setDeliveries((prev) => prev.map((d) => (d.id === delivery.id ? updated : d)));
+    onSyncDelivery?.(updated);
     onAudit(
       `DELIVERY_${status}`,
       'delivery',
       delivery.id,
       `${delivery.invoiceNumber} (${delivery.retailerName}) marked ${status}. Collected: ${formatINR(collected)}`
     );
-    onNotify(`${delivery.invoiceNumber} marked ${status}.`);
+    onNotify(`${delivery.invoiceNumber} marked ${status}${podSignature && status !== 'FAILED' ? ' with digital signature POD' : ''}.`);
   };
 
   if (mode === 'sfa') {
@@ -189,31 +200,57 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
           {/* Daily Beat Plan */}
           <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
             <h2 className="font-semibold text-slate-900">Today&apos;s Beat Plan &amp; Visits</h2>
-            {visits.map((v) => (
-              <div key={v.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-3">
-                <div>
-                  <p className="font-medium text-slate-900">{v.retailerName}</p>
-                  <p className="text-xs text-slate-500">
-                    {v.territory} • Status: <strong>{v.status}</strong>
-                    {v.checkInTime ? ` (${v.checkInTime})` : ''}
-                  </p>
+            {visits.map((v) => {
+              const ret = retailers.find((r) => r.id === v.retailerId);
+              const waPhone = ret ? normalizeIndianPhoneForLinks(ret.phone) : '';
+              return (
+                <div key={v.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-3">
+                  <div>
+                    <p className="font-medium text-slate-900">{v.retailerName}</p>
+                    <p className="text-xs text-slate-500">
+                      {v.territory} • Status: <strong>{v.status}</strong>
+                      {v.checkInTime ? ` (${v.checkInTime})` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {ret && (
+                      <>
+                        <a
+                          href={`tel:+${waPhone}`}
+                          className="rounded-lg bg-slate-100 p-2 text-slate-700 hover:bg-slate-200"
+                          title={`Call ${ret.name}`}
+                        >
+                          <Phone className="h-3.5 w-3.5" />
+                        </a>
+                        <a
+                          href={`https://wa.me/${waPhone}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-lg bg-emerald-50 p-2 text-emerald-700 hover:bg-emerald-100"
+                          title={`WhatsApp ${ret.name}`}
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                        </a>
+                      </>
+                    )}
+                    {hasPermission(user, 'manage_sfa_visits') && v.status === 'PLANNED' && (
+                      <button
+                        onClick={() => handleCheckIn(v)}
+                        className="flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white"
+                      >
+                        <MapPin className="h-3.5 w-3.5" /> Check In
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {hasPermission(user, 'manage_sfa_visits') && v.status === 'PLANNED' && (
-                  <button
-                    onClick={() => handleCheckIn(v)}
-                    className="flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white"
-                  >
-                    <MapPin className="h-3.5 w-3.5" /> Check In
-                  </button>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
 
-          {/* Quick Field Order Capture (Offline Capable) */}
+          {/* Quick Field Order Capture (Persisted Offline Queue) */}
           <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="font-semibold text-slate-900">Field Order Booking</h2>
+              <h2 className="font-semibold text-slate-900">Field Order Booking (Offline Persisted)</h2>
               {pendingSyncCount > 0 && (
                 <button
                   onClick={handleSyncQueue}
@@ -254,11 +291,11 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
               onClick={handleCaptureFieldOrder}
               className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
             >
-              {offlineMode ? 'Save Order Offline' : 'Book Field Order'}
+              {offlineMode ? 'Save Order Offline (Local Storage)' : 'Book Field Order'}
             </button>
             {offlineQueue.length > 0 && (
               <div className="space-y-1.5 pt-2 text-xs">
-                {offlineQueue.slice(0, 4).map((q) => (
+                {offlineQueue.slice(0, 5).map((q) => (
                   <div key={q.id} className="flex justify-between rounded-lg bg-slate-50 px-3 py-2">
                     <span>{q.retailerName} ({q.qty} units)</span>
                     <span className={q.synced ? 'font-semibold text-emerald-600' : 'font-semibold text-amber-600'}>
@@ -331,7 +368,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
 
       <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
         <h2 className="flex items-center gap-2 font-semibold text-slate-900">
-          <Truck className="h-4 w-4 text-indigo-600" /> Delivery Route &amp; Proof of Delivery (POD)
+          <Truck className="h-4 w-4 text-indigo-600" /> Delivery Route &amp; Digital Signature POD
         </h2>
         <div className="grid grid-cols-2 gap-3 text-xs">
           <input
@@ -350,10 +387,11 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
             className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
           />
         </div>
+        <SignaturePad onChange={setPodSignature} />
         <div className="space-y-3">
           {deliveries.map((d) => (
             <div key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-4">
-              <div>
+              <div className="space-y-1">
                 <p className="font-semibold text-slate-900">{d.invoiceNumber} — {d.retailerName}</p>
                 <p className="text-xs text-slate-500">
                   Route: {d.routeName} • Exec: {d.assignedTo} • Value: {formatINR(d.invoiceAmount)}
@@ -363,6 +401,13 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
                   {d.podReceiverName ? ` • Received by ${d.podReceiverName}` : ''}
                   {d.failureReason ? ` • Reason: ${d.failureReason}` : ''}
                 </p>
+                {d.podSignatureDataUrl && (
+                  <img
+                    src={d.podSignatureDataUrl}
+                    alt="Retailer POD Signature"
+                    className="mt-1 h-12 rounded border border-slate-200 bg-white p-1"
+                  />
+                )}
               </div>
               {hasPermission(user, 'manage_deliveries') && d.status === 'DISPATCHED' && (
                 <div className="flex items-center gap-2">

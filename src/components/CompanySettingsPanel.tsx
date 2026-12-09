@@ -1,0 +1,176 @@
+import React, { useEffect, useState } from 'react';
+import { Building2, Save, CheckCircle2 } from 'lucide-react';
+import { CompanySettings, UserProfile } from '../types/domain';
+import { INDIAN_STATE_CODES } from '../lib/indianFormat';
+import { validateCompanySettings } from '../lib/teamCompanyEngine';
+import { hasPermission } from '../lib/rbac';
+
+interface Props {
+  user: UserProfile;
+  settings: CompanySettings;
+  onSaveSettings: (next: CompanySettings) => void;
+  onNotify: (msg: string) => void;
+}
+
+export const CompanySettingsPanel: React.FC<Props> = ({
+  user, settings, onSaveSettings, onNotify
+}) => {
+  const [form, setForm] = useState<CompanySettings>(settings);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [savedFlag, setSavedFlag] = useState(false);
+
+  useEffect(() => {
+    setForm(settings);
+  }, [settings]);
+
+  if (!hasPermission(user, 'manage_company_settings')) {
+    return (
+      <div className="rounded-2xl bg-white p-6 text-sm text-rose-600 shadow-sm">
+        Access Denied: Company Profile &amp; GST Settings require <strong>Owner / Admin</strong> or <strong>Accountant</strong> role.
+      </div>
+    );
+  }
+
+  const update = (key: keyof CompanySettings, value: string) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    setSavedFlag(false);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned: CompanySettings = {
+      ...form,
+      gstin: form.gstin.trim().toUpperCase(),
+      ifscCode: form.ifscCode.trim().toUpperCase(),
+      invoicePrefix: form.invoicePrefix.trim()
+    };
+    const check = validateCompanySettings(cleaned);
+    if (!check.valid) {
+      setErrors(check.errors);
+      return;
+    }
+    setErrors([]);
+    onSaveSettings(cleaned);
+    setSavedFlag(true);
+    onNotify('Company Profile & GST Settings saved. All printed Tax Invoices will reflect these details.');
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="rounded-2xl bg-white p-6 shadow-sm space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+        <div className="flex items-center gap-2">
+          <Building2 className="h-5 w-5 text-indigo-600" />
+          <div>
+            <h2 className="font-semibold text-slate-900">Company Profile &amp; Indian GST Settings</h2>
+            <p className="text-xs text-slate-500">
+              Printed automatically on all GST Tax Invoices, Credit Notes, and TallyPrime XML headers.
+            </p>
+          </div>
+        </div>
+        {savedFlag && (
+          <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+            <CheckCircle2 className="h-3.5 w-3.5" /> Saved
+          </span>
+        )}
+      </div>
+
+      {errors.length > 0 && (
+        <div className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700 space-y-1">
+          {errors.map((e, i) => <p key={i}>• {e}</p>)}
+        </div>
+      )}
+
+      <div className="grid gap-4 md:grid-cols-2 text-xs">
+        <div>
+          <label className="mb-1 block font-medium text-slate-700">Legal Company Name *</label>
+          <input
+            required
+            value={form.legalName}
+            onChange={(e) => update('legalName', e.target.value)}
+            className="w-full rounded-xl border border-slate-200 px-3 py-2.5"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block font-medium text-slate-700">15-Digit GSTIN</label>
+          <input
+            value={form.gstin}
+            onChange={(e) => update('gstin', e.target.value)}
+            placeholder="e.g., 29AABCU9603R1ZM"
+            className="w-full rounded-xl border border-slate-200 px-3 py-2.5 font-mono uppercase"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block font-medium text-slate-700">Home State (for CGST+SGST vs IGST) *</label>
+          <select
+            value={form.stateCode}
+            onChange={(e) => update('stateCode', e.target.value)}
+            className="w-full rounded-xl border border-slate-200 px-3 py-2.5"
+          >
+            {Object.entries(INDIAN_STATE_CODES).map(([code, name]) => (
+              <option key={code} value={code}>{code} - {name}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block font-medium text-slate-700">GST Invoice Number Prefix *</label>
+          <input
+            required
+            value={form.invoicePrefix}
+            onChange={(e) => update('invoicePrefix', e.target.value)}
+            placeholder="e.g., SD/26-27/"
+            className="w-full rounded-xl border border-slate-200 px-3 py-2.5 font-mono"
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label className="mb-1 block font-medium text-slate-700">Registered Business Address</label>
+          <input
+            value={form.address}
+            onChange={(e) => update('address', e.target.value)}
+            placeholder="Plot / Street / Industrial Area"
+            className="w-full rounded-xl border border-slate-200 px-3 py-2.5"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block font-medium text-slate-700">City &amp; Pincode</label>
+          <div className="grid grid-cols-2 gap-2">
+            <input value={form.city} onChange={(e) => update('city', e.target.value)} placeholder="City" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+            <input value={form.pincode} onChange={(e) => update('pincode', e.target.value)} placeholder="Pincode" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+          </div>
+        </div>
+        <div>
+          <label className="mb-1 block font-medium text-slate-700">Billing Phone &amp; Email</label>
+          <div className="grid grid-cols-2 gap-2">
+            <input value={form.phone} onChange={(e) => update('phone', e.target.value)} placeholder="Phone" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+            <input value={form.email} onChange={(e) => update('email', e.target.value)} placeholder="Email" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+          </div>
+        </div>
+      </div>
+
+      <div className="border-t border-slate-100 pt-4 space-y-3">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Bank &amp; UPI Payment Details (Printed on Tax Invoices)</h3>
+        <div className="grid gap-3 md:grid-cols-2 text-xs">
+          <input value={form.bankName} onChange={(e) => update('bankName', e.target.value)} placeholder="Bank Name (e.g., HDFC Bank)" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+          <input value={form.accountNumber} onChange={(e) => update('accountNumber', e.target.value)} placeholder="Bank Account Number" className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono" />
+          <input value={form.ifscCode} onChange={(e) => update('ifscCode', e.target.value)} placeholder="IFSC Code" className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono uppercase" />
+          <input value={form.upiId} onChange={(e) => update('upiId', e.target.value)} placeholder="Business UPI ID (e.g., business@hdfcbank)" className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono" />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-700">Invoice Terms &amp; Conditions</label>
+          <textarea
+            rows={2}
+            value={form.termsAndConditions}
+            onChange={(e) => update('termsAndConditions', e.target.value)}
+            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+          />
+        </div>
+      </div>
+
+      <button
+        type="submit"
+        className="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700"
+      >
+        <Save className="h-4 w-4" /> Save Company &amp; GST Settings
+      </button>
+    </form>
+  );
+};

@@ -1,57 +1,141 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard, Building2, Package, ShieldCheck, LogOut,
   ScanBarcode, AlertTriangle, Plus, ArrowRightLeft,
-  FileText, ShoppingCart, IndianRupee, CheckCircle2, Printer, MapPin, Truck, Building, BarChart3
+  FileText, ShoppingCart, IndianRupee, CheckCircle2, MapPin, Truck,
+  Building, BarChart3, Database, Crown, Search, HelpCircle,
+  Menu, X, Phone, MessageCircle, Edit3, Cloud, HardDrive,
+  Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Sparkles
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
-  UserRole, InventoryBatch, AuditLog, Retailer,
-  PurchaseOrder, GSTInvoice, PaymentMode, PaymentReceipt, FieldVisit, DeliveryAssignment, PrincipalClaim
+  AppLanguage,
+  AuditLog,
+  BranchWarehouse,
+  CompanySettings,
+  CreditNote,
+  GSTInvoice,
+  InventoryBatch,
+  PaymentMode,
+  PaymentReceipt,
+  ProductSKU,
+  PurchaseOrder,
+  Retailer,
+  TenantInvite,
+  UserRole
 } from './types/domain';
 import {
-  DEMO_BRANCHES, DEMO_PRINCIPALS, DEMO_RETAILERS,
-  DEMO_PRODUCTS, DEMO_BATCHES, DEMO_AUDIT_LOGS,
-  DEMO_SCHEMES, DEMO_PURCHASE_ORDERS, DEMO_INVOICES, DEMO_PAYMENTS, DEMO_VISITS, DEMO_TARGETS, DEMO_DELIVERIES, DEMO_DISTRIBUTOR_SNAPSHOTS, DEMO_PRINCIPAL_CLAIMS
+  DEMO_DISTRIBUTOR_SNAPSHOTS,
+  DEMO_PRINCIPALS,
+  DEMO_SCHEMES,
+  DEMO_TARGETS
 } from './data/demoData';
-import { formatINR, getIndianFinancialYear } from './lib/indianFormat';
-import { allocateStockFEFO, getNearExpiryBatches, getReorderSuggestions } from './lib/fefoEngine';
-import { calculateGSTInvoice } from './lib/gstEngine';
-import { checkRetailerCreditLimit, calculateAgeingBuckets, applyPaymentToInvoices } from './lib/orderToCashEngine';
-import { hasPermission } from './lib/rbac';
+import { formatINR, getIndianFinancialYear, normalizeIndianPhoneForLinks } from './lib/indianFormat';
+import { getNearExpiryBatches, getReorderSuggestions } from './lib/fefoEngine';
+import { applyPaymentToInvoices, calculateAgeingBuckets } from './lib/orderToCashEngine';
+import {
+  allocateNextInvoiceNumber,
+  createTenantInviteInFirestore,
+  revokeTenantInviteInFirestore
+} from './lib/storageService';
+import { hasPermission, ROLE_LABELS } from './lib/rbac';
+import { t } from './lib/i18n';
+import { AppTabId } from './lib/helpIndex';
+import { useTenantData } from './hooks/useTenantData';
 import { BarcodeScannerModal } from './components/BarcodeScannerModal';
 import { LoginScreen } from './components/LoginScreen';
 import { SfaDeliveryPanel } from './components/SfaDeliveryPanel';
 import { PrincipalBiPanel } from './components/PrincipalBiPanel';
+import { ErpIntegrationPanel } from './components/ErpIntegrationPanel';
+import { SaasSuperAdminPanel } from './components/SaasSuperAdminPanel';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { HelpCenterPanel } from './components/HelpCenterPanel';
+import { GstBillingPanel } from './components/GstBillingPanel';
+import { CrudModalType, MasterCrudModals } from './components/MasterCrudModals';
+import { TeamManagementPanel } from './components/TeamManagementPanel';
+import { CompanySettingsPanel } from './components/CompanySettingsPanel';
 
-type Tab = 'dashboard' | 'principal' | 'analytics' | 'sfa' | 'delivery' | 'billing' | 'procurement' | 'collections' | 'inventory' | 'masters' | 'audit';
+interface SidebarGroup {
+  title: string;
+  items: Array<[AppTabId, string, React.ComponentType<{ className?: string }>]>;
+}
 
 export default function App() {
-  const { user, loading, switchDemoRole, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<Tab>('dashboard');
-  const [retailers, setRetailers] = useState<Retailer[]>(DEMO_RETAILERS);
-  const [batches, setBatches] = useState<InventoryBatch[]>(DEMO_BATCHES);
-  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>(DEMO_PURCHASE_ORDERS);
-  const [invoices, setInvoices] = useState<GSTInvoice[]>(DEMO_INVOICES);
-  const [payments, setPayments] = useState<PaymentReceipt[]>(DEMO_PAYMENTS);
-  const [visits, setVisits] = useState<FieldVisit[]>(DEMO_VISITS);
-  const [deliveries, setDeliveries] = useState<DeliveryAssignment[]>(DEMO_DELIVERIES);
-  const [claims, setClaims] = useState<PrincipalClaim[]>(DEMO_PRINCIPAL_CLAIMS);
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(DEMO_AUDIT_LOGS);
+  const { user, loading, demoMode, companyName, switchDemoRole, logout } = useAuth();
+  const {
+    branches, setBranches,
+    retailers, setRetailers,
+    products, setProducts,
+    batches, setBatches,
+    purchaseOrders, setPurchaseOrders,
+    invoices, setInvoices,
+    creditNotes, setCreditNotes,
+    payments, setPayments,
+    visits, setVisits,
+    deliveries, setDeliveries,
+    claims, setClaims,
+    auditLogs, setAuditLogs,
+    organisations, setOrganisations,
+    teamMembers,
+    invites, setInvites,
+    companySettings, setCompanySettings,
+    syncStatus,
+    syncError,
+    setSyncError,
+    pendingSyncs,
+    retryPendingSyncs,
+    loadSampleStarterData,
+    liveCloud,
+    syncDoc,
+    syncMany
+  } = useTenantData(user, demoMode, companyName);
+
+  const [activeTab, setActiveTab] = useState<AppTabId>('dashboard');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [lang, setLang] = useState<AppLanguage>('en');
+  const [showGlobalSearch, setShowGlobalSearch] = useState(false);
+  const [activeHelpId, setActiveHelpId] = useState<string | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Phase 2 Billing Form State
-  const [selectedRetailerId, setSelectedRetailerId] = useState<string>(DEMO_RETAILERS[0].id);
-  const [selectedSkuId, setSelectedSkuId] = useState<string>(DEMO_PRODUCTS[0].id);
-  const [orderQty, setOrderQty] = useState<number>(12);
+  // Master CRUD modal state
+  const [crudModal, setCrudModal] = useState<CrudModalType | null>(null);
+  const [editingRetailer, setEditingRetailer] = useState<Retailer | null>(null);
+  const [editingProduct, setEditingProduct] = useState<ProductSKU | null>(null);
+  const [editingBranch, setEditingBranch] = useState<BranchWarehouse | null>(null);
 
-  // Phase 2 Collections Form State
-  const [payRetailerId, setPayRetailerId] = useState<string>(DEMO_RETAILERS[0].id);
+  // Collections Form State
+  const [payRetailerId, setPayRetailerId] = useState<string>(retailers[0]?.id ?? '');
   const [payAmount, setPayAmount] = useState<number>(5000);
   const [payMode, setPayMode] = useState<PaymentMode>('UPI');
   const [payRef, setPayRef] = useState<string>('UPI-434299102');
+
+  useEffect(() => {
+    if (!payRetailerId && retailers[0]) {
+      setPayRetailerId(retailers[0].id);
+    }
+  }, [payRetailerId, retailers]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowGlobalSearch((v) => !v);
+      } else if (e.altKey && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        setShowGlobalSearch(true);
+      } else if (e.key === 'Escape') {
+        setShowGlobalSearch(false);
+        setMobileMenuOpen(false);
+        setProfileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   if (loading) {
     return (
@@ -65,98 +149,142 @@ export default function App() {
     return <LoginScreen />;
   }
 
+  const activeCompanyTitle = companySettings.legalName || companyName;
+
   const pushAudit = (action: string, entityType: string, entityId: string, summary: string) => {
-    setAuditLogs((prev) => [
-      {
-        id: `aud-${Date.now()}`,
-        actorUid: user.uid,
-        actorName: user.displayName,
-        actorRole: user.role,
-        action,
-        entityType,
-        entityId,
-        summary,
-        createdAt: new Date().toISOString()
-      },
-      ...prev
-    ]);
+    const entry: AuditLog = {
+      id: `aud-${Date.now()}`,
+      actorUid: user.uid,
+      actorName: user.displayName,
+      actorRole: user.role,
+      action,
+      entityType,
+      entityId,
+      summary,
+      createdAt: new Date().toISOString()
+    };
+    setAuditLogs((prev) => [entry, ...prev]);
+    syncDoc('audit_logs', entry);
   };
 
   const nearExpiry = getNearExpiryBatches(batches, 60);
-  const reorderList = getReorderSuggestions(DEMO_PRODUCTS, batches);
+  const reorderList = getReorderSuggestions(products, batches);
   const ageing = calculateAgeingBuckets(invoices);
+  const sellerBranch = branches[0] ?? {
+    id: 'br-hq-01',
+    name: `${activeCompanyTitle} — Main Warehouse`,
+    code: 'HQ-01',
+    type: 'both' as const,
+    city: companySettings.city || 'Head Office',
+    stateCode: companySettings.stateCode || '29',
+    gstin: companySettings.gstin || undefined,
+    active: true
+  };
 
-  // Live GST Preview for selected retailer & SKU
-  const selectedRetailer = retailers.find((r) => r.id === selectedRetailerId) ?? retailers[0];
-  const selectedSku = DEMO_PRODUCTS.find((p) => p.id === selectedSkuId) ?? DEMO_PRODUCTS[0];
-  const sellerBranch = DEMO_BRANCHES[0]; // Karnataka (29)
-  const gstPreview = calculateGSTInvoice(
-    [{ sku: selectedSku, qty: Math.max(1, orderQty) }],
-    sellerBranch.stateCode,
-    selectedRetailer.stateCode,
-    DEMO_SCHEMES
-  );
-  const creditCheck = checkRetailerCreditLimit(selectedRetailer, gstPreview.grandTotal);
-
-  const handleGenerateInvoice = () => {
-    const totalNeeded = gstPreview.lines[0].qty + gstPreview.lines[0].freeQty;
-    const fefo = allocateStockFEFO(batches, selectedSku.id, sellerBranch.id, totalNeeded);
-    if (!fefo.fulfilled) {
-      setStatusBanner(`Insufficient non-expired stock! Shortfall: ${fefo.shortfallQty} ${selectedSku.uom}. Receive a GRN first.`);
-      return;
+  const sidebarGroups: SidebarGroup[] = [
+    {
+      title: 'Operations',
+      items: [
+        ['dashboard', t(lang, 'dashboard'), LayoutDashboard],
+        ['billing', t(lang, 'billing'), FileText],
+        ['procurement', t(lang, 'procurement'), ShoppingCart],
+        ['collections', t(lang, 'collections'), IndianRupee],
+        ['inventory', t(lang, 'inventory'), Package]
+      ]
+    },
+    {
+      title: 'Field & Logistics',
+      items: [
+        ['sfa', t(lang, 'sfa'), MapPin],
+        ['delivery', t(lang, 'delivery'), Truck]
+      ]
+    },
+    {
+      title: 'Insights & ERP',
+      items: [
+        ['principal', t(lang, 'principal'), Building],
+        ['analytics', t(lang, 'analytics'), BarChart3],
+        ['erp', t(lang, 'erp'), Database]
+      ]
+    },
+    {
+      title: 'Admin',
+      items: [
+        ['masters', t(lang, 'masters'), Building2],
+        ['team', t(lang, 'team'), Users],
+        ['settings', t(lang, 'settings'), Settings],
+        ['saas', t(lang, 'saas'), Crown],
+        ['audit', t(lang, 'audit'), ShieldCheck],
+        ['help', t(lang, 'help'), HelpCircle]
+      ]
     }
+  ];
 
-    // Deduct FEFO batches
-    const deductMap = new Map(fefo.allocations.map((a) => [a.batchId, a.allocatedQty]));
-    setBatches((prev) =>
-      prev.map((b) =>
-        deductMap.has(b.id) ? { ...b, qtyAvailable: b.qtyAvailable - (deductMap.get(b.id) ?? 0) } : b
-      )
+  // Handlers
+  const handleAllocateInvoiceNumber = async () => {
+    return allocateNextInvoiceNumber(
+      user.tenantId,
+      companySettings.invoicePrefix,
+      invoices.length + 1,
+      liveCloud
     );
+  };
 
-    const invNum = `INV/26-27/${String(invoices.length + 1).padStart(3, '0')}`;
-    const today = new Date().toISOString().slice(0, 10);
-    const newInv: GSTInvoice = {
-      id: `inv-${Date.now()}`,
-      invoiceNumber: invNum,
-      salesOrderId: `so-${Date.now()}`,
-      retailerId: selectedRetailer.id,
-      retailerName: selectedRetailer.name,
-      retailerGstin: selectedRetailer.gstin,
-      sellerStateCode: sellerBranch.stateCode,
-      buyerStateCode: selectedRetailer.stateCode,
-      supplyType: gstPreview.supplyType,
-      invoiceDate: today,
-      dueDate: today,
-      lines: gstPreview.lines,
-      totalTaxableValue: gstPreview.totalTaxableValue,
-      totalCgst: gstPreview.totalCgst,
-      totalSgst: gstPreview.totalSgst,
-      totalIgst: gstPreview.totalIgst,
-      totalCess: gstPreview.totalCess,
-      roundOff: gstPreview.roundOff,
-      grandTotal: gstPreview.grandTotal,
-      amountPaid: 0,
-      balanceDue: gstPreview.grandTotal,
-      status: 'UNPAID'
-    };
-
+  const handleCreateInvoice = (
+    newInv: GSTInvoice,
+    updatedBatches: InventoryBatch[],
+    retailerId: string
+  ) => {
+    setBatches(updatedBatches);
     setInvoices((prev) => [newInv, ...prev]);
-    setRetailers((prev) =>
-      prev.map((r) =>
-        r.id === selectedRetailer.id
-          ? { ...r, outstandingBalance: r.outstandingBalance + newInv.grandTotal }
-          : r
-      )
+    const nextRetailers = retailers.map((r) =>
+      r.id === retailerId ? { ...r, outstandingBalance: r.outstandingBalance + newInv.grandTotal } : r
     );
-    pushAudit('GST_INVOICE_CREATED', 'invoice', newInv.id, `Generated ${invNum} for ${selectedRetailer.name} (${formatINR(newInv.grandTotal)}, ${newInv.supplyType})`);
-    setStatusBanner(`Invoice ${invNum} generated for ${formatINR(newInv.grandTotal)} & FEFO stock deducted.`);
+    setRetailers(nextRetailers);
+    syncDoc('invoices', newInv);
+    syncMany('inventory_batches', updatedBatches);
+    const updatedRet = nextRetailers.find((r) => r.id === retailerId);
+    if (updatedRet) syncDoc('retailers', updatedRet);
+    pushAudit(
+      'GST_INVOICE_CREATED',
+      'invoice',
+      newInv.id,
+      `Generated ${newInv.invoiceNumber} (${newInv.lines.length} SKU) for ${newInv.retailerName} — ${formatINR(newInv.grandTotal)}`
+    );
+  };
+
+  const handleCreateCreditNote = (note: CreditNote, originalInvoice: GSTInvoice) => {
+    setCreditNotes((prev) => [note, ...prev]);
+    const nextBalance = Math.max(0, Number((originalInvoice.balanceDue - note.totalCredit).toFixed(2)));
+    const updatedInv: GSTInvoice = {
+      ...originalInvoice,
+      balanceDue: nextBalance,
+      amountPaid: Number((originalInvoice.grandTotal - nextBalance).toFixed(2)),
+      status: nextBalance <= 0 ? 'PAID' : 'PARTIAL'
+    };
+    setInvoices((prev) => prev.map((i) => (i.id === updatedInv.id ? updatedInv : i)));
+    const nextRetailers = retailers.map((r) =>
+      r.id === originalInvoice.retailerId
+        ? { ...r, outstandingBalance: Math.max(0, Number((r.outstandingBalance - note.totalCredit).toFixed(2))) }
+        : r
+    );
+    setRetailers(nextRetailers);
+    syncDoc('credit_notes', note);
+    syncDoc('invoices', updatedInv);
+    const updatedRet = nextRetailers.find((r) => r.id === originalInvoice.retailerId);
+    if (updatedRet) syncDoc('retailers', updatedRet);
+    pushAudit(
+      'GST_CREDIT_NOTE_ISSUED',
+      'credit_note',
+      note.id,
+      `Issued ${note.creditNoteNumber} (${formatINR(note.totalCredit)}, ${note.reason}) against ${originalInvoice.invoiceNumber}`
+    );
   };
 
   const handleReceiveGRN = (po: PurchaseOrder) => {
     if (po.status === 'RECEIVED') return;
     const newBatches: InventoryBatch[] = po.lines.map((line, idx) => {
-      const sku = DEMO_PRODUCTS.find((p) => p.id === line.skuId)!;
+      const sku = products.find((p) => p.id === line.skuId) ?? products[0];
       return {
         id: `bat-grn-${Date.now()}-${idx}`,
         skuId: line.skuId,
@@ -165,29 +293,29 @@ export default function App() {
         mfgDate: new Date().toISOString().slice(0, 10),
         expiryDate: '2027-12-31',
         qtyAvailable: line.qtyOrdered,
-        mrp: sku.mrp,
+        mrp: sku?.mrp ?? line.purchasePrice * 1.25,
         purchasePrice: line.purchasePrice,
-        sellingPrice: sku.sellingPrice
+        sellingPrice: sku?.sellingPrice ?? line.purchasePrice * 1.15
       };
     });
 
+    const updatedPo: PurchaseOrder = { ...po, status: 'RECEIVED' };
     setBatches((prev) => [...newBatches, ...prev]);
-    setPurchaseOrders((prev) => prev.map((p) => (p.id === po.id ? { ...p, status: 'RECEIVED' } : p)));
+    setPurchaseOrders((prev) => prev.map((p) => (p.id === po.id ? updatedPo : p)));
+    syncMany('inventory_batches', newBatches);
+    syncDoc('purchase_orders', updatedPo);
     pushAudit('GRN_RECEIVED', 'purchase_order', po.id, `Received GRN for ${po.poNumber} into ${po.warehouseId}`);
-    setStatusBanner(`GRN received for ${po.poNumber}. New stock batches added to inventory.`);
+    setStatusBanner(`GRN received for ${po.poNumber}. New stock batches added and synced.`);
   };
 
   const handleRecordPayment = () => {
-    if (payAmount <= 0) return;
+    if (payAmount <= 0 || !payRetailerId) return;
     const { updatedInvoices } = applyPaymentToInvoices(invoices, payRetailerId, payAmount);
     setInvoices(updatedInvoices);
-    setRetailers((prev) =>
-      prev.map((r) =>
-        r.id === payRetailerId
-          ? { ...r, outstandingBalance: Math.max(0, r.outstandingBalance - payAmount) }
-          : r
-      )
+    const nextRetailers = retailers.map((r) =>
+      r.id === payRetailerId ? { ...r, outstandingBalance: Math.max(0, r.outstandingBalance - payAmount) } : r
     );
+    setRetailers(nextRetailers);
     const receipt: PaymentReceipt = {
       id: `rcpt-${Date.now()}`,
       receiptNumber: `RCPT/26-27/${String(payments.length + 1).padStart(3, '0')}`,
@@ -199,451 +327,875 @@ export default function App() {
       collectedBy: user.displayName
     };
     setPayments((prev) => [receipt, ...prev]);
+    syncDoc('payments', receipt);
+    syncMany('invoices', updatedInvoices.filter((i) => i.retailerId === payRetailerId));
+    const updatedRet = nextRetailers.find((r) => r.id === payRetailerId);
+    if (updatedRet) syncDoc('retailers', updatedRet);
     pushAudit('PAYMENT_COLLECTED', 'payment', receipt.id, `Collected ${formatINR(payAmount)} via ${payMode} (${payRef})`);
     setStatusBanner(`Payment ${receipt.receiptNumber} of ${formatINR(payAmount)} reconciled against oldest open invoices.`);
   };
 
   const handleStockAdjustment = (batchId: string, delta: number, reason: string) => {
+    let updatedBatch: InventoryBatch | null = null;
     setBatches((prev) =>
-      prev.map((b) => (b.id === batchId ? { ...b, qtyAvailable: Math.max(0, b.qtyAvailable + delta) } : b))
+      prev.map((b) => {
+        if (b.id !== batchId) return b;
+        updatedBatch = { ...b, qtyAvailable: Math.max(0, b.qtyAvailable + delta) };
+        return updatedBatch;
+      })
     );
+    if (updatedBatch) syncDoc('inventory_batches', updatedBatch);
     pushAudit(delta >= 0 ? 'STOCK_IN' : 'STOCK_ADJUST_OUT', 'inventory_batch', batchId, `${reason} (${delta > 0 ? '+' : ''}${delta} units)`);
   };
 
+  const handleSaveRetailer = (r: Retailer) => {
+    setRetailers((prev) => {
+      const exists = prev.some((x) => x.id === r.id);
+      return exists ? prev.map((x) => (x.id === r.id ? r : x)) : [r, ...prev];
+    });
+    syncDoc('retailers', r);
+    pushAudit('RETAILER_SAVED', 'retailer', r.id, `Saved retailer ${r.name} (${r.territory})`);
+    setStatusBanner(`Retailer "${r.name}" saved.`);
+  };
+
+  const handleSaveProduct = (p: ProductSKU) => {
+    setProducts((prev) => {
+      const exists = prev.some((x) => x.id === p.id);
+      return exists ? prev.map((x) => (x.id === p.id ? p : x)) : [p, ...prev];
+    });
+    syncDoc('products', p);
+    pushAudit('PRODUCT_SAVED', 'product', p.id, `Saved SKU ${p.skuCode} — ${p.name}`);
+    setStatusBanner(`Product SKU "${p.name}" saved.`);
+  };
+
+  const handleSaveBranch = (b: BranchWarehouse) => {
+    setBranches((prev) => {
+      const exists = prev.some((x) => x.id === b.id);
+      return exists ? prev.map((x) => (x.id === b.id ? b : x)) : [b, ...prev];
+    });
+    syncDoc('branches', b);
+    pushAudit('BRANCH_SAVED', 'branch', b.id, `Saved branch ${b.name} (${b.code})`);
+    setStatusBanner(`Branch "${b.name}" saved.`);
+  };
+
+  const handleSavePO = (po: PurchaseOrder) => {
+    setPurchaseOrders((prev) => [po, ...prev]);
+    syncDoc('purchase_orders', po);
+    pushAudit('PO_CREATED', 'purchase_order', po.id, `Created ${po.poNumber} (${formatINR(po.totalAmount)})`);
+    setStatusBanner(`Purchase Order ${po.poNumber} created.`);
+  };
+
+  const handleSaveCompanySettings = (next: CompanySettings) => {
+    setCompanySettings(next);
+    syncDoc('settings', next);
+    pushAudit('COMPANY_SETTINGS_UPDATED', 'settings', 'company', `Updated Company Profile (${next.legalName}, State ${next.stateCode})`);
+  };
+
+  const handleCreateInvite = async (invite: TenantInvite) => {
+    setInvites((prev) => [invite, ...prev]);
+    if (liveCloud) {
+      const res = await createTenantInviteInFirestore(invite);
+      if (!res.ok) {
+        setSyncError(`Failed to save invite code to cloud: ${res.error || 'Permission denied'}`);
+      }
+    }
+    pushAudit('STAFF_INVITE_CREATED', 'tenant_invite', invite.code, `Generated invite ${invite.code} for role ${invite.role}`);
+  };
+
+  const handleRevokeInvite = async (code: string) => {
+    setInvites((prev) => prev.map((i) => (i.code === code ? { ...i, active: false } : i)));
+    if (liveCloud) {
+      const res = await revokeTenantInviteInFirestore(code);
+      if (!res.ok) {
+        setSyncError(`Failed to revoke invite code: ${res.error || 'Permission denied'}`);
+      }
+    }
+    pushAudit('STAFF_INVITE_REVOKED', 'tenant_invite', code, `Revoked staff invite ${code}`);
+    setStatusBanner(`Invite code ${code} revoked.`);
+  };
+
   return (
-    <div className="min-h-screen bg-slate-50 pb-20 md:pb-0">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white px-4 py-3 print:hidden">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
-          <div>
-            <h1 className="text-lg font-bold text-slate-900">DistributionFlow-ERP</h1>
-            <p className="text-xs text-slate-500">
-              Sharma Distributors (BLR • State 29) • {getIndianFinancialYear()}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <select
-              aria-label="Switch Role"
-              value={user.role}
-              onChange={(e) => switchDemoRole(e.target.value as UserRole)}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700"
-            >
-              <option value="distributor_owner">Owner / Admin</option>
-              <option value="warehouse_manager">Warehouse Mgr</option>
-              <option value="sales_manager">Sales Mgr</option>
-              <option value="accountant">Accountant</option>
-              <option value="sales_rep">Sales Rep</option>
-              <option value="delivery_exec">Delivery Exec</option>
-              <option value="retailer">Retailer</option>
-              <option value="principal_admin">Principal Admin</option>
-            </select>
-            <button onClick={logout} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" title="Logout">
-              <LogOut className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl p-4">
-        {statusBanner && (
-          <div className="mb-4 flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900 print:hidden">
-            <span>{statusBanner}</span>
-            <button onClick={() => setStatusBanner(null)} className="font-semibold text-indigo-700">Dismiss</button>
-          </div>
-        )}
-
-        <div className="mb-6 hidden flex-wrap gap-2 md:flex print:hidden">
-          {([
-            ['dashboard', 'Dashboard', LayoutDashboard],
-            ['principal', 'Principal Portal', Building],
-            ['analytics', 'BI & Reports', BarChart3],
-            ['sfa', 'Field Sales (SFA)', MapPin],
-            ['delivery', 'Delivery & POD', Truck],
-            ['billing', 'GST Billing & Schemes', FileText],
-            ['procurement', 'Purchase & GRN', ShoppingCart],
-            ['collections', 'Collections & Ageing', IndianRupee],
-            ['inventory', 'FEFO Stock', Package],
-            ['masters', 'Masters', Building2],
-            ['audit', 'Audit Trail', ShieldCheck]
-          ] as const).map(([id, label, Icon]) => (
-            <button
-              key={id}
-              onClick={() => setActiveTab(id)}
-              className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition ${
-                activeTab === id ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {activeTab === 'dashboard' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-              <div className="rounded-2xl bg-white p-4 shadow-sm">
-                <p className="text-xs text-slate-500">Total Receivables</p>
-                <p className="mt-1 text-xl font-bold text-slate-900">{formatINR(ageing.totalOutstanding)}</p>
-              </div>
-              <div className="rounded-2xl bg-white p-4 shadow-sm">
-                <p className="text-xs text-slate-500">GST Invoices</p>
-                <p className="mt-1 text-xl font-bold text-slate-900">{invoices.length}</p>
-              </div>
-              <div className="rounded-2xl bg-amber-50 p-4 shadow-sm">
-                <p className="text-xs text-amber-700">Near-Expiry (60d)</p>
-                <p className="mt-1 text-xl font-bold text-amber-800">{nearExpiry.length}</p>
-              </div>
-              <div className="rounded-2xl bg-rose-50 p-4 shadow-sm">
-                <p className="text-xs text-rose-700">Reorder Alerts</p>
-                <p className="mt-1 text-xl font-bold text-rose-800">{reorderList.length}</p>
-              </div>
+    <div className="flex min-h-screen bg-slate-50">
+      {/* Collapsible Grouped Left Sidebar (Tablet & Desktop md:+) */}
+      <aside
+        className={`hidden shrink-0 flex-col border-r border-slate-200 bg-white transition-all duration-200 md:flex print:hidden ${
+          sidebarCollapsed ? 'w-16' : 'w-60'
+        }`}
+      >
+        <div className="flex h-14 items-center justify-between border-b border-slate-100 px-3">
+          {!sidebarCollapsed && (
+            <div className="truncate">
+              <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v8.0</p>
             </div>
+          )}
+          <button
+            onClick={() => setSidebarCollapsed((v) => !v)}
+            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+            title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+          </button>
+        </div>
 
-            {reorderList.length > 0 && (
-              <div className="rounded-2xl border border-rose-200 bg-white p-5">
-                <h2 className="mb-3 flex items-center gap-2 font-semibold text-rose-700">
-                  <AlertTriangle className="h-4 w-4" /> Automated Replenishment Suggestions
-                </h2>
-                <div className="space-y-2">
-                  {reorderList.map((r) => (
-                    <div key={r.sku.id} className="flex items-center justify-between rounded-xl bg-rose-50/60 px-4 py-3 text-sm">
-                      <div>
-                        <p className="font-medium text-slate-900">{r.sku.name}</p>
-                        <p className="text-xs text-slate-500">Current Stock: {r.currentStock} • Reorder Level: {r.reorderLevel}</p>
-                      </div>
-                      <span className="rounded-lg bg-rose-600 px-3 py-1 text-xs font-semibold text-white">
-                        Order +{r.suggestedOrderQty} {r.sku.uom}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {(activeTab === 'principal' || activeTab === 'analytics') && (
-          <PrincipalBiPanel
-            mode={activeTab}
-            user={user}
-            principals={DEMO_PRINCIPALS}
-            snapshots={DEMO_DISTRIBUTOR_SNAPSHOTS}
-            claims={claims}
-            setClaims={setClaims}
-            products={DEMO_PRODUCTS}
-            batches={batches}
-            onAudit={pushAudit}
-            onNotify={(msg) => setStatusBanner(msg)}
-          />
-        )}
-
-        {(activeTab === 'sfa' || activeTab === 'delivery') && (
-          <SfaDeliveryPanel
-            mode={activeTab}
-            user={user}
-            retailers={retailers}
-            products={DEMO_PRODUCTS}
-            visits={visits}
-            setVisits={setVisits}
-            targets={DEMO_TARGETS}
-            deliveries={deliveries}
-            setDeliveries={setDeliveries}
-            onAudit={pushAudit}
-            onNotify={(msg) => setStatusBanner(msg)}
-          />
-        )}
-
-        {activeTab === 'billing' && (
-          <div className="grid gap-6 md:grid-cols-2">
-            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
-              <h2 className="font-semibold text-slate-900">Create GST Tax Invoice (Auto-Scheme + FEFO)</h2>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Retailer / Buyer</label>
-                <select
-                  value={selectedRetailerId}
-                  onChange={(e) => setSelectedRetailerId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
-                >
-                  {retailers.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name} (State {r.stateCode} • {r.stateCode === '29' ? 'Intra-State CGST+SGST' : 'Inter-State IGST'})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div className="col-span-2">
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Product SKU</label>
-                  <select
-                    value={selectedSkuId}
-                    onChange={(e) => setSelectedSkuId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+        <nav className="flex-1 space-y-4 overflow-y-auto p-2.5">
+          {sidebarGroups.map((group) => (
+            <div key={group.title} className="space-y-1">
+              {!sidebarCollapsed && (
+                <p className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {group.title}
+                </p>
+              )}
+              {group.items.map(([id, label, Icon]) => {
+                const isActive = activeTab === id;
+                return (
+                  <button
+                    key={id}
+                    onClick={() => setActiveTab(id)}
+                    title={sidebarCollapsed ? label : undefined}
+                    className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium transition ${
+                      isActive
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    } ${sidebarCollapsed ? 'justify-center' : ''}`}
                   >
-                    {DEMO_PRODUCTS.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name} ({p.gstRate}% GST)</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Quantity</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={orderQty}
-                    onChange={(e) => setOrderQty(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold"
-                  />
-                </div>
-              </div>
-
-              <div className="rounded-xl bg-slate-50 p-4 text-xs space-y-1.5">
-                <div className="flex justify-between"><span>Supply Type:</span><strong>{gstPreview.supplyType}</strong></div>
-                <div className="flex justify-between"><span>Auto Scheme Applied:</span><strong>{gstPreview.lines[0].discountPercent}% Off / +{gstPreview.lines[0].freeQty} Free</strong></div>
-                <div className="flex justify-between"><span>Taxable Value:</span><span>{formatINR(gstPreview.totalTaxableValue)}</span></div>
-                {gstPreview.supplyType === 'INTRA_STATE' ? (
-                  <>
-                    <div className="flex justify-between"><span>CGST ({selectedSku.gstRate / 2}%):</span><span>{formatINR(gstPreview.totalCgst)}</span></div>
-                    <div className="flex justify-between"><span>SGST ({selectedSku.gstRate / 2}%):</span><span>{formatINR(gstPreview.totalSgst)}</span></div>
-                  </>
-                ) : (
-                  <div className="flex justify-between"><span>IGST ({selectedSku.gstRate}%):</span><span>{formatINR(gstPreview.totalIgst)}</span></div>
-                )}
-                <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-bold text-slate-900">
-                  <span>Grand Total (Rounded):</span><span>{formatINR(gstPreview.grandTotal)}</span>
-                </div>
-              </div>
-
-              {!creditCheck.allowed && (
-                <div className="rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-700">
-                  Credit Limit Warning: Exceeds limit by {formatINR(creditCheck.excessAmount)}
-                </div>
-              )}
-
-              {hasPermission(user, 'generate_gst_invoice') ? (
-                <button
-                  onClick={handleGenerateInvoice}
-                  className="w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white hover:bg-indigo-700"
-                >
-                  Generate GST Invoice &amp; Deduct FEFO Stock
-                </button>
-              ) : (
-                <p className="text-xs text-rose-600">Current role ({user.role}) cannot finalize GST invoices.</p>
-              )}
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {!sidebarCollapsed && <span className="truncate">{label}</span>}
+                  </button>
+                );
+              })}
             </div>
+          ))}
+        </nav>
+      </aside>
 
-            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="font-semibold text-slate-900">Recent GST Invoices</h2>
-                <button onClick={() => window.print()} className="flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 print:hidden">
-                  <Printer className="h-3.5 w-3.5" /> Print / Save PDF
-                </button>
-              </div>
-              {invoices.map((inv) => (
-                <div key={inv.id} className="rounded-xl border border-slate-100 p-3 text-xs space-y-1">
-                  <div className="flex justify-between font-semibold text-slate-900">
-                    <span>{inv.invoiceNumber} • {inv.retailerName}</span>
-                    <span>{formatINR(inv.grandTotal)}</span>
-                  </div>
-                  <div className="flex justify-between text-slate-500">
-                    <span>{inv.invoiceDate} • {inv.supplyType}</span>
-                    <span className={inv.status === 'PAID' ? 'text-emerald-600 font-semibold' : 'text-amber-600 font-semibold'}>
-                      {inv.status} (Due: {formatINR(inv.balanceDue)})
+      {/* Main Column */}
+      <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
+        {/* Decluttered Top Header (Phone-friendly) */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:px-5 print:hidden">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 md:hidden"
+              aria-label="Open Navigation Menu"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-slate-900">{activeCompanyTitle}</p>
+              <p className="truncate text-[10px] text-slate-500">
+                State {companySettings.stateCode || '29'} • {ROLE_LABELS[user.role]}
+                {demoMode ? ' (Demo)' : ''}
+              </p>
+            </div>
+          </div>
+
+          {/* Prominent Global Search / Go-To Bar */}
+          <button
+            onClick={() => setShowGlobalSearch(true)}
+            className="flex max-w-xs flex-1 items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 sm:max-w-sm"
+            title="Global Search & Go-To (Ctrl+K or Alt+G)"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Search className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Search / Go-To...</span>
+            </span>
+            <span className="hidden rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-500 sm:inline">
+              Alt+G
+            </span>
+          </button>
+
+          {/* Compact Profile Popover Trigger */}
+          <div className="relative">
+            <button
+              onClick={() => setProfileMenuOpen((v) => !v)}
+              className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              aria-label="User Profile & Preferences"
+            >
+              <UserCircle2 className="h-4 w-4 text-indigo-600" />
+              <span className="hidden max-w-[90px] truncate sm:inline">{user.displayName}</span>
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  syncStatus === 'CLOUD_LIVE'
+                    ? 'bg-emerald-500'
+                    : syncStatus === 'SYNC_ERROR'
+                      ? 'bg-rose-500'
+                      : syncStatus === 'CLOUD_SYNCING'
+                        ? 'bg-amber-500'
+                        : 'bg-slate-400'
+                }`}
+              />
+            </button>
+
+            {profileMenuOpen && (
+              <div className="absolute right-0 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl space-y-3 text-xs z-50">
+                <div className="border-b border-slate-100 pb-2.5">
+                  <p className="font-bold text-slate-900">{user.displayName}</p>
+                  <p className="truncate text-[11px] text-slate-500">{user.email}</p>
+                  <div className="mt-2 flex items-center justify-between">
+                    <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
+                      {ROLE_LABELS[user.role]}
+                    </span>
+                    <span className="flex items-center gap-1 text-[11px] font-medium text-slate-600">
+                      {syncStatus === 'DEMO_LOCAL' ? (
+                        <><HardDrive className="h-3 w-3" /> Local</>
+                      ) : (
+                        <><Cloud className="h-3 w-3 text-emerald-600" /> {syncStatus === 'CLOUD_LIVE' ? 'Live Sync' : syncStatus === 'SYNC_ERROR' ? 'Sync Error' : 'Syncing'}</>
+                      )}
                     </span>
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
 
-        {activeTab === 'procurement' && (
-          <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
-            <h2 className="font-semibold text-slate-900">Purchase Orders &amp; Goods Receipt (GRN)</h2>
-            {purchaseOrders.map((po) => {
-              const principal = DEMO_PRINCIPALS.find((p) => p.id === po.principalId);
-              return (
-                <div key={po.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-4">
+                {/* Role Switcher STRICTLY hidden in real Firebase accounts (Demo Mode only) */}
+                {demoMode && (
                   <div>
-                    <p className="font-semibold text-slate-900">{po.poNumber} — {principal?.name}</p>
-                    <p className="text-xs text-slate-500">Date: {po.orderDate} • Total: {formatINR(po.totalAmount)} • Status: <strong>{po.status}</strong></p>
-                  </div>
-                  {po.status !== 'RECEIVED' && hasPermission(user, 'manage_purchases') ? (
-                    <button
-                      onClick={() => handleReceiveGRN(po)}
-                      className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Demo Role Preview</label>
+                    <select
+                      aria-label="Switch Demo Role"
+                      value={user.role}
+                      onChange={(e) => switchDemoRole(e.target.value as UserRole)}
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium"
                     >
-                      <CheckCircle2 className="h-4 w-4" /> Receive GRN into Stock
-                    </button>
-                  ) : (
-                    <span className="rounded-lg bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Stock Received</span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {activeTab === 'collections' && (
-          <div className="grid gap-6 md:grid-cols-2">
-            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
-              <h2 className="font-semibold text-slate-900">Record Retailer Collection</h2>
-              <select
-                value={payRetailerId}
-                onChange={(e) => setPayRetailerId(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
-              >
-                {retailers.map((r) => (
-                  <option key={r.id} value={r.id}>{r.name} (Due: {formatINR(r.outstandingBalance)})</option>
-                ))}
-              </select>
-              <div className="grid grid-cols-2 gap-3">
-                <input
-                  type="number"
-                  min={1}
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(Number(e.target.value))}
-                  className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold"
-                  placeholder="Amount (INR)"
-                />
-                <select
-                  value={payMode}
-                  onChange={(e) => setPayMode(e.target.value as PaymentMode)}
-                  className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
-                >
-                  <option value="UPI">UPI</option>
-                  <option value="CASH">Cash</option>
-                  <option value="BANK_TRANSFER">Bank (NEFT/IMPS)</option>
-                  <option value="CHEQUE">Cheque</option>
-                </select>
-              </div>
-              <input
-                type="text"
-                value={payRef}
-                onChange={(e) => setPayRef(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
-                placeholder="UTR / UPI Ref / Cheque No"
-              />
-              <button
-                onClick={handleRecordPayment}
-                className="w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
-              >
-                Record &amp; Reconcile Payment
-              </button>
-            </div>
-
-            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
-              <h2 className="font-semibold text-slate-900">Receivables Ageing Report</h2>
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="rounded-xl bg-slate-50 p-3"><p className="text-slate-500">0–30 Days</p><p className="mt-1 text-base font-bold">{formatINR(ageing.bucket0to30)}</p></div>
-                <div className="rounded-xl bg-amber-50 p-3"><p className="text-amber-700">31–60 Days</p><p className="mt-1 text-base font-bold text-amber-800">{formatINR(ageing.bucket31to60)}</p></div>
-                <div className="rounded-xl bg-orange-50 p-3"><p className="text-orange-700">61–90 Days</p><p className="mt-1 text-base font-bold text-orange-800">{formatINR(ageing.bucket61to90)}</p></div>
-                <div className="rounded-xl bg-rose-50 p-3"><p className="text-rose-700">90+ Days</p><p className="mt-1 text-base font-bold text-rose-800">{formatINR(ageing.bucket90Plus)}</p></div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'inventory' && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search SKU, HSN, or Barcode..."
-                className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm"
-              />
-              <button
-                onClick={() => setShowScanner(true)}
-                className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white"
-              >
-                <ScanBarcode className="h-4 w-4" /> Scan Barcode
-              </button>
-            </div>
-            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
-              <h2 className="font-semibold text-slate-900">Batch &amp; Expiry Ledger (FEFO Ready)</h2>
-              {batches
-                .filter((b) => {
-                  const sku = DEMO_PRODUCTS.find((p) => p.id === b.skuId);
-                  if (!searchQuery.trim()) return true;
-                  const q = searchQuery.toLowerCase();
-                  return sku?.name.toLowerCase().includes(q) || sku?.barcode.includes(q) || b.batchNumber.toLowerCase().includes(q);
-                })
-                .map((b) => {
-                  const sku = DEMO_PRODUCTS.find((p) => p.id === b.skuId);
-                  return (
-                    <div key={b.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-3">
-                      <div>
-                        <p className="font-medium text-slate-900">{sku?.name}</p>
-                        <p className="text-xs text-slate-500">Batch: <span className="font-mono">{b.batchNumber}</span> • Exp: {b.expiryDate} • HSN: {sku?.hsnCode}</p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="rounded-lg bg-emerald-50 px-3 py-1 text-sm font-bold text-emerald-700">{b.qtyAvailable} {sku?.uom}</span>
-                        {hasPermission(user, 'adjust_stock') && (
-                          <>
-                            <button onClick={() => handleStockAdjustment(b.id, 10, 'Manual Receipt')} className="rounded-lg bg-indigo-50 p-2 text-indigo-700"><Plus className="h-4 w-4" /></button>
-                            <button onClick={() => handleStockAdjustment(b.id, -5, 'Damage Write-off')} className="rounded-lg bg-rose-50 p-2 text-rose-700"><ArrowRightLeft className="h-4 w-4" /></button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'masters' && (
-          <div className="grid gap-6 md:grid-cols-2">
-            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
-              <h2 className="font-semibold text-slate-900">Branches &amp; Warehouses</h2>
-              {DEMO_BRANCHES.map((b) => (
-                <div key={b.id} className="rounded-xl border border-slate-100 p-3 text-sm">
-                  <p className="font-medium">{b.name} ({b.code})</p>
-                  <p className="text-xs text-slate-500">{b.city} • State {b.stateCode}</p>
-                </div>
-              ))}
-            </div>
-            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
-              <h2 className="font-semibold text-slate-900">Retailers &amp; Credit Exposure</h2>
-              {retailers.map((r) => (
-                <div key={r.id} className="rounded-xl border border-slate-100 p-3 text-sm">
-                  <p className="font-medium">{r.name}</p>
-                  <p className="text-xs text-slate-500">Outstanding: {formatINR(r.outstandingBalance)} / Limit: {formatINR(r.creditLimit)}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'audit' && (
-          <div className="rounded-2xl bg-white p-5 shadow-sm space-y-2">
-            <h2 className="font-semibold text-slate-900">Immutable Audit Trail</h2>
-            {!hasPermission(user, 'view_audit_logs') ? (
-              <p className="text-sm text-rose-600">Access Denied: Only Distributor Owners &amp; Accountants can view audit logs.</p>
-            ) : (
-              auditLogs.map((log) => (
-                <div key={log.id} className="rounded-xl border border-slate-100 p-3 text-sm">
-                  <div className="flex justify-between">
-                    <span className="font-semibold text-slate-800">{log.action}</span>
-                    <span className="text-xs text-slate-400">{new Date(log.createdAt).toLocaleString('en-IN')}</span>
+                      {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
+                        <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                      ))}
+                    </select>
                   </div>
-                  <p className="text-slate-600">{log.summary}</p>
+                )}
+
+                <div className="flex items-center justify-between">
+                  <span className="font-medium text-slate-600">Language</span>
+                  <div className="flex rounded-lg bg-slate-100 p-0.5">
+                    <button
+                      onClick={() => setLang('en')}
+                      className={`rounded-md px-2.5 py-1 font-semibold ${lang === 'en' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
+                    >
+                      EN
+                    </button>
+                    <button
+                      onClick={() => setLang('hi')}
+                      className={`rounded-md px-2.5 py-1 font-semibold ${lang === 'hi' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
+                    >
+                      हिन्दी
+                    </button>
+                  </div>
                 </div>
-              ))
+
+                <div className="flex flex-col gap-1.5 border-t border-slate-100 pt-2.5">
+                  <button
+                    onClick={() => { setActiveTab('help'); setProfileMenuOpen(false); }}
+                    className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    <HelpCircle className="h-4 w-4 text-indigo-600" /> Indexed Help Center
+                  </button>
+                  <button
+                    onClick={() => { setProfileMenuOpen(false); void logout(); }}
+                    className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-rose-600 hover:bg-rose-50"
+                  >
+                    <LogOut className="h-4 w-4" /> Sign Out
+                  </button>
+                </div>
+              </div>
             )}
           </div>
-        )}
-      </main>
+        </header>
 
+        {/* Mobile Slide-Out Drawer (Grouped 16 Modules) */}
+        {mobileMenuOpen && (
+          <div
+            className="fixed inset-0 z-50 flex bg-slate-950/60 md:hidden print:hidden"
+            onClick={() => setMobileMenuOpen(false)}
+          >
+            <div
+              className="flex h-full w-72 flex-col bg-white p-4 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <p className="font-bold text-slate-900">DistributionFlow-ERP</p>
+                  <p className="text-[11px] text-slate-500">{ROLE_LABELS[user.role]} • {user.email}</p>
+                </div>
+                <button onClick={() => setMobileMenuOpen(false)} className="rounded-lg p-1 text-slate-500">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <div className="flex-1 space-y-4 overflow-y-auto">
+                {sidebarGroups.map((group) => (
+                  <div key={group.title} className="space-y-1">
+                    <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      {group.title}
+                    </p>
+                    {group.items.map(([id, label, Icon]) => (
+                      <button
+                        key={id}
+                        onClick={() => { setActiveTab(id); setMobileMenuOpen(false); }}
+                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-xs font-medium ${
+                          activeTab === id ? 'bg-indigo-600 text-white' : 'text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Main Workspace Container */}
+        <main className="mx-auto w-full max-w-6xl flex-1 p-4">
+          {/* Visible Cloud Sync Error Banner + Retry */}
+          {(syncError || pendingSyncs.length > 0) && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 print:hidden">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+                <span>
+                  {syncError || `${pendingSyncs.length} pending change(s) waiting to sync to Firestore.`}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {pendingSyncs.length > 0 && (
+                  <button
+                    onClick={() =>
+                      void retryPendingSyncs().then((n) =>
+                        setStatusBanner(n > 0 ? `Retried and synced ${n} pending record(s).` : 'Cloud retry failed — check network or Firestore rules.')
+                      )
+                    }
+                    className="flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1 font-semibold text-white hover:bg-rose-700"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Retry Sync ({pendingSyncs.length})
+                  </button>
+                )}
+                <button onClick={() => setSyncError(null)} className="font-semibold text-rose-700">
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
+
+          {statusBanner && (
+            <div className="mb-4 flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-medium text-indigo-900 print:hidden">
+              <span>{statusBanner}</span>
+              <button onClick={() => setStatusBanner(null)} className="ml-3 font-semibold text-indigo-700">Dismiss</button>
+            </div>
+          )}
+
+          {activeTab === 'dashboard' && (
+            <div className="space-y-6">
+              {/* Clean New-Account Onboarding Banner (Only shown when real account has empty masters) */}
+              {!demoMode && retailers.length === 0 && products.length === 0 && (
+                <div className="rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-white p-5 shadow-sm space-y-3">
+                  <div className="flex items-center gap-2 text-indigo-800 font-bold text-sm">
+                    <Sparkles className="h-5 w-5 text-indigo-600" />
+                    Welcome to Your Clean Production Workspace!
+                  </div>
+                  <p className="text-xs text-slate-600">
+                    No fake demo records were mixed into your books. Configure your <strong>Company &amp; GST Settings</strong>, add your real Retailers &amp; SKUs in <strong>Masters</strong>, or load optional starter sample data to test drive.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => setActiveTab('settings')}
+                      className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      1. Set Company GSTIN &amp; UPI
+                    </button>
+                    <button
+                      onClick={() => setActiveTab('masters')}
+                      className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                    >
+                      2. Add Retailers &amp; Products
+                    </button>
+                    <button
+                      onClick={() =>
+                        void loadSampleStarterData().then(() =>
+                          setStatusBanner('Loaded optional sample starter data into your workspace.')
+                        )
+                      }
+                      className="rounded-xl border border-indigo-200 bg-white px-4 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                    >
+                      Load Sample Starter Data
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+                <div className="rounded-2xl bg-white p-4 shadow-sm">
+                  <p className="text-xs text-slate-500">Total Receivables</p>
+                  <p className="mt-1 text-xl font-bold text-slate-900">{formatINR(ageing.totalOutstanding)}</p>
+                </div>
+                <div className="rounded-2xl bg-white p-4 shadow-sm">
+                  <p className="text-xs text-slate-500">GST Invoices / CNs</p>
+                  <p className="mt-1 text-xl font-bold text-slate-900">{invoices.length} / {creditNotes.length}</p>
+                </div>
+                <div className="rounded-2xl bg-amber-50 p-4 shadow-sm">
+                  <p className="text-xs text-amber-700">Near-Expiry (60d)</p>
+                  <p className="mt-1 text-xl font-bold text-amber-800">{nearExpiry.length}</p>
+                </div>
+                <div className="rounded-2xl bg-rose-50 p-4 shadow-sm">
+                  <p className="text-xs text-rose-700">Reorder Alerts</p>
+                  <p className="mt-1 text-xl font-bold text-rose-800">{reorderList.length}</p>
+                </div>
+              </div>
+
+              {reorderList.length > 0 && (
+                <div className="rounded-2xl border border-rose-200 bg-white p-5">
+                  <h2 className="mb-3 flex items-center gap-2 font-semibold text-rose-700">
+                    <AlertTriangle className="h-4 w-4" /> Automated Replenishment Suggestions
+                  </h2>
+                  <div className="space-y-2">
+                    {reorderList.map((r) => (
+                      <div key={r.sku.id} className="flex items-center justify-between rounded-xl bg-rose-50/60 px-4 py-3 text-sm">
+                        <div>
+                          <p className="font-medium text-slate-900">{r.sku.name}</p>
+                          <p className="text-xs text-slate-500">Current Stock: {r.currentStock} • Reorder Level: {r.reorderLevel}</p>
+                        </div>
+                        <button
+                          onClick={() => setCrudModal('po')}
+                          className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
+                        >
+                          Order +{r.suggestedOrderQty} {r.sku.uom}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'billing' && (
+            <GstBillingPanel
+              user={user}
+              companySettings={companySettings}
+              sellerBranch={sellerBranch}
+              retailers={retailers}
+              products={products}
+              batches={batches}
+              schemes={DEMO_SCHEMES}
+              invoices={invoices}
+              creditNotes={creditNotes}
+              onAllocateInvoiceNumber={handleAllocateInvoiceNumber}
+              onCreateInvoice={handleCreateInvoice}
+              onCreateCreditNote={handleCreateCreditNote}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
+          )}
+
+          {activeTab === 'team' && (
+            <TeamManagementPanel
+              user={user}
+              companyName={activeCompanyTitle}
+              branches={branches}
+              teamMembers={teamMembers}
+              invites={invites}
+              onCreateInvite={handleCreateInvite}
+              onRevokeInvite={handleRevokeInvite}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <CompanySettingsPanel
+              user={user}
+              settings={companySettings}
+              onSaveSettings={handleSaveCompanySettings}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
+          )}
+
+          {(activeTab === 'principal' || activeTab === 'analytics') && (
+            <PrincipalBiPanel
+              mode={activeTab}
+              user={user}
+              principals={DEMO_PRINCIPALS}
+              snapshots={DEMO_DISTRIBUTOR_SNAPSHOTS}
+              claims={claims}
+              setClaims={setClaims}
+              products={products}
+              batches={batches}
+              onAudit={pushAudit}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
+          )}
+
+          {activeTab === 'saas' && (
+            <SaasSuperAdminPanel
+              user={user}
+              organisations={organisations}
+              setOrganisations={setOrganisations}
+              backupCollections={{
+                companySettings: [companySettings],
+                branches,
+                retailers,
+                products,
+                batches,
+                purchaseOrders,
+                invoices,
+                creditNotes,
+                payments,
+                visits,
+                deliveries,
+                claims,
+                auditLogs
+              }}
+              onAudit={pushAudit}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
+          )}
+
+          {activeTab === 'erp' && (
+            <ErpIntegrationPanel
+              user={user}
+              companyLegalName={companySettings.legalName}
+              companyGstin={companySettings.gstin}
+              invoices={invoices}
+              payments={payments}
+              retailers={retailers}
+              products={products}
+              onAudit={pushAudit}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
+          )}
+
+          {(activeTab === 'sfa' || activeTab === 'delivery') && (
+            <SfaDeliveryPanel
+              mode={activeTab}
+              user={user}
+              retailers={retailers}
+              products={products}
+              visits={visits}
+              setVisits={setVisits}
+              targets={DEMO_TARGETS}
+              deliveries={deliveries}
+              setDeliveries={setDeliveries}
+              onSyncVisit={(v) => syncDoc('visits', v)}
+              onSyncDelivery={(d) => syncDoc('deliveries', d)}
+              onAudit={pushAudit}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
+          )}
+
+          {activeTab === 'procurement' && (
+            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-semibold text-slate-900">Purchase Orders &amp; Goods Receipt (GRN)</h2>
+                {hasPermission(user, 'manage_purchases') && (
+                  <button
+                    onClick={() => setCrudModal('po')}
+                    className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    <Plus className="h-4 w-4" /> Create Purchase Order
+                  </button>
+                )}
+              </div>
+              {purchaseOrders.length === 0 ? (
+                <p className="text-xs text-slate-500">No purchase orders created yet.</p>
+              ) : (
+                purchaseOrders.map((po) => {
+                  const principal = DEMO_PRINCIPALS.find((p) => p.id === po.principalId);
+                  return (
+                    <div key={po.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-4">
+                      <div>
+                        <p className="font-semibold text-slate-900">{po.poNumber} — {principal?.name ?? po.principalId}</p>
+                        <p className="text-xs text-slate-500">Date: {po.orderDate} • Total: {formatINR(po.totalAmount)} • Status: <strong>{po.status}</strong></p>
+                      </div>
+                      {po.status !== 'RECEIVED' && hasPermission(user, 'manage_purchases') ? (
+                        <button
+                          onClick={() => handleReceiveGRN(po)}
+                          className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                        >
+                          <CheckCircle2 className="h-4 w-4" /> Receive GRN into Stock
+                        </button>
+                      ) : (
+                        <span className="rounded-lg bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Stock Received</span>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+
+          {activeTab === 'collections' && (
+            <div className="grid gap-6 md:grid-cols-2">
+              <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
+                <h2 className="font-semibold text-slate-900">Record Retailer Collection</h2>
+                <select
+                  value={payRetailerId}
+                  onChange={(e) => setPayRetailerId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                >
+                  {retailers.map((r) => (
+                    <option key={r.id} value={r.id}>{r.name} (Due: {formatINR(r.outstandingBalance)})</option>
+                  ))}
+                </select>
+                <div className="grid grid-cols-2 gap-3">
+                  <input
+                    type="number"
+                    min={1}
+                    value={payAmount}
+                    onChange={(e) => setPayAmount(Number(e.target.value))}
+                    className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold"
+                    placeholder="Amount (INR)"
+                  />
+                  <select
+                    value={payMode}
+                    onChange={(e) => setPayMode(e.target.value as PaymentMode)}
+                    className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                  >
+                    <option value="UPI">UPI</option>
+                    <option value="CASH">Cash</option>
+                    <option value="BANK_TRANSFER">Bank (NEFT/IMPS)</option>
+                    <option value="CHEQUE">Cheque</option>
+                  </select>
+                </div>
+                <input
+                  type="text"
+                  value={payRef}
+                  onChange={(e) => setPayRef(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                  placeholder="UTR / UPI Ref / Cheque No"
+                />
+                <button
+                  onClick={handleRecordPayment}
+                  className="w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
+                >
+                  Record &amp; Reconcile Payment
+                </button>
+              </div>
+
+              <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
+                <h2 className="font-semibold text-slate-900">Receivables Ageing Report</h2>
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-slate-500">0–30 Days</p><p className="mt-1 text-base font-bold">{formatINR(ageing.bucket0to30)}</p></div>
+                  <div className="rounded-xl bg-amber-50 p-3"><p className="text-amber-700">31–60 Days</p><p className="mt-1 text-base font-bold text-amber-800">{formatINR(ageing.bucket31to60)}</p></div>
+                  <div className="rounded-xl bg-orange-50 p-3"><p className="text-orange-700">61–90 Days</p><p className="mt-1 text-base font-bold text-orange-800">{formatINR(ageing.bucket61to90)}</p></div>
+                  <div className="rounded-xl bg-rose-50 p-3"><p className="text-rose-700">90+ Days</p><p className="mt-1 text-base font-bold text-rose-800">{formatINR(ageing.bucket90Plus)}</p></div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'inventory' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search SKU, HSN, or Barcode..."
+                  className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm"
+                />
+                <button
+                  onClick={() => setShowScanner(true)}
+                  className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white"
+                >
+                  <ScanBarcode className="h-4 w-4" /> Scan Barcode
+                </button>
+                {hasPermission(user, 'manage_products') && (
+                  <button
+                    onClick={() => { setEditingProduct(null); setCrudModal('product'); }}
+                    className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white"
+                  >
+                    <Plus className="h-4 w-4" /> Add Product SKU
+                  </button>
+                )}
+              </div>
+
+              <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
+                <h2 className="font-semibold text-slate-900">Batch &amp; Expiry Ledger (FEFO Ready)</h2>
+                {batches.length === 0 ? (
+                  <p className="text-xs text-slate-500">No inventory batches yet. Create a Purchase Order and receive a GRN to add tracked stock.</p>
+                ) : (
+                  batches
+                    .filter((b) => {
+                      const sku = products.find((p) => p.id === b.skuId);
+                      if (!searchQuery.trim()) return true;
+                      const q = searchQuery.toLowerCase();
+                      return sku?.name.toLowerCase().includes(q) || sku?.barcode.includes(q) || b.batchNumber.toLowerCase().includes(q);
+                    })
+                    .map((b) => {
+                      const sku = products.find((p) => p.id === b.skuId);
+                      return (
+                        <div key={b.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-3">
+                          <div>
+                            <p className="font-medium text-slate-900">{sku?.name ?? b.skuId}</p>
+                            <p className="text-xs text-slate-500">Batch: <span className="font-mono">{b.batchNumber}</span> • Exp: {b.expiryDate} • HSN: {sku?.hsnCode}</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="rounded-lg bg-emerald-50 px-3 py-1 text-sm font-bold text-emerald-700">{b.qtyAvailable} {sku?.uom}</span>
+                            {hasPermission(user, 'adjust_stock') && (
+                              <>
+                                <button onClick={() => handleStockAdjustment(b.id, 10, 'Manual Receipt')} className="rounded-lg bg-indigo-50 p-2 text-indigo-700" title="Add +10"><Plus className="h-4 w-4" /></button>
+                                <button onClick={() => handleStockAdjustment(b.id, -5, 'Damage Write-off')} className="rounded-lg bg-rose-50 p-2 text-rose-700" title="Deduct -5"><ArrowRightLeft className="h-4 w-4" /></button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'masters' && (
+            <div className="space-y-6">
+              <div className="grid gap-6 md:grid-cols-2">
+                <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-semibold text-slate-900">Branches &amp; Warehouses ({branches.length})</h2>
+                    {hasPermission(user, 'manage_branches') && (
+                      <button
+                        onClick={() => { setEditingBranch(null); setCrudModal('branch'); }}
+                        className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Add Branch
+                      </button>
+                    )}
+                  </div>
+                  {branches.map((b) => (
+                    <div key={b.id} className="flex items-center justify-between rounded-xl border border-slate-100 p-3 text-sm">
+                      <div>
+                        <p className="font-medium">{b.name} ({b.code})</p>
+                        <p className="text-xs text-slate-500">{b.city} • State {b.stateCode} {b.gstin ? `• ${b.gstin}` : ''}</p>
+                      </div>
+                      {hasPermission(user, 'manage_branches') && (
+                        <button
+                          onClick={() => { setEditingBranch(b); setCrudModal('branch'); }}
+                          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                          title="Edit Branch"
+                        >
+                          <Edit3 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-semibold text-slate-900">Retailers &amp; Credit ({retailers.length})</h2>
+                    {hasPermission(user, 'manage_retailers') && (
+                      <button
+                        onClick={() => { setEditingRetailer(null); setCrudModal('retailer'); }}
+                        className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Add Retailer
+                      </button>
+                    )}
+                  </div>
+                  {retailers.length === 0 ? (
+                    <p className="text-xs text-slate-500">No retailers added yet.</p>
+                  ) : (
+                    retailers.map((r) => {
+                      const waPhone = normalizeIndianPhoneForLinks(r.phone);
+                      return (
+                        <div key={r.id} className="rounded-xl border border-slate-100 p-3 text-sm space-y-1.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-medium text-slate-900">{r.name}</p>
+                              <p className="text-xs text-slate-500">{r.territory} • {r.city} (State {r.stateCode}) • {r.phone}</p>
+                              <p className="text-xs font-medium text-slate-700">
+                                Due: {formatINR(r.outstandingBalance)} / Limit: {formatINR(r.creditLimit)}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <a href={`tel:+${waPhone}`} className="rounded-lg bg-slate-100 p-1.5 text-slate-700 hover:bg-slate-200" title="Call Retailer">
+                                <Phone className="h-3.5 w-3.5" />
+                              </a>
+                              <a href={`https://wa.me/${waPhone}`} target="_blank" rel="noreferrer" className="rounded-lg bg-emerald-50 p-1.5 text-emerald-700 hover:bg-emerald-100" title="WhatsApp Retailer">
+                                <MessageCircle className="h-3.5 w-3.5" />
+                              </a>
+                              {hasPermission(user, 'manage_retailers') && (
+                                <button onClick={() => { setEditingRetailer(r); setCrudModal('retailer'); }} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Edit Retailer">
+                                  <Edit3 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-semibold text-slate-900">Product SKU Master ({products.length})</h2>
+                  {hasPermission(user, 'manage_products') && (
+                    <button
+                      onClick={() => { setEditingProduct(null); setCrudModal('product'); }}
+                      className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add SKU
+                    </button>
+                  )}
+                </div>
+                {products.length === 0 ? (
+                  <p className="text-xs text-slate-500">No product SKUs added yet.</p>
+                ) : (
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {products.map((p) => (
+                      <div key={p.id} className="flex items-center justify-between rounded-xl border border-slate-100 p-3 text-xs">
+                        <div>
+                          <p className="font-semibold text-slate-900">{p.name}</p>
+                          <p className="text-slate-500">
+                            {p.skuCode} • HSN {p.hsnCode} • {p.gstRate}% GST • Sell: {formatINR(p.sellingPrice)}
+                          </p>
+                        </div>
+                        {hasPermission(user, 'manage_products') && (
+                          <button onClick={() => { setEditingProduct(p); setCrudModal('product'); }} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Edit SKU">
+                            <Edit3 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'help' && (
+            <HelpCenterPanel
+              initialArticleId={activeHelpId}
+              onGoToTab={(tab) => setActiveTab(tab)}
+            />
+          )}
+
+          {activeTab === 'audit' && (
+            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-2">
+              <h2 className="font-semibold text-slate-900">Immutable Audit Trail ({auditLogs.length})</h2>
+              {!hasPermission(user, 'view_audit_logs') ? (
+                <p className="text-sm text-rose-600">Access Denied: Only Distributor Owners &amp; Accountants can view audit logs.</p>
+              ) : (
+                auditLogs.map((log) => (
+                  <div key={log.id} className="rounded-xl border border-slate-100 p-3 text-sm">
+                    <div className="flex justify-between">
+                      <span className="font-semibold text-slate-800">{log.action}</span>
+                      <span className="text-xs text-slate-400">{new Date(log.createdAt).toLocaleString('en-IN')}</span>
+                    </div>
+                    <p className="text-slate-600">{log.summary}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation */}
       <nav className="fixed bottom-0 left-0 right-0 z-30 flex justify-around border-t border-slate-200 bg-white py-2 md:hidden print:hidden">
         {([
           ['dashboard', 'Home', LayoutDashboard],
           ['billing', 'GST Bill', FileText],
           ['sfa', 'SFA', MapPin],
-          ['delivery', 'Deliver', Truck],
-          ['collections', 'Collect', IndianRupee],
+          ['delivery', 'POD', Truck],
           ['inventory', 'Stock', Package]
         ] as const).map(([id, label, Icon]) => (
           <button
@@ -658,6 +1210,45 @@ export default function App() {
           </button>
         ))}
       </nav>
+
+      {/* Global Search & Go-To Command Palette (Keyboard ↑/↓/Enter on ALL screens) */}
+      <GlobalSearchModal
+        isOpen={showGlobalSearch}
+        onClose={() => setShowGlobalSearch(false)}
+        data={{
+          retailers,
+          products,
+          invoices,
+          purchaseOrders
+        }}
+        onNavigate={(tab, helpId) => {
+          setActiveTab(tab);
+          if (helpId) setActiveHelpId(helpId);
+        }}
+      />
+
+      {/* Master CRUD Modal */}
+      {crudModal && (
+        <MasterCrudModals
+          type={crudModal}
+          editingRetailer={editingRetailer}
+          editingProduct={editingProduct}
+          editingBranch={editingBranch}
+          principals={DEMO_PRINCIPALS}
+          branches={branches}
+          products={products}
+          onClose={() => {
+            setCrudModal(null);
+            setEditingRetailer(null);
+            setEditingProduct(null);
+            setEditingBranch(null);
+          }}
+          onSaveRetailer={handleSaveRetailer}
+          onSaveProduct={handleSaveProduct}
+          onSaveBranch={handleSaveBranch}
+          onSavePO={handleSavePO}
+        />
+      )}
 
       {showScanner && (
         <BarcodeScannerModal

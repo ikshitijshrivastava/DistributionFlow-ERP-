@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, Mail, User, Building2, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { Lock, Mail, User, Building2, Eye, EyeOff, ShieldCheck, KeyRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 type AuthMode = 'signin' | 'signup' | 'reset';
@@ -11,10 +11,13 @@ export const LoginScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [companyName, setCompanyName] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+
+  const joiningTeam = inviteCode.trim().length > 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,7 +32,7 @@ export const LoginScreen: React.FC = () => {
         if (password.length < 6) {
           throw new Error('Password must be at least 6 characters.');
         }
-        await registerWithEmail(email, password, displayName, companyName);
+        await registerWithEmail(email, password, displayName, companyName, inviteCode.trim() || undefined);
       } else {
         await resetPassword(email);
         setInfo('Password reset link sent to your email address.');
@@ -52,11 +55,10 @@ export const LoginScreen: React.FC = () => {
           </div>
           <h1 className="text-2xl font-bold text-slate-900">DistributionFlow-ERP</h1>
           <p className="mt-1 text-xs text-slate-500">
-            Commercial Distribution Management System • India
+            Commercial Distribution Management System • v8.0
           </p>
         </div>
 
-        {/* Mode Tabs */}
         {mode !== 'reset' && (
           <div className="mb-5 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
             <button
@@ -105,20 +107,39 @@ export const LoginScreen: React.FC = () => {
                   />
                 </div>
               </div>
+
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Distributor / Company Name</label>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Join Team with Invite Code <span className="text-slate-400">(Optional)</span>
+                </label>
                 <div className="relative">
-                  <Building2 className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                  <KeyRound className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-indigo-500" />
                   <input
                     type="text"
-                    required
-                    value={companyName}
-                    onChange={(e) => setCompanyName(e.target.value)}
-                    placeholder="e.g., Sharma Distributors Pvt Ltd"
-                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                    placeholder="e.g., DF-7K9P-2X4M (leave blank for new company)"
+                    className="w-full rounded-xl border border-indigo-200 bg-indigo-50/30 py-2.5 pl-9 pr-3 font-mono text-xs uppercase focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
               </div>
+
+              {!joiningTeam && (
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Distributor / Company Name</label>
+                  <div className="relative">
+                    <Building2 className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                    <input
+                      type="text"
+                      required={!joiningTeam}
+                      value={companyName}
+                      onChange={(e) => setCompanyName(e.target.value)}
+                      placeholder="e.g., Sharma Distributors Pvt Ltd"
+                      className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
             </>
           )}
 
@@ -183,7 +204,9 @@ export const LoginScreen: React.FC = () => {
               : mode === 'signin'
                 ? 'Sign In to Workspace'
                 : mode === 'signup'
-                  ? 'Create Distributor Account'
+                  ? joiningTeam
+                    ? 'Join Team Workspace'
+                    : 'Create Distributor Workspace'
                   : 'Send Reset Link'}
           </button>
 
@@ -209,12 +232,12 @@ export const LoginScreen: React.FC = () => {
           onClick={() => loginDemo('distributor_owner')}
           className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
         >
-          Explore Demo Workspace (No Login Required)
+          Explore Demo Workspace (All 8 Roles Preview)
         </button>
 
         {!firebaseReady && (
           <p className="mt-3 text-center text-[11px] text-amber-600">
-            Firebase secrets not detected in this build — Email Sign-In will activate once secrets are set.
+            Firebase secrets not detected in this build — Email Sign-In activates once secrets are set.
           </p>
         )}
       </div>

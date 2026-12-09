@@ -13,6 +13,8 @@ export type AppTabId =
   | 'collections'
   | 'inventory'
   | 'masters'
+  | 'team'
+  | 'settings'
   | 'audit'
   | 'help';
 
@@ -44,7 +46,7 @@ export interface GoToDestination {
 
 export const GOTO_DESTINATIONS: GoToDestination[] = [
   { tab: 'dashboard', label: 'Dashboard', shortcut: 'G D', description: 'KPIs, receivables, near-expiry & reorder alerts', keywords: ['home', 'kpi', 'overview', 'alerts'] },
-  { tab: 'billing', label: 'GST Billing & Schemes', shortcut: 'G B', description: 'Create CGST/SGST/IGST tax invoices with auto-schemes', keywords: ['invoice', 'gst', 'tax', 'cgst', 'sgst', 'igst', 'scheme', 'bill'] },
+  { tab: 'billing', label: 'GST Billing & Schemes', shortcut: 'G B', description: 'Create CGST/SGST/IGST tax invoices with auto-schemes', keywords: ['invoice', 'gst', 'tax', 'cgst', 'sgst', 'igst', 'scheme', 'bill', 'credit note', 'return'] },
   { tab: 'procurement', label: 'Purchase & GRN', shortcut: 'G P', description: 'Principal purchase orders and Goods Receipt Notes', keywords: ['po', 'grn', 'purchase', 'procurement', 'inward'] },
   { tab: 'collections', label: 'Collections & Ageing', shortcut: 'G C', description: 'UPI/Cash/Bank receipts and 0-90+ day ageing buckets', keywords: ['payment', 'receipt', 'upi', 'cash', 'ageing', 'outstanding', 'credit'] },
   { tab: 'inventory', label: 'FEFO Stock & Batches', shortcut: 'G I', description: 'Batch/expiry ledger, barcode scanner & stock adjustments', keywords: ['stock', 'batch', 'expiry', 'fefo', 'barcode', 'warehouse'] },
@@ -54,6 +56,8 @@ export const GOTO_DESTINATIONS: GoToDestination[] = [
   { tab: 'analytics', label: 'BI & Profitability Reports', shortcut: 'G A', description: 'Margin %, fast/slow/dead stock & Excel/PDF exports', keywords: ['bi', 'analytics', 'margin', 'profit', 'excel', 'csv', 'report'] },
   { tab: 'erp', label: 'Tally / SAP / E-Invoice', shortcut: 'G E', description: 'TallyPrime XML, SAP B1/S4HANA JSON & NIC E-Invoice v1.1', keywords: ['tally', 'xml', 'sap', 'odata', 'einvoice', 'nic', 'irp'] },
   { tab: 'masters', label: 'Masters (Branches & Retailers)', shortcut: 'G R', description: 'Warehouses, retailers, territories & credit limits', keywords: ['master', 'branch', 'retailer', 'customer', 'credit limit'] },
+  { tab: 'team', label: 'Team & Staff Invites', shortcut: 'G T', description: 'Generate staff invite codes & manage locked user roles', keywords: ['team', 'staff', 'invite', 'code', 'user', 'role', 'rbac'] },
+  { tab: 'settings', label: 'Company & GST Settings', shortcut: 'G O', description: 'Legal name, GSTIN, invoice prefix, bank & UPI details', keywords: ['company', 'settings', 'gstin', 'bank', 'upi', 'prefix', 'profile'] },
   { tab: 'saas', label: 'SaaS Admin & Backup', shortcut: 'G X', description: 'Tenant onboarding, subscription plans, quotas & JSON backup', keywords: ['saas', 'plan', 'subscription', 'tenant', 'backup', 'quota'] },
   { tab: 'audit', label: 'Immutable Audit Trail', shortcut: 'G U', description: 'Append-only transaction log for owners & accountants', keywords: ['audit', 'log', 'security', 'compliance', 'history'] },
   { tab: 'help', label: 'Indexed Help Center', shortcut: 'G H', description: 'Searchable guides, workflows & shortcuts', keywords: ['help', 'docs', 'guide', 'manual', 'support', 'faq'] }
@@ -174,6 +178,21 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     keywords: ['saas', 'tenant', 'plan', 'backup', 'rbac', 'role', 'security', 'audit'],
     relatedTab: 'saas'
+  },
+  {
+    id: 'help-09',
+    code: 'H-701',
+    category: 'SaaS & Security',
+    title: 'Inviting Team Members, Company GST Settings & Credit Notes',
+    summary: 'Onboard staff with role-locked invite codes, customize your GST invoice letterhead, and issue sales return credit notes.',
+    steps: [
+      'Open Team & Staff Invites (Owner only) to generate a single-use Invite Code assigned to a specific staff role and branch.',
+      'Your staff enters that Invite Code on the Create Account screen to join your shared real-time workspace with their locked permissions.',
+      'Open Company & GST Settings to save your Legal Name, 15-digit GSTIN, Invoice Prefix, Bank Details, and UPI ID for all printed Tax Invoices.',
+      'In GST Billing & Returns, click Issue Credit Note on any invoice to reverse CGST/SGST or IGST and automatically adjust retailer receivables.'
+    ],
+    keywords: ['team', 'invite', 'staff', 'company', 'settings', 'upi', 'bank', 'credit note', 'sales return'],
+    relatedTab: 'team'
   }
 ];
 

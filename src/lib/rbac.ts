@@ -2,6 +2,8 @@ import { UserProfile, UserRole } from '../types/domain';
 
 export type Permission =
   | 'manage_tenant'
+  | 'manage_team'
+  | 'manage_company_settings'
   | 'manage_branches'
   | 'manage_retailers'
   | 'manage_principals'
@@ -15,16 +17,19 @@ export type Permission =
   | 'manage_deliveries'
   | 'view_principal_portal'
   | 'view_bi_analytics'
+  | 'manage_erp_integrations'
+  | 'manage_saas_admin'
   | 'view_audit_logs'
   | 'view_inventory';
 
 const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   distributor_owner: [
-    'manage_tenant', 'manage_branches', 'manage_retailers', 'manage_principals',
+    'manage_tenant', 'manage_team', 'manage_company_settings',
+    'manage_branches', 'manage_retailers', 'manage_principals',
     'manage_products', 'adjust_stock', 'manage_purchases', 'create_sales_order',
     'generate_gst_invoice', 'record_collections', 'manage_sfa_visits',
     'manage_deliveries', 'view_principal_portal', 'view_bi_analytics',
-    'view_audit_logs', 'view_inventory'
+    'manage_erp_integrations', 'manage_saas_admin', 'view_audit_logs', 'view_inventory'
   ],
   sales_manager: [
     'manage_retailers', 'manage_principals', 'manage_products',
@@ -32,9 +37,9 @@ const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'manage_sfa_visits', 'manage_deliveries', 'view_bi_analytics', 'view_inventory'
   ],
   accountant: [
-    'manage_retailers', 'manage_principals', 'manage_purchases',
+    'manage_company_settings', 'manage_retailers', 'manage_principals', 'manage_purchases',
     'generate_gst_invoice', 'record_collections', 'view_bi_analytics',
-    'view_audit_logs', 'view_inventory'
+    'manage_erp_integrations', 'view_audit_logs', 'view_inventory'
   ],
   warehouse_manager: [
     'manage_branches', 'manage_products', 'adjust_stock',
@@ -59,3 +64,14 @@ export function canAccessBranch(user: UserProfile | null, branchId: string): boo
   if (user.role === 'distributor_owner') return true;
   return user.branchIds.includes(branchId) || user.branchIds.includes('*');
 }
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  distributor_owner: 'Owner / Admin',
+  sales_manager: 'Sales Manager',
+  accountant: 'Accountant',
+  warehouse_manager: 'Warehouse Mgr',
+  sales_rep: 'Sales Rep',
+  delivery_exec: 'Delivery Exec',
+  retailer: 'Retailer',
+  principal_admin: 'Principal Admin'
+};
