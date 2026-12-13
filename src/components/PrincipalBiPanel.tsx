@@ -134,6 +134,61 @@ export const PrincipalBiPanel: React.FC<Props> = ({
           </div>
         </div>
 
+        {/* Principal Authorization Governance (Distributor requests PENDING; Principal Admin approves) */}
+        <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Distributor Authorization Governance</h2>
+              <p className="text-slate-500">
+                Distributor Owners submit PENDING authorization requests; ONLY Principal Administrators can approve or reject access.
+              </p>
+            </div>
+            {user.role === 'distributor_owner' && onSubmitAuthRequest && (
+              <button
+                onClick={() => onSubmitAuthRequest(selectedPrincipalId)}
+                className="rounded-xl bg-indigo-600 px-3.5 py-2 font-semibold text-white hover:bg-indigo-700"
+              >
+                Submit Authorization Request
+              </button>
+            )}
+          </div>
+          {authRequests.filter((r) => r.principalId === selectedPrincipalId).length > 0 && (
+            <div className="space-y-2">
+              {authRequests
+                .filter((r) => r.principalId === selectedPrincipalId)
+                .map((req) => (
+                  <div key={req.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 p-3">
+                    <div>
+                      <p className="font-semibold text-slate-900">{req.distributorName} ({req.gstin || 'No GSTIN'})</p>
+                      <p className="text-[11px] text-slate-500">
+                        Requested by {req.requestedByName} • Status: <strong>{req.status}</strong>
+                        {req.reviewedBy ? ` • Reviewed by ${req.reviewedBy}` : ''}
+                      </p>
+                    </div>
+                    {canApproveClaims && req.status === 'PENDING' && onReviewAuthRequest ? (
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => onReviewAuthRequest(req, 'APPROVED')}
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          onClick={() => onReviewAuthRequest(req, 'REJECTED')}
+                          className="rounded-lg bg-rose-600 px-3 py-1.5 font-semibold text-white"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-bold text-slate-700">{req.status}</span>
+                    )}
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+
         {/* Authorized Distributor Table */}
         <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
@@ -189,14 +244,32 @@ export const PrincipalBiPanel: React.FC<Props> = ({
                   <p className="font-semibold text-slate-900">{c.claimNumber} — {c.distributorName}</p>
                   <p className="text-slate-500">{c.type} • {c.date} • <strong>{formatINR(c.amount)}</strong> • Status: <strong>{c.status}</strong></p>
                 </div>
-                {c.status === 'SUBMITTED' && (
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => handleClaimAction(c, 'APPROVED')}
-                      className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Approve
-                    </button>
+                {canApproveClaims && c.status !== 'SETTLED' && c.status !== 'REJECTED' ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {c.status === 'SUBMITTED' && (
+                      <button
+                        onClick={() => handleClaimAction(c, 'VERIFIED')}
+                        className="rounded-lg bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-700"
+                      >
+                        Verify
+                      </button>
+                    )}
+                    {(c.status === 'SUBMITTED' || c.status === 'VERIFIED') && (
+                      <button
+                        onClick={() => handleClaimAction(c, 'APPROVED')}
+                        className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Approve
+                      </button>
+                    )}
+                    {c.status === 'APPROVED' && (
+                      <button
+                        onClick={() => handleClaimAction(c, 'SETTLED')}
+                        className="rounded-lg bg-slate-900 px-3 py-1.5 font-semibold text-white"
+                      >
+                        Mark Settled
+                      </button>
+                    )}
                     <button
                       onClick={() => handleClaimAction(c, 'REJECTED')}
                       className="flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 font-semibold text-white"
@@ -204,6 +277,18 @@ export const PrincipalBiPanel: React.FC<Props> = ({
                       <XCircle className="h-3.5 w-3.5" /> Reject
                     </button>
                   </div>
+                ) : (
+                  <span
+                    className={`rounded-lg px-2.5 py-1 font-semibold ${
+                      c.status === 'APPROVED' || c.status === 'SETTLED'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : c.status === 'REJECTED'
+                          ? 'bg-rose-50 text-rose-700'
+                          : 'bg-amber-50 text-amber-800'
+                    }`}
+                  >
+                    {c.status}
+                  </span>
                 )}
               </div>
             ))

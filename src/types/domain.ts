@@ -351,7 +351,7 @@ export interface DistributorSnapshot {
   pendingClaimsAmount: number;
 }
 
-export type ClaimStatus = 'SUBMITTED' | 'APPROVED' | 'SETTLED' | 'REJECTED';
+export type ClaimStatus = 'SUBMITTED' | 'VERIFIED' | 'APPROVED' | 'SETTLED' | 'REJECTED';
 
 export interface PrincipalClaim {
   id: string;
@@ -363,6 +363,16 @@ export interface PrincipalClaim {
   amount: number;
   date: string;
   status: ClaimStatus;
+  submittedBy?: string;
+  reviewedBy?: string;
+  approvedBy?: string;
+  approvalHistory?: Array<{
+    status: ClaimStatus;
+    actorName: string;
+    actorRole: UserRole;
+    note?: string;
+    timestamp: string;
+  }>;
 }
 
 export interface ProductPerformanceMetric {
@@ -520,10 +530,7 @@ export interface PurchaseInvoice {
   grandTotal: number;
   amountPaid: number;
   balanceDue: number;
-  status: 'UNPAID' | 'PARTIAL' | 'PAID' | 'CANCELLED';
-  cancelledAt?: string;
-  cancelledBy?: string;
-  cancelReason?: string;
+  status: 'UNPAID' | 'PARTIAL' | 'PAID';
 }
 
 export interface DebitNote {

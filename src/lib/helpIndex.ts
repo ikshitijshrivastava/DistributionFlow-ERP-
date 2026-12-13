@@ -329,7 +329,7 @@ export function runGlobalSearch(
 
   if (!q) {
     // Default Go-To quick list when query is empty
-    return GOTO_DESTINATIONS.slice(0, 10).map((d) => ({
+    return GOTO_DESTINATIONS.slice(0, limit).map((d) => ({
       id: `goto-${d.tab}`,
       kind: 'GOTO',
       title: d.label,
