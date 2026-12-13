@@ -13,11 +13,20 @@ import {
 import { db, isFirebaseConfigured } from './firebase';
 import {
   CompanySettings,
+  LicenseKey,
   OfflineOrderItem,
+  PlatformCommercialConfig,
+  SaasBillingInvoice,
   TenantInvite,
+  TenantOrganisation,
   UserProfile
 } from '../types/domain';
 import { createCleanTenantBootstrap, validateInviteCode } from './teamCompanyEngine';
+import {
+  computeExtendedExpiry,
+  DEFAULT_PLATFORM_CONFIG,
+  validateLicenseKey
+} from './ownerConsoleEngine';
 
 const LOCAL_PREFIX = 'distflow_erp_v8';
 
@@ -71,6 +80,35 @@ export function savePendingSyncQueue(tenantId: string, queue: PendingSyncItem[])
 }
 
 /**
+ * Checks whether the authenticated user is registered as a Platform Software Owner (/saas_admins/{uid}).
+ */
+export async function checkIsSaasSuperAdmin(uid: string): Promise<boolean> {
+  if (!isFirebaseConfigured || !db) return false;
+  try {
+    const snap = await getDoc(doc(db, 'saas_admins', uid));
+    return snap.exists() && Boolean((snap.data() as { active?: boolean }).active === true);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Loads global platform commercial configuration (for public signup gate & announcements).
+ */
+export async function loadPlatformConfigOnce(): Promise<PlatformCommercialConfig> {
+  if (!isFirebaseConfigured || !db) return DEFAULT_PLATFORM_CONFIG;
+  try {
+    const snap = await getDoc(doc(db, 'saas_config', 'global'));
+    if (snap.exists()) {
+      return { ...DEFAULT_PLATFORM_CONFIG, ...(snap.data() as Partial<PlatformCommercialConfig>), id: 'global' };
+    }
+    return DEFAULT_PLATFORM_CONFIG;
+  } catch {
+    return DEFAULT_PLATFORM_CONFIG;
+  }
+}
+
+/**
  * Resolves a real Firebase user's locked tenantId and role from Firestore.
  */
 export async function resolveUserProfileFromFirestore(
@@ -96,7 +134,6 @@ export async function resolveUserProfileFromFirestore(
       }
     }
 
-    // Legacy fallback: check default tenant-${uid.slice(0,8)}
     const fallbackTenantId = `tenant-${uid.slice(0, 8)}`;
     const legacyUserSnap = await getDoc(doc(db, 'tenants', fallbackTenantId, 'users', uid));
     if (legacyUserSnap.exists()) {
@@ -116,7 +153,7 @@ export async function resolveUserProfileFromFirestore(
 }
 
 /**
- * Provisions a brand-new clean distributor tenant for a first-time Owner signup.
+ * Provisions a brand-new clean distributor tenant on Trial for a first-time Owner signup.
  */
 export async function provisionOwnerTenantInFirestore(
   uid: string,
@@ -141,19 +178,37 @@ export async function provisionOwnerTenantInFirestore(
     return { profile, companyName: cleanCompany };
   }
 
+  const platformCfg = await loadPlatformConfigOnce();
+  if (!platformCfg.allowPublicSignups) {
+    const isAdmin = await checkIsSaasSuperAdmin(uid);
+    if (!isAdmin) {
+      throw new Error(
+        `Public new-company signups are currently Invite-Only. Contact ${platformCfg.ownerSupportEmail} for onboarding.`
+      );
+    }
+  }
+
   const bootstrap = createCleanTenantBootstrap(tenantId, cleanCompany, uid, displayName, email, '29');
+  const today = new Date().toISOString().slice(0, 10);
+  const trialEndsAt = computeExtendedExpiry(undefined, platformCfg.defaultTrialDays || 14, today);
 
   await setDoc(
     doc(db, 'tenants', tenantId),
     stripUndefined({
+      id: tenantId,
       tenantId,
       companyName: cleanCompany,
+      gstin: '',
       ownerUid: uid,
       ownerEmail: email,
       stateCode: '29',
       planId: 'TRIAL',
-      status: 'ACTIVE',
-      createdAt: new Date().toISOString()
+      status: 'TRIAL',
+      trialEndsAt,
+      activeUsersCount: 1,
+      warehousesCount: 1,
+      monthlyInvoicesCount: 0,
+      createdAt: today
     }),
     { merge: true }
   );
@@ -201,9 +256,7 @@ export async function joinTenantWithInviteCode(
     inviteCode: code
   };
 
-  // Write user doc first (security rule validates active invite code)
   await setDoc(doc(db, 'tenants', invite.tenantId, 'users', uid), stripUndefined(profile));
-  // Mark invite as redeemed
   await setDoc(
     inviteRef,
     { active: false, usedByUid: uid, usedByEmail: email, usedAt: new Date().toISOString() },
@@ -238,6 +291,19 @@ export async function revokeTenantInviteInFirestore(code: string): Promise<{ ok:
   }
 }
 
+export async function updateTeamMemberInFirestore(
+  tenantId: string,
+  member: UserProfile
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await setDoc(doc(db, 'tenants', tenantId, 'users', member.uid), stripUndefined(member), { merge: true });
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to update team member.' };
+  }
+}
+
 export function subscribeTenantInvites(
   tenantId: string,
   onData: (invites: TenantInvite[]) => void,
@@ -254,6 +320,234 @@ export function subscribeTenantInvites(
     },
     (err) => onError?.(err.message)
   );
+}
+
+// ===== SOFTWARE OWNER CONSOLE FIRESTORE SUBSCRIPTIONS & MUTATIONS =====
+
+export function subscribePlatformConfig(
+  onData: (cfg: PlatformCommercialConfig) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  return onSnapshot(
+    doc(db, 'saas_config', 'global'),
+    (snap) => {
+      if (snap.exists()) {
+        onData({ ...DEFAULT_PLATFORM_CONFIG, ...(snap.data() as Partial<PlatformCommercialConfig>), id: 'global' });
+      } else {
+        onData(DEFAULT_PLATFORM_CONFIG);
+      }
+    },
+    (err) => onError?.(err.message)
+  );
+}
+
+export async function savePlatformConfigInFirestore(
+  cfg: PlatformCommercialConfig
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await setDoc(doc(db, 'saas_config', 'global'), stripUndefined(cfg), { merge: true });
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to save platform settings.' };
+  }
+}
+
+export function subscribeCurrentTenantOrg(
+  tenantId: string,
+  onData: (org: TenantOrganisation | null) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  return onSnapshot(
+    doc(db, 'tenants', tenantId),
+    (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() as Partial<TenantOrganisation>;
+        onData({
+          tenantId: snap.id,
+          id: snap.id,
+          companyName: data.companyName ?? 'Workspace',
+          gstin: data.gstin ?? '',
+          stateCode: data.stateCode ?? '29',
+          ownerEmail: data.ownerEmail ?? '',
+          planId: data.planId ?? 'TRIAL',
+          status: data.status ?? 'ACTIVE',
+          activeUsersCount: data.activeUsersCount ?? 1,
+          warehousesCount: data.warehousesCount ?? 1,
+          monthlyInvoicesCount: data.monthlyInvoicesCount ?? 0,
+          createdAt: data.createdAt ?? new Date().toISOString().slice(0, 10),
+          ...data
+        });
+      } else {
+        onData(null);
+      }
+    },
+    (err) => onError?.(err.message)
+  );
+}
+
+export function subscribeAllTenants(
+  onData: (orgs: TenantOrganisation[]) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  return onSnapshot(
+    collection(db, 'tenants'),
+    (snap) => {
+      const items = snap.docs.map((d) => {
+        const data = d.data() as Partial<TenantOrganisation>;
+        return {
+          tenantId: d.id,
+          id: d.id,
+          companyName: data.companyName ?? d.id,
+          gstin: data.gstin ?? '',
+          stateCode: data.stateCode ?? '29',
+          ownerEmail: data.ownerEmail ?? '',
+          planId: data.planId ?? 'TRIAL',
+          status: data.status ?? 'ACTIVE',
+          activeUsersCount: data.activeUsersCount ?? 1,
+          warehousesCount: data.warehousesCount ?? 1,
+          monthlyInvoicesCount: data.monthlyInvoicesCount ?? 0,
+          createdAt: data.createdAt ?? '',
+          ...data
+        } as TenantOrganisation;
+      });
+      items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(items);
+    },
+    (err) => onError?.(`Owner Console tenant sync error: ${err.message}`)
+  );
+}
+
+export async function updateTenantOrganisationInFirestore(
+  org: TenantOrganisation
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await setDoc(doc(db, 'tenants', org.tenantId), stripUndefined(org), { merge: true });
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to update tenant organisation.' };
+  }
+}
+
+export function subscribeLicenseKeys(
+  onData: (keys: LicenseKey[]) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  return onSnapshot(
+    collection(db, 'license_keys'),
+    (snap) => {
+      const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as LicenseKey);
+      items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(items);
+    },
+    (err) => onError?.(err.message)
+  );
+}
+
+export async function createLicenseKeyInFirestore(key: LicenseKey): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await setDoc(doc(db, 'license_keys', key.keyCode), stripUndefined(key));
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to create license key.' };
+  }
+}
+
+export async function revokeLicenseKeyInFirestore(keyCode: string): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await setDoc(doc(db, 'license_keys', keyCode), { active: false }, { merge: true });
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to revoke license key.' };
+  }
+}
+
+/**
+ * Redeems a commercial License Key in Firestore to upgrade a tenant's plan & extend license validity.
+ */
+export async function redeemLicenseKeyInFirestore(
+  tenantId: string,
+  ownerEmail: string,
+  rawKeyCode: string,
+  currentExpiry?: string
+): Promise<{ ok: boolean; planId?: LicenseKey['planId']; newExpiry?: string; error?: string }> {
+  if (!isFirebaseConfigured || !db) {
+    return { ok: false, error: 'Live Firestore is required for cloud key redemption.' };
+  }
+  const code = rawKeyCode.trim().toUpperCase();
+  try {
+    const keyRef = doc(db, 'license_keys', code);
+    const snap = await getDoc(keyRef);
+    const key = snap.exists() ? (snap.data() as LicenseKey) : null;
+    const check = validateLicenseKey(key);
+    if (!check.valid || !key) {
+      return { ok: false, error: check.reason || 'Invalid license key.' };
+    }
+
+    const newExpiry = computeExtendedExpiry(currentExpiry, key.durationDays);
+    // 1. Update tenant first while license key is still active (validated by firestore.rules)
+    await setDoc(
+      doc(db, 'tenants', tenantId),
+      {
+        planId: key.planId,
+        status: 'ACTIVE',
+        licenseExpiresAt: newExpiry,
+        activeLicenseKey: code,
+        suspendedReason: ''
+      },
+      { merge: true }
+    );
+    // 2. Mark license key as redeemed
+    await setDoc(
+      keyRef,
+      {
+        active: false,
+        redeemedByTenantId: tenantId,
+        redeemedByEmail: ownerEmail,
+        redeemedAt: new Date().toISOString()
+      },
+      { merge: true }
+    );
+
+    return { ok: true, planId: key.planId, newExpiry };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'License key redemption failed.' };
+  }
+}
+
+export function subscribeSaasBillingInvoices(
+  onData: (items: SaasBillingInvoice[]) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  return onSnapshot(
+    collection(db, 'subscription_invoices'),
+    (snap) => {
+      const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as SaasBillingInvoice);
+      items.sort((a, b) => b.paidDate.localeCompare(a.paidDate));
+      onData(items);
+    },
+    (err) => onError?.(err.message)
+  );
+}
+
+export async function createSaasBillingInvoiceInFirestore(
+  inv: SaasBillingInvoice
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await setDoc(doc(db, 'subscription_invoices', inv.id), stripUndefined(inv));
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to save SaaS invoice.' };
+  }
 }
 
 /**

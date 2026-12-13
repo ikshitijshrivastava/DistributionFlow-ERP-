@@ -9,14 +9,17 @@ import {
   FieldVisit,
   GSTInvoice,
   InventoryBatch,
+  LicenseKey,
   OperatingExpense,
   PaymentReceipt,
+  PlatformCommercialConfig,
   PrincipalClaim,
   PrincipalCompany,
   ProductSKU,
   PurchaseInvoice,
   PurchaseOrder,
   Retailer,
+  SaasBillingInvoice,
   SalesOrder,
   StockMovement,
   SupplierPayment,
@@ -50,8 +53,13 @@ import {
   PendingSyncItem,
   saveLocalState,
   savePendingSyncQueue,
+  subscribeAllTenants,
+  subscribeCurrentTenantOrg,
   subscribeFirestoreCollection,
   subscribeFirestoreDoc,
+  subscribeLicenseKeys,
+  subscribePlatformConfig,
+  subscribeSaasBillingInvoices,
   subscribeTenantInvites,
   upsertFirestoreBatch,
   upsertFirestoreDoc
@@ -61,8 +69,9 @@ import {
   DEFAULT_DEMO_COMPANY_SETTINGS
 } from '../lib/teamCompanyEngine';
 import { isFirebaseConfigured } from '../lib/firebase';
+import { DEFAULT_PLATFORM_CONFIG } from '../lib/ownerConsoleEngine';
 
-export function useTenantData(user: UserProfile | null, demoMode: boolean, fallbackCompanyName: string) {
+export function useTenantData(user: UserProfile | null, demoMode: boolean, fallbackCompanyName: string, isSuperAdmin: boolean = false) {
   const tenantId = user?.tenantId ?? 'guest';
   const liveCloud = Boolean(user && !demoMode && isFirebaseConfigured);
 
@@ -87,6 +96,10 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
   const [claims, setClaims] = useState<PrincipalClaim[]>(demoMode ? DEMO_PRINCIPAL_CLAIMS : []);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(demoMode ? DEMO_AUDIT_LOGS : []);
   const [organisations, setOrganisations] = useState<TenantOrganisation[]>(DEMO_ORGANISATIONS);
+  const [currentTenantOrg, setCurrentTenantOrg] = useState<TenantOrganisation | null>(DEMO_ORGANISATIONS[0]);
+  const [licenseKeys, setLicenseKeys] = useState<LicenseKey[]>([]);
+  const [saasBillingInvoices, setSaasBillingInvoices] = useState<SaasBillingInvoice[]>([]);
+  const [platformConfig, setPlatformConfig] = useState<PlatformCommercialConfig>(DEFAULT_PLATFORM_CONFIG);
   const [teamMembers, setTeamMembers] = useState<UserProfile[]>([]);
   const [invites, setInvites] = useState<TenantInvite[]>([]);
   const [companySettings, setCompanySettings] = useState<CompanySettings>(
@@ -126,7 +139,12 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
       setDeliveries(loadLocalState(`${tenantId}_deliveries`, DEMO_DELIVERIES));
       setClaims(loadLocalState(`${tenantId}_claims`, DEMO_PRINCIPAL_CLAIMS));
       setAuditLogs(loadLocalState(`${tenantId}_audit_logs`, DEMO_AUDIT_LOGS));
-      setOrganisations(loadLocalState(`${tenantId}_organisations`, DEMO_ORGANISATIONS));
+      const localOrgs = loadLocalState(`${tenantId}_organisations`, DEMO_ORGANISATIONS);
+      setOrganisations(localOrgs);
+      setCurrentTenantOrg(localOrgs.find((o) => o.tenantId === tenantId) ?? localOrgs[0] ?? null);
+      setLicenseKeys(loadLocalState(`${tenantId}_license_keys`, []));
+      setSaasBillingInvoices(loadLocalState(`${tenantId}_saas_invoices`, []));
+      setPlatformConfig(loadLocalState('platform_commercial_config', DEFAULT_PLATFORM_CONFIG));
       setInvites(loadLocalState(`${tenantId}_invites`, []));
       setTeamMembers(loadLocalState(`${tenantId}_team`, [user]));
       setCompanySettings(loadLocalState(`${tenantId}_company_settings`, DEFAULT_DEMO_COMPANY_SETTINGS));
@@ -213,8 +231,16 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
       subscribeFirestoreCollection<UserProfile>(tenantId, 'users', setTeamMembers, onErr),
       subscribeFirestoreDoc<CompanySettings>(tenantId, 'settings', 'company', (docVal) => {
         if (docVal) setCompanySettings(docVal);
-      }, onErr)
+      }, onErr),
+      subscribePlatformConfig(setPlatformConfig, onErr),
+      subscribeCurrentTenantOrg(tenantId, setCurrentTenantOrg, onErr)
     ];
+
+    if (isSuperAdmin) {
+      unsubs.push(subscribeAllTenants(setOrganisations, onErr));
+      unsubs.push(subscribeLicenseKeys(setLicenseKeys, onErr));
+      unsubs.push(subscribeSaasBillingInvoices(setSaasBillingInvoices, onErr));
+    }
 
     if (user.role === 'distributor_owner') {
       unsubs.push(subscribeTenantInvites(tenantId, setInvites, onErr));
@@ -223,7 +249,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [user, tenantId, liveCloud, fallbackCompanyName]);
+  }, [user, tenantId, liveCloud, fallbackCompanyName, isSuperAdmin]);
 
   // Persist Demo Mode changes to localStorage
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_branches`, branches); }, [user, liveCloud, tenantId, branches]);
@@ -247,6 +273,9 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_claims`, claims); }, [user, liveCloud, tenantId, claims]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_audit_logs`, auditLogs); }, [user, liveCloud, tenantId, auditLogs]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_organisations`, organisations); }, [user, liveCloud, tenantId, organisations]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_license_keys`, licenseKeys); }, [user, liveCloud, tenantId, licenseKeys]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_saas_invoices`, saasBillingInvoices); }, [user, liveCloud, tenantId, saasBillingInvoices]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState('platform_commercial_config', platformConfig); }, [user, liveCloud, platformConfig]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_invites`, invites); }, [user, liveCloud, tenantId, invites]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_company_settings`, companySettings); }, [user, liveCloud, tenantId, companySettings]);
 
@@ -420,6 +449,10 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     claims, setClaims,
     auditLogs, setAuditLogs,
     organisations, setOrganisations,
+    currentTenantOrg, setCurrentTenantOrg,
+    licenseKeys, setLicenseKeys,
+    saasBillingInvoices, setSaasBillingInvoices,
+    platformConfig, setPlatformConfig,
     teamMembers, setTeamMembers,
     invites, setInvites,
     companySettings, setCompanySettings,

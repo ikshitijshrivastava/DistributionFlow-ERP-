@@ -21,7 +21,8 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     masters: 'Masters',
     team: 'Team & Invites',
     settings: 'Company & GST',
-    saas: 'SaaS Admin',
+    ownerConsole: 'Owner Console',
+    saas: 'Backup & Plans',
     audit: 'Audit Trail',
     help: 'Help Index'
   },
@@ -45,7 +46,8 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     masters: 'मास्टर्स',
     team: 'टीम और इनवाइट',
     settings: 'कंपनी और GST',
-    saas: 'SaaS एडमिन',
+    ownerConsole: 'सॉफ्टवेयर ओनर कंसोल',
+    saas: 'बैकअप और प्लान',
     audit: 'ऑडिट लॉग',
     help: 'सहायता (Help)'
   },
@@ -69,7 +71,8 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     masters: 'ಮಾಸ್ಟರ್ಸ್',
     team: 'ತಂಡ ಮತ್ತು ಆಹ್ವಾನಗಳು',
     settings: 'ಕಂಪನಿ ಮತ್ತು GST',
-    saas: 'SaaS ಅಡ್ಮಿನ್',
+    ownerConsole: 'ಓನರ್ ಕನ್ಸೋಲ್',
+    saas: 'ಬ್ಯಾಕಪ್ ಮತ್ತು ಪ್ಲಾನ್',
     audit: 'ಆಡಿಟ್ ಲಾಗ್',
     help: 'ಸಹಾಯ ಕೇಂದ್ರ'
   },
@@ -93,7 +96,8 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     masters: 'மாஸ்டர்கள்',
     team: 'குழு & அழைப்புகள்',
     settings: 'நிறுவனம் & GST',
-    saas: 'SaaS நிர்வாகம்',
+    ownerConsole: 'உரிமையாளர் கன்சோல்',
+    saas: 'பேக்கப் & திட்டம்',
     audit: 'தணிக்கை பதிவு',
     help: 'உதவி மையம்'
   }

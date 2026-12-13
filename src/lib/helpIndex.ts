@@ -5,6 +5,7 @@ export type AppTabId =
   | 'principal'
   | 'analytics'
   | 'erp'
+  | 'ownerConsole'
   | 'saas'
   | 'sfa'
   | 'delivery'
@@ -70,7 +71,8 @@ export const GOTO_DESTINATIONS: GoToDestination[] = [
   { tab: 'masters', label: 'Masters (Branches & Retailers)', shortcut: 'G R', description: 'Warehouses, retailers, territories & credit limits', keywords: ['master', 'branch', 'retailer', 'customer', 'credit limit', 'csv', 'bulk import', 'upload'] },
   { tab: 'team', label: 'Team & Staff Invites', shortcut: 'G T', description: 'Generate staff invite codes & manage locked user roles', keywords: ['team', 'staff', 'invite', 'code', 'user', 'role', 'rbac'] },
   { tab: 'settings', label: 'Company & GST Settings', shortcut: 'G F', description: 'Legal name, GSTIN, invoice prefix, bank & UPI details', keywords: ['company', 'settings', 'gstin', 'bank', 'upi', 'prefix', 'profile'] },
-  { tab: 'saas', label: 'SaaS Admin & Backup', shortcut: 'G X', description: 'Tenant onboarding, subscription plans, quotas & JSON backup', keywords: ['saas', 'plan', 'subscription', 'tenant', 'backup', 'quota'] },
+  { tab: 'ownerConsole', label: 'Software Owner Console (Commercial)', shortcut: 'G Z', description: 'Control all customer tenants, generate license keys, quotas, feature flags & MRR', keywords: ['owner', 'console', 'license', 'key', 'commercial', 'suspend', 'quota', 'mrr', 'saas', 'super admin'] },
+  { tab: 'saas', label: 'Tenant Backup & Restore', shortcut: 'G X', description: 'Tenant onboarding, subscription plans, quotas & JSON backup', keywords: ['saas', 'plan', 'subscription', 'tenant', 'backup', 'quota'] },
   { tab: 'audit', label: 'Immutable Audit Trail', shortcut: 'G U', description: 'Append-only transaction log for owners & accountants', keywords: ['audit', 'log', 'security', 'compliance', 'history'] },
   { tab: 'help', label: 'Indexed Help Center', shortcut: 'G H', description: 'Searchable guides, workflows & shortcuts', keywords: ['help', 'docs', 'guide', 'manual', 'support', 'faq'] }
 ];
@@ -265,6 +267,21 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     keywords: ['cashbook', 'pnl', 'expense', 'profit', 'stock audit', 'valuation', 'alerts', 'bell', 'kannada', 'tamil'],
     relatedTab: 'cashbook'
+  },
+  {
+    id: 'help-14',
+    code: 'H-1201',
+    category: 'SaaS & Security',
+    title: 'Software Owner Console: Commercial Licensing, Access Control & Usage Quotas',
+    summary: 'Monetize DistributionFlow-ERP with single-use License Keys, per-tenant feature flags, usage caps, suspension controls, and SaaS revenue tracking.',
+    steps: [
+      'Register your Owner UID under /saas_admins/{uid} in Firebase Console to unlock the live Software Owner Console across all customer tenants.',
+      'In Owner Console -> License Keys, generate single-use Starter, Growth, or Enterprise keys (30 to 365 days) and send them to buyers via WhatsApp after UPI/NEFT payment.',
+      'Customers enter their License Key under Company & GST -> License & Plan (or on the expiry gate) to upgrade their plan and extend validity automatically.',
+      'Use Owner Console -> Tenants to monitor live User, Warehouse, and Monthly Invoice usage, apply custom quota overrides, toggle modules, or suspend/reactivate any account.'
+    ],
+    keywords: ['owner console', 'license key', 'commercial', 'subscription', 'suspend', 'quota', 'feature flag', 'mrr', 'upi'],
+    relatedTab: 'ownerConsole'
   }
 ];
 

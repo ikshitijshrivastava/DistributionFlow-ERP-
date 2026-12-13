@@ -13,7 +13,7 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     maxUsers: 5,
     maxWarehouses: 1,
     maxMonthlyInvoices: 150,
-    features: ['GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD']
+    features: ['GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD', 'B2B_ORDERS']
   },
   STARTER: {
     id: 'STARTER',
@@ -22,7 +22,10 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     maxUsers: 10,
     maxWarehouses: 2,
     maxMonthlyInvoices: 1000,
-    features: ['GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD', 'TALLY_XML_EXPORT']
+    features: [
+      'GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD',
+      'TALLY_XML_EXPORT', 'GSTR1_FILING', 'B2B_ORDERS', 'CASHBOOK_PNL', 'BULK_CSV_IMPORT'
+    ]
   },
   GROWTH: {
     id: 'GROWTH',
@@ -33,7 +36,8 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     maxMonthlyInvoices: 5000,
     features: [
       'GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD',
-      'PRINCIPAL_PORTAL', 'TALLY_XML_EXPORT'
+      'PRINCIPAL_PORTAL', 'TALLY_XML_EXPORT', 'GSTR1_FILING', 'B2B_ORDERS',
+      'CASHBOOK_PNL', 'STOCK_AUDIT', 'BULK_CSV_IMPORT'
     ]
   },
   ENTERPRISE: {
@@ -45,7 +49,8 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     maxMonthlyInvoices: 50000,
     features: [
       'GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD',
-      'PRINCIPAL_PORTAL', 'TALLY_XML_EXPORT', 'SAP_ADAPTER'
+      'PRINCIPAL_PORTAL', 'TALLY_XML_EXPORT', 'SAP_ADAPTER', 'GSTR1_FILING',
+      'B2B_ORDERS', 'CASHBOOK_PNL', 'STOCK_AUDIT', 'BULK_CSV_IMPORT'
     ]
   }
 };
@@ -61,19 +66,22 @@ export interface QuotaCheckResult {
 
 export function checkTenantQuotas(org: TenantOrganisation): QuotaCheckResult {
   const plan = SAAS_PLANS[org.planId];
+  const maxUsers = org.customMaxUsers ?? plan.maxUsers;
+  const maxWarehouses = org.customMaxWarehouses ?? plan.maxWarehouses;
+  const maxInvoices = org.customMaxMonthlyInvoices ?? plan.maxMonthlyInvoices;
   const warnings: string[] = [];
 
   if (org.status === 'SUSPENDED') {
     warnings.push('Organisation subscription is SUSPENDED.');
   }
-  if (org.activeUsersCount > plan.maxUsers) {
-    warnings.push(`User limit exceeded (${org.activeUsersCount}/${plan.maxUsers}).`);
+  if (org.activeUsersCount > maxUsers) {
+    warnings.push(`User limit exceeded (${org.activeUsersCount}/${maxUsers}).`);
   }
-  if (org.warehousesCount > plan.maxWarehouses) {
-    warnings.push(`Warehouse limit exceeded (${org.warehousesCount}/${plan.maxWarehouses}).`);
+  if (org.warehousesCount > maxWarehouses) {
+    warnings.push(`Warehouse limit exceeded (${org.warehousesCount}/${maxWarehouses}).`);
   }
-  if (org.monthlyInvoicesCount > plan.maxMonthlyInvoices) {
-    warnings.push(`Monthly invoice quota exceeded (${org.monthlyInvoicesCount}/${plan.maxMonthlyInvoices}).`);
+  if (org.monthlyInvoicesCount > maxInvoices) {
+    warnings.push(`Monthly invoice quota exceeded (${org.monthlyInvoicesCount}/${maxInvoices}).`);
   }
 
   return { withinLimits: warnings.length === 0, warnings };

@@ -10,6 +10,7 @@ import {
 import { UserProfile, UserRole } from '../types/domain';
 import { auth, isFirebaseConfigured } from '../lib/firebase';
 import {
+  checkIsSaasSuperAdmin,
   joinTenantWithInviteCode,
   provisionOwnerTenantInFirestore,
   resolveUserProfileFromFirestore
@@ -20,6 +21,7 @@ interface AuthContextValue {
   loading: boolean;
   demoMode: boolean;
   firebaseReady: boolean;
+  isSuperAdmin: boolean;
   companyName: string;
   loginWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (
@@ -41,6 +43,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(isFirebaseConfigured);
   const [demoMode, setDemoMode] = useState<boolean>(false);
+  const [cloudSuperAdmin, setCloudSuperAdmin] = useState<boolean>(false);
   const [companyName, setCompanyName] = useState<string>('Sharma Distributors (BLR)');
   const isRegisteringRef = useRef<boolean>(false);
 
@@ -60,7 +63,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const name = fbUser.displayName ?? (email.split('@')[0] || 'Distributor User');
 
         void (async () => {
-          const resolved = await resolveUserProfileFromFirestore(fbUser.uid, email, name);
+          const [resolved, superAdminFlag] = await Promise.all([
+            resolveUserProfileFromFirestore(fbUser.uid, email, name),
+            checkIsSaasSuperAdmin(fbUser.uid)
+          ]);
+          setCloudSuperAdmin(superAdminFlag);
           if (resolved) {
             setUser(resolved.profile);
             setCompanyName(resolved.companyName);
@@ -77,6 +84,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setLoading(false);
         })();
       } else {
+        setCloudSuperAdmin(false);
         setUser((prev) => (demoMode ? prev : null));
         setLoading(false);
       }
@@ -113,10 +121,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             inviteCode.trim()
           );
           setDemoMode(false);
+          setCloudSuperAdmin(false);
           setUser(joined.profile);
           setCompanyName(joined.companyName);
         } catch (err) {
-          // Clean up newly created Auth user if invite code was invalid/expired
           try {
             await cred.user.delete();
           } catch {
@@ -125,15 +133,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           throw err;
         }
       } else {
-        const provisioned = await provisionOwnerTenantInFirestore(
-          cred.user.uid,
-          cred.user.email ?? email.trim(),
-          cleanName,
-          orgName.trim()
-        );
-        setDemoMode(false);
-        setUser(provisioned.profile);
-        setCompanyName(provisioned.companyName);
+        try {
+          const provisioned = await provisionOwnerTenantInFirestore(
+            cred.user.uid,
+            cred.user.email ?? email.trim(),
+            cleanName,
+            orgName.trim()
+          );
+          const superAdminFlag = await checkIsSaasSuperAdmin(cred.user.uid);
+          setDemoMode(false);
+          setCloudSuperAdmin(superAdminFlag);
+          setUser(provisioned.profile);
+          setCompanyName(provisioned.companyName);
+        } catch (err) {
+          try {
+            await cred.user.delete();
+          } catch {
+            await signOut(auth);
+          }
+          throw err;
+        }
       }
       setLoading(false);
     } finally {
@@ -148,6 +167,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginDemo = (role: UserRole = 'distributor_owner') => {
     setDemoMode(true);
+    setCloudSuperAdmin(false);
     setCompanyName('Sharma Distributors (BLR)');
     setUser({
       uid: `demo-${role}`,
@@ -161,7 +181,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   };
 
-  // Strictly locked to Demo Mode — never allow client-side role elevation on real Firebase accounts
   const switchDemoRole = (role: UserRole) => {
     if (!user || !demoMode) return;
     setUser({ ...user, role });
@@ -169,11 +188,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async () => {
     setDemoMode(false);
+    setCloudSuperAdmin(false);
     if (auth && isFirebaseConfigured) {
       await signOut(auth);
     }
     setUser(null);
   };
+
+  const isSuperAdmin = demoMode ? user?.role === 'distributor_owner' : cloudSuperAdmin;
 
   return (
     <AuthContext.Provider
@@ -182,6 +204,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         demoMode,
         firebaseReady: isFirebaseConfigured,
+        isSuperAdmin,
         companyName,
         loginWithEmail,
         registerWithEmail,

@@ -404,7 +404,12 @@ export type SaasFeatureFlag =
   | 'DELIVERY_POD'
   | 'PRINCIPAL_PORTAL'
   | 'TALLY_XML_EXPORT'
-  | 'SAP_ADAPTER';
+  | 'SAP_ADAPTER'
+  | 'GSTR1_FILING'
+  | 'B2B_ORDERS'
+  | 'CASHBOOK_PNL'
+  | 'STOCK_AUDIT'
+  | 'BULK_CSV_IMPORT';
 
 export interface SubscriptionPlan {
   id: SubscriptionPlanId;
@@ -417,17 +422,27 @@ export interface SubscriptionPlan {
 }
 
 export interface TenantOrganisation {
+  id?: string;
   tenantId: string;
   companyName: string;
   gstin: string;
   stateCode: string;
+  ownerUid?: string;
   ownerEmail: string;
+  ownerPhone?: string;
   planId: SubscriptionPlanId;
   status: 'TRIAL' | 'ACTIVE' | 'SUSPENDED';
   trialEndsAt?: string;
+  licenseExpiresAt?: string;
+  activeLicenseKey?: string;
+  suspendedReason?: string;
   activeUsersCount: number;
   warehousesCount: number;
   monthlyInvoicesCount: number;
+  customMaxUsers?: number;
+  customMaxWarehouses?: number;
+  customMaxMonthlyInvoices?: number;
+  featureOverrides?: Partial<Record<SaasFeatureFlag, boolean>>;
   createdAt: string;
 }
 
@@ -565,4 +580,49 @@ export interface StockAuditVariance {
   varianceQty: number; // physicalQty - systemQty
   unitCost: number;
   varianceValueINR: number;
+}
+
+// ===== PHASE 13: SOFTWARE OWNER CONSOLE — COMMERCIAL ACCESS, LICENSING & USAGE =====
+
+export interface LicenseKey {
+  id: string; // Uppercase key code e.g. DF-GROWTH-8K4P-2X9M
+  keyCode: string;
+  planId: Exclude<SubscriptionPlanId, 'TRIAL'>;
+  durationDays: number;
+  priceINR: number;
+  issuedToNote?: string;
+  active: boolean;
+  createdBy: string;
+  createdAt: string;
+  redeemedByTenantId?: string;
+  redeemedByEmail?: string;
+  redeemedAt?: string;
+}
+
+export interface SaasBillingInvoice {
+  id: string;
+  invoiceNumber: string;
+  tenantId: string;
+  companyName: string;
+  planId: SubscriptionPlanId;
+  billingCycleDays: number;
+  baseAmountINR: number;
+  gstAmountINR: number; // 18% GST on SaaS services (SAC 998314)
+  totalAmountINR: number;
+  paymentMode: PaymentMode;
+  referenceNo: string;
+  paidDate: string;
+  status: 'PAID' | 'PENDING';
+}
+
+export interface PlatformCommercialConfig {
+  id: string; // 'global'
+  platformBrandName: string;
+  ownerSupportPhone: string;
+  ownerSupportEmail: string;
+  ownerUpiId: string;
+  defaultTrialDays: number;
+  allowPublicSignups: boolean;
+  maintenanceMode: boolean;
+  globalAnnouncement: string;
 }

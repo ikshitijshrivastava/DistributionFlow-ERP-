@@ -5,7 +5,7 @@ import {
   FileText, ShoppingCart, IndianRupee, CheckCircle2, MapPin, Truck,
   Building, BarChart3, Database, Crown, Search, HelpCircle,
   Menu, X, Phone, MessageCircle, Edit3, Cloud, HardDrive,
-  Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Sparkles, Percent, BookText, Upload, ClipboardCheck, Wallet, Landmark, Bell, Scale
+  Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Sparkles, Percent, BookText, Upload, ClipboardCheck, Wallet, Landmark, Bell, Scale, ShieldAlert, Megaphone
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
@@ -17,19 +17,24 @@ import {
   DebitNote,
   GSTInvoice,
   InventoryBatch,
+  LicenseKey,
   OperatingExpense,
   PaymentMode,
   PaymentReceipt,
+  PlatformCommercialConfig,
   PrincipalCompany,
   ProductSKU,
   PurchaseInvoice,
   PurchaseOrder,
   Retailer,
+  SaasBillingInvoice,
   SalesOrder,
   StockMovement,
   SupplierPayment,
   TenantInvite,
+  TenantOrganisation,
   TradeScheme,
+  UserProfile,
   UserRole
 } from './types/domain';
 import {
@@ -41,8 +46,15 @@ import { getNearExpiryBatches, getReorderSuggestions } from './lib/fefoEngine';
 import { applyPaymentToInvoices, calculateAgeingBuckets } from './lib/orderToCashEngine';
 import {
   allocateNextInvoiceNumber,
+  createLicenseKeyInFirestore,
+  createSaasBillingInvoiceInFirestore,
   createTenantInviteInFirestore,
-  revokeTenantInviteInFirestore
+  redeemLicenseKeyInFirestore,
+  revokeLicenseKeyInFirestore,
+  revokeTenantInviteInFirestore,
+  savePlatformConfigInFirestore,
+  updateTeamMemberInFirestore,
+  updateTenantOrganisationInFirestore
 } from './lib/storageService';
 import { hasPermission, ROLE_LABELS } from './lib/rbac';
 import { t } from './lib/i18n';
@@ -71,6 +83,13 @@ import { buildOperationalAlerts } from './lib/phase12Engine';
 import { CashbookPnlPanel } from './components/CashbookPnlPanel';
 import { StockAuditPanel } from './components/StockAuditPanel';
 import { SmartAlertsModal } from './components/SmartAlertsModal';
+import { OwnerConsolePanel } from './components/OwnerConsolePanel';
+import { SubscriptionLicenseWidget } from './components/SubscriptionLicenseWidget';
+import {
+  computeExtendedExpiry,
+  evaluateTenantAccess,
+  validateLicenseKey
+} from './lib/ownerConsoleEngine';
 import { buildWhatsAppPaymentReminderUrl } from './lib/enterpriseOpsEngine';
 
 interface SidebarGroup {
@@ -79,7 +98,7 @@ interface SidebarGroup {
 }
 
 export default function App() {
-  const { user, loading, demoMode, companyName, switchDemoRole, logout } = useAuth();
+  const { user, loading, demoMode, isSuperAdmin, companyName, switchDemoRole, logout } = useAuth();
   const {
     branches, setBranches,
     principals, setPrincipals,
@@ -102,7 +121,11 @@ export default function App() {
     claims, setClaims,
     auditLogs, setAuditLogs,
     organisations, setOrganisations,
-    teamMembers,
+    currentTenantOrg, setCurrentTenantOrg,
+    licenseKeys, setLicenseKeys,
+    saasBillingInvoices, setSaasBillingInvoices,
+    platformConfig, setPlatformConfig,
+    teamMembers, setTeamMembers,
     invites, setInvites,
     companySettings, setCompanySettings,
     syncStatus,
@@ -115,7 +138,7 @@ export default function App() {
     liveCloud,
     syncDoc,
     syncMany
-  } = useTenantData(user, demoMode, companyName);
+  } = useTenantData(user, demoMode, companyName, isSuperAdmin);
 
   const [activeTab, setActiveTab] = useState<AppTabId>('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -214,6 +237,16 @@ export default function App() {
     purchaseInvoices,
     pendingSyncCount: pendingSyncs.length
   });
+
+  const currentMonthPrefix = new Date().toISOString().slice(0, 7);
+  const currentMonthInvoicesCount = invoices.filter((i) => i.invoiceDate.startsWith(currentMonthPrefix)).length;
+  const liveTenantUsage = {
+    activeUsers: Math.max(1, teamMembers.filter((m) => m.active).length),
+    warehouses: Math.max(1, branches.length),
+    monthlyInvoices: currentMonthInvoicesCount
+  };
+  const tenantAccess = evaluateTenantAccess(currentTenantOrg, liveTenantUsage);
+  const workspaceLocked = !tenantAccess.allowed && !isSuperAdmin;
   const sellerBranch = branches[0] ?? {
     id: 'br-hq-01',
     name: `${activeCompanyTitle} — Main Warehouse`,
@@ -263,7 +296,8 @@ export default function App() {
         ['masters', t(lang, 'masters'), Building2],
         ['team', t(lang, 'team'), Users],
         ['settings', t(lang, 'settings'), Settings],
-        ['saas', t(lang, 'saas'), Crown],
+        ...(isSuperAdmin ? [['ownerConsole', t(lang, 'ownerConsole'), Crown] as [AppTabId, string, React.ComponentType<{ className?: string }>]] : []),
+        ['saas', t(lang, 'saas'), Database],
         ['audit', t(lang, 'audit'), ShieldCheck],
         ['help', t(lang, 'help'), HelpCircle]
       ]
@@ -285,6 +319,12 @@ export default function App() {
     updatedBatches: InventoryBatch[],
     retailerId: string
   ) => {
+    if (!tenantAccess.canCreateInvoice && !isSuperAdmin) {
+      setStatusBanner(
+        `Monthly GST Invoice quota reached (${liveTenantUsage.monthlyInvoices}/${tenantAccess.limits.maxMonthlyInvoices}). Redeem a License Key under Company & GST to upgrade.`
+      );
+      return;
+    }
     setBatches(updatedBatches);
     setInvoices((prev) => [newInv, ...prev]);
     const nextRetailers = retailers.map((r) =>
@@ -462,6 +502,13 @@ export default function App() {
   };
 
   const handleSaveBranch = (b: BranchWarehouse) => {
+    const isNewBranch = !branches.some((x) => x.id === b.id);
+    if (isNewBranch && !tenantAccess.canAddWarehouse && !isSuperAdmin) {
+      setStatusBanner(
+        `Warehouse limit reached (${liveTenantUsage.warehouses}/${tenantAccess.limits.maxWarehouses}). Upgrade your plan under Company & GST to add more branches.`
+      );
+      return;
+    }
     setBranches((prev) => {
       const exists = prev.some((x) => x.id === b.id);
       return exists ? prev.map((x) => (x.id === b.id ? b : x)) : [b, ...prev];
@@ -565,6 +612,137 @@ export default function App() {
     pushAudit('COMPANY_SETTINGS_UPDATED', 'settings', 'company', `Updated Company Profile (${next.legalName}, State ${next.stateCode})`);
   };
 
+  const handleUpdateTeamMember = async (member: UserProfile) => {
+    setTeamMembers((prev) => prev.map((m) => (m.uid === member.uid ? member : m)));
+    if (liveCloud) {
+      const res = await updateTeamMemberInFirestore(user.tenantId, member);
+      if (!res.ok) {
+        setSyncError(`Failed to update team member: ${res.error || 'Permission denied'}`);
+      }
+    }
+    pushAudit(
+      'TEAM_MEMBER_UPDATED',
+      'user',
+      member.uid,
+      `Updated ${member.displayName}: role=${member.role}, active=${member.active}`
+    );
+  };
+
+  const handleOwnerUpdateTenant = async (org: TenantOrganisation) => {
+    setOrganisations((prev) => {
+      const exists = prev.some((o) => o.tenantId === org.tenantId);
+      return exists ? prev.map((o) => (o.tenantId === org.tenantId ? org : o)) : [org, ...prev];
+    });
+    if (org.tenantId === user.tenantId) {
+      setCurrentTenantOrg(org);
+    }
+    if (liveCloud) {
+      const res = await updateTenantOrganisationInFirestore(org);
+      if (!res.ok) setSyncError(`Failed to update tenant ${org.tenantId}: ${res.error || 'Permission denied'}`);
+    }
+    pushAudit(
+      'OWNER_TENANT_UPDATED',
+      'tenant',
+      org.tenantId,
+      `Owner Console updated ${org.companyName}: plan=${org.planId}, status=${org.status}`
+    );
+  };
+
+  const handleOwnerCreateLicenseKey = async (key: LicenseKey) => {
+    setLicenseKeys((prev) => [key, ...prev]);
+    if (liveCloud) {
+      const res = await createLicenseKeyInFirestore(key);
+      if (!res.ok) setSyncError(`Failed to save license key: ${res.error || 'Permission denied'}`);
+    }
+    pushAudit('LICENSE_KEY_MINTED', 'license_key', key.keyCode, `Minted ${key.keyCode} (${key.planId}, ${key.durationDays}d)`);
+  };
+
+  const handleOwnerRevokeLicenseKey = async (keyCode: string) => {
+    setLicenseKeys((prev) => prev.map((k) => (k.keyCode === keyCode ? { ...k, active: false } : k)));
+    if (liveCloud) {
+      const res = await revokeLicenseKeyInFirestore(keyCode);
+      if (!res.ok) setSyncError(`Failed to revoke license key: ${res.error || 'Permission denied'}`);
+    }
+    pushAudit('LICENSE_KEY_REVOKED', 'license_key', keyCode, `Revoked license key ${keyCode}`);
+    setStatusBanner(`License key ${keyCode} revoked.`);
+  };
+
+  const handleOwnerRecordSaasBilling = async (inv: SaasBillingInvoice) => {
+    setSaasBillingInvoices((prev) => [inv, ...prev]);
+    if (liveCloud) {
+      const res = await createSaasBillingInvoiceInFirestore(inv);
+      if (!res.ok) setSyncError(`Failed to save SaaS receipt: ${res.error || 'Permission denied'}`);
+    }
+    pushAudit('SAAS_REVENUE_RECORDED', 'subscription_invoice', inv.id, `Recorded ${inv.invoiceNumber} (${formatINR(inv.totalAmountINR)}) from ${inv.companyName}`);
+  };
+
+  const handleOwnerSavePlatformConfig = async (cfg: PlatformCommercialConfig) => {
+    setPlatformConfig(cfg);
+    if (liveCloud) {
+      const res = await savePlatformConfigInFirestore(cfg);
+      if (!res.ok) setSyncError(`Failed to save platform settings: ${res.error || 'Permission denied'}`);
+    }
+    pushAudit('PLATFORM_CONFIG_UPDATED', 'saas_config', 'global', `Updated global platform controls (signups=${cfg.allowPublicSignups}, maintenance=${cfg.maintenanceMode})`);
+  };
+
+  const handleRedeemLicenseKey = async (keyCode: string): Promise<{ ok: boolean; message: string }> => {
+    const cleanCode = keyCode.trim().toUpperCase();
+    if (liveCloud) {
+      const res = await redeemLicenseKeyInFirestore(
+        user.tenantId,
+        user.email,
+        cleanCode,
+        currentTenantOrg?.licenseExpiresAt ?? currentTenantOrg?.trialEndsAt
+      );
+      if (!res.ok) {
+        return { ok: false, message: res.error || 'Invalid or already used license key.' };
+      }
+      pushAudit('LICENSE_KEY_REDEEMED', 'license_key', cleanCode, `Activated ${res.planId} plan until ${res.newExpiry}`);
+      setStatusBanner(`License activated! Plan upgraded to ${res.planId} (valid until ${res.newExpiry}).`);
+      return { ok: true, message: `Activated ${res.planId} plan — valid until ${res.newExpiry}.` };
+    }
+
+    // Demo Mode local redemption
+    const found = licenseKeys.find((k) => k.keyCode === cleanCode);
+    const check = validateLicenseKey(found);
+    if (!check.valid || !found) {
+      return { ok: false, message: check.reason || 'Key not found. Generate one in Owner Console -> License Key Studio first!' };
+    }
+    const newExpiry = computeExtendedExpiry(
+      currentTenantOrg?.licenseExpiresAt ?? currentTenantOrg?.trialEndsAt,
+      found.durationDays
+    );
+    setLicenseKeys((prev) =>
+      prev.map((k) =>
+        k.keyCode === cleanCode
+          ? { ...k, active: false, redeemedByTenantId: user.tenantId, redeemedByEmail: user.email, redeemedAt: new Date().toISOString() }
+          : k
+      )
+    );
+    const updatedOrg: TenantOrganisation = {
+      ...(currentTenantOrg ?? {
+        tenantId: user.tenantId,
+        companyName: activeCompanyTitle,
+        gstin: companySettings.gstin,
+        stateCode: companySettings.stateCode,
+        ownerEmail: user.email,
+        activeUsersCount: liveTenantUsage.activeUsers,
+        warehousesCount: liveTenantUsage.warehouses,
+        monthlyInvoicesCount: liveTenantUsage.monthlyInvoices,
+        createdAt: new Date().toISOString().slice(0, 10)
+      }),
+      planId: found.planId,
+      status: 'ACTIVE',
+      licenseExpiresAt: newExpiry,
+      activeLicenseKey: cleanCode,
+      suspendedReason: ''
+    };
+    setCurrentTenantOrg(updatedOrg);
+    setOrganisations((prev) => prev.map((o) => (o.tenantId === updatedOrg.tenantId ? updatedOrg : o)));
+    pushAudit('LICENSE_KEY_REDEEMED', 'license_key', cleanCode, `Activated ${found.planId} plan until ${newExpiry}`);
+    return { ok: true, message: `Activated ${found.planId} plan — valid until ${newExpiry}.` };
+  };
+
   const handleCreateInvite = async (invite: TenantInvite) => {
     setInvites((prev) => [invite, ...prev]);
     if (liveCloud) {
@@ -600,7 +778,7 @@ export default function App() {
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v12.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v13.0</p>
             </div>
           )}
           <button
@@ -839,6 +1017,28 @@ export default function App() {
 
         {/* Main Workspace Container */}
         <main className="mx-auto w-full max-w-6xl flex-1 p-4">
+          {/* Global Platform Maintenance or Announcement Banner */}
+          {(platformConfig.maintenanceMode || platformConfig.globalAnnouncement) && (
+            <div
+              className={`mb-4 flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium print:hidden ${
+                platformConfig.maintenanceMode
+                  ? 'border-amber-300 bg-amber-50 text-amber-900'
+                  : 'border-indigo-200 bg-indigo-50 text-indigo-900'
+              }`}
+            >
+              {platformConfig.maintenanceMode ? (
+                <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
+              ) : (
+                <Megaphone className="h-4 w-4 shrink-0 text-indigo-600" />
+              )}
+              <span>
+                {platformConfig.maintenanceMode
+                  ? 'Scheduled Platform Maintenance Mode is active. '
+                  : ''}
+                {platformConfig.globalAnnouncement}
+              </span>
+            </div>
+          )}
           {/* Visible Cloud Sync Error Banner + Retry */}
           {(syncError || pendingSyncs.length > 0) && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 print:hidden">
@@ -873,6 +1073,38 @@ export default function App() {
               <span>{statusBanner}</span>
               <button onClick={() => setStatusBanner(null)} className="ml-3 font-semibold text-indigo-700">Dismiss</button>
             </div>
+          )}
+
+          {workspaceLocked ? (
+            <SubscriptionLicenseWidget
+              org={currentTenantOrg}
+              companyName={activeCompanyTitle}
+              tenantId={user.tenantId}
+              usage={liveTenantUsage}
+              access={tenantAccess}
+              platformConfig={platformConfig}
+              lockoutMode
+              onRedeemKey={handleRedeemLicenseKey}
+              onLogout={() => void logout()}
+            />
+          ) : (
+          <>
+          {activeTab === 'ownerConsole' && (
+            <OwnerConsolePanel
+              user={user}
+              isSuperAdmin={isSuperAdmin}
+              demoMode={demoMode}
+              organisations={organisations}
+              licenseKeys={licenseKeys}
+              saasBillingInvoices={saasBillingInvoices}
+              platformConfig={platformConfig}
+              onUpdateTenant={handleOwnerUpdateTenant}
+              onCreateLicenseKey={handleOwnerCreateLicenseKey}
+              onRevokeLicenseKey={handleOwnerRevokeLicenseKey}
+              onRecordSaasBilling={handleOwnerRecordSaasBilling}
+              onSavePlatformConfig={handleOwnerSavePlatformConfig}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
           )}
 
           {activeTab === 'dashboard' && (
@@ -1037,19 +1269,32 @@ export default function App() {
               branches={branches}
               teamMembers={teamMembers}
               invites={invites}
+              maxUsersAllowed={tenantAccess.limits.maxUsers}
               onCreateInvite={handleCreateInvite}
               onRevokeInvite={handleRevokeInvite}
+              onUpdateMember={handleUpdateTeamMember}
               onNotify={(msg) => setStatusBanner(msg)}
             />
           )}
 
           {activeTab === 'settings' && (
-            <CompanySettingsPanel
-              user={user}
-              settings={companySettings}
-              onSaveSettings={handleSaveCompanySettings}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
+            <div className="space-y-6">
+              <SubscriptionLicenseWidget
+                org={currentTenantOrg}
+                companyName={activeCompanyTitle}
+                tenantId={user.tenantId}
+                usage={liveTenantUsage}
+                access={tenantAccess}
+                platformConfig={platformConfig}
+                onRedeemKey={handleRedeemLicenseKey}
+              />
+              <CompanySettingsPanel
+                user={user}
+                settings={companySettings}
+                onSaveSettings={handleSaveCompanySettings}
+                onNotify={(msg) => setStatusBanner(msg)}
+              />
+            </div>
           )}
 
           {(activeTab === 'principal' || activeTab === 'analytics') && (
@@ -1569,6 +1814,8 @@ export default function App() {
                 ))
               )}
             </div>
+          )}
+          </>
           )}
         </main>
       </div>

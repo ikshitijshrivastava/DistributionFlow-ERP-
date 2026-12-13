@@ -1,0 +1,347 @@
+import {
+  LicenseKey,
+  PaymentMode,
+  PlatformCommercialConfig,
+  SaasBillingInvoice,
+  SaasFeatureFlag,
+  SubscriptionPlan,
+  SubscriptionPlanId,
+  TenantOrganisation
+} from '../types/domain';
+import { SAAS_PLANS } from './saasEngine';
+import { round2 } from './gstEngine';
+import { formatINR, normalizeIndianPhoneForLinks } from './indianFormat';
+import { buildCsvReport } from './principalBiEngine';
+
+export const ALL_FEATURE_FLAGS: Array<{ id: SaasFeatureFlag; label: string }> = [
+  { id: 'GST_BILLING', label: 'GST Billing & Credit Notes' },
+  { id: 'FEFO_INVENTORY', label: 'FEFO Batch Inventory' },
+  { id: 'SFA_MOBILE', label: 'Field Sales (SFA) & Offline Sync' },
+  { id: 'DELIVERY_POD', label: 'Delivery Routes & Signature POD' },
+  { id: 'B2B_ORDERS', label: 'B2B Sales Order Portal' },
+  { id: 'PRINCIPAL_PORTAL', label: 'Principal Company Portal' },
+  { id: 'TALLY_XML_EXPORT', label: 'TallyPrime XML Exchange' },
+  { id: 'GSTR1_FILING', label: 'GSTR-1 & E-Way Bill Exports' },
+  { id: 'CASHBOOK_PNL', label: 'Cashbook, Expenses & P&L' },
+  { id: 'STOCK_AUDIT', label: 'Physical Stock Audit & Valuation' },
+  { id: 'BULK_CSV_IMPORT', label: 'Bulk CSV Master Importer' },
+  { id: 'SAP_ADAPTER', label: 'SAP B1 / S/4HANA Adapter' }
+];
+
+export const DEFAULT_PLATFORM_CONFIG: PlatformCommercialConfig = {
+  id: 'global',
+  platformBrandName: 'DistributionFlow-ERP SaaS',
+  ownerSupportPhone: '9845000000',
+  ownerSupportEmail: 'founder@distributionflow.in',
+  ownerUpiId: 'distributionflow@upi',
+  defaultTrialDays: 14,
+  allowPublicSignups: true,
+  maintenanceMode: false,
+  globalAnnouncement: ''
+};
+
+export function generateLicenseKey(planId: Exclude<SubscriptionPlanId, 'TRIAL'>): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const block = (len: number) =>
+    Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+  const tag = planId === 'STARTER' ? 'STR' : planId === 'GROWTH' ? 'GRW' : 'ENT';
+  return `DF-${tag}-${block(4)}-${block(4)}`;
+}
+
+export function validateLicenseKey(
+  key: LicenseKey | null | undefined
+): { valid: boolean; reason?: string } {
+  if (!key) {
+    return { valid: false, reason: 'License key not found. Check spelling and try again.' };
+  }
+  if (!key.active) {
+    return { valid: false, reason: 'This license key has been revoked or already redeemed.' };
+  }
+  if (key.redeemedByTenantId) {
+    return { valid: false, reason: 'This license key was already redeemed by another workspace.' };
+  }
+  if (key.durationDays <= 0) {
+    return { valid: false, reason: 'License key has an invalid duration.' };
+  }
+  return { valid: true };
+}
+
+/**
+ * Computes the new ISO date (YYYY-MM-DD) when extending a trial or activating a license.
+ */
+export function computeExtendedExpiry(
+  currentExpiryDate: string | undefined,
+  addDays: number,
+  asOfDate: string = new Date().toISOString().slice(0, 10)
+): string {
+  const baseStr =
+    currentExpiryDate && currentExpiryDate > asOfDate ? currentExpiryDate : asOfDate;
+  const base = new Date(`${baseStr}T00:00:00Z`);
+  const next = new Date(base.getTime() + Math.max(1, Math.floor(addDays)) * 24 * 60 * 60 * 1000);
+  return next.toISOString().slice(0, 10);
+}
+
+/**
+ * Resolves whether a tenant has access to a given module/feature flag,
+ * honoring Software Owner per-tenant overrides first, then plan defaults.
+ */
+export function hasEffectiveFeature(
+  org: TenantOrganisation | null | undefined,
+  feature: SaasFeatureFlag
+): boolean {
+  if (!org) return true;
+  if (org.featureOverrides && typeof org.featureOverrides[feature] === 'boolean') {
+    return Boolean(org.featureOverrides[feature]);
+  }
+  return SAAS_PLANS[org.planId]?.features.includes(feature) ?? false;
+}
+
+export interface LiveTenantUsage {
+  activeUsers: number;
+  warehouses: number;
+  monthlyInvoices: number;
+}
+
+export interface TenantAccessDecision {
+  allowed: boolean;
+  blockReason: 'NONE' | 'SUSPENDED' | 'TRIAL_EXPIRED' | 'LICENSE_EXPIRED';
+  message?: string;
+  expiryDate?: string;
+  daysRemaining: number | null;
+  effectivePlan: SubscriptionPlan;
+  limits: {
+    maxUsers: number;
+    maxWarehouses: number;
+    maxMonthlyInvoices: number;
+  };
+  usagePercent: {
+    users: number;
+    warehouses: number;
+    invoices: number;
+  };
+  canAddUser: boolean;
+  canAddWarehouse: boolean;
+  canCreateInvoice: boolean;
+}
+
+export function evaluateTenantAccess(
+  org: TenantOrganisation | null | undefined,
+  usage: LiveTenantUsage,
+  asOfDate: string = new Date().toISOString().slice(0, 10)
+): TenantAccessDecision {
+  const effectiveOrg: TenantOrganisation = org ?? {
+    tenantId: 'default',
+    companyName: 'Workspace',
+    gstin: '',
+    stateCode: '29',
+    ownerEmail: '',
+    planId: 'GROWTH',
+    status: 'ACTIVE',
+    activeUsersCount: usage.activeUsers,
+    warehousesCount: usage.warehouses,
+    monthlyInvoicesCount: usage.monthlyInvoices,
+    createdAt: asOfDate
+  };
+
+  const plan = SAAS_PLANS[effectiveOrg.planId] ?? SAAS_PLANS.TRIAL;
+  const maxUsers = effectiveOrg.customMaxUsers ?? plan.maxUsers;
+  const maxWarehouses = effectiveOrg.customMaxWarehouses ?? plan.maxWarehouses;
+  const maxMonthlyInvoices = effectiveOrg.customMaxMonthlyInvoices ?? plan.maxMonthlyInvoices;
+
+  const expiryDate =
+    effectiveOrg.planId === 'TRIAL'
+      ? effectiveOrg.trialEndsAt ?? effectiveOrg.licenseExpiresAt
+      : effectiveOrg.licenseExpiresAt;
+
+  let daysRemaining: number | null = null;
+  if (expiryDate) {
+    const diffMs = new Date(`${expiryDate}T00:00:00Z`).getTime() - new Date(`${asOfDate}T00:00:00Z`).getTime();
+    daysRemaining = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
+  }
+
+  let allowed = true;
+  let blockReason: TenantAccessDecision['blockReason'] = 'NONE';
+  let message: string | undefined;
+
+  if (effectiveOrg.status === 'SUSPENDED') {
+    allowed = false;
+    blockReason = 'SUSPENDED';
+    message = effectiveOrg.suspendedReason || 'Workspace access has been suspended by the Software Administrator.';
+  } else if (daysRemaining !== null && daysRemaining < 0) {
+    allowed = false;
+    blockReason = effectiveOrg.planId === 'TRIAL' ? 'TRIAL_EXPIRED' : 'LICENSE_EXPIRED';
+    message =
+      effectiveOrg.planId === 'TRIAL'
+        ? `Your free trial expired on ${expiryDate}. Redeem a License Key to continue.`
+        : `Your ${plan.name} license expired on ${expiryDate}. Redeem a renewal License Key to reactivate.`;
+  }
+
+  const pct = (used: number, max: number) =>
+    max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+
+  return {
+    allowed,
+    blockReason,
+    message,
+    expiryDate,
+    daysRemaining,
+    effectivePlan: plan,
+    limits: { maxUsers, maxWarehouses, maxMonthlyInvoices },
+    usagePercent: {
+      users: pct(usage.activeUsers, maxUsers),
+      warehouses: pct(usage.warehouses, maxWarehouses),
+      invoices: pct(usage.monthlyInvoices, maxMonthlyInvoices)
+    },
+    canAddUser: allowed && usage.activeUsers < maxUsers,
+    canAddWarehouse: allowed && usage.warehouses < maxWarehouses,
+    canCreateInvoice: allowed && usage.monthlyInvoices < maxMonthlyInvoices
+  };
+}
+
+export interface SaasRevenueMetrics {
+  totalTenants: number;
+  activePaidTenants: number;
+  trialTenants: number;
+  suspendedTenants: number;
+  totalActiveUsers: number;
+  totalMonthlyInvoices: number;
+  mrrINR: number;
+  arrINR: number;
+  collectedRevenueINR: number;
+  sparkCapacityUsedPercent: number;
+}
+
+export function computeSaasRevenueMetrics(
+  organisations: TenantOrganisation[],
+  billingInvoices: SaasBillingInvoice[]
+): SaasRevenueMetrics {
+  let activePaidTenants = 0;
+  let trialTenants = 0;
+  let suspendedTenants = 0;
+  let totalActiveUsers = 0;
+  let totalMonthlyInvoices = 0;
+  let mrrINR = 0;
+
+  for (const org of organisations) {
+    totalActiveUsers += org.activeUsersCount;
+    totalMonthlyInvoices += org.monthlyInvoicesCount;
+    if (org.status === 'SUSPENDED') {
+      suspendedTenants += 1;
+    } else if (org.status === 'TRIAL' || org.planId === 'TRIAL') {
+      trialTenants += 1;
+    } else {
+      activePaidTenants += 1;
+      mrrINR = round2(mrrINR + (SAAS_PLANS[org.planId]?.monthlyPriceINR ?? 0));
+    }
+  }
+
+  const collectedRevenueINR = round2(
+    billingInvoices
+      .filter((b) => b.status === 'PAID')
+      .reduce((s, b) => s + b.totalAmountINR, 0)
+  );
+
+  // Conservative Spark free-tier pilot capacity guideline (~15 active tenants before Blaze upgrade pays for itself)
+  const activeCount = activePaidTenants + trialTenants;
+  const sparkCapacityUsedPercent = Math.min(100, Math.round((activeCount / 15) * 100));
+
+  return {
+    totalTenants: organisations.length,
+    activePaidTenants,
+    trialTenants,
+    suspendedTenants,
+    totalActiveUsers,
+    totalMonthlyInvoices,
+    mrrINR,
+    arrINR: round2(mrrINR * 12),
+    collectedRevenueINR,
+    sparkCapacityUsedPercent
+  };
+}
+
+export function createSaasBillingInvoice(input: {
+  invoiceNumber: string;
+  tenantId: string;
+  companyName: string;
+  planId: SubscriptionPlanId;
+  billingCycleDays: number;
+  baseAmountINR: number;
+  paymentMode: PaymentMode;
+  referenceNo: string;
+  paidDate?: string;
+}): SaasBillingInvoice {
+  const base = round2(Math.max(0, input.baseAmountINR));
+  const gst = round2(base * 0.18); // 18% GST for Indian SaaS (SAC 998314)
+  return {
+    id: `subinv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    invoiceNumber: input.invoiceNumber,
+    tenantId: input.tenantId,
+    companyName: input.companyName,
+    planId: input.planId,
+    billingCycleDays: Math.max(1, Math.floor(input.billingCycleDays)),
+    baseAmountINR: base,
+    gstAmountINR: gst,
+    totalAmountINR: round2(base + gst),
+    paymentMode: input.paymentMode,
+    referenceNo: input.referenceNo.trim(),
+    paidDate: input.paidDate ?? new Date().toISOString().slice(0, 10),
+    status: 'PAID'
+  };
+}
+
+export function buildSaasRevenueCsv(invoices: SaasBillingInvoice[]): string {
+  return buildCsvReport(
+    ['Invoice No', 'Date', 'Tenant ID', 'Company Name', 'Plan', 'Days', 'Base INR', 'GST 18% INR', 'Total INR', 'Mode', 'UTR / Ref'],
+    invoices.map((i) => [
+      i.invoiceNumber,
+      i.paidDate,
+      i.tenantId,
+      i.companyName,
+      i.planId,
+      i.billingCycleDays,
+      i.baseAmountINR,
+      i.gstAmountINR,
+      i.totalAmountINR,
+      i.paymentMode,
+      i.referenceNo
+    ])
+  );
+}
+
+export function buildWhatsAppLicenseDeliveryUrl(
+  customerPhone: string,
+  companyName: string,
+  key: LicenseKey,
+  platformName: string
+): string {
+  const cleanPhone = normalizeIndianPhoneForLinks(customerPhone);
+  const planName = SAAS_PLANS[key.planId].name;
+  const lines = [
+    `*${platformName} — Commercial License Key*`,
+    `Hello ${companyName},`,
+    `Your *${planName}* license (${key.durationDays} days) is ready!`,
+    `Activation Key: *${key.keyCode}*`,
+    `Amount: ${formatINR(key.priceINR)}`,
+    'How to activate: Open DistributionFlow-ERP -> Company & GST -> Redeem License Key.'
+  ];
+  const text = encodeURIComponent(lines.join('\n'));
+  return cleanPhone ? `https://wa.me/${cleanPhone}?text=${text}` : `https://wa.me/?text=${text}`;
+}
+
+export function buildWhatsAppRenewalRequestUrl(
+  ownerSupportPhone: string,
+  companyName: string,
+  tenantId: string,
+  desiredPlan: SubscriptionPlanId
+): string {
+  const cleanPhone = normalizeIndianPhoneForLinks(ownerSupportPhone);
+  const plan = SAAS_PLANS[desiredPlan];
+  const lines = [
+    `Hello DistributionFlow-ERP Support,`,
+    `I would like to activate/renew the *${plan.name}* plan (${formatINR(plan.monthlyPriceINR)}/mo).`,
+    `Company: ${companyName}`,
+    `Tenant ID: ${tenantId}`
+  ];
+  const text = encodeURIComponent(lines.join('\n'));
+  return cleanPhone ? `https://wa.me/${cleanPhone}?text=${text}` : `https://wa.me/?text=${text}`;
+}
