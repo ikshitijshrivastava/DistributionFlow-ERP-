@@ -61,6 +61,7 @@ import { canAccessTab, hasPermission, ROLE_HOME_TAB, ROLE_LABELS, TAB_FEATURE_RE
 import { t } from './lib/i18n';
 import { AppTabId } from './lib/helpIndex';
 import { useTenantData } from './hooks/useTenantData';
+import { useConcurrentScreens } from './hooks/useConcurrentScreens';
 import { BarcodeScannerModal } from './components/BarcodeScannerModal';
 import { LoginScreen } from './components/LoginScreen';
 import { SfaDeliveryPanel } from './components/SfaDeliveryPanel';
@@ -87,9 +88,11 @@ import { SmartAlertsModal } from './components/SmartAlertsModal';
 import { OwnerConsolePanel } from './components/OwnerConsolePanel';
 import { SubscriptionLicenseWidget } from './components/SubscriptionLicenseWidget';
 import { AccountingPanel } from './components/AccountingPanel';
+import { NumericInput } from './components/NumericInput';
 import {
   computeExtendedExpiry,
   evaluateTenantAccess,
+  getEffectivePlans,
   hasEffectiveFeature,
   validateLicenseKey
 } from './lib/ownerConsoleEngine';
@@ -151,6 +154,7 @@ export default function App() {
     syncMany
   } = useTenantData(user, demoMode, companyName, isSuperAdmin);
 
+  const activeScreensCount = useConcurrentScreens(user?.tenantId);
   const [activeTab, setActiveTab] = useState<AppTabId>('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -268,12 +272,14 @@ export default function App() {
 
   const currentMonthPrefix = new Date().toISOString().slice(0, 7);
   const currentMonthInvoicesCount = invoices.filter((i) => i.invoiceDate.startsWith(currentMonthPrefix)).length;
+  const effectivePlans = getEffectivePlans(platformConfig);
   const liveTenantUsage = {
     activeUsers: Math.max(1, teamMembers.filter((m) => m.active).length),
+    activeScreens: activeScreensCount,
     warehouses: Math.max(1, branches.length),
     monthlyInvoices: currentMonthInvoicesCount
   };
-  const tenantAccess = evaluateTenantAccess(currentTenantOrg, liveTenantUsage);
+  const tenantAccess = evaluateTenantAccess(currentTenantOrg, liveTenantUsage, undefined, effectivePlans);
   const workspaceLocked = !tenantAccess.allowed && !isSuperAdmin;
   const sellerBranch = branches[0] ?? {
     id: 'br-hq-01',
@@ -1726,11 +1732,11 @@ export default function App() {
                   ))}
                 </select>
                 <div className="grid grid-cols-2 gap-3">
-                  <input
-                    type="number"
+                  <NumericInput
                     min={1}
+                    allowDecimal
                     value={payAmount}
-                    onChange={(e) => setPayAmount(Number(e.target.value))}
+                    onChange={setPayAmount}
                     className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold"
                     placeholder="Amount (INR)"
                   />

@@ -24,6 +24,7 @@ import {
 } from '../lib/phase12Engine';
 import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
+import { NumericInput } from './NumericInput';
 
 interface Props {
   user: UserProfile;
@@ -180,11 +181,11 @@ export const CashbookPnlPanel: React.FC<Props> = ({
                   className="w-full rounded-xl border border-slate-200 px-3 py-2"
                 />
                 <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="number"
+                  <NumericInput
                     min={1}
+                    allowDecimal
                     value={amount}
-                    onChange={(e) => setAmount(Number(e.target.value))}
+                    onChange={setAmount}
                     placeholder="Amount ₹"
                     className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
                   />

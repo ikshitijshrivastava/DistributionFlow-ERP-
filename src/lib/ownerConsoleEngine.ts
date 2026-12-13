@@ -98,36 +98,121 @@ export function hasEffectiveFeature(
 
 export interface LiveTenantUsage {
   activeUsers: number;
+  activeScreens?: number;
   warehouses: number;
   monthlyInvoices: number;
 }
 
 export interface TenantAccessDecision {
   allowed: boolean;
-  blockReason: 'NONE' | 'SUSPENDED' | 'TRIAL_EXPIRED' | 'LICENSE_EXPIRED';
+  blockReason: 'NONE' | 'SUSPENDED' | 'TRIAL_EXPIRED' | 'LICENSE_EXPIRED' | 'SCREEN_LIMIT_EXCEEDED';
   message?: string;
   expiryDate?: string;
   daysRemaining: number | null;
   effectivePlan: SubscriptionPlan;
   limits: {
     maxUsers: number;
+    maxConcurrentScreens: number;
     maxWarehouses: number;
     maxMonthlyInvoices: number;
   };
   usagePercent: {
     users: number;
+    screens: number;
     warehouses: number;
     invoices: number;
   };
   canAddUser: boolean;
   canAddWarehouse: boolean;
   canCreateInvoice: boolean;
+  withinScreenLimit: boolean;
+}
+
+export function getEffectivePlans(
+  platformConfig?: PlatformCommercialConfig | null
+): Record<SubscriptionPlanId, SubscriptionPlan> {
+  const custom = platformConfig?.customPlans;
+  if (!custom) return SAAS_PLANS;
+  const ids: SubscriptionPlanId[] = ['TRIAL', 'STARTER', 'GROWTH', 'ENTERPRISE'];
+  const merged = { ...SAAS_PLANS };
+  for (const id of ids) {
+    if (custom[id]) {
+      merged[id] = {
+        ...SAAS_PLANS[id],
+        ...custom[id],
+        id,
+        durationDiscounts: {
+          ...(SAAS_PLANS[id].durationDiscounts ?? { d90: 0, d180: 0, d365: 0 }),
+          ...(custom[id]?.durationDiscounts ?? {})
+        }
+      };
+    }
+  }
+  return merged;
+}
+
+export interface PlanPricingQuote {
+  planId: SubscriptionPlanId;
+  durationDays: number;
+  monthlyBaseINR: number;
+  addOnMonthlyINR: number;
+  grossPeriodINR: number;
+  discountPercent: number;
+  discountAmountINR: number;
+  netBaseINR: number;
+  gst18INR: number;
+  grandTotalINR: number;
+}
+
+/**
+ * Calculates commercial SaaS pricing based on Plan Tier, Billing Duration (30/90/180/365d),
+ * Extra Named Users, and Extra Simultaneous Screens (Concurrent Devices).
+ */
+export function calculatePlanPrice(
+  plan: SubscriptionPlan,
+  durationDays: number,
+  extraUsers: number = 0,
+  extraScreens: number = 0
+): PlanPricingQuote {
+  const cleanDays = Math.max(1, Math.floor(durationDays));
+  const months = cleanDays / 30;
+  const monthlyBaseINR = Math.max(0, plan.monthlyPriceINR);
+  const addOnMonthlyINR = round2(
+    Math.max(0, Math.floor(extraUsers)) * (plan.extraUserPriceINR ?? 0) +
+    Math.max(0, Math.floor(extraScreens)) * (plan.extraScreenPriceINR ?? 0)
+  );
+  const grossPeriodINR = round2((monthlyBaseINR + addOnMonthlyINR) * months);
+
+  const discounts = plan.durationDiscounts ?? { d90: 5, d180: 10, d365: 17 };
+  let discountPercent = 0;
+  if (cleanDays >= 360) discountPercent = discounts.d365;
+  else if (cleanDays >= 180) discountPercent = discounts.d180;
+  else if (cleanDays >= 90) discountPercent = discounts.d90;
+
+  const discountAmountINR = round2((grossPeriodINR * discountPercent) / 100);
+  const netBaseINR = Math.round(Math.max(0, grossPeriodINR - discountAmountINR));
+  const gst18INR = round2(netBaseINR * 0.18);
+  const grandTotalINR = round2(netBaseINR + gst18INR);
+
+  return {
+    planId: plan.id,
+    durationDays: cleanDays,
+    monthlyBaseINR,
+    addOnMonthlyINR,
+    grossPeriodINR,
+    discountPercent,
+    discountAmountINR,
+    netBaseINR,
+    gst18INR,
+    grandTotalINR
+  };
 }
 
 export function evaluateTenantAccess(
   org: TenantOrganisation | null | undefined,
   usage: LiveTenantUsage,
-  asOfDate: string = new Date().toISOString().slice(0, 10)
+  asOfDate: string = new Date().toISOString().slice(0, 10),
+  plansCatalog: Record<SubscriptionPlanId, SubscriptionPlan> = SAAS_PLANS
 ): TenantAccessDecision {
   const effectiveOrg: TenantOrganisation = org ?? {
     tenantId: 'default',
@@ -143,10 +228,12 @@ export function evaluateTenantAccess(
     createdAt: asOfDate
   };
 
-  const plan = SAAS_PLANS[effectiveOrg.planId] ?? SAAS_PLANS.TRIAL;
+  const plan = plansCatalog[effectiveOrg.planId] ?? SAAS_PLANS.TRIAL;
   const maxUsers = effectiveOrg.customMaxUsers ?? plan.maxUsers;
+  const maxConcurrentScreens = effectiveOrg.customMaxConcurrentScreens ?? plan.maxConcurrentScreens;
   const maxWarehouses = effectiveOrg.customMaxWarehouses ?? plan.maxWarehouses;
   const maxMonthlyInvoices = effectiveOrg.customMaxMonthlyInvoices ?? plan.maxMonthlyInvoices;
+  const activeScreens = usage.activeScreens ?? 1;
 
   const expiryDate =
     effectiveOrg.planId === 'TRIAL'
@@ -176,6 +263,13 @@ export function evaluateTenantAccess(
         : `Your ${plan.name} license expired on ${expiryDate}. Redeem a renewal License Key to reactivate.`;
   }
 
+  const withinScreenLimit = activeScreens <= maxConcurrentScreens;
+  if (allowed && !withinScreenLimit) {
+    allowed = false;
+    blockReason = 'SCREEN_LIMIT_EXCEEDED';
+    message = `Simultaneous screen limit reached (${activeScreens}/${maxConcurrentScreens} active screens). Close another open screen or upgrade your plan.`;
+  }
+
   const pct = (used: number, max: number) =>
     max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
 
@@ -186,15 +280,17 @@ export function evaluateTenantAccess(
     expiryDate,
     daysRemaining,
     effectivePlan: plan,
-    limits: { maxUsers, maxWarehouses, maxMonthlyInvoices },
+    limits: { maxUsers, maxConcurrentScreens, maxWarehouses, maxMonthlyInvoices },
     usagePercent: {
       users: pct(usage.activeUsers, maxUsers),
+      screens: pct(activeScreens, maxConcurrentScreens),
       warehouses: pct(usage.warehouses, maxWarehouses),
       invoices: pct(usage.monthlyInvoices, maxMonthlyInvoices)
     },
     canAddUser: allowed && usage.activeUsers < maxUsers,
     canAddWarehouse: allowed && usage.warehouses < maxWarehouses,
-    canCreateInvoice: allowed && usage.monthlyInvoices < maxMonthlyInvoices
+    canCreateInvoice: allowed && usage.monthlyInvoices < maxMonthlyInvoices,
+    withinScreenLimit
   };
 }
 

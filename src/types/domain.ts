@@ -433,8 +433,16 @@ export interface SubscriptionPlan {
   name: string;
   monthlyPriceINR: number;
   maxUsers: number;
+  maxConcurrentScreens: number;
   maxWarehouses: number;
   maxMonthlyInvoices: number;
+  extraUserPriceINR?: number;
+  extraScreenPriceINR?: number;
+  durationDiscounts?: {
+    d90: number;  // Quarterly discount %
+    d180: number; // Half-yearly discount %
+    d365: number; // Annual discount %
+  };
   features: SaasFeatureFlag[];
 }
 
@@ -455,9 +463,11 @@ export interface TenantOrganisation {
   activeLicenseKey?: string;
   suspendedReason?: string;
   activeUsersCount: number;
+  activeScreensCount?: number;
   warehousesCount: number;
   monthlyInvoicesCount: number;
   customMaxUsers?: number;
+  customMaxConcurrentScreens?: number;
   customMaxWarehouses?: number;
   customMaxMonthlyInvoices?: number;
   featureOverrides?: Partial<Record<SaasFeatureFlag, boolean>>;
@@ -644,6 +654,7 @@ export interface PlatformCommercialConfig {
   allowPublicSignups: boolean;
   maintenanceMode: boolean;
   globalAnnouncement: string;
+  customPlans?: Partial<Record<SubscriptionPlanId, SubscriptionPlan>>;
 }
 
 // ===== PHASE 14: DOUBLE-ENTRY ACCOUNTING, APPROVAL WORKFLOWS & PRINCIPAL AUTH =====

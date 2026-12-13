@@ -11,8 +11,12 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     name: '14-Day Free Trial',
     monthlyPriceINR: 0,
     maxUsers: 5,
+    maxConcurrentScreens: 2,
     maxWarehouses: 1,
     maxMonthlyInvoices: 150,
+    extraUserPriceINR: 0,
+    extraScreenPriceINR: 0,
+    durationDiscounts: { d90: 0, d180: 0, d365: 0 },
     features: ['GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD', 'B2B_ORDERS']
   },
   STARTER: {
@@ -20,8 +24,12 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     name: 'Starter Distributor',
     monthlyPriceINR: 1499,
     maxUsers: 10,
+    maxConcurrentScreens: 3,
     maxWarehouses: 2,
     maxMonthlyInvoices: 1000,
+    extraUserPriceINR: 149,
+    extraScreenPriceINR: 299,
+    durationDiscounts: { d90: 5, d180: 10, d365: 17 },
     features: [
       'GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD',
       'TALLY_XML_EXPORT', 'GSTR1_FILING', 'B2B_ORDERS', 'CASHBOOK_PNL', 'BULK_CSV_IMPORT'
@@ -32,8 +40,12 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     name: 'Growth Multi-Branch',
     monthlyPriceINR: 3499,
     maxUsers: 35,
+    maxConcurrentScreens: 10,
     maxWarehouses: 5,
     maxMonthlyInvoices: 5000,
+    extraUserPriceINR: 129,
+    extraScreenPriceINR: 249,
+    durationDiscounts: { d90: 5, d180: 12, d365: 20 },
     features: [
       'GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD',
       'PRINCIPAL_PORTAL', 'TALLY_XML_EXPORT', 'GSTR1_FILING', 'B2B_ORDERS',
@@ -45,8 +57,12 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     name: 'Enterprise & Principal Network',
     monthlyPriceINR: 7999,
     maxUsers: 200,
+    maxConcurrentScreens: 50,
     maxWarehouses: 25,
     maxMonthlyInvoices: 50000,
+    extraUserPriceINR: 99,
+    extraScreenPriceINR: 199,
+    durationDiscounts: { d90: 8, d180: 15, d365: 22 },
     features: [
       'GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD',
       'PRINCIPAL_PORTAL', 'TALLY_XML_EXPORT', 'SAP_ADAPTER', 'GSTR1_FILING',
@@ -64,9 +80,13 @@ export interface QuotaCheckResult {
   warnings: string[];
 }
 
-export function checkTenantQuotas(org: TenantOrganisation): QuotaCheckResult {
-  const plan = SAAS_PLANS[org.planId];
+export function checkTenantQuotas(
+  org: TenantOrganisation,
+  plansCatalog: Record<SubscriptionPlanId, SubscriptionPlan> = SAAS_PLANS
+): QuotaCheckResult {
+  const plan = plansCatalog[org.planId] ?? SAAS_PLANS[org.planId];
   const maxUsers = org.customMaxUsers ?? plan.maxUsers;
+  const maxScreens = org.customMaxConcurrentScreens ?? plan.maxConcurrentScreens;
   const maxWarehouses = org.customMaxWarehouses ?? plan.maxWarehouses;
   const maxInvoices = org.customMaxMonthlyInvoices ?? plan.maxMonthlyInvoices;
   const warnings: string[] = [];
@@ -76,6 +96,9 @@ export function checkTenantQuotas(org: TenantOrganisation): QuotaCheckResult {
   }
   if (org.activeUsersCount > maxUsers) {
     warnings.push(`User limit exceeded (${org.activeUsersCount}/${maxUsers}).`);
+  }
+  if ((org.activeScreensCount ?? 0) > maxScreens) {
+    warnings.push(`Simultaneous screen limit exceeded (${org.activeScreensCount}/${maxScreens}).`);
   }
   if (org.warehousesCount > maxWarehouses) {
     warnings.push(`Warehouse limit exceeded (${org.warehousesCount}/${maxWarehouses}).`);

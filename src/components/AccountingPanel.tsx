@@ -32,6 +32,7 @@ import {
 } from '../lib/accountingEngine';
 import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
+import { NumericInput } from './NumericInput';
 
 type SubView = 'trial_balance' | 'balance_sheet' | 'supplier_ledger' | 'bank_recon' | 'journal';
 
@@ -532,7 +533,7 @@ export const AccountingPanel: React.FC<Props> = ({
               </div>
               <div>
                 <label className="mb-1 block font-medium text-slate-600">Amount (INR)</label>
-                <input type="number" min={1} value={jAmount} onChange={(e) => setJAmount(Number(e.target.value))} className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold" />
+                <NumericInput min={1} allowDecimal value={jAmount} onChange={setJAmount} className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold" />
               </div>
             </div>
             <div>

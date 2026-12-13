@@ -7,10 +7,10 @@ import {
 } from '../types/domain';
 import {
   buildWhatsAppRenewalRequestUrl,
+  getEffectivePlans,
   LiveTenantUsage,
   TenantAccessDecision
 } from '../lib/ownerConsoleEngine';
-import { SAAS_PLANS } from '../lib/saasEngine';
 import { formatINR } from '../lib/indianFormat';
 
 interface Props {
@@ -40,6 +40,7 @@ export const SubscriptionLicenseWidget: React.FC<Props> = ({
   const [redeeming, setRedeeming] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [desiredPlan, setDesiredPlan] = useState<SubscriptionPlanId>('GROWTH');
+  const effectivePlans = getEffectivePlans(platformConfig);
 
   const handleSubmitKey = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,7 +93,7 @@ export const SubscriptionLicenseWidget: React.FC<Props> = ({
         )}
 
         {/* Live Usage Meters */}
-        <div className="grid grid-cols-3 gap-3 rounded-xl bg-slate-50 p-3.5">
+        <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 sm:grid-cols-4">
           <div>
             <div className="flex justify-between text-[11px]">
               <span className="text-slate-500">Users</span>
@@ -100,6 +101,15 @@ export const SubscriptionLicenseWidget: React.FC<Props> = ({
             </div>
             <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
               <div className="h-full bg-indigo-600" style={{ width: `${access.usagePercent.users}%` }} />
+            </div>
+          </div>
+          <div>
+            <div className="flex justify-between text-[11px]">
+              <span className="text-slate-500">Screens</span>
+              <strong>{usage.activeScreens ?? 1}/{access.limits.maxConcurrentScreens}</strong>
+            </div>
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+              <div className="h-full bg-violet-600" style={{ width: `${access.usagePercent.screens}%` }} />
             </div>
           </div>
           <div>
@@ -164,9 +174,9 @@ export const SubscriptionLicenseWidget: React.FC<Props> = ({
               onChange={(e) => setDesiredPlan(e.target.value as SubscriptionPlanId)}
               className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold"
             >
-              <option value="STARTER">{SAAS_PLANS.STARTER.name} ({formatINR(SAAS_PLANS.STARTER.monthlyPriceINR)}/mo)</option>
-              <option value="GROWTH">{SAAS_PLANS.GROWTH.name} ({formatINR(SAAS_PLANS.GROWTH.monthlyPriceINR)}/mo)</option>
-              <option value="ENTERPRISE">{SAAS_PLANS.ENTERPRISE.name} ({formatINR(SAAS_PLANS.ENTERPRISE.monthlyPriceINR)}/mo)</option>
+              <option value="STARTER">{effectivePlans.STARTER.name} ({formatINR(effectivePlans.STARTER.monthlyPriceINR)}/mo)</option>
+              <option value="GROWTH">{effectivePlans.GROWTH.name} ({formatINR(effectivePlans.GROWTH.monthlyPriceINR)}/mo)</option>
+              <option value="ENTERPRISE">{effectivePlans.ENTERPRISE.name} ({formatINR(effectivePlans.ENTERPRISE.monthlyPriceINR)}/mo)</option>
             </select>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">

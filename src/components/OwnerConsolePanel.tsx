@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Crown, KeyRound, IndianRupee, Settings, ShieldAlert, CheckCircle2,
-  Ban, Copy, MessageCircle, Download, Plus, Sliders, Calendar, Users
+  Ban, Copy, MessageCircle, Download, Plus, Sliders, Calendar, Users, Monitor, Layers
 } from 'lucide-react';
 import {
   LicenseKey,
@@ -9,6 +9,7 @@ import {
   PlatformCommercialConfig,
   SaasBillingInvoice,
   SaasFeatureFlag,
+  SubscriptionPlan,
   SubscriptionPlanId,
   TenantOrganisation,
   UserProfile
@@ -17,16 +18,18 @@ import {
   ALL_FEATURE_FLAGS,
   buildSaasRevenueCsv,
   buildWhatsAppLicenseDeliveryUrl,
+  calculatePlanPrice,
   computeExtendedExpiry,
   computeSaasRevenueMetrics,
   createSaasBillingInvoice,
   generateLicenseKey,
+  getEffectivePlans,
   hasEffectiveFeature
 } from '../lib/ownerConsoleEngine';
-import { SAAS_PLANS } from '../lib/saasEngine';
 import { formatINR } from '../lib/indianFormat';
+import { NumericInput } from './NumericInput';
 
-type ConsoleView = 'tenants' | 'licenses' | 'revenue' | 'platform';
+type ConsoleView = 'tenants' | 'plans' | 'licenses' | 'revenue' | 'platform';
 
 interface Props {
   user: UserProfile;
@@ -59,13 +62,24 @@ export const OwnerConsolePanel: React.FC<Props> = ({
   onSavePlatformConfig,
   onNotify
 }) => {
+  const effectivePlans = getEffectivePlans(platformConfig);
+
   const [view, setView] = useState<ConsoleView>('tenants');
   const [expandedTenantId, setExpandedTenantId] = useState<string | null>(null);
+
+  // Plan Designer State
+  const [planDrafts, setPlanDrafts] = useState<Record<SubscriptionPlanId, SubscriptionPlan>>(effectivePlans);
+  const [calcPlan, setCalcPlan] = useState<Exclude<SubscriptionPlanId, 'TRIAL'>>('GROWTH');
+  const [calcDays, setCalcDays] = useState<number>(365);
+  const [calcExtraUsers, setCalcExtraUsers] = useState<number>(0);
+  const [calcExtraScreens, setCalcExtraScreens] = useState<number>(0);
 
   // License Key Studio State
   const [keyPlan, setKeyPlan] = useState<Exclude<SubscriptionPlanId, 'TRIAL'>>('STARTER');
   const [keyDays, setKeyDays] = useState<number>(365);
-  const [keyPrice, setKeyPrice] = useState<number>(14990);
+  const [keyPrice, setKeyPrice] = useState<number>(
+    calculatePlanPrice(effectivePlans.STARTER, 365).netBaseINR
+  );
   const [keyBuyerNote, setKeyBuyerNote] = useState<string>('');
   const [keyBuyerPhone, setKeyBuyerPhone] = useState<string>('');
 
@@ -73,7 +87,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
   const [billTenantId, setBillTenantId] = useState<string>(organisations[0]?.tenantId ?? '');
   const [billPlan, setBillPlan] = useState<SubscriptionPlanId>('STARTER');
   const [billDays, setBillDays] = useState<number>(30);
-  const [billBaseAmount, setBillBaseAmount] = useState<number>(1499);
+  const [billBaseAmount, setBillBaseAmount] = useState<number>(effectivePlans.STARTER.monthlyPriceINR);
   const [billMode, setBillMode] = useState<PaymentMode>('UPI');
   const [billRef, setBillRef] = useState<string>('');
 
@@ -82,6 +96,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
 
   useEffect(() => {
     setCfgForm(platformConfig);
+    setPlanDrafts(getEffectivePlans(platformConfig));
   }, [platformConfig]);
 
   if (!isSuperAdmin) {
@@ -98,22 +113,24 @@ export const OwnerConsolePanel: React.FC<Props> = ({
   }
 
   const metrics = computeSaasRevenueMetrics(organisations, saasBillingInvoices);
+  const liveQuote = calculatePlanPrice(planDrafts[calcPlan], calcDays, calcExtraUsers, calcExtraScreens);
 
   const handlePlanChange = (org: TenantOrganisation, planId: SubscriptionPlanId) => {
     const today = new Date().toISOString().slice(0, 10);
+    const nextExp =
+      planId === 'TRIAL'
+        ? org.trialEndsAt || computeExtendedExpiry(undefined, platformConfig.defaultTrialDays || 14, today)
+        : org.licenseExpiresAt || computeExtendedExpiry(undefined, 30, today);
     const updated: TenantOrganisation = {
       ...org,
       planId,
       status: planId === 'TRIAL' ? 'TRIAL' : 'ACTIVE',
-      licenseExpiresAt:
-        planId === 'TRIAL'
-          ? org.licenseExpiresAt
-          : org.licenseExpiresAt || computeExtendedExpiry(undefined, 30, today),
-      accessExpiresAtMs: new Date(`${(planId === 'TRIAL' ? org.trialEndsAt : org.licenseExpiresAt || computeExtendedExpiry(undefined, 30, today)) || computeExtendedExpiry(undefined, 30, today)}T23:59:59Z`).getTime(),
+      licenseExpiresAt: planId === 'TRIAL' ? org.licenseExpiresAt : nextExp,
+      accessExpiresAtMs: new Date(`${nextExp}T23:59:59Z`).getTime(),
       suspendedReason: ''
     };
     void onUpdateTenant(updated);
-    onNotify(`Updated ${org.companyName} to ${SAAS_PLANS[planId].name}.`);
+    onNotify(`Updated ${org.companyName} to ${effectivePlans[planId].name}.`);
   };
 
   const handleExtendDays = (org: TenantOrganisation, days: number) => {
@@ -135,7 +152,11 @@ export const OwnerConsolePanel: React.FC<Props> = ({
 
   const handleToggleSuspend = (org: TenantOrganisation) => {
     const suspending = org.status !== 'SUSPENDED';
-    if (suspending && typeof window !== 'undefined' && !window.confirm(`Suspend ${org.companyName}? All users in this workspace will be locked out immediately.`)) {
+    if (
+      suspending &&
+      typeof window !== 'undefined' &&
+      !window.confirm(`Suspend ${org.companyName}? All users in this workspace will be locked out immediately.`)
+    ) {
       return;
     }
     const updated: TenantOrganisation = {
@@ -166,7 +187,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
 
   const handleQuotaOverride = (
     org: TenantOrganisation,
-    field: 'customMaxUsers' | 'customMaxWarehouses' | 'customMaxMonthlyInvoices',
+    field: 'customMaxUsers' | 'customMaxConcurrentScreens' | 'customMaxWarehouses' | 'customMaxMonthlyInvoices',
     rawValue: number
   ) => {
     const updated: TenantOrganisation = {
@@ -174,6 +195,65 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       [field]: rawValue > 0 ? Math.floor(rawValue) : undefined
     };
     void onUpdateTenant(updated);
+  };
+
+  const updatePlanField = (
+    planId: SubscriptionPlanId,
+    field: keyof SubscriptionPlan,
+    val: string | number
+  ) => {
+    setPlanDrafts((prev) => ({
+      ...prev,
+      [planId]: {
+        ...prev[planId],
+        [field]: val
+      }
+    }));
+  };
+
+  const updatePlanDiscount = (
+    planId: SubscriptionPlanId,
+    key: 'd90' | 'd180' | 'd365',
+    val: number
+  ) => {
+    setPlanDrafts((prev) => ({
+      ...prev,
+      [planId]: {
+        ...prev[planId],
+        durationDiscounts: {
+          ...(prev[planId].durationDiscounts ?? { d90: 0, d180: 0, d365: 0 }),
+          [key]: Math.min(80, Math.max(0, val))
+        }
+      }
+    }));
+  };
+
+  const handlePublishPlans = () => {
+    const updatedCfg: PlatformCommercialConfig = {
+      ...cfgForm,
+      customPlans: planDrafts
+    };
+    void onSavePlatformConfig(updatedCfg);
+    onNotify('Published updated Commercial Plans (Users, Simultaneous Screens, Prices & Duration Discounts) live.');
+  };
+
+  const handleApplyQuoteToLicense = () => {
+    setKeyPlan(calcPlan);
+    setKeyDays(calcDays);
+    setKeyPrice(liveQuote.netBaseINR);
+    setKeyBuyerNote(
+      `${planDrafts[calcPlan].name}${calcExtraUsers > 0 ? ` +${calcExtraUsers} Users` : ''}${calcExtraScreens > 0 ? ` +${calcExtraScreens} Screens` : ''}`
+    );
+    setView('licenses');
+    onNotify(`Loaded ${formatINR(liveQuote.netBaseINR)} (${calcDays}d ${calcPlan}) into License Key Studio.`);
+  };
+
+  const handleApplyQuoteToBilling = () => {
+    setBillPlan(calcPlan);
+    setBillDays(calcDays);
+    setBillBaseAmount(liveQuote.netBaseINR);
+    setView('revenue');
+    onNotify(`Loaded ${formatINR(liveQuote.netBaseINR)} (${calcDays}d ${calcPlan}) into Subscription Payment form.`);
   };
 
   const handleGenerateKey = (e: React.FormEvent) => {
@@ -192,7 +272,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
     };
     void onCreateLicenseKey(key);
     setKeyBuyerNote('');
-    onNotify(`Commercial License Key ${keyCode} generated (${SAAS_PLANS[keyPlan].name}, ${key.durationDays} days).`);
+    onNotify(`Commercial License Key ${keyCode} generated (${effectivePlans[keyPlan].name}, ${key.durationDays} days).`);
   };
 
   const handleCopyText = (text: string, label: string) => {
@@ -209,12 +289,16 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       onNotify('Select a customer tenant and enter the UPI/NEFT UTR reference.');
       return;
     }
+    if (billBaseAmount <= 0) {
+      onNotify('Enter a valid Base SaaS Fee greater than ₹0.');
+      return;
+    }
     const inv = createSaasBillingInvoice({
       invoiceNumber: `DF-SUB/${String(saasBillingInvoices.length + 1).padStart(4, '0')}`,
       tenantId: targetOrg.tenantId,
       companyName: targetOrg.companyName,
       planId: billPlan,
-      billingCycleDays: billDays,
+      billingCycleDays: Math.max(1, billDays),
       baseAmountINR: billBaseAmount,
       paymentMode: billMode,
       referenceNo: billRef
@@ -238,7 +322,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
 
   const handleSaveConfig = (e: React.FormEvent) => {
     e.preventDefault();
-    void onSavePlatformConfig(cfgForm);
+    void onSavePlatformConfig({ ...cfgForm, customPlans: planDrafts });
     onNotify('Global Platform Commercial Settings published to all customer workspaces.');
   };
 
@@ -254,7 +338,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
             <div>
               <h2 className="text-base font-bold">Software Owner Commercial Console</h2>
               <p className="text-xs text-slate-300">
-                Monetize access, issue commercial License Keys, control feature flags &amp; meter tenant usage
+                Design plans (Users, Durations &amp; Simultaneous Screens), mint License Keys &amp; control tenants
                 {demoMode ? ' • Demo Preview Mode' : ' • Live Firestore Super-Admin'}
               </p>
             </div>
@@ -264,7 +348,6 @@ export const OwnerConsolePanel: React.FC<Props> = ({
           </span>
         </div>
 
-        {/* Executive KPI Strip */}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5 text-xs">
           <div className="rounded-xl bg-white/10 p-3">
             <p className="text-slate-300">Monthly Recurring (MRR)</p>
@@ -297,7 +380,8 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       {/* Console Sub-Navigation */}
       <div className="flex flex-wrap gap-2">
         {([
-          ['tenants', 'Customer Tenants & Access', Users],
+          ['tenants', 'Customer Tenants', Users],
+          ['plans', 'Plan Designer (Users & Screens)', Layers],
           ['licenses', 'License Key Studio', KeyRound],
           ['revenue', 'SaaS Revenue Ledger', IndianRupee],
           ['platform', 'Global Controls & UPI', Settings]
@@ -323,8 +407,9 @@ export const OwnerConsolePanel: React.FC<Props> = ({
             </div>
           ) : (
             organisations.map((org) => {
-              const plan = SAAS_PLANS[org.planId] ?? SAAS_PLANS.TRIAL;
+              const plan = effectivePlans[org.planId] ?? effectivePlans.TRIAL;
               const maxUsers = org.customMaxUsers ?? plan.maxUsers;
+              const maxScreens = org.customMaxConcurrentScreens ?? plan.maxConcurrentScreens;
               const maxWh = org.customMaxWarehouses ?? plan.maxWarehouses;
               const maxInv = org.customMaxMonthlyInvoices ?? plan.maxMonthlyInvoices;
               const isExpanded = expandedTenantId === org.tenantId;
@@ -363,7 +448,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                         onChange={(e) => handlePlanChange(org, e.target.value as SubscriptionPlanId)}
                         className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-semibold text-indigo-700"
                       >
-                        {Object.values(SAAS_PLANS).map((p) => (
+                        {Object.values(effectivePlans).map((p) => (
                           <option key={p.id} value={p.id}>{p.name} ({formatINR(p.monthlyPriceINR)}/mo)</option>
                         ))}
                       </select>
@@ -402,14 +487,22 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  {/* Usage Meters */}
-                  <div className="grid grid-cols-3 gap-3 rounded-xl bg-slate-50 p-3">
+                  {/* Usage Meters (Users, Simultaneous Screens, Warehouses, Monthly Invoices) */}
+                  <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 md:grid-cols-4">
                     <div>
                       <div className="flex justify-between text-[11px] text-slate-600">
-                        <span>Users</span><strong>{org.activeUsersCount} / {maxUsers}</strong>
+                        <span>Named Users</span><strong>{org.activeUsersCount} / {maxUsers}</strong>
                       </div>
                       <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                         <div className="h-full bg-indigo-600" style={{ width: `${Math.min(100, (org.activeUsersCount / Math.max(1, maxUsers)) * 100)}%` }} />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-[11px] text-slate-600">
+                        <span>Simultaneous Screens</span><strong>{org.activeScreensCount ?? 1} / {maxScreens}</strong>
+                      </div>
+                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                        <div className="h-full bg-violet-600" style={{ width: `${Math.min(100, ((org.activeScreensCount ?? 1) / Math.max(1, maxScreens)) * 100)}%` }} />
                       </div>
                     </div>
                     <div>
@@ -430,39 +523,44 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  {/* Expanded Per-Tenant Quota Overrides & Module Feature Flags */}
                   {isExpanded && (
                     <div className="border-t border-slate-100 pt-3 space-y-4">
                       <div>
                         <p className="mb-2 font-bold text-slate-700">Custom Quota Overrides (Leave 0 for Plan Default)</p>
-                        <div className="grid grid-cols-3 gap-3">
+                        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                           <div>
                             <label className="text-[10px] text-slate-500">Custom Max Users</label>
-                            <input
-                              type="number"
+                            <NumericInput
                               min={0}
                               value={org.customMaxUsers ?? 0}
-                              onChange={(e) => handleQuotaOverride(org, 'customMaxUsers', Number(e.target.value))}
+                              onChange={(v) => handleQuotaOverride(org, 'customMaxUsers', v)}
+                              className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] text-slate-500">Custom Simultaneous Screens</label>
+                            <NumericInput
+                              min={0}
+                              value={org.customMaxConcurrentScreens ?? 0}
+                              onChange={(v) => handleQuotaOverride(org, 'customMaxConcurrentScreens', v)}
                               className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
                             />
                           </div>
                           <div>
                             <label className="text-[10px] text-slate-500">Custom Max Warehouses</label>
-                            <input
-                              type="number"
+                            <NumericInput
                               min={0}
                               value={org.customMaxWarehouses ?? 0}
-                              onChange={(e) => handleQuotaOverride(org, 'customMaxWarehouses', Number(e.target.value))}
+                              onChange={(v) => handleQuotaOverride(org, 'customMaxWarehouses', v)}
                               className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
                             />
                           </div>
                           <div>
                             <label className="text-[10px] text-slate-500">Custom Max Invoices/Mo</label>
-                            <input
-                              type="number"
+                            <NumericInput
                               min={0}
                               value={org.customMaxMonthlyInvoices ?? 0}
-                              onChange={(e) => handleQuotaOverride(org, 'customMaxMonthlyInvoices', Number(e.target.value))}
+                              onChange={(v) => handleQuotaOverride(org, 'customMaxMonthlyInvoices', v)}
                               className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
                             />
                           </div>
@@ -501,7 +599,252 @@ export const OwnerConsolePanel: React.FC<Props> = ({
         </div>
       )}
 
-      {/* TAB 2: COMMERCIAL LICENSE KEY STUDIO */}
+      {/* TAB 2: COMMERCIAL PLAN DESIGNER (USERS, DURATIONS & SIMULTANEOUS SCREENS) */}
+      {view === 'plans' && (
+        <div className="space-y-6 text-xs">
+          {/* Interactive Quote Calculator */}
+          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Monitor className="h-5 w-5 text-indigo-600" />
+                <div>
+                  <h3 className="text-sm font-bold text-indigo-950">Commercial Plan Quote Calculator (Users × Duration × Simultaneous Screens)</h3>
+                  <p className="text-indigo-800">Price custom customer deals with automatic duration discounts &amp; 18% GST</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-4">
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">Base Plan Tier</label>
+                <select
+                  value={calcPlan}
+                  onChange={(e) => setCalcPlan(e.target.value as Exclude<SubscriptionPlanId, 'TRIAL'>)}
+                  className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 font-semibold"
+                >
+                  <option value="STARTER">{planDrafts.STARTER.name}</option>
+                  <option value="GROWTH">{planDrafts.GROWTH.name}</option>
+                  <option value="ENTERPRISE">{planDrafts.ENTERPRISE.name}</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">Subscription Duration</label>
+                <select
+                  value={calcDays}
+                  onChange={(e) => setCalcDays(Number(e.target.value))}
+                  className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 font-semibold"
+                >
+                  <option value={30}>30 Days (Monthly • 0% off)</option>
+                  <option value={90}>90 Days (Quarterly • {planDrafts[calcPlan].durationDiscounts?.d90 ?? 5}% off)</option>
+                  <option value={180}>180 Days (Half-Yearly • {planDrafts[calcPlan].durationDiscounts?.d180 ?? 10}% off)</option>
+                  <option value={365}>365 Days (Annual • {planDrafts[calcPlan].durationDiscounts?.d365 ?? 17}% off)</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">
+                  Add-On Named Users (+{formatINR(planDrafts[calcPlan].extraUserPriceINR ?? 0)}/mo)
+                </label>
+                <NumericInput
+                  min={0}
+                  value={calcExtraUsers}
+                  onChange={setCalcExtraUsers}
+                  className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">
+                  Add-On Simultaneous Screens (+{formatINR(planDrafts[calcPlan].extraScreenPriceINR ?? 0)}/mo)
+                </label>
+                <NumericInput
+                  min={0}
+                  value={calcExtraScreens}
+                  onChange={setCalcExtraScreens}
+                  className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 font-semibold"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-3 rounded-xl bg-white p-4 md:grid-cols-4">
+              <div>
+                <p className="text-[11px] text-slate-500">Included Capacity</p>
+                <p className="mt-0.5 font-bold text-slate-900">
+                  {planDrafts[calcPlan].maxUsers + calcExtraUsers} Users • {planDrafts[calcPlan].maxConcurrentScreens + calcExtraScreens} Screens
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-500">Net Base Fee (After {liveQuote.discountPercent}% Off)</p>
+                <p className="mt-0.5 text-sm font-bold text-indigo-700">{formatINR(liveQuote.netBaseINR)}</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-500">GST @18% (SAC 998314)</p>
+                <p className="mt-0.5 font-bold text-slate-700">{formatINR(liveQuote.gst18INR)}</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-500">Total Customer Payable</p>
+                <p className="mt-0.5 text-base font-bold text-emerald-700">{formatINR(liveQuote.grandTotalINR)}</p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleApplyQuoteToLicense}
+                className="rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
+              >
+                Load Quote into License Key Studio
+              </button>
+              <button
+                type="button"
+                onClick={handleApplyQuoteToBilling}
+                className="rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700"
+              >
+                Load Quote into Subscription Payment
+              </button>
+            </div>
+          </div>
+
+          {/* Editable Commercial Plan Matrix */}
+          <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Configure Commercial Plan Tiers</h3>
+                <p className="text-slate-500">Edit base monthly rates, named user caps, simultaneous screen limits, and duration discounts live</p>
+              </div>
+              <button
+                type="button"
+                onClick={handlePublishPlans}
+                className="rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
+              >
+                Publish Plan Catalog to Live App
+              </button>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              {(['TRIAL', 'STARTER', 'GROWTH', 'ENTERPRISE'] as SubscriptionPlanId[]).map((pid) => {
+                const p = planDrafts[pid];
+                return (
+                  <div key={pid} className="rounded-xl border border-slate-200 p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="rounded bg-indigo-50 px-2 py-0.5 font-mono font-bold text-indigo-700">{pid}</span>
+                      <span className="font-bold text-slate-900">{formatINR(p.monthlyPriceINR)} / mo</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="col-span-2">
+                        <label className="text-[10px] text-slate-500">Plan Display Name</label>
+                        <input
+                          value={p.name}
+                          onChange={(e) => updatePlanField(pid, 'name', e.target.value)}
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-slate-500">Monthly Price (₹ Excl. GST)</label>
+                        <NumericInput
+                          min={0}
+                          value={p.monthlyPriceINR}
+                          onChange={(v) => updatePlanField(pid, 'monthlyPriceINR', v)}
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-slate-500">Max Named Users</label>
+                        <NumericInput
+                          min={1}
+                          value={p.maxUsers}
+                          onChange={(v) => updatePlanField(pid, 'maxUsers', v)}
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-semibold text-violet-700">Max Simultaneous Screens</label>
+                        <NumericInput
+                          min={1}
+                          value={p.maxConcurrentScreens}
+                          onChange={(v) => updatePlanField(pid, 'maxConcurrentScreens', v)}
+                          className="w-full rounded-lg border border-violet-200 bg-violet-50/40 px-2.5 py-1.5 font-bold text-violet-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-slate-500">Max Warehouses</label>
+                        <NumericInput
+                          min={1}
+                          value={p.maxWarehouses}
+                          onChange={(v) => updatePlanField(pid, 'maxWarehouses', v)}
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-slate-500">Max Invoices / Month</label>
+                        <NumericInput
+                          min={10}
+                          value={p.maxMonthlyInvoices}
+                          onChange={(v) => updatePlanField(pid, 'maxMonthlyInvoices', v)}
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-slate-500">Add-On User / Screen (₹/mo)</label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <NumericInput
+                            min={0}
+                            value={p.extraUserPriceINR ?? 0}
+                            onChange={(v) => updatePlanField(pid, 'extraUserPriceINR', v)}
+                            placeholder="User ₹"
+                            className="w-full rounded-lg border border-slate-200 px-2 py-1.5 font-semibold"
+                          />
+                          <NumericInput
+                            min={0}
+                            value={p.extraScreenPriceINR ?? 0}
+                            onChange={(v) => updatePlanField(pid, 'extraScreenPriceINR', v)}
+                            placeholder="Scr ₹"
+                            className="w-full rounded-lg border border-slate-200 px-2 py-1.5 font-semibold"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    {pid !== 'TRIAL' && (
+                      <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-2">
+                        <div>
+                          <label className="text-[10px] text-slate-500">90d Disc %</label>
+                          <NumericInput
+                            min={0}
+                            max={80}
+                            value={p.durationDiscounts?.d90 ?? 5}
+                            onChange={(v) => updatePlanDiscount(pid, 'd90', v)}
+                            className="w-full rounded-lg border border-slate-200 px-2 py-1 font-semibold"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-slate-500">180d Disc %</label>
+                          <NumericInput
+                            min={0}
+                            max={80}
+                            value={p.durationDiscounts?.d180 ?? 10}
+                            onChange={(v) => updatePlanDiscount(pid, 'd180', v)}
+                            className="w-full rounded-lg border border-slate-200 px-2 py-1 font-semibold"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-slate-500">365d Disc %</label>
+                          <NumericInput
+                            min={0}
+                            max={80}
+                            value={p.durationDiscounts?.d365 ?? 17}
+                            onChange={(v) => updatePlanDiscount(pid, 'd365', v)}
+                            className="w-full rounded-lg border border-slate-200 px-2 py-1 font-semibold"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: COMMERCIAL LICENSE KEY STUDIO */}
       {view === 'licenses' && (
         <div className="space-y-5">
           <form onSubmit={handleGenerateKey} className="rounded-2xl bg-white p-5 shadow-sm space-y-4 text-xs">
@@ -523,13 +866,13 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                   onChange={(e) => {
                     const p = e.target.value as Exclude<SubscriptionPlanId, 'TRIAL'>;
                     setKeyPlan(p);
-                    setKeyPrice(Math.round((SAAS_PLANS[p].monthlyPriceINR * keyDays) / 30));
+                    setKeyPrice(calculatePlanPrice(effectivePlans[p], keyDays).netBaseINR);
                   }}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
                 >
-                  <option value="STARTER">Starter (₹1,499/mo)</option>
-                  <option value="GROWTH">Growth (₹3,499/mo)</option>
-                  <option value="ENTERPRISE">Enterprise (₹7,999/mo)</option>
+                  <option value="STARTER">{effectivePlans.STARTER.name} ({formatINR(effectivePlans.STARTER.monthlyPriceINR)}/mo)</option>
+                  <option value="GROWTH">{effectivePlans.GROWTH.name} ({formatINR(effectivePlans.GROWTH.monthlyPriceINR)}/mo)</option>
+                  <option value="ENTERPRISE">{effectivePlans.ENTERPRISE.name} ({formatINR(effectivePlans.ENTERPRISE.monthlyPriceINR)}/mo)</option>
                 </select>
               </div>
               <div>
@@ -539,7 +882,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                   onChange={(e) => {
                     const d = Number(e.target.value);
                     setKeyDays(d);
-                    setKeyPrice(Math.round((SAAS_PLANS[keyPlan].monthlyPriceINR * d) / 30));
+                    setKeyPrice(calculatePlanPrice(effectivePlans[keyPlan], d).netBaseINR);
                   }}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
                 >
@@ -551,11 +894,11 @@ export const OwnerConsolePanel: React.FC<Props> = ({
               </div>
               <div>
                 <label className="mb-1 block font-medium text-slate-600">Sale Price (INR)</label>
-                <input
-                  type="number"
+                <NumericInput
                   min={0}
                   value={keyPrice}
-                  onChange={(e) => setKeyPrice(Number(e.target.value))}
+                  onChange={setKeyPrice}
+                  placeholder="Sale Price"
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
                 />
               </div>
@@ -648,7 +991,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
         </div>
       )}
 
-      {/* TAB 3: SAAS REVENUE LEDGER */}
+      {/* TAB 4: SAAS REVENUE LEDGER */}
       {view === 'revenue' && (
         <div className="grid gap-6 lg:grid-cols-5">
           <form onSubmit={handleRecordBilling} className="rounded-2xl bg-white p-5 shadow-sm space-y-3 text-xs lg:col-span-2">
@@ -665,29 +1008,39 @@ export const OwnerConsolePanel: React.FC<Props> = ({
             <div className="grid grid-cols-2 gap-2">
               <select
                 value={billPlan}
-                onChange={(e) => setBillPlan(e.target.value as SubscriptionPlanId)}
+                onChange={(e) => {
+                  const nextPlan = e.target.value as SubscriptionPlanId;
+                  setBillPlan(nextPlan);
+                  setBillBaseAmount(calculatePlanPrice(effectivePlans[nextPlan], billDays).netBaseINR);
+                }}
                 className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
               >
-                <option value="STARTER">Starter</option>
-                <option value="GROWTH">Growth</option>
-                <option value="ENTERPRISE">Enterprise</option>
+                <option value="STARTER">{effectivePlans.STARTER.name}</option>
+                <option value="GROWTH">{effectivePlans.GROWTH.name}</option>
+                <option value="ENTERPRISE">{effectivePlans.ENTERPRISE.name}</option>
               </select>
-              <input
-                type="number"
+              <NumericInput
                 min={1}
                 value={billDays}
-                onChange={(e) => setBillDays(Number(e.target.value))}
+                onChange={(d) => {
+                  setBillDays(d);
+                  if (d >= 1) {
+                    setBillBaseAmount(calculatePlanPrice(effectivePlans[billPlan], d).netBaseINR);
+                  }
+                }}
                 placeholder="Cycle Days"
+                ariaLabel="Billing Cycle Days"
                 className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <input
-                type="number"
-                min={1}
+              <NumericInput
+                min={0}
+                allowDecimal
                 value={billBaseAmount}
-                onChange={(e) => setBillBaseAmount(Number(e.target.value))}
+                onChange={setBillBaseAmount}
                 placeholder="Base Fee (Excl. 18% GST)"
+                ariaLabel="Base SaaS Fee"
                 className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
               />
               <select
@@ -754,7 +1107,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
         </div>
       )}
 
-      {/* TAB 4: PLATFORM GLOBAL CONTROLS */}
+      {/* TAB 5: PLATFORM GLOBAL CONTROLS */}
       {view === 'platform' && (
         <form onSubmit={handleSaveConfig} className="rounded-2xl bg-white p-6 shadow-sm space-y-4 text-xs">
           <h3 className="text-sm font-bold text-slate-900">Global Commercial Controls &amp; Payment Collection Details</h3>
@@ -793,12 +1146,11 @@ export const OwnerConsolePanel: React.FC<Props> = ({
             </div>
             <div>
               <label className="mb-1 block font-medium text-slate-700">Default Free Trial Duration (Days)</label>
-              <input
-                type="number"
+              <NumericInput
                 min={1}
                 max={90}
                 value={cfgForm.defaultTrialDays}
-                onChange={(e) => setCfgForm({ ...cfgForm, defaultTrialDays: Number(e.target.value) })}
+                onChange={(v) => setCfgForm({ ...cfgForm, defaultTrialDays: v })}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
               />
             </div>
