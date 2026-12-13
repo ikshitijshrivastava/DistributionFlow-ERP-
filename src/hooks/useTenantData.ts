@@ -116,7 +116,7 @@ export function useTenantData(
   const [claims, setClaims] = useState<PrincipalClaim[]>(demoMode ? DEMO_PRINCIPAL_CLAIMS : []);
   const [principalAuthRequests, setPrincipalAuthRequests] = useState<PrincipalAuthRequest[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(demoMode ? DEMO_AUDIT_LOGS : []);
-  const [organisations, setOrganisations] = useState<TenantOrganisation[]>(DEMO_ORGANISATIONS);
+  const [organisations, setOrganisations] = useState<TenantOrganisation[]>(demoMode && isSuperAdmin ? DEMO_ORGANISATIONS : []);
   const [currentTenantOrg, setCurrentTenantOrg] = useState<TenantOrganisation | null>(DEMO_ORGANISATIONS[0]);
   const [licenseKeys, setLicenseKeys] = useState<LicenseKey[]>([]);
   const [saasBillingInvoices, setSaasBillingInvoices] = useState<SaasBillingInvoice[]>([]);
@@ -185,7 +185,7 @@ export function useTenantData(
       setPrincipalAuthRequests(loadLocalState(`${tenantId}_principal_auth_requests`, []));
       setAuditLogs(loadLocalState(`${tenantId}_audit_logs`, DEMO_AUDIT_LOGS));
       const localOrgs = loadLocalState(`${tenantId}_organisations`, DEMO_ORGANISATIONS);
-      setOrganisations(localOrgs);
+      setOrganisations(isSuperAdmin ? localOrgs : []);
       setCurrentTenantOrg(localOrgs.find((o) => o.tenantId === tenantId) ?? localOrgs[0] ?? null);
       setLicenseKeys(loadLocalState(`${tenantId}_license_keys`, []));
       setSaasBillingInvoices(loadLocalState(`${tenantId}_saas_invoices`, []));
@@ -224,6 +224,9 @@ export function useTenantData(
     setClaims([]);
     setPrincipalAuthRequests([]);
     setAuditLogs([]);
+    setOrganisations([]);
+    setLicenseKeys([]);
+    setSaasBillingInvoices([]);
     setTeamMembers([user]);
     setCompanySettings(createCleanCompanySettings(fallbackCompanyName, user.email));
     setSyncStatus('CLOUD_SYNCING');
@@ -238,15 +241,19 @@ export function useTenantData(
       isSuperAdmin || user.role === 'distributor_owner' || user.role === 'accountant';
     const canReadExpenses =
       canReadAuditAndBooks || user.role === 'sales_manager';
+    const canReadProcurementAndPrincipals =
+      canReadExpenses || user.role === 'warehouse_manager';
+    const canReadPrincipals =
+      canReadProcurementAndPrincipals || user.role === 'principal_admin';
+    const canReadClaims =
+      canReadExpenses || user.role === 'principal_admin';
+    const isRetailerRole = user.role === 'retailer';
 
     const unsubs = [
       subscribeFirestoreCollection<BranchWarehouse>(tenantId, 'branches', (items) => {
         setBranches(items);
         setSyncStatus('CLOUD_LIVE');
       }, onErr),
-      subscribeFirestoreCollection<PrincipalCompany>(tenantId, 'principals', setPrincipals, onErr),
-      subscribeFirestoreCollection<PrincipalClaim>(tenantId, 'principal_claims', setClaims, onErr),
-      subscribeFirestoreCollection<Retailer>(tenantId, 'retailers', setRetailers, onErr),
       subscribeFirestoreCollection<ProductSKU>(tenantId, 'products', setProducts, onErr),
       subscribeFirestoreCollection<InventoryBatch>(tenantId, 'inventory_batches', setBatches, onErr),
       subscribeFirestoreCollection<TradeScheme>(tenantId, 'schemes', setSchemes, onErr),
@@ -254,26 +261,10 @@ export function useTenantData(
       subscribeFirestoreCollection<StockAdjustmentRequest>(tenantId, 'stock_adjustments', (items) => {
         setStockAdjustments([...items].sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)));
       }, onErr),
-      subscribeFirestoreCollection<PurchaseOrder>(tenantId, 'purchase_orders', (items) => {
-        setPurchaseOrders([...items].sort((a, b) => b.orderDate.localeCompare(a.orderDate)));
-      }, onErr),
-      subscribeFirestoreCollection<SalesOrder>(tenantId, 'sales_orders', (items) => {
-        setSalesOrders([...items].sort((a, b) => b.orderDate.localeCompare(a.orderDate)));
-      }, onErr),
-      subscribeFirestoreCollectionLimited<GSTInvoice>(tenantId, 'invoices', 'invoiceDate', recordLimit, setInvoices, onErr),
       subscribeFirestoreCollection<CreditNote>(tenantId, 'credit_notes', (items) => {
         setCreditNotes([...items].sort((a, b) => b.date.localeCompare(a.date)));
       }, onErr),
       subscribeFirestoreCollectionLimited<PaymentReceipt>(tenantId, 'payments', 'date', recordLimit, setPayments, onErr),
-      subscribeFirestoreCollection<PurchaseInvoice>(tenantId, 'purchase_invoices', (items) => {
-        setPurchaseInvoices([...items].sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate)));
-      }, onErr),
-      subscribeFirestoreCollection<DebitNote>(tenantId, 'debit_notes', (items) => {
-        setDebitNotes([...items].sort((a, b) => b.date.localeCompare(a.date)));
-      }, onErr),
-      subscribeFirestoreCollection<SupplierPayment>(tenantId, 'supplier_payments', (items) => {
-        setSupplierPayments([...items].sort((a, b) => b.date.localeCompare(a.date)));
-      }, onErr),
       subscribeFirestoreCollection<SalesTarget>(tenantId, 'targets', setTargets, onErr),
       subscribeFirestoreCollection<FieldVisit>(tenantId, 'visits', setVisits, onErr),
       subscribeFirestoreCollection<DeliveryAssignment>(tenantId, 'deliveries', setDeliveries, onErr),
@@ -284,6 +275,52 @@ export function useTenantData(
       subscribePlatformConfig(setPlatformConfig, onErr),
       subscribeCurrentTenantOrg(tenantId, setCurrentTenantOrg, onErr)
     ];
+
+    if (!isRetailerRole) {
+      unsubs.push(
+        subscribeFirestoreCollection<Retailer>(tenantId, 'retailers', setRetailers, onErr),
+        subscribeFirestoreCollection<SalesOrder>(tenantId, 'sales_orders', (items) => {
+          setSalesOrders([...items].sort((a, b) => b.orderDate.localeCompare(a.orderDate)));
+        }, onErr),
+        subscribeFirestoreCollectionLimited<GSTInvoice>(tenantId, 'invoices', 'invoiceDate', recordLimit, setInvoices, onErr)
+      );
+    } else if (user.retailerId) {
+      unsubs.push(
+        subscribeFirestoreDoc<Retailer>(tenantId, 'retailers', user.retailerId, (r) => {
+          setRetailers(r ? [r] : []);
+        }, onErr)
+      );
+    }
+
+    if (canReadPrincipals) {
+      unsubs.push(subscribeFirestoreCollection<PrincipalCompany>(tenantId, 'principals', setPrincipals, onErr));
+    }
+
+    if (canReadClaims) {
+      unsubs.push(subscribeFirestoreCollection<PrincipalClaim>(tenantId, 'principal_claims', setClaims, onErr));
+    }
+
+    if (canReadProcurementAndPrincipals) {
+      unsubs.push(
+        subscribeFirestoreCollection<PurchaseOrder>(tenantId, 'purchase_orders', (items) => {
+          setPurchaseOrders([...items].sort((a, b) => b.orderDate.localeCompare(a.orderDate)));
+        }, onErr),
+        subscribeFirestoreCollection<PurchaseInvoice>(tenantId, 'purchase_invoices', (items) => {
+          setPurchaseInvoices([...items].sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate)));
+        }, onErr),
+        subscribeFirestoreCollection<DebitNote>(tenantId, 'debit_notes', (items) => {
+          setDebitNotes([...items].sort((a, b) => b.date.localeCompare(a.date)));
+        }, onErr)
+      );
+    }
+
+    if (canReadAuditAndBooks) {
+      unsubs.push(
+        subscribeFirestoreCollection<SupplierPayment>(tenantId, 'supplier_payments', (items) => {
+          setSupplierPayments([...items].sort((a, b) => b.date.localeCompare(a.date)));
+        }, onErr)
+      );
+    }
 
     if (canReadExpenses) {
       unsubs.push(
@@ -346,7 +383,7 @@ export function useTenantData(
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_claims`, claims); }, [user, liveCloud, tenantId, claims]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_principal_auth_requests`, principalAuthRequests); }, [user, liveCloud, tenantId, principalAuthRequests]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_audit_logs`, auditLogs); }, [user, liveCloud, tenantId, auditLogs]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_organisations`, organisations); }, [user, liveCloud, tenantId, organisations]);
+  useEffect(() => { if (user && !liveCloud && isSuperAdmin && organisations.length > 0) saveLocalState(`${tenantId}_organisations`, organisations); }, [user, liveCloud, isSuperAdmin, tenantId, organisations]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_license_keys`, licenseKeys); }, [user, liveCloud, tenantId, licenseKeys]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_saas_invoices`, saasBillingInvoices); }, [user, liveCloud, tenantId, saasBillingInvoices]);
   useEffect(() => { if (user && !liveCloud) saveLocalState('platform_commercial_config', platformConfig); }, [user, liveCloud, platformConfig]);

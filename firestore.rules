@@ -285,13 +285,13 @@ service cloud.firestore {
       }
 
       match /principals/{principalId} {
-        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager', 'sales_manager', 'principal_admin']) || isSaasSuperAdmin();
         allow write: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']);
       }
 
       // Separated Principal Claims Workflow: Submitter vs Verifier/Approver; immutable after SETTLED
       match /principal_claims/{claimId} {
-        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow read: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'principal_admin']) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
           && request.resource.data.status == 'SUBMITTED'
           && request.resource.data.amount > 0;
@@ -308,7 +308,9 @@ service cloud.firestore {
       }
 
       match /retailers/{retailerId} {
-        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep', 'delivery_exec'])
+          || (hasRole(tenantId, ['retailer']) && memberData(tenantId).retailerId == retailerId);
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'sales_rep']);
         allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
           || (
@@ -364,13 +366,13 @@ service cloud.firestore {
       }
 
       match /purchase_orders/{poId} {
-        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager', 'sales_manager']) || isSaasSuperAdmin();
         allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'accountant']);
         allow delete: if false;
       }
 
       match /purchase_invoices/{billId} {
-        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager', 'sales_manager']) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager'])
           && request.resource.data.grandTotal >= 0;
         allow update: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
@@ -381,30 +383,36 @@ service cloud.firestore {
       }
 
       match /debit_notes/{noteId} {
-        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager', 'sales_manager']) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager'])
           && request.resource.data.totalDebit > 0;
         allow update, delete: if false;
       }
 
       match /supplier_payments/{paymentId} {
-        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
           && request.resource.data.amount > 0;
         allow update, delete: if false;
       }
 
       match /sales_orders/{orderId} {
-        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep', 'retailer'])
-          && request.resource.data.status == 'DRAFT';
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep'])
+          || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId);
+        allow create: if request.resource.data.status == 'DRAFT' && (
+          hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep'])
+          || (hasActiveRole(tenantId, ['retailer']) && request.resource.data.retailerId == memberData(tenantId).retailerId)
+        );
         allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']);
         allow delete: if false;
       }
 
       // Posted GST Invoices: tax/line/total fields strictly IMMUTABLE; allowlist payment settlement & controlled cancellation
       match /invoices/{invoiceId} {
-        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep', 'delivery_exec'])
+          || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId);
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
           && request.resource.data.grandTotal >= 0
           && request.resource.data.invoiceNumber is string;
@@ -504,7 +512,12 @@ service cloud.firestore {
 
       // Deliveries: Delivery Exec can ONLY update POD fields on assigned deliveries (cannot alter invoiceAmount/invoiceNumber)
       match /deliveries/{deliveryId} {
-        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep'])
+          || (
+            hasRole(tenantId, ['delivery_exec'])
+            && (!('assignedUid' in resource.data) || resource.data.assignedUid == '' || resource.data.assignedUid == request.auth.uid)
+          );
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'warehouse_manager']);
         allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'warehouse_manager'])
           || (

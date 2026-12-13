@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { BookOpen, Search, ArrowUpRight, Tag } from 'lucide-react';
-import { AppTabId, filterHelpArticles, HELP_ARTICLES } from '../lib/helpIndex';
+import { AppTabId, filterHelpArticles } from '../lib/helpIndex';
 
 interface Props {
   initialArticleId?: string | null;
+  isSuperAdmin?: boolean;
+  allowedTabs?: Set<AppTabId>;
   onGoToTab: (tab: AppTabId) => void;
 }
 
-const CATEGORIES = [
+const ALL_CATEGORIES = [
   'ALL',
   'Getting Started',
   'Inventory & FEFO',
@@ -18,12 +20,24 @@ const CATEGORIES = [
   'SaaS & Security'
 ] as const;
 
-export const HelpCenterPanel: React.FC<Props> = ({ initialArticleId, onGoToTab }) => {
+export const HelpCenterPanel: React.FC<Props> = ({
+  initialArticleId,
+  isSuperAdmin = false,
+  allowedTabs,
+  onGoToTab
+}) => {
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
-  const [expandedId, setExpandedId] = useState<string | null>(initialArticleId ?? HELP_ARTICLES[0].id);
 
-  const articles = filterHelpArticles(query, selectedCategory);
+  const visibleBase = filterHelpArticles('', 'ALL', { isSuperAdmin, allowedTabs });
+  const articles = filterHelpArticles(query, selectedCategory, { isSuperAdmin, allowedTabs });
+  const [expandedId, setExpandedId] = useState<string | null>(
+    initialArticleId ?? visibleBase[0]?.id ?? null
+  );
+
+  const visibleCategories = ALL_CATEGORIES.filter(
+    (cat) => cat === 'ALL' || visibleBase.some((a) => a.category === cat)
+  );
 
   return (
     <div className="space-y-6">
@@ -34,12 +48,12 @@ export const HelpCenterPanel: React.FC<Props> = ({ initialArticleId, onGoToTab }
             <div>
               <h2 className="font-semibold text-slate-900">Indexed Help Center</h2>
               <p className="text-xs text-slate-500">
-                Search step-by-step guides across all DistributionFlow-ERP modules
+                Search step-by-step guides for your authorized DistributionFlow-ERP modules
               </p>
             </div>
           </div>
           <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-            {articles.length} / {HELP_ARTICLES.length} Guides
+            {articles.length} / {visibleBase.length} Guides
           </span>
         </div>
 
@@ -55,7 +69,7 @@ export const HelpCenterPanel: React.FC<Props> = ({ initialArticleId, onGoToTab }
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {CATEGORIES.map((cat) => (
+          {visibleCategories.map((cat) => (
             <button
               key={cat}
               onClick={() => setSelectedCategory(cat)}
@@ -74,6 +88,7 @@ export const HelpCenterPanel: React.FC<Props> = ({ initialArticleId, onGoToTab }
       <div className="space-y-3">
         {articles.map((article) => {
           const isOpen = expandedId === article.id;
+          const canJump = !allowedTabs || allowedTabs.has(article.relatedTab);
           return (
             <div key={article.id} className="rounded-2xl bg-white p-5 shadow-sm">
               <button
@@ -111,12 +126,14 @@ export const HelpCenterPanel: React.FC<Props> = ({ initialArticleId, onGoToTab }
                         </span>
                       ))}
                     </div>
-                    <button
-                      onClick={() => onGoToTab(article.relatedTab)}
-                      className="flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-                    >
-                      Open Module <ArrowUpRight className="h-3.5 w-3.5" />
-                    </button>
+                    {canJump && (
+                      <button
+                        onClick={() => onGoToTab(article.relatedTab)}
+                        className="flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                      >
+                        Open Module <ArrowUpRight className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

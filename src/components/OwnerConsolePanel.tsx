@@ -343,8 +343,8 @@ export const OwnerConsolePanel: React.FC<Props> = ({
               </p>
             </div>
           </div>
-          <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-300">
-            Spark Free-Tier Load: {metrics.sparkCapacityUsedPercent}% ({metrics.activePaidTenants + metrics.trialTenants}/15 Pilot Tenants)
+          <span className="max-w-full rounded-xl bg-emerald-500/20 px-3 py-1.5 text-[11px] font-semibold text-emerald-300 break-words">
+            Parent Company Exclusive • Spark Load: {metrics.sparkCapacityUsedPercent}% ({metrics.activePaidTenants + metrics.trialTenants}/15 Pilot Tenants)
           </span>
         </div>
 

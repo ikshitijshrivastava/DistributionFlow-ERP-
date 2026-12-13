@@ -17,6 +17,7 @@ import { allocateStockFEFO } from '../lib/fefoEngine';
 import { checkRetailerCreditLimit } from '../lib/orderToCashEngine';
 import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
+import { filterRetailersForUser, filterSalesOrdersForUser } from '../lib/phase16Engine';
 import { NumericInput } from './NumericInput';
 
 interface OrderCartRow {
@@ -65,7 +66,12 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
   const [cart, setCart] = useState<OrderCartRow[]>([]);
   const [convertingId, setConvertingId] = useState<string | null>(null);
 
-  const selectedRetailer = retailers.find((r) => r.id === (retailerId || retailers[0]?.id)) ?? retailers[0];
+  const isRetailerRole = user.role === 'retailer';
+  const visibleRetailers = filterRetailersForUser(retailers, user);
+  const selectedRetailer = isRetailerRole
+    ? visibleRetailers[0]
+    : visibleRetailers.find((r) => r.id === (retailerId || visibleRetailers[0]?.id)) ?? visibleRetailers[0];
+  const visibleOrders = filterSalesOrdersForUser(salesOrders, user, selectedRetailer?.id);
   const sellerStateCode = companySettings.stateCode || sellerBranch.stateCode || '29';
   const canCreateOrder = hasPermission(user, 'create_sales_order');
   const canApproveAndBill = hasPermission(user, 'generate_gst_invoice');
@@ -247,17 +253,23 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
         <div className="space-y-3 text-xs">
           <div>
             <label className="mb-1 block font-medium text-slate-600">Retailer</label>
-            <select
-              value={selectedRetailer.id}
-              onChange={(e) => setRetailerId(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2"
-            >
-              {retailers.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name} (Due: {formatINR(r.outstandingBalance)} / Limit: {formatINR(r.creditLimit)})
-                </option>
-              ))}
-            </select>
+            {isRetailerRole ? (
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 px-3 py-2 font-semibold text-indigo-900">
+                {selectedRetailer.name} (My Account • Due: {formatINR(selectedRetailer.outstandingBalance)})
+              </div>
+            ) : (
+              <select
+                value={selectedRetailer.id}
+                onChange={(e) => setRetailerId(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2"
+              >
+                {visibleRetailers.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name} (Due: {formatINR(r.outstandingBalance)} / Limit: {formatINR(r.creditLimit)})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div className="grid grid-cols-12 gap-2">
@@ -340,17 +352,17 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
       {/* Right 3 cols: Order Approval & Invoice Conversion Queue */}
       <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3 lg:col-span-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold text-slate-900">Sales Order Approval &amp; Conversion Queue ({salesOrders.length})</h2>
+          <h2 className="font-semibold text-slate-900">{isRetailerRole ? `My B2B Orders (${visibleOrders.length})` : `Sales Order Approval & Conversion Queue (${visibleOrders.length})`}</h2>
           <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-            {salesOrders.filter((o) => o.status === 'DRAFT' || o.status === 'APPROVED').length} Actionable
+            {visibleOrders.filter((o) => o.status === 'DRAFT' || o.status === 'APPROVED').length} Actionable
           </span>
         </div>
 
-        {salesOrders.length === 0 ? (
+        {visibleOrders.length === 0 ? (
           <p className="text-xs text-slate-500">No B2B sales orders submitted yet.</p>
         ) : (
           <div className="space-y-3">
-            {salesOrders.map((order) => {
+            {visibleOrders.map((order) => {
               const ret = retailers.find((r) => r.id === order.retailerId);
               return (
                 <div key={order.id} className="rounded-xl border border-slate-100 p-4 text-xs space-y-2">

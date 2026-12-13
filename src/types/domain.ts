@@ -16,6 +16,7 @@ export interface UserProfile {
   tenantId: string;
   branchIds: string[];
   territoryIds: string[];
+  retailerId?: string;
   active: boolean;
 }
 

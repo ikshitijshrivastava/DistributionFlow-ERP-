@@ -1,11 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  LayoutDashboard, Building2, Package, ShieldCheck, LogOut,
-  ScanBarcode, AlertTriangle, Plus, ArrowRightLeft,
-  FileText, ShoppingCart, IndianRupee, MapPin, Truck,
-  Building, BarChart3, Database, Crown, Search, HelpCircle,
-  Menu, X, Phone, MessageCircle, Edit3, Cloud, HardDrive,
-  Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Sparkles, Percent, BookText, Upload, ClipboardCheck, Wallet, Landmark, Bell, Scale, ShieldAlert, Megaphone, BookOpen, WifiOff
+  LayoutDashboard, Building2, Package, ShieldCheck, LogOut, AlertTriangle, FileText, ShoppingCart, IndianRupee, MapPin, Truck, Building, BarChart3, Database, Crown, Search, HelpCircle, Menu, X, Phone, Cloud, HardDrive, Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Percent, BookText, ClipboardCheck, Wallet, Landmark, Bell, Scale, ShieldAlert, Megaphone, BookOpen, WifiOff
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
@@ -44,7 +39,7 @@ import {
   UserRole
 } from './types/domain';
 import { DEMO_DISTRIBUTOR_SNAPSHOTS } from './data/demoData';
-import { formatINR, getIndianFinancialYear, normalizeIndianPhoneForLinks } from './lib/indianFormat';
+import { formatINR, getIndianFinancialYear } from './lib/indianFormat';
 import { getNearExpiryBatches, getReorderSuggestions } from './lib/fefoEngine';
 import { applyPaymentToInvoices, calculateAgeingBuckets } from './lib/orderToCashEngine';
 import {
@@ -71,7 +66,10 @@ import { LoginScreen } from './components/LoginScreen';
 import { SfaDeliveryPanel } from './components/SfaDeliveryPanel';
 import { PrincipalBiPanel } from './components/PrincipalBiPanel';
 import { ErpIntegrationPanel } from './components/ErpIntegrationPanel';
-import { SaasSuperAdminPanel } from './components/SaasSuperAdminPanel';
+import { TenantBackupPanel } from './components/TenantBackupPanel';
+import { DashboardPanel } from './components/DashboardPanel';
+import { InventoryPanel } from './components/InventoryPanel';
+import { MastersPanel } from './components/MastersPanel';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { HelpCenterPanel } from './components/HelpCenterPanel';
 import { GstBillingPanel } from './components/GstBillingPanel';
@@ -83,7 +81,6 @@ import { PartyLedgerPanel } from './components/PartyLedgerPanel';
 import { BulkImportKind, BulkImportModal } from './components/BulkImportModal';
 import { SalesOrderPortalPanel } from './components/SalesOrderPortalPanel';
 import { SupplierPayablesPanel } from './components/SupplierPayablesPanel';
-import { VisualChartsWidget } from './components/VisualChartsWidget';
 import { computeGstr3bSummary, createPurchaseInvoiceFromPO } from './lib/phase11Engine';
 import { buildOperationalAlerts } from './lib/phase12Engine';
 import { CashbookPnlPanel } from './components/CashbookPnlPanel';
@@ -101,6 +98,10 @@ import {
   restockCancelledInvoiceBatches
 } from './lib/phase15Engine';
 import {
+  buildLiveDistributorSnapshots,
+  filterAlertsForUser
+} from './lib/phase16Engine';
+import {
   computeExtendedExpiry,
   evaluateTenantAccess,
   getEffectivePlans,
@@ -114,7 +115,7 @@ interface SidebarGroup {
 }
 
 export default function App() {
-  const { user, loading, demoMode, isSuperAdmin, companyName, switchDemoRole, logout } = useAuth();
+  const { user, loading, demoMode, demoVendorMode, isSuperAdmin, companyName, switchDemoRole, toggleDemoVendorMode, logout } = useAuth();
   const {
     branches, setBranches,
     principals, setPrincipals,
@@ -225,6 +226,12 @@ export default function App() {
     }
   }, [user, activeTab, isSuperAdmin]);
 
+  useEffect(() => {
+    if (demoMode && demoVendorMode) {
+      setActiveTab('ownerConsole');
+    }
+  }, [demoMode, demoVendorMode]);
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-300">
@@ -271,7 +278,7 @@ export default function App() {
   const gstr3b = computeGstr3bSummary(invoices, creditNotes, purchaseInvoices, debitNotes);
   const totalBilled = invoices.reduce((s, i) => s + i.grandTotal, 0);
   const totalCollected = payments.reduce((s, p) => s + p.amount, 0);
-  const operationalAlerts = buildOperationalAlerts({
+  const rawOperationalAlerts = buildOperationalAlerts({
     batches,
     products,
     retailers,
@@ -369,6 +376,24 @@ export default function App() {
   const allowedTabsSet = new Set<AppTabId>(
     sidebarGroups.flatMap((g) => g.items.map(([id]) => id))
   );
+
+  // Zero-leak Smart Alerts: every role sees ONLY alerts for their authorized screens
+  const operationalAlerts = filterAlertsForUser(rawOperationalAlerts, allowedTabsSet);
+
+  // Live Principal Network Snapshots (no static demo snapshots in live accounts)
+  const livePrincipalSnapshots = demoMode
+    ? DEMO_DISTRIBUTOR_SNAPSHOTS
+    : buildLiveDistributorSnapshots({
+        tenantId: user.tenantId,
+        companyName: activeCompanyTitle,
+        city: companySettings.city || sellerBranch.city,
+        principals,
+        purchaseInvoices,
+        salesInvoices: invoices,
+        batches,
+        retailers,
+        claims
+      });
 
   // Handlers
   const handleAllocateInvoiceNumber = async () => {
@@ -659,6 +684,13 @@ export default function App() {
         `Transferred ${Math.abs(outMov.quantityDelta)} units from ${outMov.warehouseId} to ${outMov.targetWarehouseId}`
       );
     }
+  };
+
+  const handleQuickCollect = (retailerId: string, balanceDue: number) => {
+    setPayRetailerId(retailerId);
+    setPayAmount(Math.max(1, Math.round(balanceDue)));
+    setActiveTab('collections');
+    setStatusBanner(`Pre-filled collection form (${formatINR(balanceDue)} due). Enter UTR/Ref and confirm.`);
   };
 
   const handleSaveBranch = (b: BranchWarehouse) => {
@@ -1109,7 +1141,7 @@ export default function App() {
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v15.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v16.0</p>
             </div>
           )}
           <button
@@ -1250,20 +1282,40 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Role Switcher STRICTLY hidden in real Firebase accounts (Demo Mode only) */}
+                {/* Demo Preview Controls STRICTLY hidden in real Firebase accounts */}
                 {demoMode && (
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Demo Role Preview</label>
-                    <select
-                      aria-label="Switch Demo Role"
-                      value={user.role}
-                      onChange={(e) => switchDemoRole(e.target.value as UserRole)}
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium"
+                  <div className="space-y-2 border-b border-slate-100 pb-2.5">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                        Distributor Role Preview (Customer View)
+                      </label>
+                      <select
+                        aria-label="Switch Demo Role"
+                        value={user.role}
+                        onChange={(e) => switchDemoRole(e.target.value as UserRole)}
+                        className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium"
+                      >
+                        {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
+                          <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toggleDemoVendorMode(!demoVendorMode);
+                        setProfileMenuOpen(false);
+                      }}
+                      className={`w-full rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                        demoVendorMode
+                          ? 'bg-slate-900 text-white hover:bg-slate-800'
+                          : 'border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                      }`}
                     >
-                      {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
-                        <option key={r} value={r}>{ROLE_LABELS[r]}</option>
-                      ))}
-                    </select>
+                      {demoVendorMode
+                        ? 'Exit Parent Company Console → Distributor View'
+                        : 'Preview Parent Company (Vendor) Console'}
+                    </button>
                   </div>
                 )}
 
@@ -1444,94 +1496,27 @@ export default function App() {
           )}
 
           {activeTab === 'dashboard' && (
-            <div className="space-y-6">
-              {/* Clean New-Account Onboarding Banner (Only shown when real account has empty masters) */}
-              {!demoMode && retailers.length === 0 && products.length === 0 && (
-                <div className="rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-white p-5 shadow-sm space-y-3">
-                  <div className="flex items-center gap-2 text-indigo-800 font-bold text-sm">
-                    <Sparkles className="h-5 w-5 text-indigo-600" />
-                    Welcome to Your Clean Production Workspace!
-                  </div>
-                  <p className="text-xs text-slate-600">
-                    No fake demo records were mixed into your books. Configure your <strong>Company &amp; GST Settings</strong>, add your real Retailers &amp; SKUs in <strong>Masters</strong>, or load optional starter sample data to test drive.
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      onClick={() => setActiveTab('settings')}
-                      className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-                    >
-                      1. Set Company GSTIN &amp; UPI
-                    </button>
-                    <button
-                      onClick={() => setActiveTab('masters')}
-                      className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-                    >
-                      2. Add Retailers &amp; Products
-                    </button>
-                    <button
-                      onClick={() =>
-                        void loadSampleStarterData().then(() =>
-                          setStatusBanner('Loaded optional sample starter data into your workspace.')
-                        )
-                      }
-                      className="rounded-xl border border-indigo-200 bg-white px-4 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
-                    >
-                      Load Sample Starter Data
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-                <div className="rounded-2xl bg-white p-4 shadow-sm">
-                  <p className="text-xs text-slate-500">Total Receivables</p>
-                  <p className="mt-1 text-xl font-bold text-slate-900">{formatINR(ageing.totalOutstanding)}</p>
-                </div>
-                <div className="rounded-2xl bg-white p-4 shadow-sm">
-                  <p className="text-xs text-slate-500">GST Invoices / CNs</p>
-                  <p className="mt-1 text-xl font-bold text-slate-900">{invoices.length} / {creditNotes.length}</p>
-                </div>
-                <div className="rounded-2xl bg-amber-50 p-4 shadow-sm">
-                  <p className="text-xs text-amber-700">Near-Expiry (60d)</p>
-                  <p className="mt-1 text-xl font-bold text-amber-800">{nearExpiry.length}</p>
-                </div>
-                <div className="rounded-2xl bg-rose-50 p-4 shadow-sm">
-                  <p className="text-xs text-rose-700">Reorder Alerts</p>
-                  <p className="mt-1 text-xl font-bold text-rose-800">{reorderList.length}</p>
-                </div>
-              </div>
-
-              <VisualChartsWidget
-                ageing={ageing}
-                gstr3b={gstr3b}
-                totalBilled={totalBilled}
-                totalCollected={totalCollected}
-              />
-
-              {reorderList.length > 0 && (
-                <div className="rounded-2xl border border-rose-200 bg-white p-5">
-                  <h2 className="mb-3 flex items-center gap-2 font-semibold text-rose-700">
-                    <AlertTriangle className="h-4 w-4" /> Automated Replenishment Suggestions
-                  </h2>
-                  <div className="space-y-2">
-                    {reorderList.map((r) => (
-                      <div key={r.sku.id} className="flex items-center justify-between rounded-xl bg-rose-50/60 px-4 py-3 text-sm">
-                        <div>
-                          <p className="font-medium text-slate-900">{r.sku.name}</p>
-                          <p className="text-xs text-slate-500">Current Stock: {r.currentStock} • Reorder Level: {r.reorderLevel}</p>
-                        </div>
-                        <button
-                          onClick={() => setCrudModal('po')}
-                          className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
-                        >
-                          Order +{r.suggestedOrderQty} {r.sku.uom}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+            <DashboardPanel
+              user={user}
+              demoMode={demoMode}
+              retailers={retailers}
+              products={products}
+              batches={batches}
+              purchaseOrders={purchaseOrders}
+              invoices={invoices}
+              creditNotes={creditNotes}
+              visits={visits}
+              targets={targets}
+              nearExpiry={nearExpiry}
+              reorderList={reorderList}
+              ageing={ageing}
+              gstr3b={gstr3b}
+              totalBilled={totalBilled}
+              totalCollected={totalCollected}
+              onGoToTab={(tab) => setActiveTab(tab)}
+              onLoadSampleData={loadSampleStarterData}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
           )}
 
           {activeTab === 'orders' && (
@@ -1595,6 +1580,7 @@ export default function App() {
               onCreateInvoice={handleCreateInvoice}
               onCreateCreditNote={handleCreateCreditNote}
               onCancelInvoice={handleCancelInvoice}
+              onQuickCollect={handleQuickCollect}
               onNotify={(msg) => setStatusBanner(msg)}
             />
           )}
@@ -1639,7 +1625,7 @@ export default function App() {
               mode={activeTab}
               user={user}
               principals={principals}
-              snapshots={DEMO_DISTRIBUTOR_SNAPSHOTS}
+              snapshots={livePrincipalSnapshots}
               claims={claims}
               setClaims={setClaims}
               authRequests={principalAuthRequests}
@@ -1655,10 +1641,13 @@ export default function App() {
           )}
 
           {activeTab === 'saas' && (
-            <SaasSuperAdminPanel
+            <TenantBackupPanel
               user={user}
-              organisations={organisations}
-              setOrganisations={setOrganisations}
+              companyName={activeCompanyTitle}
+              currentTenantOrg={currentTenantOrg}
+              usage={liveTenantUsage}
+              access={tenantAccess}
+              platformConfig={platformConfig}
               backupCollections={{
                 companySettings: [companySettings],
                 branches,
@@ -1686,6 +1675,7 @@ export default function App() {
                 claims,
                 auditLogs
               }}
+              onRedeemKey={handleRedeemLicenseKey}
               onRestoreBackup={restoreFromBackupData}
               onAudit={pushAudit}
               onNotify={(msg) => setStatusBanner(msg)}
@@ -1821,259 +1811,44 @@ export default function App() {
           )}
 
           {activeTab === 'inventory' && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search SKU, HSN, or Barcode..."
-                  className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm"
-                />
-                <button
-                  onClick={() => setShowScanner(true)}
-                  className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white"
-                >
-                  <ScanBarcode className="h-4 w-4" /> Scan Barcode
-                </button>
-                {hasPermission(user, 'manage_products') && (
-                  <button
-                    onClick={() => { setEditingProduct(null); setCrudModal('product'); }}
-                    className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white"
-                  >
-                    <Plus className="h-4 w-4" /> Add Product SKU
-                  </button>
-                )}
-                {hasPermission(user, 'adjust_stock') && (
-                  <button
-                    onClick={() => setBulkImportKind('batches')}
-                    className="flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-                  >
-                    <Upload className="h-4 w-4" /> Bulk CSV Import
-                  </button>
-                )}
-              </div>
-
-              <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
-                <h2 className="font-semibold text-slate-900">Batch &amp; Expiry Ledger (FEFO Ready)</h2>
-                {batches.length === 0 ? (
-                  <p className="text-xs text-slate-500">No inventory batches yet. Create a Purchase Order and receive a GRN to add tracked stock.</p>
-                ) : (
-                  batches
-                    .filter((b) => {
-                      const sku = products.find((p) => p.id === b.skuId);
-                      if (!searchQuery.trim()) return true;
-                      const q = searchQuery.toLowerCase();
-                      return sku?.name.toLowerCase().includes(q) || sku?.barcode.includes(q) || b.batchNumber.toLowerCase().includes(q);
-                    })
-                    .map((b) => {
-                      const sku = products.find((p) => p.id === b.skuId);
-                      return (
-                        <div key={b.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-3">
-                          <div>
-                            <p className="font-medium text-slate-900">{sku?.name ?? b.skuId}</p>
-                            <p className="text-xs text-slate-500">Batch: <span className="font-mono">{b.batchNumber}</span> • Exp: {b.expiryDate} • HSN: {sku?.hsnCode}</p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="rounded-lg bg-emerald-50 px-3 py-1 text-sm font-bold text-emerald-700">{b.qtyAvailable} {sku?.uom}</span>
-                            {hasPermission(user, 'adjust_stock') && (
-                              <>
-                                <button onClick={() => handleStockAdjustment(b.id, 10, 'Manual Receipt')} className="rounded-lg bg-indigo-50 p-2 text-indigo-700" title="Add +10"><Plus className="h-4 w-4" /></button>
-                                <button onClick={() => handleStockAdjustment(b.id, -5, 'Damage Write-off')} className="rounded-lg bg-rose-50 p-2 text-rose-700" title="Deduct -5"><ArrowRightLeft className="h-4 w-4" /></button>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })
-                )}
-              </div>
-            </div>
+            <InventoryPanel
+              user={user}
+              branches={branches}
+              products={products}
+              batches={batches}
+              searchQuery={searchQuery}
+              setSearchQuery={setSearchQuery}
+              onOpenScanner={() => setShowScanner(true)}
+              onOpenAddSku={() => { setEditingProduct(null); setCrudModal('product'); }}
+              onOpenBulkImportBatches={() => setBulkImportKind('batches')}
+              onStockAdjustment={handleStockAdjustment}
+            />
           )}
 
           {activeTab === 'masters' && (
-            <div className="space-y-6">
-              {(hasPermission(user, 'manage_retailers') || hasPermission(user, 'manage_products')) && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs">
-                  <div>
-                    <p className="font-bold text-indigo-900">Migrating from Tally or Excel?</p>
-                    <p className="text-indigo-700">Bulk import Retailers, Product SKUs, or Opening FEFO Stock Batches using validated CSV templates.</p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      onClick={() => setBulkImportKind('retailers')}
-                      className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-semibold text-white hover:bg-indigo-700"
-                    >
-                      <Upload className="h-3.5 w-3.5" /> Bulk Import Retailers CSV
-                    </button>
-                    <button
-                      onClick={() => setBulkImportKind('products')}
-                      className="flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 font-semibold text-indigo-700 shadow-sm hover:bg-indigo-50"
-                    >
-                      <Upload className="h-3.5 w-3.5" /> Bulk Import SKUs CSV
-                    </button>
-                  </div>
-                </div>
-              )}
-              <div className="grid gap-6 md:grid-cols-2">
-                <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h2 className="font-semibold text-slate-900">Branches &amp; Warehouses ({branches.length})</h2>
-                    {hasPermission(user, 'manage_branches') && (
-                      <button
-                        onClick={() => { setEditingBranch(null); setCrudModal('branch'); }}
-                        className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
-                      >
-                        <Plus className="h-3.5 w-3.5" /> Add Branch
-                      </button>
-                    )}
-                  </div>
-                  {branches.map((b) => (
-                    <div key={b.id} className="flex items-center justify-between rounded-xl border border-slate-100 p-3 text-sm">
-                      <div>
-                        <p className="font-medium">{b.name} ({b.code})</p>
-                        <p className="text-xs text-slate-500">{b.city} • State {b.stateCode} {b.gstin ? `• ${b.gstin}` : ''}</p>
-                      </div>
-                      {hasPermission(user, 'manage_branches') && (
-                        <button
-                          onClick={() => { setEditingBranch(b); setCrudModal('branch'); }}
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-                          title="Edit Branch"
-                        >
-                          <Edit3 className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h2 className="font-semibold text-slate-900">Retailers &amp; Credit ({retailers.length})</h2>
-                    {hasPermission(user, 'manage_retailers') && (
-                      <button
-                        onClick={() => { setEditingRetailer(null); setCrudModal('retailer'); }}
-                        className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
-                      >
-                        <Plus className="h-3.5 w-3.5" /> Add Retailer
-                      </button>
-                    )}
-                  </div>
-                  {retailers.length === 0 ? (
-                    <p className="text-xs text-slate-500">No retailers added yet.</p>
-                  ) : (
-                    retailers.map((r) => {
-                      const waPhone = normalizeIndianPhoneForLinks(r.phone);
-                      return (
-                        <div key={r.id} className="rounded-xl border border-slate-100 p-3 text-sm space-y-1.5">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <p className="font-medium text-slate-900">{r.name}</p>
-                              <p className="text-xs text-slate-500">{r.territory} • {r.city} (State {r.stateCode}) • {r.phone}</p>
-                              <p className="text-xs font-medium text-slate-700">
-                                Due: {formatINR(r.outstandingBalance)} / Limit: {formatINR(r.creditLimit)}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <a href={`tel:+${waPhone}`} className="rounded-lg bg-slate-100 p-1.5 text-slate-700 hover:bg-slate-200" title="Call Retailer">
-                                <Phone className="h-3.5 w-3.5" />
-                              </a>
-                              <a href={`https://wa.me/${waPhone}`} target="_blank" rel="noreferrer" className="rounded-lg bg-emerald-50 p-1.5 text-emerald-700 hover:bg-emerald-100" title="WhatsApp Retailer">
-                                <MessageCircle className="h-3.5 w-3.5" />
-                              </a>
-                              {hasPermission(user, 'manage_retailers') && (
-                                <button onClick={() => { setEditingRetailer(r); setCrudModal('retailer'); }} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Edit Retailer">
-                                  <Edit3 className="h-3.5 w-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-
-              <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-semibold text-slate-900">Principal Companies &amp; Suppliers ({principals.length})</h2>
-                  {hasPermission(user, 'manage_principals') && (
-                    <button
-                      onClick={() => { setEditingPrincipal(null); setCrudModal('principal'); }}
-                      className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
-                    >
-                      <Plus className="h-3.5 w-3.5" /> Add Principal
-                    </button>
-                  )}
-                </div>
-                {principals.length === 0 ? (
-                  <p className="text-xs text-slate-500">No principal suppliers added yet.</p>
-                ) : (
-                  <div className="grid gap-3 md:grid-cols-2">
-                    {principals.map((pr) => (
-                      <div key={pr.id} className="flex items-center justify-between rounded-xl border border-slate-100 p-3 text-xs">
-                        <div>
-                          <p className="font-semibold text-slate-900">{pr.name}</p>
-                          <p className="text-slate-500">
-                            GSTIN: <span className="font-mono">{pr.gstin}</span> • {pr.contactName} ({pr.phone}) • {pr.paymentTermsDays}d Terms
-                          </p>
-                        </div>
-                        {hasPermission(user, 'manage_principals') && (
-                          <button
-                            onClick={() => { setEditingPrincipal(pr); setCrudModal('principal'); }}
-                            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-                            title="Edit Principal"
-                          >
-                            <Edit3 className="h-4 w-4" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-semibold text-slate-900">Product SKU Master ({products.length})</h2>
-                  {hasPermission(user, 'manage_products') && (
-                    <button
-                      onClick={() => { setEditingProduct(null); setCrudModal('product'); }}
-                      className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
-                    >
-                      <Plus className="h-3.5 w-3.5" /> Add SKU
-                    </button>
-                  )}
-                </div>
-                {products.length === 0 ? (
-                  <p className="text-xs text-slate-500">No product SKUs added yet.</p>
-                ) : (
-                  <div className="grid gap-3 md:grid-cols-2">
-                    {products.map((p) => (
-                      <div key={p.id} className="flex items-center justify-between rounded-xl border border-slate-100 p-3 text-xs">
-                        <div>
-                          <p className="font-semibold text-slate-900">{p.name}</p>
-                          <p className="text-slate-500">
-                            {p.skuCode} • HSN {p.hsnCode} • {p.gstRate}% GST • Sell: {formatINR(p.sellingPrice)}
-                          </p>
-                        </div>
-                        {hasPermission(user, 'manage_products') && (
-                          <button onClick={() => { setEditingProduct(p); setCrudModal('product'); }} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Edit SKU">
-                            <Edit3 className="h-4 w-4" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+            <MastersPanel
+              user={user}
+              branches={branches}
+              retailers={retailers}
+              principals={principals}
+              products={products}
+              onOpenBulkImport={(kind) => setBulkImportKind(kind)}
+              onAddBranch={() => { setEditingBranch(null); setCrudModal('branch'); }}
+              onEditBranch={(b) => { setEditingBranch(b); setCrudModal('branch'); }}
+              onAddRetailer={() => { setEditingRetailer(null); setCrudModal('retailer'); }}
+              onEditRetailer={(r) => { setEditingRetailer(r); setCrudModal('retailer'); }}
+              onAddPrincipal={() => { setEditingPrincipal(null); setCrudModal('principal'); }}
+              onEditPrincipal={(pr) => { setEditingPrincipal(pr); setCrudModal('principal'); }}
+              onAddProduct={() => { setEditingProduct(null); setCrudModal('product'); }}
+              onEditProduct={(p) => { setEditingProduct(p); setCrudModal('product'); }}
+            />
           )}
 
           {activeTab === 'help' && (
             <HelpCenterPanel
               initialArticleId={activeHelpId}
+              isSuperAdmin={isSuperAdmin}
+              allowedTabs={allowedTabsSet}
               onGoToTab={(tab) => setActiveTab(tab)}
             />
           )}

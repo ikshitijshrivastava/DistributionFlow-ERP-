@@ -20,6 +20,7 @@ interface AuthContextValue {
   user: UserProfile | null;
   loading: boolean;
   demoMode: boolean;
+  demoVendorMode: boolean;
   firebaseReady: boolean;
   isSuperAdmin: boolean;
   authError: string | null;
@@ -35,7 +36,9 @@ interface AuthContextValue {
   ) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   loginDemo: (role?: UserRole) => void;
+  loginVendorDemo: () => void;
   switchDemoRole: (role: UserRole) => void;
+  toggleDemoVendorMode: (enabled: boolean) => void;
   logout: () => Promise<void>;
 }
 
@@ -45,6 +48,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(isFirebaseConfigured);
   const [demoMode, setDemoMode] = useState<boolean>(false);
+  const [demoVendorMode, setDemoVendorMode] = useState<boolean>(false);
   const [cloudSuperAdmin, setCloudSuperAdmin] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState<string>('Sharma Distributors (BLR)');
@@ -62,6 +66,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       if (fbUser) {
         setDemoMode(false);
+        setDemoVendorMode(false);
         const email = fbUser.email ?? '';
         const name = fbUser.displayName ?? (email.split('@')[0] || 'Distributor User');
 
@@ -149,6 +154,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             inviteCode.trim()
           );
           setDemoMode(false);
+          setDemoVendorMode(false);
           setCloudSuperAdmin(false);
           setUser(joined.profile);
           setCompanyName(joined.companyName);
@@ -178,6 +184,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           );
           const superAdminFlag = await checkIsSaasSuperAdmin(cred.user.uid);
           setDemoMode(false);
+          setDemoVendorMode(false);
           setCloudSuperAdmin(superAdminFlag);
           setUser(provisioned.profile);
           setCompanyName(provisioned.companyName);
@@ -202,16 +209,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await sendPasswordResetEmail(auth, email.trim());
   };
 
+  // Standard Distributor Demo: NEVER grants Parent Company Super-Admin access!
   const loginDemo = (role: UserRole = 'distributor_owner') => {
     setAuthError(null);
     setDemoMode(true);
+    setDemoVendorMode(false);
     setCloudSuperAdmin(false);
     setCompanyName('Sharma Distributors (BLR)');
     setUser({
       uid: `demo-${role}`,
       email: `${role}@sharmadistributors.in`,
-      displayName: 'Anand Sharma',
+      displayName: role === 'retailer' ? 'Sri Venkateshwara Buyer' : 'Anand Sharma',
       role,
+      tenantId: 'tenant-sharma-blr',
+      branchIds: ['br-blr-01', 'br-mys-02'],
+      territoryIds: ['BLR-East', 'BLR-South'],
+      retailerId: role === 'retailer' ? 'ret-01' : undefined,
+      active: true
+    });
+  };
+
+  // Explicit Software Vendor (Parent Company) Demo — strictly separated from distributor roles
+  const loginVendorDemo = () => {
+    setAuthError(null);
+    setDemoMode(true);
+    setDemoVendorMode(true);
+    setCloudSuperAdmin(false);
+    setCompanyName('FlowSoftwares (Parent Platform)');
+    setUser({
+      uid: 'demo-platform-vendor',
+      email: 'founder@distributionflow.in',
+      displayName: 'Platform Owner (Vendor)',
+      role: 'distributor_owner',
       tenantId: 'tenant-sharma-blr',
       branchIds: ['br-blr-01', 'br-mys-02'],
       territoryIds: ['BLR-East', 'BLR-South'],
@@ -221,12 +250,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const switchDemoRole = (role: UserRole) => {
     if (!user || !demoMode) return;
-    setUser({ ...user, role });
+    // Switching to any distributor role automatically exits Parent Company vendor preview!
+    setDemoVendorMode(false);
+    setCompanyName('Sharma Distributors (BLR)');
+    setUser({
+      ...user,
+      uid: `demo-${role}`,
+      email: `${role}@sharmadistributors.in`,
+      displayName: role === 'retailer' ? 'Sri Venkateshwara Buyer' : 'Anand Sharma',
+      role,
+      retailerId: role === 'retailer' ? 'ret-01' : undefined
+    });
+  };
+
+  const toggleDemoVendorMode = (enabled: boolean) => {
+    if (!demoMode) return;
+    if (enabled) {
+      loginVendorDemo();
+    } else {
+      loginDemo('distributor_owner');
+    }
   };
 
   const logout = async () => {
     setAuthError(null);
     setDemoMode(false);
+    setDemoVendorMode(false);
     setCloudSuperAdmin(false);
     if (auth && isFirebaseConfigured) {
       await signOut(auth);
@@ -234,7 +283,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
   };
 
-  const isSuperAdmin = demoMode ? user?.role === 'distributor_owner' : cloudSuperAdmin;
+  // Strict Parent Company isolation: distributor_owner is NEVER treated as Super-Admin
+  const isSuperAdmin = demoMode ? demoVendorMode : cloudSuperAdmin;
 
   return (
     <AuthContext.Provider
@@ -242,6 +292,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         loading,
         demoMode,
+        demoVendorMode,
         firebaseReady: isFirebaseConfigured,
         isSuperAdmin,
         authError,
@@ -251,7 +302,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         registerWithEmail,
         resetPassword,
         loginDemo,
+        loginVendorDemo,
         switchDemoRole,
+        toggleDemoVendorMode,
         logout
       }}
     >

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban } from 'lucide-react';
+import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban, IndianRupee } from 'lucide-react';
 import {
   BranchWarehouse,
   CompanySettings,
@@ -45,6 +45,7 @@ interface Props {
   ) => void;
   onCreateCreditNote: (note: CreditNote, invoice: GSTInvoice) => void;
   onCancelInvoice?: (invoice: GSTInvoice, reason: string) => void;
+  onQuickCollect?: (retailerId: string, balanceDue: number) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -62,6 +63,7 @@ export const GstBillingPanel: React.FC<Props> = ({
   onCreateInvoice,
   onCreateCreditNote,
   onCancelInvoice,
+  onQuickCollect,
   onNotify
 }) => {
   const [selectedRetailerId, setSelectedRetailerId] = useState<string>(retailers[0]?.id ?? '');
@@ -460,6 +462,14 @@ export const GstBillingPanel: React.FC<Props> = ({
                           className="flex items-center justify-center gap-1 rounded-lg bg-amber-50 py-1.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
                         >
                           <RotateCcw className="h-3.5 w-3.5" /> CN
+                        </button>
+                      )}
+                      {onQuickCollect && inv.balanceDue > 0 && inv.status !== 'CANCELLED' && hasPermission(user, 'record_collections') && (
+                        <button
+                          onClick={() => onQuickCollect(inv.retailerId, inv.balanceDue)}
+                          className="col-span-3 flex items-center justify-center gap-1 rounded-lg bg-indigo-50 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                        >
+                          <IndianRupee className="h-3.5 w-3.5" /> Collect Due ({formatINR(inv.balanceDue)})
                         </button>
                       )}
                       {hasPermission(user, 'cancel_gst_invoice') && inv.status === 'UNPAID' && onCancelInvoice && (

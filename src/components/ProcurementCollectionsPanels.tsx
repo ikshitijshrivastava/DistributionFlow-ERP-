@@ -215,27 +215,52 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
-          <h2 className="font-semibold text-slate-900">Receivables Ageing Report</h2>
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="rounded-xl bg-slate-50 p-3">
-              <p className="text-slate-500">0–30 Days</p>
-              <p className="mt-1 text-base font-bold">{formatINR(ageing.bucket0to30)}</p>
-            </div>
-            <div className="rounded-xl bg-amber-50 p-3">
-              <p className="text-amber-700">31–60 Days</p>
-              <p className="mt-1 text-base font-bold text-amber-800">{formatINR(ageing.bucket31to60)}</p>
-            </div>
-            <div className="rounded-xl bg-orange-50 p-3">
-              <p className="text-orange-700">61–90 Days</p>
-              <p className="mt-1 text-base font-bold text-orange-800">{formatINR(ageing.bucket61to90)}</p>
-            </div>
-            <div className="rounded-xl bg-rose-50 p-3">
-              <p className="text-rose-700">90+ Days</p>
-              <p className="mt-1 text-base font-bold text-rose-800">{formatINR(ageing.bucket90Plus)}</p>
+        {canDirectReconcile ? (
+          <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
+            <h2 className="font-semibold text-slate-900">Receivables Ageing Report</h2>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="rounded-xl bg-slate-50 p-3">
+                <p className="text-slate-500">0–30 Days</p>
+                <p className="mt-1 text-base font-bold">{formatINR(ageing.bucket0to30)}</p>
+              </div>
+              <div className="rounded-xl bg-amber-50 p-3">
+                <p className="text-amber-700">31–60 Days</p>
+                <p className="mt-1 text-base font-bold text-amber-800">{formatINR(ageing.bucket31to60)}</p>
+              </div>
+              <div className="rounded-xl bg-orange-50 p-3">
+                <p className="text-orange-700">61–90 Days</p>
+                <p className="mt-1 text-base font-bold text-orange-800">{formatINR(ageing.bucket61to90)}</p>
+              </div>
+              <div className="rounded-xl bg-rose-50 p-3">
+                <p className="text-rose-700">90+ Days</p>
+                <p className="mt-1 text-base font-bold text-rose-800">{formatINR(ageing.bucket90Plus)}</p>
+              </div>
             </div>
           </div>
-        </div>
+        ) : (
+          <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3 text-xs">
+            <h2 className="text-sm font-semibold text-slate-900">My Submitted Field Collections</h2>
+            {payments.filter((p) => p.collectedBy === user.displayName).length === 0 ? (
+              <p className="text-slate-500">Receipts you collect on beat or delivery appear here with reconciliation status.</p>
+            ) : (
+              payments
+                .filter((p) => p.collectedBy === user.displayName)
+                .slice(0, 6)
+                .map((p) => (
+                  <div key={p.id} className="flex justify-between rounded-xl border border-slate-100 p-3">
+                    <div>
+                      <p className="font-semibold text-slate-900">{p.receiptNumber} • {p.mode}</p>
+                      <p className="text-[11px] text-slate-500">{p.date} • Ref: {p.referenceNo}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-bold text-emerald-700">{formatINR(p.amount)}</p>
+                      <p className="text-[10px] font-semibold text-slate-500">{p.reconciliationStatus ?? 'RECONCILED'}</p>
+                    </div>
+                  </div>
+                ))
+            )}
+          </div>
+        )}
       </div>
 
       {/* Pending Field Collections Queue (Visible to all; 1-click Reconcile for Owner / Accountant / Sales Manager) */}

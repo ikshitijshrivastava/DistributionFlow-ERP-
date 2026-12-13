@@ -42,6 +42,7 @@ export interface HelpArticle {
   steps: string[];
   keywords: string[];
   relatedTab: AppTabId;
+  superAdminOnly?: boolean;
 }
 
 export interface GoToDestination {
@@ -74,7 +75,7 @@ export const GOTO_DESTINATIONS: GoToDestination[] = [
   { tab: 'team', label: 'Team & Staff Invites', shortcut: 'G T', description: 'Generate staff invite codes & manage locked user roles', keywords: ['team', 'staff', 'invite', 'code', 'user', 'role', 'rbac'] },
   { tab: 'settings', label: 'Company & GST Settings', shortcut: 'G F', description: 'Legal name, GSTIN, invoice prefix, bank & UPI details', keywords: ['company', 'settings', 'gstin', 'bank', 'upi', 'prefix', 'profile'] },
   { tab: 'ownerConsole', label: 'Software Owner Console (Commercial)', shortcut: 'G Z', description: 'Control all customer tenants, generate license keys, quotas, feature flags & MRR', keywords: ['owner', 'console', 'license', 'key', 'commercial', 'suspend', 'quota', 'mrr', 'saas', 'super admin'] },
-  { tab: 'saas', label: 'Tenant Backup & Restore', shortcut: 'G X', description: 'Tenant onboarding, subscription plans, quotas & JSON backup', keywords: ['saas', 'plan', 'subscription', 'tenant', 'backup', 'quota'] },
+  { tab: 'saas', label: 'Backup, Restore & Plan', shortcut: 'G X', description: 'Export/restore your workspace JSON backup & view active license', keywords: ['backup', 'restore', 'export', 'json', 'plan', 'license', 'quota'] },
   { tab: 'audit', label: 'Immutable Audit Trail', shortcut: 'G U', description: 'Append-only transaction log for owners & accountants', keywords: ['audit', 'log', 'security', 'compliance', 'history'] },
   { tab: 'help', label: 'Indexed Help Center', shortcut: 'G H', description: 'Searchable guides, workflows & shortcuts', keywords: ['help', 'docs', 'guide', 'manual', 'support', 'faq'] }
 ];
@@ -283,7 +284,8 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Use Owner Console -> Tenants to monitor live User, Warehouse, and Monthly Invoice usage, apply custom quota overrides, toggle modules, or suspend/reactivate any account.'
     ],
     keywords: ['owner console', 'license key', 'commercial', 'subscription', 'suspend', 'quota', 'feature flag', 'mrr', 'upi'],
-    relatedTab: 'ownerConsole'
+    relatedTab: 'ownerConsole',
+    superAdminOnly: true
   },
   {
     id: 'help-15',
@@ -433,9 +435,15 @@ export function runGlobalSearch(
   return results.slice(0, limit);
 }
 
-export function filterHelpArticles(rawQuery: string, category: string = 'ALL'): HelpArticle[] {
+export function filterHelpArticles(
+  rawQuery: string,
+  category: string = 'ALL',
+  options?: { isSuperAdmin?: boolean; allowedTabs?: Set<AppTabId> }
+): HelpArticle[] {
   const q = rawQuery.trim().toLowerCase();
   return HELP_ARTICLES.filter((h) => {
+    if (options && h.superAdminOnly && !options.isSuperAdmin) return false;
+    if (options?.allowedTabs && !options.allowedTabs.has(h.relatedTab) && h.relatedTab !== 'dashboard') return false;
     if (category !== 'ALL' && h.category !== category) return false;
     if (!q) return true;
     const hay = `${h.code} ${h.category} ${h.title} ${h.summary} ${h.steps.join(' ')} ${h.keywords.join(' ')}`.toLowerCase();
