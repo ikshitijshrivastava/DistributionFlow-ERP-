@@ -9,6 +9,7 @@ import {
   FieldVisit,
   GSTInvoice,
   InventoryBatch,
+  OperatingExpense,
   PaymentReceipt,
   PrincipalClaim,
   PrincipalCompany,
@@ -29,6 +30,7 @@ import {
   DEMO_BATCHES,
   DEMO_BRANCHES,
   DEMO_DELIVERIES,
+  DEMO_EXPENSES,
   DEMO_INVOICES,
   DEMO_ORGANISATIONS,
   DEMO_PAYMENTS,
@@ -79,6 +81,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
   const [purchaseInvoices, setPurchaseInvoices] = useState<PurchaseInvoice[]>(demoMode ? DEMO_PURCHASE_INVOICES : []);
   const [debitNotes, setDebitNotes] = useState<DebitNote[]>([]);
   const [supplierPayments, setSupplierPayments] = useState<SupplierPayment[]>([]);
+  const [expenses, setExpenses] = useState<OperatingExpense[]>(demoMode ? DEMO_EXPENSES : []);
   const [visits, setVisits] = useState<FieldVisit[]>(demoMode ? DEMO_VISITS : []);
   const [deliveries, setDeliveries] = useState<DeliveryAssignment[]>(demoMode ? DEMO_DELIVERIES : []);
   const [claims, setClaims] = useState<PrincipalClaim[]>(demoMode ? DEMO_PRINCIPAL_CLAIMS : []);
@@ -118,6 +121,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
       setPurchaseInvoices(loadLocalState(`${tenantId}_purchase_invoices`, DEMO_PURCHASE_INVOICES));
       setDebitNotes(loadLocalState(`${tenantId}_debit_notes`, []));
       setSupplierPayments(loadLocalState(`${tenantId}_supplier_payments`, []));
+      setExpenses(loadLocalState(`${tenantId}_expenses`, DEMO_EXPENSES));
       setVisits(loadLocalState(`${tenantId}_visits`, DEMO_VISITS));
       setDeliveries(loadLocalState(`${tenantId}_deliveries`, DEMO_DELIVERIES));
       setClaims(loadLocalState(`${tenantId}_claims`, DEMO_PRINCIPAL_CLAIMS));
@@ -147,6 +151,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     setPurchaseInvoices([]);
     setDebitNotes([]);
     setSupplierPayments([]);
+    setExpenses([]);
     setVisits([]);
     setDeliveries([]);
     setAuditLogs([]);
@@ -197,6 +202,9 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
       subscribeFirestoreCollection<SupplierPayment>(tenantId, 'supplier_payments', (items) => {
         setSupplierPayments([...items].sort((a, b) => b.date.localeCompare(a.date)));
       }, onErr),
+      subscribeFirestoreCollection<OperatingExpense>(tenantId, 'expenses', (items) => {
+        setExpenses([...items].sort((a, b) => b.date.localeCompare(a.date)));
+      }, onErr),
       subscribeFirestoreCollection<FieldVisit>(tenantId, 'visits', setVisits, onErr),
       subscribeFirestoreCollection<DeliveryAssignment>(tenantId, 'deliveries', setDeliveries, onErr),
       subscribeFirestoreCollection<AuditLog>(tenantId, 'audit_logs', (items) => {
@@ -233,6 +241,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_purchase_invoices`, purchaseInvoices); }, [user, liveCloud, tenantId, purchaseInvoices]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_debit_notes`, debitNotes); }, [user, liveCloud, tenantId, debitNotes]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_supplier_payments`, supplierPayments); }, [user, liveCloud, tenantId, supplierPayments]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_expenses`, expenses); }, [user, liveCloud, tenantId, expenses]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_visits`, visits); }, [user, liveCloud, tenantId, visits]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_deliveries`, deliveries); }, [user, liveCloud, tenantId, deliveries]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_claims`, claims); }, [user, liveCloud, tenantId, claims]);
@@ -320,6 +329,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     setPurchaseOrders(DEMO_PURCHASE_ORDERS);
     setSalesOrders(DEMO_SALES_ORDERS);
     setPurchaseInvoices(DEMO_PURCHASE_INVOICES);
+    setExpenses(DEMO_EXPENSES);
     setVisits(DEMO_VISITS);
     setDeliveries(DEMO_DELIVERIES);
     if (liveCloud) {
@@ -333,6 +343,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
         upsertFirestoreBatch(tenantId, 'purchase_orders', DEMO_PURCHASE_ORDERS),
         upsertFirestoreBatch(tenantId, 'sales_orders', DEMO_SALES_ORDERS),
         upsertFirestoreBatch(tenantId, 'purchase_invoices', DEMO_PURCHASE_INVOICES),
+        upsertFirestoreBatch(tenantId, 'expenses', DEMO_EXPENSES),
         upsertFirestoreBatch(tenantId, 'visits', DEMO_VISITS),
         upsertFirestoreBatch(tenantId, 'deliveries', DEMO_DELIVERIES)
       ]);
@@ -377,6 +388,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     applyCol<PurchaseInvoice>('purchaseInvoices', 'purchase_invoices', setPurchaseInvoices);
     applyCol<DebitNote>('debitNotes', 'debit_notes', setDebitNotes);
     applyCol<SupplierPayment>('supplierPayments', 'supplier_payments', setSupplierPayments);
+    applyCol<OperatingExpense>('expenses', 'expenses', setExpenses);
     applyCol<FieldVisit>('visits', 'visits', setVisits);
     applyCol<DeliveryAssignment>('deliveries', 'deliveries', setDeliveries);
     applyCol<AuditLog>('auditLogs', 'audit_logs', setAuditLogs);
@@ -402,6 +414,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     purchaseInvoices, setPurchaseInvoices,
     debitNotes, setDebitNotes,
     supplierPayments, setSupplierPayments,
+    expenses, setExpenses,
     visits, setVisits,
     deliveries, setDeliveries,
     claims, setClaims,

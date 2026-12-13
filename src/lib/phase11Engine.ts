@@ -281,6 +281,7 @@ const RESTORABLE_KEYS = [
   'purchaseInvoices',
   'debitNotes',
   'supplierPayments',
+  'expenses',
   'visits',
   'deliveries',
   'claims',

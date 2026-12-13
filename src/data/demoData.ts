@@ -1,6 +1,6 @@
 import {
   BranchWarehouse, PrincipalCompany, Retailer, ProductSKU,
-  InventoryBatch, AuditLog, TradeScheme, PurchaseOrder, GSTInvoice, PaymentReceipt, FieldVisit, SalesTarget, DeliveryAssignment, DistributorSnapshot, PrincipalClaim, TenantOrganisation, SalesOrder, PurchaseInvoice
+  InventoryBatch, AuditLog, TradeScheme, PurchaseOrder, GSTInvoice, PaymentReceipt, FieldVisit, SalesTarget, DeliveryAssignment, DistributorSnapshot, PrincipalClaim, TenantOrganisation, SalesOrder, PurchaseInvoice, OperatingExpense
 } from '../types/domain';
 
 export const DEMO_BRANCHES: BranchWarehouse[] = [
@@ -284,5 +284,32 @@ export const DEMO_PURCHASE_INVOICES: PurchaseInvoice[] = [
     amountPaid: 10000,
     balanceDue: 11240,
     status: 'PARTIAL'
+  }
+];
+
+export const DEMO_EXPENSES: OperatingExpense[] = [
+  {
+    id: 'exp-01',
+    voucherNumber: 'EXP/26-27/001',
+    category: 'FUEL_FREIGHT',
+    description: 'Indiranagar & Mysuru delivery van diesel refill',
+    payeeName: 'IndianOil Fuel Station',
+    amount: 3200,
+    mode: 'UPI',
+    referenceNo: 'UPI-88210041',
+    date: '2026-12-03',
+    recordedBy: 'Anand Sharma'
+  },
+  {
+    id: 'exp-02',
+    voucherNumber: 'EXP/26-27/002',
+    category: 'LOADING_HANDLING',
+    description: 'Warehouse unloading & carton stacking charges',
+    payeeName: 'Peenya Hamali Team',
+    amount: 950,
+    mode: 'CASH',
+    referenceNo: 'CASH-VCH-02',
+    date: '2026-12-06',
+    recordedBy: 'Anand Sharma'
   }
 ];

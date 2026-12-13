@@ -431,7 +431,7 @@ export interface TenantOrganisation {
   createdAt: string;
 }
 
-export type AppLanguage = 'en' | 'hi';
+export type AppLanguage = 'en' | 'hi' | 'kn' | 'ta';
 
 // ===== PHASE 8: COMMERCIAL LAUNCH, TEAM INVITES & COMPANY GST SETTINGS =====
 
@@ -527,4 +527,42 @@ export interface SupplierPayment {
   referenceNo: string;
   date: string;
   paidBy: string;
+}
+
+// ===== PHASE 12: OPERATING EXPENSES, CASHBOOK, P&L & PHYSICAL STOCK AUDIT =====
+
+export type ExpenseCategory =
+  | 'FUEL_FREIGHT'
+  | 'WAREHOUSE_RENT'
+  | 'STAFF_SALARY'
+  | 'UTILITIES'
+  | 'LOADING_HANDLING'
+  | 'MARKETING_PROMO'
+  | 'MISC_ADMIN';
+
+export interface OperatingExpense {
+  id: string;
+  voucherNumber: string;
+  category: ExpenseCategory;
+  description: string;
+  payeeName: string;
+  amount: number;
+  mode: PaymentMode;
+  referenceNo: string;
+  date: string;
+  recordedBy: string;
+}
+
+export interface StockAuditVariance {
+  batchId: string;
+  skuId: string;
+  skuCode: string;
+  skuName: string;
+  warehouseId: string;
+  batchNumber: string;
+  systemQty: number;
+  physicalQty: number;
+  varianceQty: number; // physicalQty - systemQty
+  unitCost: number;
+  varianceValueINR: number;
 }

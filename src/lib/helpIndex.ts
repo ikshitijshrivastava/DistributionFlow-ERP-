@@ -14,7 +14,9 @@ export type AppTabId =
   | 'payables'
   | 'collections'
   | 'ledger'
+  | 'cashbook'
   | 'inventory'
+  | 'stockAudit'
   | 'schemes'
   | 'masters'
   | 'team'
@@ -56,7 +58,9 @@ export const GOTO_DESTINATIONS: GoToDestination[] = [
   { tab: 'payables', label: 'Supplier Payables & GSTR-3B', shortcut: 'G Y', description: 'Principal bills (ITC), Debit Notes, supplier payouts & GSTR-3B net GST', keywords: ['payable', 'ap', 'gstr3b', 'gstr-3b', 'itc', 'input tax', 'debit note', 'purchase return', 'supplier'] },
   { tab: 'collections', label: 'Collections & Ageing', shortcut: 'G C', description: 'UPI/Cash/Bank receipts and 0-90+ day ageing buckets', keywords: ['payment', 'receipt', 'upi', 'cash', 'ageing', 'outstanding', 'credit'] },
   { tab: 'ledger', label: 'Retailer Party Ledger', shortcut: 'G K', description: 'Chronological Dr/Cr statement, running balance, PDF & WhatsApp share', keywords: ['ledger', 'statement', 'account', 'khata', 'debit', 'credit', 'party', 'balance'] },
+  { tab: 'cashbook', label: 'Cashbook, Expenses & P&L', shortcut: 'G N', description: 'Daily Cash/Bank daybook, operating expenses, Net Profit P&L & Tally Payment XML', keywords: ['cashbook', 'daybook', 'expense', 'profit', 'loss', 'pnl', 'p&l', 'fuel', 'rent', 'salary', 'cash'] },
   { tab: 'inventory', label: 'FEFO Stock & Batches', shortcut: 'G I', description: 'Batch/expiry ledger, barcode scanner & stock adjustments', keywords: ['stock', 'batch', 'expiry', 'fefo', 'barcode', 'warehouse'] },
+  { tab: 'stockAudit', label: 'Physical Stock Audit & Valuation', shortcut: 'G V', description: 'Cycle count variance reconciliation & warehouse inventory valuation', keywords: ['audit', 'cycle count', 'physical', 'variance', 'valuation', 'shortage', 'excess', 'shrinkage'] },
   { tab: 'schemes', label: 'Trade Schemes & Stock Transfers', shortcut: 'G W', description: 'Create slab/free-qty trade schemes & inter-warehouse batch transfers', keywords: ['scheme', 'discount', 'free qty', 'slab', 'transfer', 'depot', 'branch', 'movement'] },
   { tab: 'sfa', label: 'Field Sales (SFA)', shortcut: 'G S', description: 'Attendance, beat plans, GPS check-in, offline orders & targets', keywords: ['sfa', 'beat', 'visit', 'gps', 'offline', 'target', 'incentive'] },
   { tab: 'delivery', label: 'Delivery & POD', shortcut: 'G L', description: 'Route assignments, Proof of Delivery & cash reconciliation', keywords: ['delivery', 'pod', 'route', 'dispatch', 'logistics'] },
@@ -246,6 +250,21 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     keywords: ['b2b', 'sales order', 'approve', 'gstr3b', 'gstr-3b', 'itc', 'debit note', 'payable', 'restore', 'backup'],
     relatedTab: 'orders'
+  },
+  {
+    id: 'help-13',
+    code: 'H-1101',
+    category: 'Principal & BI',
+    title: 'Cashbook & Net Profit P&L, Physical Stock Audit & Smart Alerts Center',
+    summary: 'Track daily distribution expenses & cash/bank balances, reconcile physical warehouse stock counts, and act on live exception alerts.',
+    steps: [
+      'Open Cashbook & P&L to record Fuel, Rent, Salary, or Loading expenses, review your live Net Profit & Loss statement, and export TallyPrime Payment Vouchers XML.',
+      'Open Stock Audit to view total warehouse valuation (Purchase Cost vs Wholesale vs MRP), enter physical shelf counts per batch, and post audited variance adjustments.',
+      'Tap the Alerts Bell icon in the top header on any screen to review prioritized Near-Expiry, Reorder, Credit Breach, Pending Order, and Dispatch alerts.',
+      'Switch languages between English (EN), Hindi (हिन्दी), Kannada (ಕನ್ನಡ), and Tamil (தமிழ்) from the Profile menu.'
+    ],
+    keywords: ['cashbook', 'pnl', 'expense', 'profit', 'stock audit', 'valuation', 'alerts', 'bell', 'kannada', 'tamil'],
+    relatedTab: 'cashbook'
   }
 ];
 

@@ -5,7 +5,7 @@ import {
   FileText, ShoppingCart, IndianRupee, CheckCircle2, MapPin, Truck,
   Building, BarChart3, Database, Crown, Search, HelpCircle,
   Menu, X, Phone, MessageCircle, Edit3, Cloud, HardDrive,
-  Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Sparkles, Percent, BookText, Upload, ClipboardCheck, Wallet
+  Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Sparkles, Percent, BookText, Upload, ClipboardCheck, Wallet, Landmark, Bell, Scale
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
@@ -17,6 +17,7 @@ import {
   DebitNote,
   GSTInvoice,
   InventoryBatch,
+  OperatingExpense,
   PaymentMode,
   PaymentReceipt,
   PrincipalCompany,
@@ -66,6 +67,10 @@ import { SalesOrderPortalPanel } from './components/SalesOrderPortalPanel';
 import { SupplierPayablesPanel } from './components/SupplierPayablesPanel';
 import { VisualChartsWidget } from './components/VisualChartsWidget';
 import { computeGstr3bSummary, createPurchaseInvoiceFromPO } from './lib/phase11Engine';
+import { buildOperationalAlerts } from './lib/phase12Engine';
+import { CashbookPnlPanel } from './components/CashbookPnlPanel';
+import { StockAuditPanel } from './components/StockAuditPanel';
+import { SmartAlertsModal } from './components/SmartAlertsModal';
 import { buildWhatsAppPaymentReminderUrl } from './lib/enterpriseOpsEngine';
 
 interface SidebarGroup {
@@ -91,6 +96,7 @@ export default function App() {
     purchaseInvoices, setPurchaseInvoices,
     debitNotes, setDebitNotes,
     supplierPayments, setSupplierPayments,
+    expenses, setExpenses,
     visits, setVisits,
     deliveries, setDeliveries,
     claims, setClaims,
@@ -119,6 +125,7 @@ export default function App() {
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [lang, setLang] = useState<AppLanguage>('en');
   const [showGlobalSearch, setShowGlobalSearch] = useState(false);
+  const [showAlerts, setShowAlerts] = useState(false);
   const [activeHelpId, setActiveHelpId] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -154,6 +161,7 @@ export default function App() {
         setShowGlobalSearch(false);
         setMobileMenuOpen(false);
         setProfileMenuOpen(false);
+        setShowAlerts(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -196,6 +204,16 @@ export default function App() {
   const gstr3b = computeGstr3bSummary(invoices, creditNotes, purchaseInvoices, debitNotes);
   const totalBilled = invoices.reduce((s, i) => s + i.grandTotal, 0);
   const totalCollected = payments.reduce((s, p) => s + p.amount, 0);
+  const operationalAlerts = buildOperationalAlerts({
+    batches,
+    products,
+    retailers,
+    salesOrders,
+    invoices,
+    deliveries,
+    purchaseInvoices,
+    pendingSyncCount: pendingSyncs.length
+  });
   const sellerBranch = branches[0] ?? {
     id: 'br-hq-01',
     name: `${activeCompanyTitle} — Main Warehouse`,
@@ -218,7 +236,9 @@ export default function App() {
         ['payables', t(lang, 'payables'), Wallet],
         ['collections', t(lang, 'collections'), IndianRupee],
         ['ledger', t(lang, 'ledger'), BookText],
+        ['cashbook', t(lang, 'cashbook'), Landmark],
         ['inventory', t(lang, 'inventory'), Package],
+        ['stockAudit', t(lang, 'stockAudit'), Scale],
         ['schemes', t(lang, 'schemes'), Percent]
       ]
     },
@@ -487,6 +507,30 @@ export default function App() {
     pushAudit('SUPPLIER_PAYMENT_RECORDED', 'supplier_payment', payment.id, `Paid ${formatINR(payment.amount)} to ${payment.principalName} via ${payment.mode} (${payment.referenceNo})`);
   };
 
+  const handleRecordExpense = (expense: OperatingExpense) => {
+    setExpenses((prev) => [expense, ...prev]);
+    syncDoc('expenses', expense);
+    pushAudit('EXPENSE_RECORDED', 'expense', expense.id, `Recorded ${expense.voucherNumber}: ${expense.payeeName} (${formatINR(expense.amount)})`);
+  };
+
+  const handleApplyAuditAdjustments = (
+    updatedBatches: InventoryBatch[],
+    changedBatches: InventoryBatch[],
+    movements: StockMovement[],
+    netVarianceValueINR: number
+  ) => {
+    setBatches(updatedBatches);
+    setStockMovements((prev) => [...movements, ...prev]);
+    syncMany('inventory_batches', changedBatches);
+    syncMany('stock_movements', movements);
+    pushAudit(
+      'PHYSICAL_STOCK_AUDIT',
+      'inventory_batch',
+      'cycle-count',
+      `Reconciled ${changedBatches.length} batch(es); net cost impact ${formatINR(netVarianceValueINR)}`
+    );
+  };
+
   const handleBulkImportRetailers = (items: Retailer[]) => {
     setRetailers((prev) => [...items, ...prev]);
     syncMany('retailers', items);
@@ -556,7 +600,7 @@ export default function App() {
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v11.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v12.0</p>
             </div>
           )}
           <button
@@ -635,6 +679,22 @@ export default function App() {
             </span>
           </button>
 
+          {/* Smart Operational Alerts Bell */}
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => setShowAlerts(true)}
+              className="relative rounded-xl border border-slate-200 bg-slate-50 p-2 text-slate-700 hover:bg-slate-100"
+              title="Smart Operational Alerts Center"
+              aria-label="Operational Alerts"
+            >
+              <Bell className="h-4 w-4 text-indigo-600" />
+              {operationalAlerts.length > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+                  {operationalAlerts.length}
+                </span>
+              )}
+            </button>
+
           {/* Compact Profile Popover Trigger */}
           <div className="relative">
             <button
@@ -693,21 +753,23 @@ export default function App() {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between">
-                  <span className="font-medium text-slate-600">Language</span>
-                  <div className="flex rounded-lg bg-slate-100 p-0.5">
-                    <button
-                      onClick={() => setLang('en')}
-                      className={`rounded-md px-2.5 py-1 font-semibold ${lang === 'en' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
-                    >
-                      EN
-                    </button>
-                    <button
-                      onClick={() => setLang('hi')}
-                      className={`rounded-md px-2.5 py-1 font-semibold ${lang === 'hi' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
-                    >
-                      हिन्दी
-                    </button>
+                <div className="space-y-1.5">
+                  <span className="block font-medium text-slate-600">Language</span>
+                  <div className="grid grid-cols-4 gap-1 rounded-lg bg-slate-100 p-0.5">
+                    {([
+                      ['en', 'EN'],
+                      ['hi', 'हिन्दी'],
+                      ['kn', 'ಕನ್ನಡ'],
+                      ['ta', 'தமிழ்']
+                    ] as const).map(([code, label]) => (
+                      <button
+                        key={code}
+                        onClick={() => setLang(code)}
+                        className={`rounded-md py-1 text-[11px] font-semibold ${lang === code ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
@@ -727,6 +789,7 @@ export default function App() {
                 </div>
               </div>
             )}
+          </div>
           </div>
         </header>
 
@@ -1026,6 +1089,7 @@ export default function App() {
                 purchaseInvoices,
                 debitNotes,
                 supplierPayments,
+                expenses,
                 visits,
                 deliveries,
                 claims,
@@ -1109,6 +1173,33 @@ export default function App() {
                 })
               )}
             </div>
+          )}
+
+          {activeTab === 'cashbook' && (
+            <CashbookPnlPanel
+              user={user}
+              companySettings={companySettings}
+              retailers={retailers}
+              products={products}
+              invoices={invoices}
+              creditNotes={creditNotes}
+              payments={payments}
+              supplierPayments={supplierPayments}
+              expenses={expenses}
+              onRecordExpense={handleRecordExpense}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
+          )}
+
+          {activeTab === 'stockAudit' && (
+            <StockAuditPanel
+              user={user}
+              branches={branches}
+              products={products}
+              batches={batches}
+              onApplyAuditAdjustments={handleApplyAuditAdjustments}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
           )}
 
           {activeTab === 'ledger' && (
@@ -1558,6 +1649,13 @@ export default function App() {
           onImportBatches={handleBulkImportBatches}
         />
       )}
+
+      <SmartAlertsModal
+        isOpen={showAlerts}
+        alerts={operationalAlerts}
+        onClose={() => setShowAlerts(false)}
+        onJumpToTab={(tab) => setActiveTab(tab)}
+      />
 
       {showScanner && (
         <BarcodeScannerModal
