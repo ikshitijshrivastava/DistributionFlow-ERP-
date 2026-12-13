@@ -10,6 +10,7 @@ import {
   filterSalesOrdersForUser
 } from '../src/lib/phase16Engine';
 import { DEFAULT_PLATFORM_CONFIG, evaluateTenantAccess } from '../src/lib/ownerConsoleEngine';
+import { filterAuthorizedDistributors } from '../src/lib/principalBiEngine';
 import { calculateAgeingBuckets } from '../src/lib/orderToCashEngine';
 import { computeGstr3bSummary } from '../src/lib/phase11Engine';
 import { buildOperationalAlerts } from '../src/lib/phase12Engine';
@@ -273,6 +274,7 @@ describe('Phase 16: Zero-Leak Stakeholder Isolation (Parent Company vs Distribut
       tenantId: 'tenant-live-1',
       companyName: 'Apex Distributors',
       city: 'Pune',
+      stateCode: '27',
       principals: DEMO_PRINCIPALS,
       purchaseInvoices: DEMO_PURCHASE_INVOICES,
       salesInvoices: DEMO_INVOICES,
@@ -284,6 +286,9 @@ describe('Phase 16: Zero-Leak Stakeholder Isolation (Parent Company vs Distribut
     expect(liveSnaps).toHaveLength(DEMO_PRINCIPALS.length);
     expect(liveSnaps[0].primarySalesMTD).toBe(21240);
     expect(liveSnaps[0].distributorName).toBe('Apex Distributors');
+    expect(liveSnaps[0].city).toBe('Pune');
+    expect(liveSnaps[0].stateCode).toBe('27');
+    expect(filterAuthorizedDistributors(liveSnaps, DEMO_PRINCIPALS[0].id)).toHaveLength(1);
 
     const rulesText = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf-8');
     expect(rulesText).toContain("hasRole(tenantId, ['retailer']) && memberData(tenantId).retailerId == retailerId");

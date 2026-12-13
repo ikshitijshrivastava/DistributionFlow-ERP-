@@ -70,6 +70,7 @@ export function buildLiveDistributorSnapshots(input: {
   tenantId: string;
   companyName: string;
   city: string;
+  stateCode?: string;
   principals: PrincipalCompany[];
   purchaseInvoices: PurchaseInvoice[];
   salesInvoices: GSTInvoice[];
@@ -98,7 +99,7 @@ export function buildLiveDistributorSnapshots(input: {
     input.retailers.reduce((s, r) => s + r.outstandingBalance, 0)
   );
 
-  return input.principals.map((pr) => {
+  return input.principals.map((pr): DistributorSnapshot => {
     const primarySales = round2(
       input.purchaseInvoices
         .filter((b) => b.principalId === pr.id)
@@ -121,9 +122,10 @@ export function buildLiveDistributorSnapshots(input: {
     return {
       tenantId: input.tenantId,
       distributorName: input.companyName,
+      city: input.city || 'Bengaluru',
+      stateCode: input.stateCode || '29',
       territory: input.city || 'HQ',
-      principalId: pr.id,
-      authorized: true,
+      authorizedPrincipalIds: [pr.id],
       primarySalesMTD: primarySales,
       secondarySalesMTD: secondary,
       monthlyTarget: target,

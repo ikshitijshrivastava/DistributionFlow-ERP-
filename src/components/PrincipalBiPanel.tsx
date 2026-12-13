@@ -63,9 +63,12 @@ export const PrincipalBiPanel: React.FC<Props> = ({
       );
     }
 
-    const authorized = filterAuthorizedDistributors(snapshots, selectedPrincipalId);
+    const activePrincipalId = principals.some((p) => p.id === selectedPrincipalId)
+      ? selectedPrincipalId
+      : (principals[0]?.id ?? selectedPrincipalId);
+    const authorized = filterAuthorizedDistributors(snapshots, activePrincipalId);
     const summary = summarizePrincipalNetwork(authorized);
-    const principalClaims = claims.filter((c) => c.principalId === selectedPrincipalId);
+    const principalClaims = claims.filter((c) => c.principalId === activePrincipalId);
 
     const canApproveClaims = hasPermission(user, 'approve_principal_claims');
 
@@ -106,7 +109,7 @@ export const PrincipalBiPanel: React.FC<Props> = ({
             <span className="font-semibold text-slate-900">Principal Company Portal</span>
           </div>
           <select
-            value={selectedPrincipalId}
+            value={activePrincipalId}
             onChange={(e) => setSelectedPrincipalId(e.target.value)}
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium"
           >
@@ -149,17 +152,17 @@ export const PrincipalBiPanel: React.FC<Props> = ({
             </div>
             {user.role === 'distributor_owner' && onSubmitAuthRequest && (
               <button
-                onClick={() => onSubmitAuthRequest(selectedPrincipalId)}
+                onClick={() => onSubmitAuthRequest(activePrincipalId)}
                 className="rounded-xl bg-indigo-600 px-3.5 py-2 font-semibold text-white hover:bg-indigo-700"
               >
                 Submit Authorization Request
               </button>
             )}
           </div>
-          {authRequests.filter((r) => r.principalId === selectedPrincipalId).length > 0 && (
+          {authRequests.filter((r) => r.principalId === activePrincipalId).length > 0 && (
             <div className="space-y-2">
               {authRequests
-                .filter((r) => r.principalId === selectedPrincipalId)
+                .filter((r) => r.principalId === activePrincipalId)
                 .map((req) => (
                   <div key={req.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 p-3">
                     <div>
@@ -202,7 +205,7 @@ export const PrincipalBiPanel: React.FC<Props> = ({
             <button
               onClick={() =>
                 triggerCsvDownload(
-                  `principal-network-${selectedPrincipalId}.csv`,
+                  `principal-network-${activePrincipalId}.csv`,
                   ['Distributor', 'Territory', 'Primary Sales', 'Secondary Sales', 'Target', 'Closing Stock', 'Near Expiry'],
                   authorized.map((d) => [
                     d.distributorName, d.territory, d.primarySalesMTD,

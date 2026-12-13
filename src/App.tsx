@@ -387,6 +387,7 @@ export default function App() {
         tenantId: user.tenantId,
         companyName: activeCompanyTitle,
         city: companySettings.city || sellerBranch.city,
+        stateCode: companySettings.stateCode || sellerBranch.stateCode,
         principals,
         purchaseInvoices,
         salesInvoices: invoices,
