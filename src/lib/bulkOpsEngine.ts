@@ -385,7 +385,7 @@ export function buildRetailerLedger(
   }
 
   for (const pay of payments) {
-    if (pay.retailerId !== retailer.id) continue;
+    if (pay.retailerId !== retailer.id || pay.reconciliationStatus === 'PENDING_RECONCILIATION') continue;
     txns.push({
       id: `led-pay-${pay.id}`,
       date: pay.date,

@@ -276,8 +276,9 @@ export function buildDoubleEntryLedger(input: {
     if (je) entries.push(je);
   }
 
-  // 3. Retailer Payments -> Dr Cash / Bank, Cr AR
+  // 3. Confirmed Retailer Payments -> Dr Cash / Bank, Cr AR (skip unconfirmed field receipts)
   for (const pay of input.payments) {
+    if (pay.reconciliationStatus === 'PENDING_RECONCILIATION') continue;
     const cashAcc: AccountCode = pay.mode === 'CASH' ? '1000' : '1010';
     const je = makeEntry(
       `je-rcpt-${pay.id}`,
@@ -517,7 +518,7 @@ export function computeCashFlowSummary(
   supplierPayments: SupplierPayment[],
   expenses: OperatingExpense[]
 ): CashFlowSummary {
-  const operatingCashInflows = round2(payments.reduce((s, p) => s + p.amount, 0));
+  const operatingCashInflows = round2(payments.filter((p) => p.reconciliationStatus !== 'PENDING_RECONCILIATION').reduce((s, p) => s + p.amount, 0));
   const supplierOutflows = round2(supplierPayments.reduce((s, p) => s + p.amount, 0));
   const expenseOutflows = round2(expenses.reduce((s, e) => s + e.amount, 0));
   const netOperatingCashFlow = round2(operatingCashInflows - supplierOutflows - expenseOutflows);

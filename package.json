@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "15.0.0-production-polish",
+  "version": "15.0.1-production-polish",
   "type": "module",
   "scripts": {
     "dev": "vite",

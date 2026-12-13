@@ -81,6 +81,7 @@ export function buildCashbookLedger(
   const raw: RawCashRow[] = [];
 
   for (const p of payments) {
+    if (p.reconciliationStatus === 'PENDING_RECONCILIATION') continue;
     const ret = retailers.find((r) => r.id === p.retailerId);
     const bucket = p.mode === 'CASH' ? 'CASH' : 'BANK';
     raw.push({

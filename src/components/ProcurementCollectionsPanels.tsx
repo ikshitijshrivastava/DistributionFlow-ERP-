@@ -148,7 +148,7 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
             )}
           </div>
           <select
-            value={payRetailerId}
+            value={payRetailerId || retailers[0]?.id || ''}
             onChange={(e) => setPayRetailerId(e.target.value)}
             className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
           >
@@ -194,7 +194,7 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
               {canDirectReconcile ? 'Record & Reconcile Payment' : 'Submit Field Collection Receipt'}
             </button>
             {(() => {
-              const targetRet = retailers.find((r) => r.id === payRetailerId);
+              const targetRet = retailers.find((r) => r.id === (payRetailerId || retailers[0]?.id));
               if (!targetRet) return null;
               return (
                 <a

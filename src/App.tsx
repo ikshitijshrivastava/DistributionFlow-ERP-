@@ -452,8 +452,15 @@ export default function App() {
     setBatches((prev) => [...newBatches, ...prev]);
     setPurchaseOrders((prev) => prev.map((p) => (p.id === po.id ? updatedPo : p)));
     const principal = principals.find((p) => p.id === po.principalId);
+    const receivedPo: PurchaseOrder = {
+      ...po,
+      lines: po.lines.map((l, idx) => ({
+        ...l,
+        qtyOrdered: grnLines[idx]?.qtyReceived ?? l.qtyOrdered
+      }))
+    };
     const newBill = createPurchaseInvoiceFromPO(
-      po,
+      receivedPo,
       principal,
       companySettings.stateCode || sellerBranch.stateCode,
       supplierInvoiceNo
@@ -478,11 +485,12 @@ export default function App() {
   };
 
   const handleRecordPayment = () => {
-    if (payAmount <= 0 || !payRetailerId) return;
+    const activeRetailerId = payRetailerId || retailers[0]?.id || '';
+    if (payAmount <= 0 || !activeRetailerId) return;
     const todayIso = new Date().toISOString().slice(0, 10);
     const duplicate = payments.find(
       (p) =>
-        p.retailerId === payRetailerId &&
+        p.retailerId === activeRetailerId &&
         p.amount === payAmount &&
         p.referenceNo.trim().toUpperCase() === payRef.trim().toUpperCase() &&
         p.date === todayIso
@@ -495,7 +503,7 @@ export default function App() {
     const directReconcile = canDirectlyReconcileCollections(user);
     const receipt = buildFieldCollectionReceipt({
       receiptNumber: `RCPT/26-27/${String(payments.length + 1).padStart(3, '0')}`,
-      retailerId: payRetailerId,
+      retailerId: activeRetailerId,
       amount: payAmount,
       mode: payMode,
       referenceNo: payRef,
@@ -521,7 +529,7 @@ export default function App() {
 
     const { updatedInvoices } = applyPaymentToInvoices(
       invoices.filter((i) => i.status !== 'CANCELLED'),
-      payRetailerId,
+      activeRetailerId,
       payAmount
     );
     const mergedInvoices = invoices.map((orig) =>
@@ -529,14 +537,14 @@ export default function App() {
     );
     setInvoices(mergedInvoices);
     const nextRetailers = retailers.map((r) =>
-      r.id === payRetailerId ? { ...r, outstandingBalance: Math.max(0, r.outstandingBalance - payAmount) } : r
+      r.id === activeRetailerId ? { ...r, outstandingBalance: Math.max(0, r.outstandingBalance - payAmount) } : r
     );
     setRetailers(nextRetailers);
-    const updatedRet = nextRetailers.find((r) => r.id === payRetailerId);
+    const updatedRet = nextRetailers.find((r) => r.id === activeRetailerId);
     commitAtomic([
       { collectionName: 'payments', docId: receipt.id, record: receipt as unknown as Record<string, unknown> },
       ...mergedInvoices
-        .filter((i) => i.retailerId === payRetailerId && i.status !== 'CANCELLED')
+        .filter((i) => i.retailerId === activeRetailerId && i.status !== 'CANCELLED')
         .map((i) => ({
           collectionName: 'invoices',
           docId: i.id,

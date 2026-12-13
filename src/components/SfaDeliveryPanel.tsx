@@ -84,7 +84,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
       retailerName: ret.name,
       territory: ret.territory,
       salespersonUid: user.uid,
-      visitDate: new Date().toISOString().slice(0, 10),
+      date: new Date().toISOString().slice(0, 10),
       status: 'PLANNED',
       gpsConsent: true
     };
