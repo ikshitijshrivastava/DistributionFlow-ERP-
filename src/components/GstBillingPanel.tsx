@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy } from 'lucide-react';
+import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban } from 'lucide-react';
 import {
   BranchWarehouse,
   CompanySettings,
@@ -43,6 +43,7 @@ interface Props {
     retailerId: string
   ) => void;
   onCreateCreditNote: (note: CreditNote, invoice: GSTInvoice) => void;
+  onCancelInvoice?: (invoice: GSTInvoice, reason: string) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -59,6 +60,7 @@ export const GstBillingPanel: React.FC<Props> = ({
   onAllocateInvoiceNumber,
   onCreateInvoice,
   onCreateCreditNote,
+  onCancelInvoice,
   onNotify
 }) => {
   const [selectedRetailerId, setSelectedRetailerId] = useState<string>(retailers[0]?.id ?? '');
@@ -211,6 +213,23 @@ export const GstBillingPanel: React.FC<Props> = ({
         cnNotes.trim() || undefined
       )
     : null;
+
+  const handleCancelInvoice = (inv: GSTInvoice) => {
+    if (!onCancelInvoice || inv.status === 'CANCELLED') return;
+    if (inv.amountPaid > 0) {
+      onNotify('Partially or fully paid invoices cannot be cancelled directly. Issue a GST Credit Note instead.');
+      return;
+    }
+    const reason =
+      typeof window !== 'undefined'
+        ? window.prompt(`Enter mandatory cancellation reason for ${inv.invoiceNumber} (min 3 chars):`, 'Wrong buyer GSTIN / Duplicate entry')
+        : 'Cancellation';
+    if (!reason || reason.trim().length < 3) {
+      onNotify('Cancellation aborted — a valid reason (minimum 3 characters) is required.');
+      return;
+    }
+    onCancelInvoice(inv, reason.trim());
+  };
 
   const handleConfirmCreditNote = () => {
     if (!cnTargetInvoice || !cnPreview || cnPreview.totalCredit <= 0) return;
@@ -436,12 +455,20 @@ export const GstBillingPanel: React.FC<Props> = ({
                       >
                         <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
                       </a>
-                      {hasPermission(user, 'generate_gst_invoice') && (
+                      {hasPermission(user, 'generate_gst_invoice') && inv.status !== 'CANCELLED' && (
                         <button
                           onClick={() => openCreditNoteModal(inv)}
                           className="flex items-center justify-center gap-1 rounded-lg bg-amber-50 py-1.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
                         >
                           <RotateCcw className="h-3.5 w-3.5" /> CN
+                        </button>
+                      )}
+                      {hasPermission(user, 'cancel_gst_invoice') && inv.status === 'UNPAID' && onCancelInvoice && (
+                        <button
+                          onClick={() => handleCancelInvoice(inv)}
+                          className="col-span-3 flex items-center justify-center gap-1 rounded-lg bg-rose-50 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                        >
+                          <Ban className="h-3 w-3" /> Cancel Unpaid Invoice (Audited)
                         </button>
                       )}
                     </div>

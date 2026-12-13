@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   AuditLog,
+  BankReconciliationRecord,
   BranchWarehouse,
   CompanySettings,
   CreditNote,
@@ -9,10 +10,12 @@ import {
   FieldVisit,
   GSTInvoice,
   InventoryBatch,
+  JournalEntry,
   LicenseKey,
   OperatingExpense,
   PaymentReceipt,
   PlatformCommercialConfig,
+  PrincipalAuthRequest,
   PrincipalClaim,
   PrincipalCompany,
   ProductSKU,
@@ -21,6 +24,8 @@ import {
   Retailer,
   SaasBillingInvoice,
   SalesOrder,
+  SalesTarget,
+  StockAdjustmentRequest,
   StockMovement,
   SupplierPayment,
   TenantInvite,
@@ -45,9 +50,13 @@ import {
   DEMO_RETAILERS,
   DEMO_SALES_ORDERS,
   DEMO_SCHEMES,
+  DEMO_TARGETS,
   DEMO_VISITS
 } from '../data/demoData';
 import {
+  AtomicWriteOperation,
+  commitAtomicTenantBatch,
+  enqueuePendingSyncItems,
   loadLocalState,
   loadPendingSyncQueue,
   PendingSyncItem,
@@ -62,7 +71,8 @@ import {
   subscribeSaasBillingInvoices,
   subscribeTenantInvites,
   upsertFirestoreBatch,
-  upsertFirestoreDoc
+  upsertFirestoreDoc,
+  writeServerStampedAuditLog
 } from '../lib/storageService';
 import {
   createCleanCompanySettings,
@@ -71,7 +81,12 @@ import {
 import { isFirebaseConfigured } from '../lib/firebase';
 import { DEFAULT_PLATFORM_CONFIG } from '../lib/ownerConsoleEngine';
 
-export function useTenantData(user: UserProfile | null, demoMode: boolean, fallbackCompanyName: string, isSuperAdmin: boolean = false) {
+export function useTenantData(
+  user: UserProfile | null,
+  demoMode: boolean,
+  fallbackCompanyName: string,
+  isSuperAdmin: boolean = false
+) {
   const tenantId = user?.tenantId ?? 'guest';
   const liveCloud = Boolean(user && !demoMode && isFirebaseConfigured);
 
@@ -82,6 +97,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
   const [batches, setBatches] = useState<InventoryBatch[]>(demoMode ? DEMO_BATCHES : []);
   const [schemes, setSchemes] = useState<TradeScheme[]>(demoMode ? DEMO_SCHEMES : []);
   const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
+  const [stockAdjustments, setStockAdjustments] = useState<StockAdjustmentRequest[]>([]);
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>(demoMode ? DEMO_PURCHASE_ORDERS : []);
   const [salesOrders, setSalesOrders] = useState<SalesOrder[]>(demoMode ? DEMO_SALES_ORDERS : []);
   const [invoices, setInvoices] = useState<GSTInvoice[]>(demoMode ? DEMO_INVOICES : []);
@@ -91,9 +107,13 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
   const [debitNotes, setDebitNotes] = useState<DebitNote[]>([]);
   const [supplierPayments, setSupplierPayments] = useState<SupplierPayment[]>([]);
   const [expenses, setExpenses] = useState<OperatingExpense[]>(demoMode ? DEMO_EXPENSES : []);
+  const [manualJournals, setManualJournals] = useState<JournalEntry[]>([]);
+  const [bankReconciliations, setBankReconciliations] = useState<BankReconciliationRecord[]>([]);
+  const [targets, setTargets] = useState<SalesTarget[]>(demoMode ? DEMO_TARGETS : []);
   const [visits, setVisits] = useState<FieldVisit[]>(demoMode ? DEMO_VISITS : []);
   const [deliveries, setDeliveries] = useState<DeliveryAssignment[]>(demoMode ? DEMO_DELIVERIES : []);
   const [claims, setClaims] = useState<PrincipalClaim[]>(demoMode ? DEMO_PRINCIPAL_CLAIMS : []);
+  const [principalAuthRequests, setPrincipalAuthRequests] = useState<PrincipalAuthRequest[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(demoMode ? DEMO_AUDIT_LOGS : []);
   const [organisations, setOrganisations] = useState<TenantOrganisation[]>(DEMO_ORGANISATIONS);
   const [currentTenantOrg, setCurrentTenantOrg] = useState<TenantOrganisation | null>(DEMO_ORGANISATIONS[0]);
@@ -108,11 +128,29 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
       : createCleanCompanySettings(fallbackCompanyName, user?.email ?? '')
   );
 
-  const [syncStatus, setSyncStatus] = useState<'DEMO_LOCAL' | 'CLOUD_SYNCING' | 'CLOUD_LIVE' | 'SYNC_ERROR'>(
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [syncStatus, setSyncStatus] = useState<'DEMO_LOCAL' | 'CLOUD_SYNCING' | 'CLOUD_LIVE' | 'OFFLINE_QUEUED' | 'SYNC_ERROR'>(
     liveCloud ? 'CLOUD_SYNCING' : 'DEMO_LOCAL'
   );
   const [syncError, setSyncError] = useState<string | null>(null);
   const [pendingSyncs, setPendingSyncs] = useState<PendingSyncItem[]>([]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => {
+      setIsOnline(false);
+      if (liveCloud) setSyncStatus('OFFLINE_QUEUED');
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [liveCloud]);
 
   useEffect(() => {
     if (!user) return;
@@ -126,6 +164,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
       setBatches(loadLocalState(`${tenantId}_inventory_batches`, DEMO_BATCHES));
       setSchemes(loadLocalState(`${tenantId}_schemes`, DEMO_SCHEMES));
       setStockMovements(loadLocalState(`${tenantId}_stock_movements`, []));
+      setStockAdjustments(loadLocalState(`${tenantId}_stock_adjustments`, []));
       setPurchaseOrders(loadLocalState(`${tenantId}_purchase_orders`, DEMO_PURCHASE_ORDERS));
       setSalesOrders(loadLocalState(`${tenantId}_sales_orders`, DEMO_SALES_ORDERS));
       setInvoices(loadLocalState(`${tenantId}_invoices`, DEMO_INVOICES));
@@ -135,9 +174,13 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
       setDebitNotes(loadLocalState(`${tenantId}_debit_notes`, []));
       setSupplierPayments(loadLocalState(`${tenantId}_supplier_payments`, []));
       setExpenses(loadLocalState(`${tenantId}_expenses`, DEMO_EXPENSES));
+      setManualJournals(loadLocalState(`${tenantId}_journal_entries`, []));
+      setBankReconciliations(loadLocalState(`${tenantId}_bank_reconciliations`, []));
+      setTargets(loadLocalState(`${tenantId}_targets`, DEMO_TARGETS));
       setVisits(loadLocalState(`${tenantId}_visits`, DEMO_VISITS));
       setDeliveries(loadLocalState(`${tenantId}_deliveries`, DEMO_DELIVERIES));
       setClaims(loadLocalState(`${tenantId}_claims`, DEMO_PRINCIPAL_CLAIMS));
+      setPrincipalAuthRequests(loadLocalState(`${tenantId}_principal_auth_requests`, []));
       setAuditLogs(loadLocalState(`${tenantId}_audit_logs`, DEMO_AUDIT_LOGS));
       const localOrgs = loadLocalState(`${tenantId}_organisations`, DEMO_ORGANISATIONS);
       setOrganisations(localOrgs);
@@ -153,7 +196,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
       return;
     }
 
-    // Live Firebase Account: Clean empty workspace
+    // Live Firebase Account: Clean empty workspace (never bleed Sharma demo records)
     setBranches([]);
     setPrincipals([]);
     setRetailers([]);
@@ -161,6 +204,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     setBatches([]);
     setSchemes([]);
     setStockMovements([]);
+    setStockAdjustments([]);
     setPurchaseOrders([]);
     setSalesOrders([]);
     setInvoices([]);
@@ -170,8 +214,13 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     setDebitNotes([]);
     setSupplierPayments([]);
     setExpenses([]);
+    setManualJournals([]);
+    setBankReconciliations([]);
+    setTargets([]);
     setVisits([]);
     setDeliveries([]);
+    setClaims([]);
+    setPrincipalAuthRequests([]);
     setAuditLogs([]);
     setTeamMembers([user]);
     setCompanySettings(createCleanCompanySettings(fallbackCompanyName, user.email));
@@ -183,18 +232,27 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
       setSyncStatus('SYNC_ERROR');
     };
 
+    const canReadAuditAndBooks =
+      isSuperAdmin || user.role === 'distributor_owner' || user.role === 'accountant';
+    const canReadExpenses =
+      canReadAuditAndBooks || user.role === 'sales_manager';
+
     const unsubs = [
       subscribeFirestoreCollection<BranchWarehouse>(tenantId, 'branches', (items) => {
         setBranches(items);
         setSyncStatus('CLOUD_LIVE');
       }, onErr),
       subscribeFirestoreCollection<PrincipalCompany>(tenantId, 'principals', setPrincipals, onErr),
+      subscribeFirestoreCollection<PrincipalClaim>(tenantId, 'principal_claims', setClaims, onErr),
       subscribeFirestoreCollection<Retailer>(tenantId, 'retailers', setRetailers, onErr),
       subscribeFirestoreCollection<ProductSKU>(tenantId, 'products', setProducts, onErr),
       subscribeFirestoreCollection<InventoryBatch>(tenantId, 'inventory_batches', setBatches, onErr),
       subscribeFirestoreCollection<TradeScheme>(tenantId, 'schemes', setSchemes, onErr),
       subscribeFirestoreCollection<StockMovement>(tenantId, 'stock_movements', (items) => {
         setStockMovements([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+      }, onErr),
+      subscribeFirestoreCollection<StockAdjustmentRequest>(tenantId, 'stock_adjustments', (items) => {
+        setStockAdjustments([...items].sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)));
       }, onErr),
       subscribeFirestoreCollection<PurchaseOrder>(tenantId, 'purchase_orders', (items) => {
         setPurchaseOrders([...items].sort((a, b) => b.orderDate.localeCompare(a.orderDate)));
@@ -220,14 +278,9 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
       subscribeFirestoreCollection<SupplierPayment>(tenantId, 'supplier_payments', (items) => {
         setSupplierPayments([...items].sort((a, b) => b.date.localeCompare(a.date)));
       }, onErr),
-      subscribeFirestoreCollection<OperatingExpense>(tenantId, 'expenses', (items) => {
-        setExpenses([...items].sort((a, b) => b.date.localeCompare(a.date)));
-      }, onErr),
+      subscribeFirestoreCollection<SalesTarget>(tenantId, 'targets', setTargets, onErr),
       subscribeFirestoreCollection<FieldVisit>(tenantId, 'visits', setVisits, onErr),
       subscribeFirestoreCollection<DeliveryAssignment>(tenantId, 'deliveries', setDeliveries, onErr),
-      subscribeFirestoreCollection<AuditLog>(tenantId, 'audit_logs', (items) => {
-        setAuditLogs([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
-      }, onErr),
       subscribeFirestoreCollection<UserProfile>(tenantId, 'users', setTeamMembers, onErr),
       subscribeFirestoreDoc<CompanySettings>(tenantId, 'settings', 'company', (docVal) => {
         if (docVal) setCompanySettings(docVal);
@@ -236,14 +289,36 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
       subscribeCurrentTenantOrg(tenantId, setCurrentTenantOrg, onErr)
     ];
 
-    if (isSuperAdmin) {
-      unsubs.push(subscribeAllTenants(setOrganisations, onErr));
-      unsubs.push(subscribeLicenseKeys(setLicenseKeys, onErr));
-      unsubs.push(subscribeSaasBillingInvoices(setSaasBillingInvoices, onErr));
+    if (canReadExpenses) {
+      unsubs.push(
+        subscribeFirestoreCollection<OperatingExpense>(tenantId, 'expenses', (items) => {
+          setExpenses([...items].sort((a, b) => b.date.localeCompare(a.date)));
+        }, onErr)
+      );
     }
 
-    if (user.role === 'distributor_owner') {
+    if (canReadAuditAndBooks) {
+      unsubs.push(
+        subscribeFirestoreCollection<AuditLog>(tenantId, 'audit_logs', (items) => {
+          setAuditLogs([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+        }, onErr),
+        subscribeFirestoreCollection<JournalEntry>(tenantId, 'journal_entries', (items) => {
+          setManualJournals([...items].sort((a, b) => b.date.localeCompare(a.date)));
+        }, onErr),
+        subscribeFirestoreCollection<BankReconciliationRecord>(tenantId, 'bank_reconciliations', setBankReconciliations, onErr)
+      );
+    }
+
+    if (user.role === 'distributor_owner' || isSuperAdmin) {
       unsubs.push(subscribeTenantInvites(tenantId, setInvites, onErr));
+    }
+
+    if (isSuperAdmin) {
+      unsubs.push(
+        subscribeAllTenants(setOrganisations, onErr),
+        subscribeLicenseKeys(setLicenseKeys, onErr),
+        subscribeSaasBillingInvoices(setSaasBillingInvoices, onErr)
+      );
     }
 
     return () => {
@@ -259,6 +334,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_inventory_batches`, batches); }, [user, liveCloud, tenantId, batches]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_schemes`, schemes); }, [user, liveCloud, tenantId, schemes]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_stock_movements`, stockMovements); }, [user, liveCloud, tenantId, stockMovements]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_stock_adjustments`, stockAdjustments); }, [user, liveCloud, tenantId, stockAdjustments]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_purchase_orders`, purchaseOrders); }, [user, liveCloud, tenantId, purchaseOrders]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_sales_orders`, salesOrders); }, [user, liveCloud, tenantId, salesOrders]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_invoices`, invoices); }, [user, liveCloud, tenantId, invoices]);
@@ -268,9 +344,13 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_debit_notes`, debitNotes); }, [user, liveCloud, tenantId, debitNotes]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_supplier_payments`, supplierPayments); }, [user, liveCloud, tenantId, supplierPayments]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_expenses`, expenses); }, [user, liveCloud, tenantId, expenses]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_journal_entries`, manualJournals); }, [user, liveCloud, tenantId, manualJournals]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_bank_reconciliations`, bankReconciliations); }, [user, liveCloud, tenantId, bankReconciliations]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_targets`, targets); }, [user, liveCloud, tenantId, targets]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_visits`, visits); }, [user, liveCloud, tenantId, visits]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_deliveries`, deliveries); }, [user, liveCloud, tenantId, deliveries]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_claims`, claims); }, [user, liveCloud, tenantId, claims]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_principal_auth_requests`, principalAuthRequests); }, [user, liveCloud, tenantId, principalAuthRequests]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_audit_logs`, auditLogs); }, [user, liveCloud, tenantId, auditLogs]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_organisations`, organisations); }, [user, liveCloud, tenantId, organisations]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_license_keys`, licenseKeys); }, [user, liveCloud, tenantId, licenseKeys]);
@@ -279,47 +359,63 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_invites`, invites); }, [user, liveCloud, tenantId, invites]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_company_settings`, companySettings); }, [user, liveCloud, tenantId, companySettings]);
 
-  const queueFailedSync = (collectionName: string, docId: string, record: Record<string, unknown>, errMsg: string) => {
-    setSyncError(`Cloud sync failed for ${collectionName}/${docId}: ${errMsg}`);
-    setSyncStatus('SYNC_ERROR');
+  const queueFailedOperations = (ops: AtomicWriteOperation[], errMsg: string) => {
+    setSyncError(`Pending cloud sync (${ops.length} record(s)): ${errMsg}`);
+    setSyncStatus(isOnline ? 'SYNC_ERROR' : 'OFFLINE_QUEUED');
     setPendingSyncs((prev) => {
-      const next: PendingSyncItem[] = [
-        {
-          id: `${collectionName}_${docId}`,
-          collectionName,
-          docId,
-          record,
-          lastError: errMsg,
-          failedAt: new Date().toISOString()
-        },
-        ...prev.filter((x) => x.id !== `${collectionName}_${docId}`)
-      ];
+      const next = enqueuePendingSyncItems(prev, ops, errMsg);
       savePendingSyncQueue(tenantId, next);
       return next;
     });
   };
 
-  const syncDoc = <T extends { id: string }>(col: string, record: T) => {
-    if (!liveCloud) return;
-    void upsertFirestoreDoc(tenantId, col, record).then((res) => {
+  const commitAtomic = (operations: AtomicWriteOperation[]) => {
+    if (!liveCloud || operations.length === 0) return;
+    if (!isOnline) {
+      queueFailedOperations(operations, 'Offline — queued safely for auto-sync');
+      return;
+    }
+    void commitAtomicTenantBatch(tenantId, operations).then((res) => {
       if (!res.ok) {
-        queueFailedSync(col, record.id, record as unknown as Record<string, unknown>, res.error || 'Write rejected');
+        queueFailedOperations(operations, res.error || 'Atomic write rejected');
       } else {
         setSyncStatus('CLOUD_LIVE');
       }
     });
   };
 
-  const syncMany = <T extends { id: string }>(col: string, records: T[]) => {
-    if (!liveCloud || records.length === 0) return;
-    void upsertFirestoreBatch(tenantId, col, records).then((res) => {
+  const syncAudit = (entry: AuditLog) => {
+    if (!liveCloud) return;
+    if (!isOnline) {
+      queueFailedOperations(
+        [{ collectionName: 'audit_logs', docId: entry.id, record: entry as unknown as Record<string, unknown> }],
+        'Offline — audit entry queued'
+      );
+      return;
+    }
+    void writeServerStampedAuditLog(tenantId, entry).then((res) => {
       if (!res.ok) {
-        const msg = res.errors[0] || 'Batch write rejected';
-        records.forEach((r) => queueFailedSync(col, r.id, r as unknown as Record<string, unknown>, msg));
-      } else {
-        setSyncStatus('CLOUD_LIVE');
+        queueFailedOperations(
+          [{ collectionName: 'audit_logs', docId: entry.id, record: entry as unknown as Record<string, unknown> }],
+          res.error || 'Audit write rejected'
+        );
       }
     });
+  };
+
+  const syncDoc = <T extends { id: string }>(col: string, record: T) => {
+    commitAtomic([{ collectionName: col, docId: record.id, record: record as unknown as Record<string, unknown> }]);
+  };
+
+  const syncMany = <T extends { id: string }>(col: string, records: T[]) => {
+    if (!liveCloud || records.length === 0) return;
+    commitAtomic(
+      records.map((r) => ({
+        collectionName: col,
+        docId: r.id,
+        record: r as unknown as Record<string, unknown>
+      }))
+    );
   };
 
   const retryPendingSyncs = async (): Promise<number> => {
@@ -328,10 +424,13 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     let succeeded = 0;
 
     for (const item of pendingSyncs) {
-      const res = await upsertFirestoreDoc(tenantId, item.collectionName, {
-        ...(item.record as Record<string, unknown>),
-        id: item.docId
-      });
+      const res =
+        item.collectionName === 'audit_logs'
+          ? await writeServerStampedAuditLog(tenantId, item.record as unknown as AuditLog)
+          : await upsertFirestoreDoc(tenantId, item.collectionName, {
+              ...(item.record as Record<string, unknown>),
+              id: item.docId
+            });
       if (res.ok) {
         succeeded += 1;
       } else {
@@ -348,6 +447,13 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     return succeeded;
   };
 
+  useEffect(() => {
+    if (isOnline && liveCloud && pendingSyncs.length > 0) {
+      void retryPendingSyncs();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOnline, liveCloud]);
+
   const loadSampleStarterData = async () => {
     setBranches(DEMO_BRANCHES);
     setPrincipals(DEMO_PRINCIPALS);
@@ -359,12 +465,15 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     setSalesOrders(DEMO_SALES_ORDERS);
     setPurchaseInvoices(DEMO_PURCHASE_INVOICES);
     setExpenses(DEMO_EXPENSES);
+    setTargets(DEMO_TARGETS);
+    setClaims(DEMO_PRINCIPAL_CLAIMS);
     setVisits(DEMO_VISITS);
     setDeliveries(DEMO_DELIVERIES);
     if (liveCloud) {
       await Promise.all([
         upsertFirestoreBatch(tenantId, 'branches', DEMO_BRANCHES),
         upsertFirestoreBatch(tenantId, 'principals', DEMO_PRINCIPALS),
+        upsertFirestoreBatch(tenantId, 'principal_claims', DEMO_PRINCIPAL_CLAIMS),
         upsertFirestoreBatch(tenantId, 'retailers', DEMO_RETAILERS),
         upsertFirestoreBatch(tenantId, 'products', DEMO_PRODUCTS),
         upsertFirestoreBatch(tenantId, 'inventory_batches', DEMO_BATCHES),
@@ -373,6 +482,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
         upsertFirestoreBatch(tenantId, 'sales_orders', DEMO_SALES_ORDERS),
         upsertFirestoreBatch(tenantId, 'purchase_invoices', DEMO_PURCHASE_INVOICES),
         upsertFirestoreBatch(tenantId, 'expenses', DEMO_EXPENSES),
+        upsertFirestoreBatch(tenantId, 'targets', DEMO_TARGETS),
         upsertFirestoreBatch(tenantId, 'visits', DEMO_VISITS),
         upsertFirestoreBatch(tenantId, 'deliveries', DEMO_DELIVERIES)
       ]);
@@ -404,11 +514,13 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
 
     applyCol<BranchWarehouse>('branches', 'branches', setBranches);
     applyCol<PrincipalCompany>('principals', 'principals', setPrincipals);
+    applyCol<PrincipalClaim>('claims', 'principal_claims', setClaims);
     applyCol<Retailer>('retailers', 'retailers', setRetailers);
     applyCol<ProductSKU>('products', 'products', setProducts);
     applyCol<InventoryBatch>('batches', 'inventory_batches', setBatches);
     applyCol<TradeScheme>('schemes', 'schemes', setSchemes);
     applyCol<StockMovement>('stockMovements', 'stock_movements', setStockMovements);
+    applyCol<StockAdjustmentRequest>('stockAdjustments', 'stock_adjustments', setStockAdjustments);
     applyCol<PurchaseOrder>('purchaseOrders', 'purchase_orders', setPurchaseOrders);
     applyCol<SalesOrder>('salesOrders', 'sales_orders', setSalesOrders);
     applyCol<GSTInvoice>('invoices', 'invoices', setInvoices);
@@ -418,6 +530,9 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     applyCol<DebitNote>('debitNotes', 'debit_notes', setDebitNotes);
     applyCol<SupplierPayment>('supplierPayments', 'supplier_payments', setSupplierPayments);
     applyCol<OperatingExpense>('expenses', 'expenses', setExpenses);
+    applyCol<JournalEntry>('journalEntries', 'journal_entries', setManualJournals);
+    applyCol<BankReconciliationRecord>('bankReconciliations', 'bank_reconciliations', setBankReconciliations);
+    applyCol<SalesTarget>('targets', 'targets', setTargets);
     applyCol<FieldVisit>('visits', 'visits', setVisits);
     applyCol<DeliveryAssignment>('deliveries', 'deliveries', setDeliveries);
     applyCol<AuditLog>('auditLogs', 'audit_logs', setAuditLogs);
@@ -435,6 +550,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     batches, setBatches,
     schemes, setSchemes,
     stockMovements, setStockMovements,
+    stockAdjustments, setStockAdjustments,
     purchaseOrders, setPurchaseOrders,
     salesOrders, setSalesOrders,
     invoices, setInvoices,
@@ -444,9 +560,13 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     debitNotes, setDebitNotes,
     supplierPayments, setSupplierPayments,
     expenses, setExpenses,
+    manualJournals, setManualJournals,
+    bankReconciliations, setBankReconciliations,
+    targets, setTargets,
     visits, setVisits,
     deliveries, setDeliveries,
     claims, setClaims,
+    principalAuthRequests, setPrincipalAuthRequests,
     auditLogs, setAuditLogs,
     organisations, setOrganisations,
     currentTenantOrg, setCurrentTenantOrg,
@@ -456,6 +576,7 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     teamMembers, setTeamMembers,
     invites, setInvites,
     companySettings, setCompanySettings,
+    isOnline,
     syncStatus,
     syncError,
     setSyncError,
@@ -464,6 +585,8 @@ export function useTenantData(user: UserProfile | null, demoMode: boolean, fallb
     loadSampleStarterData,
     restoreFromBackupData,
     liveCloud,
+    commitAtomic,
+    syncAudit,
     syncDoc,
     syncMany
   };

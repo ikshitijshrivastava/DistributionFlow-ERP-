@@ -3,7 +3,7 @@ import {
   Building, BarChart3, Download, Printer, CheckCircle2, XCircle, TrendingUp
 } from 'lucide-react';
 import {
-  DistributorSnapshot, InventoryBatch, PrincipalClaim,
+  DistributorSnapshot, InventoryBatch, PrincipalAuthRequest, PrincipalClaim,
   PrincipalCompany, ProductSKU, UserProfile
 } from '../types/domain';
 import { formatINR } from '../lib/indianFormat';
@@ -22,6 +22,10 @@ interface Props {
   snapshots: DistributorSnapshot[];
   claims: PrincipalClaim[];
   setClaims: React.Dispatch<React.SetStateAction<PrincipalClaim[]>>;
+  authRequests?: PrincipalAuthRequest[];
+  onSubmitAuthRequest?: (principalId: string) => void;
+  onReviewAuthRequest?: (req: PrincipalAuthRequest, decision: 'APPROVED' | 'REJECTED') => void;
+  onSyncClaim?: (claim: PrincipalClaim) => void;
   products: ProductSKU[];
   batches: InventoryBatch[];
   onAudit: (action: string, entityType: string, entityId: string, summary: string) => void;
@@ -29,7 +33,7 @@ interface Props {
 }
 
 export const PrincipalBiPanel: React.FC<Props> = ({
-  mode, user, principals, snapshots, claims, setClaims,
+  mode, user, principals, snapshots, claims, setClaims, authRequests = [], onSubmitAuthRequest, onReviewAuthRequest, onSyncClaim,
   products, batches, onAudit, onNotify
 }) => {
   const [selectedPrincipalId, setSelectedPrincipalId] = useState<string>(principals[0]?.id ?? 'pr-01');
@@ -59,15 +63,35 @@ export const PrincipalBiPanel: React.FC<Props> = ({
     const summary = summarizePrincipalNetwork(authorized);
     const principalClaims = claims.filter((c) => c.principalId === selectedPrincipalId);
 
-    const handleClaimAction = (claim: PrincipalClaim, status: 'APPROVED' | 'REJECTED') => {
-      setClaims((prev) => prev.map((c) => (c.id === claim.id ? { ...c, status } : c)));
+    const canApproveClaims = hasPermission(user, 'approve_principal_claims');
+
+    const handleClaimAction = (
+      claim: PrincipalClaim,
+      status: 'VERIFIED' | 'APPROVED' | 'REJECTED' | 'SETTLED'
+    ) => {
+      if (!canApproveClaims || claim.status === 'SETTLED') return;
+      const historyEntry = {
+        status,
+        actorName: user.displayName,
+        actorRole: user.role,
+        timestamp: new Date().toISOString()
+      };
+      const updated: PrincipalClaim = {
+        ...claim,
+        status,
+        reviewedBy: status === 'VERIFIED' ? user.displayName : claim.reviewedBy,
+        approvedBy: status === 'APPROVED' || status === 'SETTLED' ? user.displayName : claim.approvedBy,
+        approvalHistory: [...(claim.approvalHistory ?? []), historyEntry]
+      };
+      setClaims((prev) => prev.map((c) => (c.id === claim.id ? updated : c)));
+      onSyncClaim?.(updated);
       onAudit(
         `CLAIM_${status}`,
         'principal_claim',
         claim.id,
         `${claim.claimNumber} (${claim.distributorName}, ${formatINR(claim.amount)}) marked ${status}`
       );
-      onNotify(`Claim ${claim.claimNumber} marked ${status}.`);
+      onNotify(`Claim ${claim.claimNumber} marked ${status} (recorded in permanent approval history).`);
     };
 
     return (

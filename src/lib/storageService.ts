@@ -6,12 +6,15 @@ import {
   onSnapshot,
   query,
   runTransaction,
+  serverTimestamp,
   setDoc,
   where,
+  writeBatch,
   type Unsubscribe
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebase';
 import {
+  AuditLog,
   CompanySettings,
   LicenseKey,
   OfflineOrderItem,
@@ -205,6 +208,7 @@ export async function provisionOwnerTenantInFirestore(
       planId: 'TRIAL',
       status: 'TRIAL',
       trialEndsAt,
+      accessExpiresAtMs: new Date(`${trialEndsAt}T23:59:59Z`).getTime(),
       activeUsersCount: 1,
       warehousesCount: 1,
       monthlyInvoicesCount: 0,
@@ -256,17 +260,19 @@ export async function joinTenantWithInviteCode(
     inviteCode: code
   };
 
-  await setDoc(doc(db, 'tenants', invite.tenantId, 'users', uid), stripUndefined(profile));
-  await setDoc(
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'tenants', invite.tenantId, 'users', uid), stripUndefined(profile));
+  batch.set(
     inviteRef,
     { active: false, usedByUid: uid, usedByEmail: email, usedAt: new Date().toISOString() },
     { merge: true }
   );
-  await setDoc(
+  batch.set(
     doc(db, 'user_directory', uid),
     { uid, tenantId: invite.tenantId, email, role: invite.role },
     { merge: true }
   );
+  await batch.commit();
 
   return { profile, companyName: invite.companyName };
 }
@@ -492,20 +498,21 @@ export async function redeemLicenseKeyInFirestore(
     }
 
     const newExpiry = computeExtendedExpiry(currentExpiry, key.durationDays);
-    // 1. Update tenant first while license key is still active (validated by firestore.rules)
-    await setDoc(
+    const accessExpiresAtMs = new Date(`${newExpiry}T23:59:59Z`).getTime();
+    const batch = writeBatch(db);
+    batch.set(
       doc(db, 'tenants', tenantId),
       {
         planId: key.planId,
         status: 'ACTIVE',
         licenseExpiresAt: newExpiry,
+        accessExpiresAtMs,
         activeLicenseKey: code,
         suspendedReason: ''
       },
       { merge: true }
     );
-    // 2. Mark license key as redeemed
-    await setDoc(
+    batch.set(
       keyRef,
       {
         active: false,
@@ -515,6 +522,7 @@ export async function redeemLicenseKeyInFirestore(
       },
       { merge: true }
     );
+    await batch.commit();
 
     return { ok: true, planId: key.planId, newExpiry };
   } catch (err: unknown) {
@@ -663,4 +671,76 @@ export async function upsertFirestoreBatch<T extends { id: string }>(
   const results = await Promise.all(records.map((r) => upsertFirestoreDoc(tenantId, collectionName, r)));
   const errors = results.filter((r) => !r.ok).map((r) => r.error || 'Write error');
   return { ok: errors.length === 0, errors };
+}
+
+export interface AtomicWriteOperation {
+  collectionName: string;
+  docId: string;
+  record: Record<string, unknown>;
+}
+
+/**
+ * Deduplicates and enqueues failed or offline writes into the durable Pending Sync Queue.
+ */
+export function enqueuePendingSyncItems(
+  existing: PendingSyncItem[],
+  incoming: AtomicWriteOperation[],
+  errorMessage: string
+): PendingSyncItem[] {
+  const map = new Map<string, PendingSyncItem>(existing.map((i) => [i.id, i]));
+  const nowIso = new Date().toISOString();
+  for (const op of incoming) {
+    const idempotencyKey = `${op.collectionName}__${op.docId}`;
+    map.set(idempotencyKey, {
+      id: idempotencyKey,
+      collectionName: op.collectionName,
+      docId: op.docId,
+      record: stripUndefined(op.record),
+      lastError: errorMessage,
+      failedAt: nowIso
+    });
+  }
+  return Array.from(map.values()).sort((a, b) => b.failedAt.localeCompare(a.failedAt));
+}
+
+/**
+ * Commits multiple interdependent tenant document updates atomically via Firestore writeBatch.
+ */
+export async function commitAtomicTenantBatch(
+  tenantId: string,
+  operations: AtomicWriteOperation[]
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db || operations.length === 0) return { ok: true };
+  try {
+    const batch = writeBatch(db);
+    for (const op of operations) {
+      const ref = doc(db, 'tenants', tenantId, op.collectionName, op.docId);
+      batch.set(ref, stripUndefined(op.record), { merge: true });
+    }
+    await batch.commit();
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Atomic Firestore batch commit failed.' };
+  }
+}
+
+/**
+ * Writes an immutable AuditLog stamped with Firestore serverTimestamp() verified by firestore.rules.
+ */
+export async function writeServerStampedAuditLog(
+  tenantId: string,
+  entry: AuditLog
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    const payload = {
+      ...stripUndefined(entry),
+      tenantId,
+      serverTimestamp: serverTimestamp()
+    };
+    await setDoc(doc(db, 'tenants', tenantId, 'audit_logs', entry.id), payload);
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Audit log write failed.' };
+  }
 }

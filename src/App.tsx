@@ -5,23 +5,26 @@ import {
   FileText, ShoppingCart, IndianRupee, CheckCircle2, MapPin, Truck,
   Building, BarChart3, Database, Crown, Search, HelpCircle,
   Menu, X, Phone, MessageCircle, Edit3, Cloud, HardDrive,
-  Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Sparkles, Percent, BookText, Upload, ClipboardCheck, Wallet, Landmark, Bell, Scale, ShieldAlert, Megaphone
+  Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Sparkles, Percent, BookText, Upload, ClipboardCheck, Wallet, Landmark, Bell, Scale, ShieldAlert, Megaphone, BookOpen, WifiOff
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
   AppLanguage,
   AuditLog,
+  BankReconciliationRecord,
   BranchWarehouse,
   CompanySettings,
   CreditNote,
   DebitNote,
   GSTInvoice,
   InventoryBatch,
+  JournalEntry,
   LicenseKey,
   OperatingExpense,
   PaymentMode,
   PaymentReceipt,
   PlatformCommercialConfig,
+  PrincipalAuthRequest,
   PrincipalCompany,
   ProductSKU,
   PurchaseInvoice,
@@ -29,6 +32,7 @@ import {
   Retailer,
   SaasBillingInvoice,
   SalesOrder,
+  StockAdjustmentRequest,
   StockMovement,
   SupplierPayment,
   TenantInvite,
@@ -37,10 +41,7 @@ import {
   UserProfile,
   UserRole
 } from './types/domain';
-import {
-  DEMO_DISTRIBUTOR_SNAPSHOTS,
-  DEMO_TARGETS
-} from './data/demoData';
+import { DEMO_DISTRIBUTOR_SNAPSHOTS } from './data/demoData';
 import { formatINR, getIndianFinancialYear, normalizeIndianPhoneForLinks } from './lib/indianFormat';
 import { getNearExpiryBatches, getReorderSuggestions } from './lib/fefoEngine';
 import { applyPaymentToInvoices, calculateAgeingBuckets } from './lib/orderToCashEngine';
@@ -56,7 +57,7 @@ import {
   updateTeamMemberInFirestore,
   updateTenantOrganisationInFirestore
 } from './lib/storageService';
-import { hasPermission, ROLE_LABELS } from './lib/rbac';
+import { canAccessTab, hasPermission, ROLE_HOME_TAB, ROLE_LABELS, TAB_FEATURE_REQUIREMENT } from './lib/rbac';
 import { t } from './lib/i18n';
 import { AppTabId } from './lib/helpIndex';
 import { useTenantData } from './hooks/useTenantData';
@@ -85,9 +86,11 @@ import { StockAuditPanel } from './components/StockAuditPanel';
 import { SmartAlertsModal } from './components/SmartAlertsModal';
 import { OwnerConsolePanel } from './components/OwnerConsolePanel';
 import { SubscriptionLicenseWidget } from './components/SubscriptionLicenseWidget';
+import { AccountingPanel } from './components/AccountingPanel';
 import {
   computeExtendedExpiry,
   evaluateTenantAccess,
+  hasEffectiveFeature,
   validateLicenseKey
 } from './lib/ownerConsoleEngine';
 import { buildWhatsAppPaymentReminderUrl } from './lib/enterpriseOpsEngine';
@@ -107,6 +110,7 @@ export default function App() {
     batches, setBatches,
     schemes, setSchemes,
     stockMovements, setStockMovements,
+    stockAdjustments, setStockAdjustments,
     purchaseOrders, setPurchaseOrders,
     salesOrders, setSalesOrders,
     invoices, setInvoices,
@@ -116,9 +120,13 @@ export default function App() {
     debitNotes, setDebitNotes,
     supplierPayments, setSupplierPayments,
     expenses, setExpenses,
+    manualJournals, setManualJournals,
+    bankReconciliations, setBankReconciliations,
+    targets,
     visits, setVisits,
     deliveries, setDeliveries,
     claims, setClaims,
+    principalAuthRequests, setPrincipalAuthRequests,
     auditLogs, setAuditLogs,
     organisations, setOrganisations,
     currentTenantOrg, setCurrentTenantOrg,
@@ -128,6 +136,7 @@ export default function App() {
     teamMembers, setTeamMembers,
     invites, setInvites,
     companySettings, setCompanySettings,
+    isOnline,
     syncStatus,
     syncError,
     setSyncError,
@@ -136,6 +145,8 @@ export default function App() {
     loadSampleStarterData,
     restoreFromBackupData,
     liveCloud,
+    commitAtomic,
+    syncAudit,
     syncDoc,
     syncMany
   } = useTenantData(user, demoMode, companyName, isSuperAdmin);
@@ -191,6 +202,13 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  useEffect(() => {
+    if (!user) return;
+    if (!canAccessTab(user, activeTab, isSuperAdmin)) {
+      setActiveTab(ROLE_HOME_TAB[user.role] ?? 'dashboard');
+    }
+  }, [user, activeTab, isSuperAdmin]);
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-300">
@@ -205,9 +223,17 @@ export default function App() {
 
   const activeCompanyTitle = companySettings.legalName || companyName;
 
-  const pushAudit = (action: string, entityType: string, entityId: string, summary: string) => {
+  const pushAudit = (
+    action: string,
+    entityType: string,
+    entityId: string,
+    summary: string,
+    beforeSnapshot?: string,
+    afterSnapshot?: string
+  ) => {
     const entry: AuditLog = {
-      id: `aud-${Date.now()}`,
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      tenantId: user.tenantId,
       actorUid: user.uid,
       actorName: user.displayName,
       actorRole: user.role,
@@ -215,10 +241,12 @@ export default function App() {
       entityType,
       entityId,
       summary,
+      beforeSnapshot,
+      afterSnapshot,
       createdAt: new Date().toISOString()
     };
     setAuditLogs((prev) => [entry, ...prev]);
-    syncDoc('audit_logs', entry);
+    syncAudit(entry);
   };
 
   const nearExpiry = getNearExpiryBatches(batches, 60);
@@ -258,7 +286,7 @@ export default function App() {
     active: true
   };
 
-  const sidebarGroups: SidebarGroup[] = [
+  const rawSidebarGroups: SidebarGroup[] = [
     {
       title: 'Operations',
       items: [
@@ -270,6 +298,7 @@ export default function App() {
         ['collections', t(lang, 'collections'), IndianRupee],
         ['ledger', t(lang, 'ledger'), BookText],
         ['cashbook', t(lang, 'cashbook'), Landmark],
+        ['accounting', t(lang, 'accounting'), BookOpen],
         ['inventory', t(lang, 'inventory'), Package],
         ['stockAudit', t(lang, 'stockAudit'), Scale],
         ['schemes', t(lang, 'schemes'), Percent]
@@ -304,6 +333,25 @@ export default function App() {
     }
   ];
 
+  const isTabEntitled = (tabId: AppTabId): boolean => {
+    if (!canAccessTab(user, tabId, isSuperAdmin)) return false;
+    if (isSuperAdmin) return true;
+    const reqFeature = TAB_FEATURE_REQUIREMENT[tabId];
+    if (!reqFeature) return true;
+    return hasEffectiveFeature(currentTenantOrg, reqFeature);
+  };
+
+  const sidebarGroups: SidebarGroup[] = rawSidebarGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(([id]) => isTabEntitled(id))
+    }))
+    .filter((group) => group.items.length > 0);
+
+  const allowedTabsSet = new Set<AppTabId>(
+    sidebarGroups.flatMap((g) => g.items.map(([id]) => id))
+  );
+
   // Handlers
   const handleAllocateInvoiceNumber = async () => {
     return allocateNextInvoiceNumber(
@@ -331,10 +379,16 @@ export default function App() {
       r.id === retailerId ? { ...r, outstandingBalance: r.outstandingBalance + newInv.grandTotal } : r
     );
     setRetailers(nextRetailers);
-    syncDoc('invoices', newInv);
-    syncMany('inventory_batches', updatedBatches);
     const updatedRet = nextRetailers.find((r) => r.id === retailerId);
-    if (updatedRet) syncDoc('retailers', updatedRet);
+    commitAtomic([
+      { collectionName: 'invoices', docId: newInv.id, record: newInv as unknown as Record<string, unknown> },
+      ...updatedBatches.map((b) => ({
+        collectionName: 'inventory_batches',
+        docId: b.id,
+        record: b as unknown as Record<string, unknown>
+      })),
+      ...(updatedRet ? [{ collectionName: 'retailers', docId: updatedRet.id, record: updatedRet as unknown as Record<string, unknown> }] : [])
+    ]);
     pushAudit(
       'GST_INVOICE_CREATED',
       'invoice',
@@ -359,10 +413,12 @@ export default function App() {
         : r
     );
     setRetailers(nextRetailers);
-    syncDoc('credit_notes', note);
-    syncDoc('invoices', updatedInv);
     const updatedRet = nextRetailers.find((r) => r.id === originalInvoice.retailerId);
-    if (updatedRet) syncDoc('retailers', updatedRet);
+    commitAtomic([
+      { collectionName: 'credit_notes', docId: note.id, record: note as unknown as Record<string, unknown> },
+      { collectionName: 'invoices', docId: updatedInv.id, record: updatedInv as unknown as Record<string, unknown> },
+      ...(updatedRet ? [{ collectionName: 'retailers', docId: updatedRet.id, record: updatedRet as unknown as Record<string, unknown> }] : [])
+    ]);
     pushAudit(
       'GST_CREDIT_NOTE_ISSUED',
       'credit_note',
@@ -395,15 +451,33 @@ export default function App() {
     const principal = principals.find((p) => p.id === po.principalId);
     const newBill = createPurchaseInvoiceFromPO(po, principal, companySettings.stateCode || sellerBranch.stateCode);
     setPurchaseInvoices((prev) => [newBill, ...prev]);
-    syncMany('inventory_batches', newBatches);
-    syncDoc('purchase_orders', updatedPo);
-    syncDoc('purchase_invoices', newBill);
+    commitAtomic([
+      { collectionName: 'purchase_orders', docId: updatedPo.id, record: updatedPo as unknown as Record<string, unknown> },
+      { collectionName: 'purchase_invoices', docId: newBill.id, record: newBill as unknown as Record<string, unknown> },
+      ...newBatches.map((b) => ({
+        collectionName: 'inventory_batches',
+        docId: b.id,
+        record: b as unknown as Record<string, unknown>
+      }))
+    ]);
     pushAudit('GRN_RECEIVED', 'purchase_order', po.id, `Received GRN for ${po.poNumber} & recorded Supplier Bill ${newBill.supplierInvoiceNo} (ITC: ${formatINR(newBill.cgstAmount + newBill.sgstAmount + newBill.igstAmount)})`);
     setStatusBanner(`GRN received for ${po.poNumber}. Stock batches & Supplier ITC Bill ${newBill.supplierInvoiceNo} recorded.`);
   };
 
   const handleRecordPayment = () => {
     if (payAmount <= 0 || !payRetailerId) return;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const duplicate = payments.find(
+      (p) =>
+        p.retailerId === payRetailerId &&
+        p.amount === payAmount &&
+        p.referenceNo.trim().toUpperCase() === payRef.trim().toUpperCase() &&
+        p.date === todayIso
+    );
+    if (duplicate) {
+      setStatusBanner(`Duplicate payment blocked: Receipt ${duplicate.receiptNumber} already recorded today with reference ${payRef}.`);
+      return;
+    }
     const { updatedInvoices } = applyPaymentToInvoices(invoices, payRetailerId, payAmount);
     setInvoices(updatedInvoices);
     const nextRetailers = retailers.map((r) =>
@@ -421,10 +495,18 @@ export default function App() {
       collectedBy: user.displayName
     };
     setPayments((prev) => [receipt, ...prev]);
-    syncDoc('payments', receipt);
-    syncMany('invoices', updatedInvoices.filter((i) => i.retailerId === payRetailerId));
     const updatedRet = nextRetailers.find((r) => r.id === payRetailerId);
-    if (updatedRet) syncDoc('retailers', updatedRet);
+    commitAtomic([
+      { collectionName: 'payments', docId: receipt.id, record: receipt as unknown as Record<string, unknown> },
+      ...updatedInvoices
+        .filter((i) => i.retailerId === payRetailerId)
+        .map((i) => ({
+          collectionName: 'invoices',
+          docId: i.id,
+          record: i as unknown as Record<string, unknown>
+        })),
+      ...(updatedRet ? [{ collectionName: 'retailers', docId: updatedRet.id, record: updatedRet as unknown as Record<string, unknown> }] : [])
+    ]);
     pushAudit('PAYMENT_COLLECTED', 'payment', receipt.id, `Collected ${formatINR(payAmount)} via ${payMode} (${payRef})`);
     setStatusBanner(`Payment ${receipt.receiptNumber} of ${formatINR(payAmount)} reconciled against oldest open invoices.`);
   };
@@ -558,6 +640,140 @@ export default function App() {
     setExpenses((prev) => [expense, ...prev]);
     syncDoc('expenses', expense);
     pushAudit('EXPENSE_RECORDED', 'expense', expense.id, `Recorded ${expense.voucherNumber}: ${expense.payeeName} (${formatINR(expense.amount)})`);
+  };
+
+  const handleCancelInvoice = (inv: GSTInvoice, reason: string) => {
+    if (inv.status !== 'UNPAID') return;
+    const cancelled: GSTInvoice = {
+      ...inv,
+      status: 'CANCELLED',
+      balanceDue: 0,
+      cancelledAt: new Date().toISOString(),
+      cancelledBy: user.displayName,
+      cancelReason: reason
+    };
+    setInvoices((prev) => prev.map((i) => (i.id === inv.id ? cancelled : i)));
+    const nextRetailers = retailers.map((r) =>
+      r.id === inv.retailerId
+        ? { ...r, outstandingBalance: Math.max(0, Number((r.outstandingBalance - inv.grandTotal).toFixed(2))) }
+        : r
+    );
+    setRetailers(nextRetailers);
+    const updatedRet = nextRetailers.find((r) => r.id === inv.retailerId);
+    commitAtomic([
+      { collectionName: 'invoices', docId: cancelled.id, record: cancelled as unknown as Record<string, unknown> },
+      ...(updatedRet ? [{ collectionName: 'retailers', docId: updatedRet.id, record: updatedRet as unknown as Record<string, unknown> }] : [])
+    ]);
+    pushAudit(
+      'GST_INVOICE_CANCELLED',
+      'invoice',
+      inv.id,
+      `Cancelled unpaid invoice ${inv.invoiceNumber} (${formatINR(inv.grandTotal)}). Reason: ${reason}`,
+      `status=${inv.status},due=${inv.balanceDue}`,
+      `status=CANCELLED,due=0`
+    );
+    setStatusBanner(`Invoice ${inv.invoiceNumber} cancelled and retailer balance adjusted.`);
+  };
+
+  const handleAddManualJournal = (entry: JournalEntry) => {
+    setManualJournals((prev) => [entry, ...prev]);
+    syncDoc('journal_entries', entry);
+    pushAudit(
+      entry.sourceType === 'REVERSAL_JOURNAL' ? 'REVERSAL_JOURNAL_POSTED' : 'MANUAL_JOURNAL_POSTED',
+      'journal_entry',
+      entry.id,
+      `Posted ${entry.voucherNumber} (${formatINR(entry.totalDebit)}): ${entry.narration}`
+    );
+  };
+
+  const handleToggleBankCleared = (record: BankReconciliationRecord) => {
+    setBankReconciliations((prev) => {
+      const exists = prev.some((r) => r.id === record.id);
+      return exists ? prev.map((r) => (r.id === record.id ? record : r)) : [record, ...prev];
+    });
+    syncDoc('bank_reconciliations', record);
+    pushAudit('BANK_RECON_UPDATED', 'bank_reconciliation', record.id, `${record.voucherNumber} marked ${record.cleared ? 'CLEARED' : 'PENDING'}`);
+  };
+
+  const handleSubmitStockAdjustmentRequest = (req: StockAdjustmentRequest) => {
+    setStockAdjustments((prev) => [req, ...prev]);
+    syncDoc('stock_adjustments', req);
+    pushAudit('STOCK_ADJ_REQUESTED', 'stock_adjustment', req.id, `Requested adjustment for ${req.variances.length} batch(es): ${req.note}`);
+  };
+
+  const handleReviewStockAdjustmentRequest = (
+    req: StockAdjustmentRequest,
+    decision: 'APPROVED' | 'REJECTED',
+    updatedBatches?: InventoryBatch[],
+    changedBatches?: InventoryBatch[],
+    movements?: StockMovement[]
+  ) => {
+    const reviewed: StockAdjustmentRequest = {
+      ...req,
+      status: decision,
+      reviewedByName: user.displayName,
+      reviewedAt: new Date().toISOString()
+    };
+    setStockAdjustments((prev) => prev.map((r) => (r.id === req.id ? reviewed : r)));
+
+    if (decision === 'APPROVED' && updatedBatches && changedBatches && movements) {
+      setBatches(updatedBatches);
+      setStockMovements((prev) => [...movements, ...prev]);
+      commitAtomic([
+        { collectionName: 'stock_adjustments', docId: reviewed.id, record: reviewed as unknown as Record<string, unknown> },
+        ...changedBatches.map((b) => ({
+          collectionName: 'inventory_batches',
+          docId: b.id,
+          record: b as unknown as Record<string, unknown>
+        })),
+        ...movements.map((m) => ({
+          collectionName: 'stock_movements',
+          docId: m.id,
+          record: m as unknown as Record<string, unknown>
+        }))
+      ]);
+    } else {
+      syncDoc('stock_adjustments', reviewed);
+    }
+    pushAudit(`STOCK_ADJ_${decision}`, 'stock_adjustment', req.id, `${decision} stock adjustment request (${req.variances.length} batch(es))`);
+  };
+
+  const handleSubmitPrincipalAuthRequest = (principalId: string) => {
+    const existing = principalAuthRequests.find((r) => r.principalId === principalId && r.status === 'PENDING');
+    if (existing) {
+      setStatusBanner('An authorization request for this Principal is already PENDING review.');
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const req: PrincipalAuthRequest = {
+      id: `${principalId}_${user.tenantId}`,
+      tenantId: user.tenantId,
+      principalId,
+      distributorName: activeCompanyTitle,
+      gstin: companySettings.gstin,
+      requestedByUid: user.uid,
+      requestedByName: user.displayName,
+      status: 'PENDING',
+      requestedAt: nowIso,
+      approvalHistory: [{ status: 'PENDING', actorName: user.displayName, timestamp: nowIso }]
+    };
+    setPrincipalAuthRequests((prev) => [req, ...prev]);
+    pushAudit('PRINCIPAL_AUTH_REQUESTED', 'principal_auth', req.id, `Submitted distributor authorization request to Principal ${principalId}`);
+    setStatusBanner('Distributor Authorization Request submitted (PENDING Principal Admin approval).');
+  };
+
+  const handleReviewPrincipalAuthRequest = (req: PrincipalAuthRequest, decision: 'APPROVED' | 'REJECTED') => {
+    const nowIso = new Date().toISOString();
+    const updated: PrincipalAuthRequest = {
+      ...req,
+      status: decision,
+      reviewedBy: user.displayName,
+      reviewedAt: nowIso,
+      approvalHistory: [...req.approvalHistory, { status: decision, actorName: user.displayName, timestamp: nowIso }]
+    };
+    setPrincipalAuthRequests((prev) => prev.map((r) => (r.id === req.id ? updated : r)));
+    pushAudit(`PRINCIPAL_AUTH_${decision}`, 'principal_auth', req.id, `Principal Admin marked ${req.distributorName} authorization ${decision}`);
+    setStatusBanner(`Authorization request for ${req.distributorName} marked ${decision}.`);
   };
 
   const handleApplyAuditAdjustments = (
@@ -778,7 +994,7 @@ export default function App() {
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v13.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v14.0</p>
             </div>
           )}
           <button
@@ -857,8 +1073,13 @@ export default function App() {
             </span>
           </button>
 
-          {/* Smart Operational Alerts Bell */}
+          {/* Smart Operational Alerts Bell + Offline Status */}
           <div className="flex items-center gap-1.5">
+            {!isOnline && (
+              <span className="hidden items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-800 sm:inline-flex">
+                <WifiOff className="h-3 w-3" /> Offline
+              </span>
+            )}
             <button
               onClick={() => setShowAlerts(true)}
               className="relative rounded-xl border border-slate-200 bg-slate-50 p-2 text-slate-700 hover:bg-slate-100"
@@ -1258,6 +1479,7 @@ export default function App() {
               onAllocateInvoiceNumber={handleAllocateInvoiceNumber}
               onCreateInvoice={handleCreateInvoice}
               onCreateCreditNote={handleCreateCreditNote}
+              onCancelInvoice={handleCancelInvoice}
               onNotify={(msg) => setStatusBanner(msg)}
             />
           )}
@@ -1305,6 +1527,10 @@ export default function App() {
               snapshots={DEMO_DISTRIBUTOR_SNAPSHOTS}
               claims={claims}
               setClaims={setClaims}
+              authRequests={principalAuthRequests}
+              onSubmitAuthRequest={handleSubmitPrincipalAuthRequest}
+              onReviewAuthRequest={handleReviewPrincipalAuthRequest}
+              onSyncClaim={(c) => syncDoc('principal_claims', c)}
               products={products}
               batches={batches}
               onAudit={pushAudit}
@@ -1335,6 +1561,10 @@ export default function App() {
                 debitNotes,
                 supplierPayments,
                 expenses,
+                journalEntries: manualJournals,
+                bankReconciliations,
+                stockAdjustments,
+                targets,
                 visits,
                 deliveries,
                 claims,
@@ -1368,7 +1598,7 @@ export default function App() {
               products={products}
               visits={visits}
               setVisits={setVisits}
-              targets={DEMO_TARGETS}
+              targets={targets}
               invoices={invoices}
               deliveries={deliveries}
               setDeliveries={setDeliveries}
@@ -1420,6 +1650,27 @@ export default function App() {
             </div>
           )}
 
+          {activeTab === 'accounting' && (
+            <AccountingPanel
+              user={user}
+              principals={principals}
+              retailers={retailers}
+              products={products}
+              invoices={invoices}
+              creditNotes={creditNotes}
+              payments={payments}
+              purchaseInvoices={purchaseInvoices}
+              debitNotes={debitNotes}
+              supplierPayments={supplierPayments}
+              expenses={expenses}
+              manualJournals={manualJournals}
+              bankReconciliations={bankReconciliations}
+              onAddManualJournal={handleAddManualJournal}
+              onToggleBankCleared={handleToggleBankCleared}
+              onNotify={(msg) => setStatusBanner(msg)}
+            />
+          )}
+
           {activeTab === 'cashbook' && (
             <CashbookPnlPanel
               user={user}
@@ -1442,6 +1693,9 @@ export default function App() {
               branches={branches}
               products={products}
               batches={batches}
+              stockAdjustments={stockAdjustments}
+              onSubmitAdjustmentRequest={handleSubmitStockAdjustmentRequest}
+              onReviewAdjustmentRequest={handleReviewStockAdjustmentRequest}
               onApplyAuditAdjustments={handleApplyAuditAdjustments}
               onNotify={(msg) => setStatusBanner(msg)}
             />
@@ -1824,11 +2078,13 @@ export default function App() {
       <nav className="fixed bottom-0 left-0 right-0 z-30 flex justify-around border-t border-slate-200 bg-white py-2 md:hidden print:hidden">
         {([
           ['dashboard', 'Home', LayoutDashboard],
+          ['orders', 'Orders', ClipboardCheck],
           ['billing', 'GST Bill', FileText],
           ['sfa', 'SFA', MapPin],
           ['delivery', 'POD', Truck],
+          ['principal', 'Principal', Building],
           ['inventory', 'Stock', Package]
-        ] as const).map(([id, label, Icon]) => (
+        ] as const).filter(([id]) => allowedTabsSet.has(id)).slice(0, 5).map(([id, label, Icon]) => (
           <button
             key={id}
             onClick={() => setActiveTab(id)}
@@ -1852,6 +2108,7 @@ export default function App() {
           invoices,
           purchaseOrders
         }}
+        allowedTabs={allowedTabsSet}
         onNavigate={(tab, helpId) => {
           setActiveTab(tab);
           if (helpId) setActiveHelpId(helpId);

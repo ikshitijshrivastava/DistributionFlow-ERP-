@@ -455,6 +455,32 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
         </div>
       </div>
 
+      {/* Transparent Integration Scope: Included Free vs External Paid Connectors */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3 text-xs">
+        <h2 className="font-semibold text-slate-900">Integration Capability &amp; Commercial Boundary Disclosure</h2>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 space-y-1.5">
+            <p className="font-bold text-emerald-900">Included Free &amp; Live Now (Offline File Exchange)</p>
+            <ul className="list-disc pl-4 text-emerald-800 space-y-0.5">
+              <li>TallyPrime XML Exports (Sales, Receipts, Payment/Expense Vouchers)</li>
+              <li>Indian GSTR-1 Filing Pack (B2B CSV, CDNR CSV, HSN CSV, Full JSON)</li>
+              <li>NIC E-Invoice v1.1 JSON &amp; NIC E-Way Bill v1.03 JSON (Portal Offline Upload)</li>
+              <li>SAP Business One / S/4HANA Validated Staging JSON Payloads</li>
+            </ul>
+          </div>
+          <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 space-y-1.5">
+            <p className="font-bold text-amber-900">Requires External Credentials / Paid Services (Not Auto-Connected)</p>
+            <ul className="list-disc pl-4 text-amber-900 space-y-0.5">
+              <li>Live One-Click IRP IRN / E-Way Bill API (requires paid Indian GSP credentials)</li>
+              <li>Live SAP B1 Service Layer / S/4HANA OData Push (requires customer SAP endpoint &amp; license)</li>
+              <li>Direct TallyPrime HTTP/ODBC Push (requires local Windows Tally server on LAN)</li>
+              <li>Automated Recurring Card/UPI Mandate Billing (requires Razorpay/Stripe merchant KYC)</li>
+              <li>Server-side Cloud Function Triggers (requires Firebase Blaze pay-as-you-go plan)</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
       {/* Configurable SAP Field Mapping Table */}
       <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
         <h2 className="font-semibold text-slate-900">SAP Field Mapping Configuration</h2>

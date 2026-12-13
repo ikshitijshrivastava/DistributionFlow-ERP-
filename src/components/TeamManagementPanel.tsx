@@ -72,7 +72,8 @@ export const TeamManagementPanel: React.FC<Props> = ({
         active: true,
         createdBy: user.displayName,
         createdAt: now.toISOString(),
-        expiresAt: exp.toISOString()
+        expiresAt: exp.toISOString(),
+        expiresAtMs: exp.getTime()
       };
       await onCreateInvite(invite);
       onNotify(`Invite code ${code} created for ${ROLE_LABELS[role]}. Share it with your staff member to sign up.`);
@@ -90,6 +91,9 @@ export const TeamManagementPanel: React.FC<Props> = ({
 
   const handleToggleMemberActive = (member: UserProfile) => {
     if (!onUpdateMember || member.uid === user.uid) return;
+    if (member.active && typeof window !== 'undefined' && !window.confirm(`Suspend ${member.displayName}? Their access will be blocked immediately.`)) {
+      return;
+    }
     const next: UserProfile = { ...member, active: !member.active };
     void onUpdateMember(next);
     onNotify(

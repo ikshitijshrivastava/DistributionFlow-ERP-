@@ -11,17 +11,19 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   data: SearchableData;
+  allowedTabs?: Set<AppTabId>;
   onNavigate: (tab: AppTabId, helpArticleId?: string) => void;
 }
 
 export const GlobalSearchModal: React.FC<Props> = ({
-  isOpen, onClose, data, onNavigate
+  isOpen, onClose, data, allowedTabs, onNavigate
 }) => {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const results = runGlobalSearch(query, data, 18);
+  const rawResults = runGlobalSearch(query, data, 30);
+  const results = allowedTabs ? rawResults.filter((r) => allowedTabs.has(r.targetTab)).slice(0, 18) : rawResults.slice(0, 18);
 
   useEffect(() => {
     if (!isOpen) {

@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { ClipboardCheck, CheckCircle2, AlertTriangle, Package } from 'lucide-react';
+import { ClipboardCheck, CheckCircle2, AlertTriangle, Package, Clock, XCircle } from 'lucide-react';
 import {
   BranchWarehouse,
   InventoryBatch,
   ProductSKU,
+  StockAdjustmentRequest,
   StockMovement,
   UserProfile
 } from '../types/domain';
@@ -20,6 +21,15 @@ interface Props {
   branches: BranchWarehouse[];
   products: ProductSKU[];
   batches: InventoryBatch[];
+  stockAdjustments?: StockAdjustmentRequest[];
+  onSubmitAdjustmentRequest?: (req: StockAdjustmentRequest) => void;
+  onReviewAdjustmentRequest?: (
+    req: StockAdjustmentRequest,
+    decision: 'APPROVED' | 'REJECTED',
+    updatedBatches?: InventoryBatch[],
+    changedBatches?: InventoryBatch[],
+    movements?: StockMovement[]
+  ) => void;
   onApplyAuditAdjustments: (
     updatedBatches: InventoryBatch[],
     changedBatches: InventoryBatch[],
@@ -34,6 +44,9 @@ export const StockAuditPanel: React.FC<Props> = ({
   branches,
   products,
   batches,
+  stockAdjustments = [],
+  onSubmitAdjustmentRequest,
+  onReviewAdjustmentRequest,
   onApplyAuditAdjustments,
   onNotify
 }) => {
@@ -42,6 +55,7 @@ export const StockAuditPanel: React.FC<Props> = ({
   const [auditNote, setAuditNote] = useState<string>('Monthly Physical Cycle Count');
 
   const canAuditStock = hasPermission(user, 'adjust_stock');
+  const canApproveAdjustment = hasPermission(user, 'approve_stock_adjustment');
   const valuation = computeWarehouseValuation(batches, warehouseFilter);
   const visibleBatches = batches.filter(
     (b) => warehouseFilter === 'ALL' || b.warehouseId === warehouseFilter
@@ -53,8 +67,39 @@ export const StockAuditPanel: React.FC<Props> = ({
     physicalCounts
   );
 
-  const handlePostReconciliation = () => {
-    if (!canAuditStock || variances.length === 0) return;
+  const handleSubmitOrPost = () => {
+    if (variances.length === 0) return;
+
+    // Warehouse Manager (without approval permission) submits a PENDING approval request
+    if (!canApproveAdjustment && onSubmitAdjustmentRequest) {
+      const req: StockAdjustmentRequest = {
+        id: `sadj-${Date.now()}`,
+        warehouseId: warehouseFilter,
+        requestedByUid: user.uid,
+        requestedByName: user.displayName,
+        requestedAt: new Date().toISOString(),
+        note: auditNote.trim() || 'Physical cycle count variance',
+        status: 'PENDING',
+        variances,
+        netVarianceUnits,
+        netVarianceValueINR
+      };
+      onSubmitAdjustmentRequest(req);
+      setPhysicalCounts({});
+      onNotify(`Submitted Stock Adjustment Request ${req.id} (${variances.length} batch(es)) for Owner/Accountant approval.`);
+      return;
+    }
+
+    if (!canAuditStock && !canApproveAdjustment) return;
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(
+        `Post audited stock adjustment for ${variances.length} batch(es) (Cost impact: ${formatINR(netVarianceValueINR)})?`
+      )
+    ) {
+      return;
+    }
+
     const { updatedBatches, changedBatches, movements } = applyStockAuditAdjustments(
       batches,
       variances,
@@ -66,6 +111,23 @@ export const StockAuditPanel: React.FC<Props> = ({
     onNotify(
       `Posted physical stock audit for ${variances.length} batch(es). Net variance: ${netVarianceUnits > 0 ? '+' : ''}${netVarianceUnits} units (${formatINR(netVarianceValueINR)}).`
     );
+  };
+
+  const handleReviewRequest = (req: StockAdjustmentRequest, decision: 'APPROVED' | 'REJECTED') => {
+    if (!canApproveAdjustment || !onReviewAdjustmentRequest) return;
+    if (decision === 'APPROVED') {
+      const { updatedBatches, changedBatches, movements } = applyStockAuditAdjustments(
+        batches,
+        req.variances,
+        `${user.displayName} (Approved req by ${req.requestedByName})`,
+        req.note
+      );
+      onReviewAdjustmentRequest(req, 'APPROVED', updatedBatches, changedBatches, movements);
+      onNotify(`Approved Stock Adjustment ${req.id} and reconciled ${req.variances.length} batch(es).`);
+    } else {
+      onReviewAdjustmentRequest(req, 'REJECTED');
+      onNotify(`Rejected Stock Adjustment Request ${req.id}.`);
+    }
   };
 
   return (
@@ -88,7 +150,7 @@ export const StockAuditPanel: React.FC<Props> = ({
         </div>
         <div className={`rounded-2xl p-4 shadow-sm ${netVarianceValueINR < 0 ? 'bg-rose-50' : 'bg-slate-100'}`}>
           <p className={`text-xs ${netVarianceValueINR < 0 ? 'text-rose-700' : 'text-slate-600'}`}>
-            Pending Audit Variance
+            Pending Count Variance
           </p>
           <p className={`mt-1 text-xl font-bold ${netVarianceValueINR < 0 ? 'text-rose-900' : 'text-slate-900'}`}>
             {formatINR(netVarianceValueINR)}
@@ -99,6 +161,48 @@ export const StockAuditPanel: React.FC<Props> = ({
         </div>
       </div>
 
+      {/* Pending Stock Adjustment Approval Queue */}
+      {stockAdjustments.length > 0 && (
+        <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3 text-xs">
+          <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+            <Clock className="h-4 w-4 text-amber-600" /> Approval-Based Stock Corrections ({stockAdjustments.length})
+          </h2>
+          {stockAdjustments.map((req) => (
+            <div key={req.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-3.5">
+              <div>
+                <p className="font-semibold text-slate-900">
+                  {req.note} — {req.variances.length} batch(es) ({req.netVarianceUnits > 0 ? '+' : ''}{req.netVarianceUnits} units, {formatINR(req.netVarianceValueINR)})
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Requested by {req.requestedByName} • Status: <strong>{req.status}</strong>
+                  {req.reviewedByName ? ` • Reviewed by ${req.reviewedByName}` : ''}
+                </p>
+              </div>
+              {req.status === 'PENDING' && canApproveAdjustment ? (
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => handleReviewRequest(req, 'APPROVED')}
+                    className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Approve &amp; Apply
+                  </button>
+                  <button
+                    onClick={() => handleReviewRequest(req, 'REJECTED')}
+                    className="flex items-center gap-1 rounded-lg bg-rose-50 px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <XCircle className="h-3.5 w-3.5" /> Reject
+                  </button>
+                </div>
+              ) : (
+                <span className={`rounded-full px-2.5 py-0.5 font-bold ${req.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' : req.status === 'REJECTED' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800'}`}>
+                  {req.status}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Physical Cycle Count Table */}
       <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -107,7 +211,9 @@ export const StockAuditPanel: React.FC<Props> = ({
             <div>
               <h2 className="font-semibold text-slate-900">Physical Stock Count &amp; Variance Reconciliation</h2>
               <p className="text-xs text-slate-500">
-                Enter physical shelf count per batch to identify shrinkage/excess and post auditable stock adjustments.
+                {canApproveAdjustment
+                  ? 'Enter physical shelf count per batch to post audited variance adjustments.'
+                  : 'Enter physical shelf counts to submit an approval request to Owner / Accountant.'}
               </p>
             </div>
           </div>
@@ -161,7 +267,7 @@ export const StockAuditPanel: React.FC<Props> = ({
                         <input
                           type="number"
                           min={0}
-                          disabled={!canAuditStock}
+                          disabled={!canAuditStock && !canApproveAdjustment}
                           value={phys}
                           onChange={(e) =>
                             setPhysicalCounts((prev) => ({
@@ -186,7 +292,7 @@ export const StockAuditPanel: React.FC<Props> = ({
           </div>
         )}
 
-        {canAuditStock && variances.length > 0 && (
+        {(canAuditStock || canApproveAdjustment) && variances.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs">
             <div className="flex flex-1 items-center gap-2 min-w-[220px]">
               <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
@@ -199,10 +305,13 @@ export const StockAuditPanel: React.FC<Props> = ({
             </div>
             <button
               type="button"
-              onClick={handlePostReconciliation}
+              onClick={handleSubmitOrPost}
               className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
             >
-              <CheckCircle2 className="h-4 w-4" /> Post {variances.length} Audited Adjustment(s)
+              <CheckCircle2 className="h-4 w-4" />
+              {canApproveAdjustment
+                ? `Post ${variances.length} Audited Adjustment(s)`
+                : `Submit ${variances.length} Adjustment(s) for Approval`}
             </button>
           </div>
         )}

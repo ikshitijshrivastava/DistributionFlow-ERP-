@@ -5,7 +5,15 @@ import { useAuth } from '../context/AuthContext';
 type AuthMode = 'signin' | 'signup' | 'reset';
 
 export const LoginScreen: React.FC = () => {
-  const { loginWithEmail, registerWithEmail, resetPassword, loginDemo, firebaseReady } = useAuth();
+  const {
+    loginWithEmail,
+    registerWithEmail,
+    resetPassword,
+    loginDemo,
+    firebaseReady,
+    authError,
+    clearAuthError
+  } = useAuth();
   const [mode, setMode] = useState<AuthMode>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -18,10 +26,12 @@ export const LoginScreen: React.FC = () => {
   const [info, setInfo] = useState<string | null>(null);
 
   const joiningTeam = inviteCode.trim().length > 0;
+  const displayError = error || authError;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    clearAuthError();
     setInfo(null);
     setSubmitting(true);
 
@@ -55,7 +65,7 @@ export const LoginScreen: React.FC = () => {
           </div>
           <h1 className="text-2xl font-bold text-slate-900">DistributionFlow-ERP</h1>
           <p className="mt-1 text-xs text-slate-500">
-            Commercial Distribution Management System • v8.0
+            Enterprise Indian Distribution Management ERP • v14.0
           </p>
         </div>
 
@@ -63,14 +73,14 @@ export const LoginScreen: React.FC = () => {
           <div className="mb-5 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
             <button
               type="button"
-              onClick={() => { setMode('signin'); setError(null); setInfo(null); }}
+              onClick={() => { setMode('signin'); setError(null); clearAuthError(); setInfo(null); }}
               className={`rounded-lg py-2 transition ${mode === 'signin' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
             >
               Sign In
             </button>
             <button
               type="button"
-              onClick={() => { setMode('signup'); setError(null); setInfo(null); }}
+              onClick={() => { setMode('signup'); setError(null); clearAuthError(); setInfo(null); }}
               className={`rounded-lg py-2 transition ${mode === 'signup' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
             >
               Create Account
@@ -78,9 +88,12 @@ export const LoginScreen: React.FC = () => {
           </div>
         )}
 
-        {error && (
-          <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-            {error}
+        {displayError && (
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+          >
+            {displayError}
           </div>
         )}
 
@@ -110,7 +123,7 @@ export const LoginScreen: React.FC = () => {
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Join Team with Invite Code <span className="text-slate-400">(Optional)</span>
+                  Staff Invite Code <span className="text-slate-400">(Required to join an existing team)</span>
                 </label>
                 <div className="relative">
                   <KeyRound className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-indigo-500" />
@@ -165,7 +178,7 @@ export const LoginScreen: React.FC = () => {
                 {mode === 'signin' && (
                   <button
                     type="button"
-                    onClick={() => { setMode('reset'); setError(null); setInfo(null); }}
+                    onClick={() => { setMode('reset'); setError(null); clearAuthError(); setInfo(null); }}
                     className="text-xs font-medium text-indigo-600 hover:underline"
                   >
                     Forgot password?

@@ -22,6 +22,8 @@ interface AuthContextValue {
   demoMode: boolean;
   firebaseReady: boolean;
   isSuperAdmin: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
   companyName: string;
   loginWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (
@@ -44,6 +46,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState<boolean>(isFirebaseConfigured);
   const [demoMode, setDemoMode] = useState<boolean>(false);
   const [cloudSuperAdmin, setCloudSuperAdmin] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState<string>('Sharma Distributors (BLR)');
   const isRegisteringRef = useRef<boolean>(false);
 
@@ -67,19 +70,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             resolveUserProfileFromFirestore(fbUser.uid, email, name),
             checkIsSaasSuperAdmin(fbUser.uid)
           ]);
-          setCloudSuperAdmin(superAdminFlag);
+
           if (resolved) {
+            if (!resolved.profile.active) {
+              setCloudSuperAdmin(false);
+              setUser(null);
+              setAuthError('Your account has been suspended by your Distributor Administrator. Contact your owner to reactivate access.');
+              if (auth) {
+                try {
+                  await signOut(auth);
+                } catch {
+                  // Ignore signOut error
+                }
+              }
+              setLoading(false);
+              return;
+            }
+            setAuthError(null);
+            setCloudSuperAdmin(superAdminFlag);
             setUser(resolved.profile);
             setCompanyName(resolved.companyName);
-          } else {
-            const provisioned = await provisionOwnerTenantInFirestore(
-              fbUser.uid,
-              email,
-              name,
-              `${name} Distributors`
-            );
-            setUser(provisioned.profile);
-            setCompanyName(provisioned.companyName);
+            setLoading(false);
+            return;
+          }
+
+          // P0 SECURITY FIX: NEVER auto-provision an owner tenant during ordinary login!
+          setCloudSuperAdmin(false);
+          setUser(null);
+          setAuthError(
+            'No DistributionFlow-ERP workspace profile is linked to this login. If you are a staff member, register using a Staff Invite Code from your owner, or create a new distributor workspace explicitly.'
+          );
+          if (auth) {
+            try {
+              await signOut(auth);
+            } catch {
+              // Ignore
+            }
           }
           setLoading(false);
         })();
@@ -95,6 +121,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginWithEmail = async (email: string, password: string) => {
     if (!auth) throw new Error('Firebase Authentication is not configured in this build.');
+    setAuthError(null);
     await signInWithEmailAndPassword(auth, email.trim(), password);
   };
 
@@ -106,6 +133,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     inviteCode?: string
   ) => {
     if (!auth) throw new Error('Firebase Authentication is not configured in this build.');
+    setAuthError(null);
     isRegisteringRef.current = true;
     try {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
@@ -133,6 +161,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           throw err;
         }
       } else {
+        if (!orgName.trim()) {
+          try {
+            await cred.user.delete();
+          } catch {
+            await signOut(auth);
+          }
+          throw new Error('Distributor / Company Name is required for explicit owner registration (or enter a Staff Invite Code to join an existing team).');
+        }
         try {
           const provisioned = await provisionOwnerTenantInFirestore(
             cred.user.uid,
@@ -162,10 +198,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const resetPassword = async (email: string) => {
     if (!auth) throw new Error('Firebase Authentication is not configured in this build.');
+    setAuthError(null);
     await sendPasswordResetEmail(auth, email.trim());
   };
 
   const loginDemo = (role: UserRole = 'distributor_owner') => {
+    setAuthError(null);
     setDemoMode(true);
     setCloudSuperAdmin(false);
     setCompanyName('Sharma Distributors (BLR)');
@@ -187,6 +225,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
+    setAuthError(null);
     setDemoMode(false);
     setCloudSuperAdmin(false);
     if (auth && isFirebaseConfigured) {
@@ -205,6 +244,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         demoMode,
         firebaseReady: isFirebaseConfigured,
         isSuperAdmin,
+        authError,
+        clearAuthError: () => setAuthError(null),
         companyName,
         loginWithEmail,
         registerWithEmail,

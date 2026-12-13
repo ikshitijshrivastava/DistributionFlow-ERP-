@@ -2,6 +2,8 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ===== CORE AUTH & ROLE HELPERS (OPTIMIZED FOR LOW get()/exists() COUNT) =====
+
     function isSignedIn() {
       return request.auth != null;
     }
@@ -20,129 +22,228 @@ service cloud.firestore {
       return /databases/$(database)/documents/tenants/$(tenantId)/users/$(request.auth.uid);
     }
 
+    function tenantData(tenantId) {
+      return get(tenantDocPath(tenantId)).data;
+    }
+
+    function memberData(tenantId) {
+      return get(tenantUserPath(tenantId)).data;
+    }
+
     function isTenantOwnerDoc(tenantId) {
       return isSignedIn()
         && exists(tenantDocPath(tenantId))
-        && get(tenantDocPath(tenantId)).data.ownerUid == request.auth.uid;
+        && tenantData(tenantId).ownerUid == request.auth.uid;
     }
 
     function isTenantMember(tenantId) {
       return isSignedIn()
         && exists(tenantUserPath(tenantId))
-        && get(tenantUserPath(tenantId)).data.active == true;
+        && memberData(tenantId).active == true
+        && memberData(tenantId).tenantId == tenantId;
     }
 
     function userRole(tenantId) {
-      return get(tenantUserPath(tenantId)).data.role;
+      return memberData(tenantId).role;
+    }
+
+    // Explicit tenant status & expiry validation at the database security layer
+    function isTenantSubscriptionActive(tenantId) {
+      return exists(tenantDocPath(tenantId))
+        && tenantData(tenantId).status in ['TRIAL', 'ACTIVE']
+        && (
+          !('accessExpiresAtMs' in tenantData(tenantId))
+          || request.time.toMillis() <= tenantData(tenantId).accessExpiresAtMs
+        );
     }
 
     function hasRole(tenantId, roles) {
       return isTenantMember(tenantId) && userRole(tenantId) in roles;
     }
 
+    // All ordinary business writes require BOTH authorized role AND active, non-expired tenant subscription
+    function hasActiveRole(tenantId, roles) {
+      return hasRole(tenantId, roles) && isTenantSubscriptionActive(tenantId);
+    }
+
+    function isPrincipalAdmin(principalId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/principals/$(principalId)/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/principals/$(principalId)/admins/$(request.auth.uid)).data.active == true;
+    }
+
+    function invitePath(code) {
+      return /databases/$(database)/documents/tenant_invites/$(code);
+    }
+
+    function licensePath(keyCode) {
+      return /databases/$(database)/documents/license_keys/$(keyCode);
+    }
+
     function hasValidStaffInvite(tenantId, role, code) {
       return code is string
-        && exists(/databases/$(database)/documents/tenant_invites/$(code))
-        && get(/databases/$(database)/documents/tenant_invites/$(code)).data.active == true
-        && get(/databases/$(database)/documents/tenant_invites/$(code)).data.tenantId == tenantId
-        && get(/databases/$(database)/documents/tenant_invites/$(code)).data.role == role
-        && role in ['sales_manager', 'accountant', 'warehouse_manager', 'sales_rep', 'delivery_exec'];
+        && exists(invitePath(code))
+        && get(invitePath(code)).data.active == true
+        && !('usedByUid' in get(invitePath(code)).data)
+        && get(invitePath(code)).data.tenantId == tenantId
+        && get(invitePath(code)).data.role == role
+        && role in ['sales_manager', 'accountant', 'warehouse_manager', 'sales_rep', 'delivery_exec']
+        && (
+          !('expiresAtMs' in get(invitePath(code)).data)
+          || request.time.toMillis() <= get(invitePath(code)).data.expiresAtMs
+        );
     }
 
     function hasValidLicenseKey(keyCode, targetPlanId) {
       return keyCode is string
-        && exists(/databases/$(database)/documents/license_keys/$(keyCode))
-        && get(/databases/$(database)/documents/license_keys/$(keyCode)).data.active == true
-        && get(/databases/$(database)/documents/license_keys/$(keyCode)).data.planId == targetPlanId;
+        && exists(licensePath(keyCode))
+        && get(licensePath(keyCode)).data.active == true
+        && !('redeemedByTenantId' in get(licensePath(keyCode)).data)
+        && get(licensePath(keyCode)).data.planId == targetPlanId
+        && targetPlanId in ['STARTER', 'GROWTH', 'ENTERPRISE'];
     }
 
-    // Per-user tenant mapping directory (strictly private to the authenticated user or super-admin)
+    // Explicit field allowlist for distributor_owner safe profile/counter updates (locks all subscription entitlements)
+    function onlySafeTenantProfileFieldsChanged() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['activeUsersCount', 'warehousesCount', 'monthlyInvoicesCount', 'companyName', 'gstin', 'stateCode', 'ownerPhone']);
+    }
+
+    function validUserSchema(userId, tenantId) {
+      return request.resource.data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'tenantId', 'active'])
+        && request.resource.data.uid == userId
+        && request.resource.data.tenantId == tenantId
+        && request.resource.data.email is string
+        && request.resource.data.displayName is string
+        && request.resource.data.active is bool
+        && request.resource.data.role in [
+          'distributor_owner', 'sales_manager', 'accountant',
+          'warehouse_manager', 'sales_rep', 'delivery_exec',
+          'retailer', 'principal_admin'
+        ];
+    }
+
+    // ===== TOP-LEVEL PLATFORM COLLECTIONS =====
+
+    // Per-user tenant mapping directory (immutable tenantId/role once mapped; readable only by self or Super-Admin)
     match /user_directory/{uid} {
       allow read: if (isSignedIn() && request.auth.uid == uid) || isSaasSuperAdmin();
-      allow create, update: if isSignedIn() && request.auth.uid == uid;
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.tenantId is string;
+      allow update: if isSaasSuperAdmin() || (
+        isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.tenantId == resource.data.tenantId
+        && request.resource.data.role == resource.data.role
+      );
       allow delete: if false;
     }
 
-    // Staff Invite Codes (Owner creates/revokes; signed-in user can validate by exact code and redeem once)
+    // Staff Invite Codes (Owner creates/revokes; new staff validates exact code and redeems strictly once)
     match /tenant_invites/{inviteCode} {
       allow get: if isSignedIn();
       allow list: if isSignedIn() && (hasRole(resource.data.tenantId, ['distributor_owner']) || isSaasSuperAdmin());
       allow create: if isSignedIn()
-        && hasRole(request.resource.data.tenantId, ['distributor_owner'])
+        && hasActiveRole(request.resource.data.tenantId, ['distributor_owner'])
+        && request.resource.data.code == inviteCode
+        && request.resource.data.active == true
+        && !('usedByUid' in request.resource.data)
         && request.resource.data.role in ['sales_manager', 'accountant', 'warehouse_manager', 'sales_rep', 'delivery_exec'];
       allow update: if isSignedIn() && (
         hasRole(resource.data.tenantId, ['distributor_owner'])
         || isSaasSuperAdmin()
         || (
           resource.data.active == true
+          && !('usedByUid' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'usedByUid', 'usedByEmail', 'usedAt'])
           && request.resource.data.active == false
           && request.resource.data.usedByUid == request.auth.uid
-          && request.resource.data.tenantId == resource.data.tenantId
-          && request.resource.data.role == resource.data.role
         )
       );
       allow delete: if isSignedIn() && (hasRole(resource.data.tenantId, ['distributor_owner']) || isSaasSuperAdmin());
     }
 
-    // Commercial License Activation Keys (Software Owner creates/revokes; Distributor Owner redeems once)
+    // Commercial License Activation Keys (Software Owner mints/revokes; Distributor Owner redeems strictly once)
     match /license_keys/{keyCode} {
       allow get: if isSignedIn();
       allow list, create, delete: if isSaasSuperAdmin();
       allow update: if isSaasSuperAdmin() || (
         isSignedIn()
         && resource.data.active == true
+        && !('redeemedByTenantId' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['active', 'redeemedByTenantId', 'redeemedByEmail', 'redeemedAt'])
         && request.resource.data.active == false
-        && request.resource.data.planId == resource.data.planId
-        && request.resource.data.durationDays == resource.data.durationDays
         && request.resource.data.redeemedByTenantId is string
         && hasRole(request.resource.data.redeemedByTenantId, ['distributor_owner'])
       );
     }
 
-    // SaaS Commercial Billing Ledger (Software Owner only)
+    // SaaS Commercial Billing Ledger (Strictly Software Owner Super-Admin only)
     match /subscription_invoices/{subInvId} {
       allow read, write: if isSaasSuperAdmin();
     }
 
-    // Multi-Tenant Distributor Root
+    // Platform Global Commercial Settings (Public read for signup gate & banner; Super-Admin write)
+    match /saas_config/{docId} {
+      allow read: if true;
+      allow write: if isSaasSuperAdmin();
+    }
+
+    // Software Owner Super-Admin registry (Firebase Console managed only — zero client writes)
+    match /saas_admins/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // ===== MULTI-TENANT DISTRIBUTOR WORKSPACE =====
+
     match /tenants/{tenantId} {
-      // New owner creates their own tenant on Trial; Super-Admin can provision any tenant
+      // Explicit new owner registration: TRIAL only, no self-granted paid plans, custom quotas, or feature overrides
       allow create: if isSaasSuperAdmin() || (
         isSignedIn()
         && !exists(tenantDocPath(tenantId))
+        && request.resource.data.tenantId == tenantId
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.planId == 'TRIAL'
+        && request.resource.data.status == 'TRIAL'
+        && !('customMaxUsers' in request.resource.data)
+        && !('customMaxWarehouses' in request.resource.data)
+        && !('customMaxMonthlyInvoices' in request.resource.data)
+        && !('featureOverrides' in request.resource.data)
       );
+
       allow read: if isTenantMember(tenantId) || isTenantOwnerDoc(tenantId) || isSaasSuperAdmin();
-      // Super-Admin has full control; Distributor Owner can update usage counters or self-redeem a valid License Key
+
+      // Super-Admin has full commercial control; Distributor Owner can ONLY update safe usage counters OR redeem a verified active License Key
       allow update: if isSaasSuperAdmin() || (
         hasRole(tenantId, ['distributor_owner']) && (
-          // Usage counter updates without altering plan/status/quotas
-          (
-            request.resource.data.planId == resource.data.planId
-            && request.resource.data.status == resource.data.status
-            && request.resource.data.licenseExpiresAt == resource.data.licenseExpiresAt
-            && request.resource.data.trialEndsAt == resource.data.trialEndsAt
-          )
-          // OR valid commercial License Key redemption
+          (isTenantSubscriptionActive(tenantId) && onlySafeTenantProfileFieldsChanged())
           || (
             request.resource.data.status == 'ACTIVE'
+            && request.resource.data.ownerUid == resource.data.ownerUid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['planId', 'status', 'licenseExpiresAt', 'accessExpiresAtMs', 'activeLicenseKey', 'suspendedReason'])
             && hasValidLicenseKey(request.resource.data.activeLicenseKey, request.resource.data.planId)
           )
         )
       );
+
       allow delete: if isSaasSuperAdmin();
 
       match /settings/{docId} {
         allow read: if isTenantMember(tenantId) || isTenantOwnerDoc(tenantId) || isSaasSuperAdmin();
-        allow write: if hasRole(tenantId, ['distributor_owner', 'accountant'])
-          || (docId == 'counters' && hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']))
-          || (docId == 'company' && isTenantOwnerDoc(tenantId))
-          || isSaasSuperAdmin();
+        allow write: if isSaasSuperAdmin()
+          || (docId == 'company' && isTenantOwnerDoc(tenantId) && isTenantSubscriptionActive(tenantId))
+          || (docId == 'company' && hasActiveRole(tenantId, ['distributor_owner', 'accountant']))
+          || (docId == 'counters' && hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']));
       }
 
       match /users/{userId} {
-        allow create: if isSignedIn() && (
+        allow create: if isSignedIn() && validUserSchema(userId, tenantId) && (
           (
             request.auth.uid == userId
             && isTenantOwnerDoc(tenantId)
@@ -152,166 +253,312 @@ service cloud.firestore {
           || (
             request.auth.uid == userId
             && request.resource.data.active == true
+            && isTenantSubscriptionActive(tenantId)
             && hasValidStaffInvite(tenantId, request.resource.data.role, request.resource.data.inviteCode)
           )
-          || hasRole(tenantId, ['distributor_owner'])
+          || (
+            hasActiveRole(tenantId, ['distributor_owner'])
+            && request.resource.data.role != 'distributor_owner'
+          )
           || isSaasSuperAdmin()
         );
+
         allow read: if isTenantMember(tenantId) || (isSignedIn() && request.auth.uid == userId) || isSaasSuperAdmin();
-        allow update, delete: if hasRole(tenantId, ['distributor_owner']) || isSaasSuperAdmin();
+
+        // Staff cannot modify their own role, tenantId, or active status; owner cannot elevate another user to distributor_owner directly
+        allow update: if isSaasSuperAdmin() || (
+          hasActiveRole(tenantId, ['distributor_owner'])
+          && validUserSchema(userId, tenantId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.tenantId == resource.data.tenantId
+          && userId != request.auth.uid
+          && request.resource.data.role != 'distributor_owner'
+        );
+
+        allow delete: if isSaasSuperAdmin();
       }
 
       match /branches/{branchId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow write: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager']) || isTenantOwnerDoc(tenantId);
+        allow write: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager'])
+          || (isTenantOwnerDoc(tenantId) && isTenantSubscriptionActive(tenantId));
       }
 
       match /principals/{principalId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow write: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']);
+        allow write: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']);
+      }
+
+      // Separated Principal Claims Workflow: Submitter vs Verifier/Approver; immutable after SETTLED
+      match /principal_claims/{claimId} {
+        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
+          && request.resource.data.status == 'SUBMITTED'
+          && request.resource.data.amount > 0;
+        allow update: if isSaasSuperAdmin() || (
+          resource.data.status != 'SETTLED'
+          && hasActiveRole(tenantId, ['principal_admin'])
+          && request.resource.data.amount == resource.data.amount
+          && request.resource.data.claimNumber == resource.data.claimNumber
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'reviewedBy', 'approvedBy', 'approvalHistory'])
+          && request.resource.data.status in ['VERIFIED', 'APPROVED', 'REJECTED', 'SETTLED']
+        );
+        allow delete: if false;
       }
 
       match /retailers/{retailerId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create, update: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'sales_rep']);
-        allow delete: if hasRole(tenantId, ['distributor_owner']);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'sales_rep']);
+        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
+          || (
+            // Sales rep may update retailer contact/address fields only (cannot alter creditLimit or outstandingBalance)
+            hasActiveRole(tenantId, ['sales_rep'])
+            && request.resource.data.creditLimit == resource.data.creditLimit
+            && request.resource.data.outstandingBalance == resource.data.outstandingBalance
+          );
+        allow delete: if hasActiveRole(tenantId, ['distributor_owner']);
       }
 
       match /products/{skuId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create, update: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager']);
-        allow delete: if hasRole(tenantId, ['distributor_owner']);
+        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager']);
+        allow delete: if hasActiveRole(tenantId, ['distributor_owner']);
       }
 
+      // Inventory Batches: strictly prevent negative stock at DB layer
       match /inventory_batches/{batchId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create, update: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant']);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'accountant'])
+          && request.resource.data.qtyAvailable >= 0;
+        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant'])
+          && request.resource.data.qtyAvailable >= 0
+          && request.resource.data.skuId == resource.data.skuId;
         allow delete: if false;
       }
 
+      // Immutable Stock Movement History
       match /stock_movements/{movementId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager']);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant'])
+          && request.resource.data.keys().hasAll(['id', 'skuId', 'batchId', 'warehouseId', 'type', 'quantityDelta', 'reason', 'createdBy', 'createdAt']);
         allow update, delete: if false;
+      }
+
+      // Approval-based Stock Adjustment Workflow (Warehouse requests PENDING; Owner/Accountant approves/rejects)
+      match /stock_adjustments/{adjId} {
+        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager'])
+          && request.resource.data.status == 'PENDING'
+          && request.resource.data.requestedByUid == request.auth.uid;
+        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
+          && resource.data.status == 'PENDING'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedByName', 'reviewedAt', 'reviewNote'])
+          && request.resource.data.status in ['APPROVED', 'REJECTED'];
+        allow delete: if false;
       }
 
       match /schemes/{schemeId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow write: if hasRole(tenantId, ['distributor_owner', 'sales_manager']);
+        allow write: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager']);
       }
 
       match /purchase_orders/{poId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create, update: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager', 'accountant']);
+        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'accountant']);
         allow delete: if false;
       }
 
       match /purchase_invoices/{billId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create, update: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager']);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager'])
+          && request.resource.data.grandTotal >= 0;
+        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
+          && request.resource.data.grandTotal == resource.data.grandTotal
+          && request.resource.data.taxableValue == resource.data.taxableValue
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['amountPaid', 'balanceDue', 'status']);
         allow delete: if false;
       }
 
       match /debit_notes/{noteId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager']);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager'])
+          && request.resource.data.totalDebit > 0;
         allow update, delete: if false;
       }
 
       match /supplier_payments/{paymentId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create: if hasRole(tenantId, ['distributor_owner', 'accountant']);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
+          && request.resource.data.amount > 0;
         allow update, delete: if false;
       }
 
       match /sales_orders/{orderId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create, update: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep', 'retailer']);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep', 'retailer'])
+          && request.resource.data.status == 'DRAFT';
+        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']);
         allow delete: if false;
       }
 
+      // Posted GST Invoices: tax/line/total fields strictly IMMUTABLE; allowlist payment settlement & controlled cancellation
       match /invoices/{invoiceId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']);
-        allow update: if hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
+          && request.resource.data.grandTotal >= 0
+          && request.resource.data.invoiceNumber is string;
+        allow update: if (
+          resource.data.status != 'CANCELLED'
+          && request.resource.data.grandTotal == resource.data.grandTotal
+          && request.resource.data.totalTaxableValue == resource.data.totalTaxableValue
+          && request.resource.data.invoiceNumber == resource.data.invoiceNumber
+          && (
+            (
+              hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['amountPaid', 'balanceDue', 'status'])
+              && request.resource.data.status in ['UNPAID', 'PARTIAL', 'PAID']
+            )
+            || (
+              hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['status', 'balanceDue', 'cancelledAt', 'cancelledBy', 'cancelReason'])
+              && request.resource.data.status == 'CANCELLED'
+              && request.resource.data.cancelReason is string
+              && request.resource.data.cancelReason.size() >= 3
+            )
+          )
+        );
         allow delete: if false;
       }
 
       match /credit_notes/{noteId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create: if hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
+          && request.resource.data.totalCredit > 0;
         allow update, delete: if false;
       }
 
+      // Posted Retailer Payments: immutable after creation; validated positive amount
       match /payments/{paymentId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create: if hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager', 'sales_rep', 'delivery_exec']);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager', 'sales_rep', 'delivery_exec'])
+          && request.resource.data.amount > 0
+          && request.resource.data.mode in ['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE'];
         allow update, delete: if false;
       }
 
       match /expenses/{expenseId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']) || isSaasSuperAdmin();
-        allow create: if hasRole(tenantId, ['distributor_owner', 'accountant']);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
+          && request.resource.data.amount > 0;
         allow update, delete: if false;
+      }
+
+      // Double-Entry Journal Entries: balanced Dr == Cr > 0, immutable (corrections via reversal entry only)
+      match /journal_entries/{entryId} {
+        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']) || isSaasSuperAdmin();
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
+          && request.resource.data.totalDebit == request.resource.data.totalCredit
+          && request.resource.data.totalDebit > 0
+          && request.resource.data.lines is list
+          && request.resource.data.lines.size() >= 2;
+        allow update, delete: if false;
+      }
+
+      match /bank_reconciliations/{reconId} {
+        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']) || isSaasSuperAdmin();
+        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
+          && request.resource.data.keys().hasOnly(['id', 'voucherNumber', 'date', 'cleared', 'bankStatementDate', 'bankRemarks', 'reconciledBy', 'updatedAt']);
+        allow delete: if false;
       }
 
       match /visits/{visitId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create, update: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep']);
+        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep']);
         allow delete: if false;
       }
 
       match /targets/{targetId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow write: if hasRole(tenantId, ['distributor_owner', 'sales_manager']);
+        allow write: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager']);
       }
 
+      // Deliveries: Delivery Exec can ONLY update POD fields on assigned deliveries (cannot alter invoiceAmount/invoiceNumber)
       match /deliveries/{deliveryId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create, update: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'warehouse_manager', 'delivery_exec']);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'warehouse_manager']);
+        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'warehouse_manager'])
+          || (
+            hasActiveRole(tenantId, ['delivery_exec'])
+            && (!('assignedUid' in resource.data) || resource.data.assignedUid == '' || resource.data.assignedUid == request.auth.uid)
+            && request.resource.data.invoiceAmount == resource.data.invoiceAmount
+            && request.resource.data.invoiceNumber == resource.data.invoiceNumber
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'podReceiverName', 'podSignatureDataUrl', 'failureReason', 'cashCollected', 'updatedAt'])
+          );
         allow delete: if false;
       }
 
       match /integration_logs/{logId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']) || isSaasSuperAdmin();
-        allow create: if hasRole(tenantId, ['distributor_owner', 'accountant']);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant']);
         allow update, delete: if false;
       }
 
+      // Tamper-resistant append-only Audit Logs: actorUid/actorRole/serverTimestamp validated at DB layer
       match /audit_logs/{logId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']) || isSaasSuperAdmin();
-        allow create: if isTenantMember(tenantId) || isTenantOwnerDoc(tenantId) || isSaasSuperAdmin();
+        allow create: if (
+          (
+            isTenantMember(tenantId)
+            && request.resource.data.actorUid == request.auth.uid
+            && request.resource.data.actorRole == userRole(tenantId)
+            && request.resource.data.action is string
+            && request.resource.data.entityType is string
+            && request.resource.data.entityId is string
+            && (!('serverTimestamp' in request.resource.data) || request.resource.data.serverTimestamp == request.time)
+          )
+          || (
+            isTenantOwnerDoc(tenantId)
+            && request.resource.data.actorUid == request.auth.uid
+            && request.resource.data.actorRole == 'distributor_owner'
+          )
+          || isSaasSuperAdmin()
+        );
         allow update, delete: if false;
       }
     }
 
+    // ===== PRINCIPAL COMPANY PORTAL (SEPARATED AUTHORIZATION & APPROVAL WORKFLOW) =====
+
     match /principals/{principalId} {
-      allow read: if isSignedIn() && (exists(/databases/$(database)/documents/principals/$(principalId)/admins/$(request.auth.uid)) || isSaasSuperAdmin());
+      allow read: if isPrincipalAdmin(principalId) || isSaasSuperAdmin();
+
+      // Distributor owners submit PENDING authorization requests; ONLY Principal Admin approves/rejects
+      match /authorization_requests/{tenantId} {
+        allow read: if isPrincipalAdmin(principalId) || hasRole(tenantId, ['distributor_owner']) || isSaasSuperAdmin();
+        allow create: if hasActiveRole(tenantId, ['distributor_owner'])
+          && request.resource.data.tenantId == tenantId
+          && request.resource.data.principalId == principalId
+          && request.resource.data.status == 'PENDING'
+          && request.resource.data.requestedByUid == request.auth.uid;
+        allow update: if isPrincipalAdmin(principalId) || isSaasSuperAdmin();
+        allow delete: if false;
+      }
+
+      // Approved Distributor Authorization Records: STRICTLY controlled by Principal Admin (or Super-Admin)
       match /authorized_distributors/{tenantId} {
-        allow read: if isSignedIn() && (
-          exists(/databases/$(database)/documents/principals/$(principalId)/admins/$(request.auth.uid))
-          || isTenantMember(tenantId)
-          || isSaasSuperAdmin()
-        );
-        allow write: if hasRole(tenantId, ['distributor_owner']) || isSaasSuperAdmin();
+        allow read: if isPrincipalAdmin(principalId) || isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow write: if isPrincipalAdmin(principalId) || isSaasSuperAdmin();
       }
+
       match /claims/{claimId} {
-        allow read, write: if isSignedIn() && (exists(/databases/$(database)/documents/principals/$(principalId)/admins/$(request.auth.uid)) || isSaasSuperAdmin());
+        allow read, write: if isPrincipalAdmin(principalId) || isSaasSuperAdmin();
       }
     }
 
-    // Platform Global Commercial Settings (Public read for signup gate & announcement; Super-Admin write)
-    match /saas_config/{docId} {
-      allow read: if true;
-      allow write: if isSaasSuperAdmin();
-    }
-
-    // Software Owner Super-Admin registry (Firebase Console managed only)
-    match /saas_admins/{uid} {
-      allow read: if isSignedIn() && request.auth.uid == uid;
-      allow write: if false;
-    }
-
+    // Default Deny-All Guard
     match /{document=**} {
       allow read, write: if false;
     }

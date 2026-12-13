@@ -109,6 +109,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
         planId === 'TRIAL'
           ? org.licenseExpiresAt
           : org.licenseExpiresAt || computeExtendedExpiry(undefined, 30, today),
+      accessExpiresAtMs: new Date(`${(planId === 'TRIAL' ? org.trialEndsAt : org.licenseExpiresAt || computeExtendedExpiry(undefined, 30, today)) || computeExtendedExpiry(undefined, 30, today)}T23:59:59Z`).getTime(),
       suspendedReason: ''
     };
     void onUpdateTenant(updated);
@@ -125,6 +126,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       status: isTrial ? 'TRIAL' : 'ACTIVE',
       trialEndsAt: isTrial ? nextExp : org.trialEndsAt,
       licenseExpiresAt: isTrial ? org.licenseExpiresAt : nextExp,
+      accessExpiresAtMs: new Date(`${nextExp}T23:59:59Z`).getTime(),
       suspendedReason: ''
     };
     void onUpdateTenant(updated);
@@ -133,6 +135,9 @@ export const OwnerConsolePanel: React.FC<Props> = ({
 
   const handleToggleSuspend = (org: TenantOrganisation) => {
     const suspending = org.status !== 'SUSPENDED';
+    if (suspending && typeof window !== 'undefined' && !window.confirm(`Suspend ${org.companyName}? All users in this workspace will be locked out immediately.`)) {
+      return;
+    }
     const updated: TenantOrganisation = {
       ...org,
       status: suspending ? 'SUSPENDED' : org.planId === 'TRIAL' ? 'TRIAL' : 'ACTIVE',

@@ -1,4 +1,5 @@
-import { UserProfile, UserRole } from '../types/domain';
+import { SaasFeatureFlag, UserProfile, UserRole } from '../types/domain';
+import { AppTabId } from './helpIndex';
 
 export type Permission =
   | 'manage_tenant'
@@ -9,13 +10,16 @@ export type Permission =
   | 'manage_principals'
   | 'manage_products'
   | 'adjust_stock'
+  | 'approve_stock_adjustment'
   | 'manage_purchases'
   | 'create_sales_order'
   | 'generate_gst_invoice'
+  | 'cancel_gst_invoice'
   | 'record_collections'
   | 'manage_sfa_visits'
   | 'manage_deliveries'
   | 'view_principal_portal'
+  | 'approve_principal_claims'
   | 'view_bi_analytics'
   | 'manage_erp_integrations'
   | 'manage_saas_admin'
@@ -26,8 +30,9 @@ const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   distributor_owner: [
     'manage_tenant', 'manage_team', 'manage_company_settings',
     'manage_branches', 'manage_retailers', 'manage_principals',
-    'manage_products', 'adjust_stock', 'manage_purchases', 'create_sales_order',
-    'generate_gst_invoice', 'record_collections', 'manage_sfa_visits',
+    'manage_products', 'adjust_stock', 'approve_stock_adjustment',
+    'manage_purchases', 'create_sales_order',
+    'generate_gst_invoice', 'cancel_gst_invoice', 'record_collections', 'manage_sfa_visits',
     'manage_deliveries', 'view_principal_portal', 'view_bi_analytics',
     'manage_erp_integrations', 'manage_saas_admin', 'view_audit_logs', 'view_inventory'
   ],
@@ -38,7 +43,8 @@ const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   ],
   accountant: [
     'manage_company_settings', 'manage_retailers', 'manage_principals', 'manage_purchases',
-    'generate_gst_invoice', 'record_collections', 'view_bi_analytics',
+    'approve_stock_adjustment', 'generate_gst_invoice', 'cancel_gst_invoice',
+    'record_collections', 'view_bi_analytics',
     'manage_erp_integrations', 'view_audit_logs', 'view_inventory'
   ],
   warehouse_manager: [
@@ -51,7 +57,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   ],
   delivery_exec: ['record_collections', 'manage_deliveries', 'view_inventory'],
   retailer: ['create_sales_order', 'view_inventory'],
-  principal_admin: ['view_principal_portal', 'view_bi_analytics', 'view_inventory']
+  principal_admin: ['view_principal_portal', 'approve_principal_claims', 'view_bi_analytics', 'view_inventory']
 };
 
 export function hasPermission(user: UserProfile | null, permission: Permission): boolean {
@@ -75,3 +81,71 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   retailer: 'Retailer',
   principal_admin: 'Principal Admin'
 };
+
+export const ROLE_HOME_TAB: Record<UserRole, AppTabId> = {
+  distributor_owner: 'dashboard',
+  sales_manager: 'dashboard',
+  accountant: 'dashboard',
+  warehouse_manager: 'inventory',
+  sales_rep: 'sfa',
+  delivery_exec: 'delivery',
+  retailer: 'orders',
+  principal_admin: 'principal'
+};
+
+const ROLE_ALLOWED_TABS: Record<UserRole, AppTabId[]> = {
+  distributor_owner: [
+    'dashboard', 'orders', 'billing', 'procurement', 'payables', 'collections',
+    'ledger', 'cashbook', 'accounting', 'inventory', 'stockAudit', 'schemes',
+    'sfa', 'delivery', 'principal', 'analytics', 'erp',
+    'masters', 'team', 'settings', 'saas', 'audit', 'help'
+  ],
+  sales_manager: [
+    'dashboard', 'orders', 'billing', 'collections', 'ledger', 'inventory',
+    'schemes', 'sfa', 'delivery', 'analytics', 'masters', 'help'
+  ],
+  accountant: [
+    'dashboard', 'orders', 'billing', 'procurement', 'payables', 'collections',
+    'ledger', 'cashbook', 'accounting', 'inventory', 'stockAudit', 'analytics', 'erp',
+    'masters', 'settings', 'audit', 'help'
+  ],
+  warehouse_manager: [
+    'dashboard', 'procurement', 'inventory', 'stockAudit', 'schemes',
+    'delivery', 'masters', 'help'
+  ],
+  sales_rep: [
+    'dashboard', 'sfa', 'orders', 'collections', 'ledger', 'inventory', 'masters', 'help'
+  ],
+  delivery_exec: [
+    'delivery', 'collections', 'inventory', 'help'
+  ],
+  retailer: [
+    'orders', 'inventory', 'help'
+  ],
+  principal_admin: [
+    'principal', 'analytics', 'inventory', 'help'
+  ]
+};
+
+export const TAB_FEATURE_REQUIREMENT: Partial<Record<AppTabId, SaasFeatureFlag>> = {
+  orders: 'B2B_ORDERS',
+  billing: 'GST_BILLING',
+  inventory: 'FEFO_INVENTORY',
+  stockAudit: 'STOCK_AUDIT',
+  sfa: 'SFA_MOBILE',
+  delivery: 'DELIVERY_POD',
+  principal: 'PRINCIPAL_PORTAL',
+  erp: 'TALLY_XML_EXPORT',
+  cashbook: 'CASHBOOK_PNL',
+  accounting: 'CASHBOOK_PNL'
+};
+
+export function canAccessTab(
+  user: UserProfile | null,
+  tab: AppTabId,
+  isSuperAdmin: boolean = false
+): boolean {
+  if (!user || !user.active) return false;
+  if (tab === 'ownerConsole') return isSuperAdmin;
+  return ROLE_ALLOWED_TABS[user.role]?.includes(tab) ?? false;
+}

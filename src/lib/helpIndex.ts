@@ -16,6 +16,7 @@ export type AppTabId =
   | 'collections'
   | 'ledger'
   | 'cashbook'
+  | 'accounting'
   | 'inventory'
   | 'stockAudit'
   | 'schemes'
@@ -60,6 +61,7 @@ export const GOTO_DESTINATIONS: GoToDestination[] = [
   { tab: 'collections', label: 'Collections & Ageing', shortcut: 'G C', description: 'UPI/Cash/Bank receipts and 0-90+ day ageing buckets', keywords: ['payment', 'receipt', 'upi', 'cash', 'ageing', 'outstanding', 'credit'] },
   { tab: 'ledger', label: 'Retailer Party Ledger', shortcut: 'G K', description: 'Chronological Dr/Cr statement, running balance, PDF & WhatsApp share', keywords: ['ledger', 'statement', 'account', 'khata', 'debit', 'credit', 'party', 'balance'] },
   { tab: 'cashbook', label: 'Cashbook, Expenses & P&L', shortcut: 'G N', description: 'Daily Cash/Bank daybook, operating expenses, Net Profit P&L & Tally Payment XML', keywords: ['cashbook', 'daybook', 'expense', 'profit', 'loss', 'pnl', 'p&l', 'fuel', 'rent', 'salary', 'cash'] },
+  { tab: 'accounting', label: 'Double-Entry Books (TB, BS & Bank Recon)', shortcut: 'G J', description: 'Validated Trial Balance, Balance Sheet, Supplier Ledger, Reversal Journals & Bank Recon', keywords: ['accounting', 'trial balance', 'balance sheet', 'journal', 'double entry', 'bank reconciliation', 'supplier ledger', 'reversal'] },
   { tab: 'inventory', label: 'FEFO Stock & Batches', shortcut: 'G I', description: 'Batch/expiry ledger, barcode scanner & stock adjustments', keywords: ['stock', 'batch', 'expiry', 'fefo', 'barcode', 'warehouse'] },
   { tab: 'stockAudit', label: 'Physical Stock Audit & Valuation', shortcut: 'G V', description: 'Cycle count variance reconciliation & warehouse inventory valuation', keywords: ['audit', 'cycle count', 'physical', 'variance', 'valuation', 'shortage', 'excess', 'shrinkage'] },
   { tab: 'schemes', label: 'Trade Schemes & Stock Transfers', shortcut: 'G W', description: 'Create slab/free-qty trade schemes & inter-warehouse batch transfers', keywords: ['scheme', 'discount', 'free qty', 'slab', 'transfer', 'depot', 'branch', 'movement'] },
@@ -282,6 +284,21 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     keywords: ['owner console', 'license key', 'commercial', 'subscription', 'suspend', 'quota', 'feature flag', 'mrr', 'upi'],
     relatedTab: 'ownerConsole'
+  },
+  {
+    id: 'help-15',
+    code: 'H-1301',
+    category: 'Tally & SAP',
+    title: 'Double-Entry Trial Balance, Balance Sheet, Reversal Journals & Approval Workflows',
+    summary: 'Inspect balanced Dr/Cr accounts, post manual & reversal journals, approve stock adjustments, and manage Principal authorization requests.',
+    steps: [
+      'Open Double-Entry Books (Owner or Accountant role) to review the auto-derived Trial Balance (Dr = Cr) and Balance Sheet (Assets = Liabilities + Equity).',
+      'Use Manual Journal Entry to post capital infusions or accruals, and click Reverse on any posted journal to create an auditable reversal entry without deleting history.',
+      'In Stock Audit, Warehouse Managers submit physical count variances for approval; Owners or Accountants review and approve them before inventory balances update.',
+      'In Principal Portal, Distributor Owners submit Authorization Requests and Scheme Claims; Principal Admins verify, approve, reject, or settle with permanent approval history.'
+    ],
+    keywords: ['trial balance', 'balance sheet', 'double entry', 'bank reconciliation', 'supplier ledger', 'journal', 'reversal', 'approval'],
+    relatedTab: 'accounting'
   }
 ];
 

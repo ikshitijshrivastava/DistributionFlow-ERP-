@@ -117,6 +117,7 @@ export interface StockMovement {
 
 export interface AuditLog {
   id: string;
+  tenantId?: string;
   actorUid: string;
   actorName: string;
   actorRole: UserRole;
@@ -124,6 +125,8 @@ export interface AuditLog {
   entityType: string;
   entityId: string;
   summary: string;
+  beforeSnapshot?: string;
+  afterSnapshot?: string;
   createdAt: string;
 }
 
@@ -230,7 +233,10 @@ export interface GSTInvoice {
   grandTotal: number;
   amountPaid: number;
   balanceDue: number;
-  status: 'UNPAID' | 'PARTIAL' | 'PAID';
+  status: 'UNPAID' | 'PARTIAL' | 'PAID' | 'CANCELLED';
+  cancelledAt?: string;
+  cancelledBy?: string;
+  cancelReason?: string;
 }
 
 export interface CreditNote {
@@ -317,6 +323,7 @@ export interface DeliveryAssignment {
   retailerName: string;
   routeName: string;
   assignedTo: string;
+  assignedUid?: string;
   invoiceAmount: number;
   status: DeliveryStatus;
   podReceiverName?: string;
@@ -434,6 +441,7 @@ export interface TenantOrganisation {
   status: 'TRIAL' | 'ACTIVE' | 'SUSPENDED';
   trialEndsAt?: string;
   licenseExpiresAt?: string;
+  accessExpiresAtMs?: number;
   activeLicenseKey?: string;
   suspendedReason?: string;
   activeUsersCount: number;
@@ -468,6 +476,7 @@ export interface TenantInvite {
   createdBy: string;
   createdAt: string;
   expiresAt: string;
+  expiresAtMs?: number;
   usedByUid?: string;
   usedByEmail?: string;
   usedAt?: string;
@@ -511,7 +520,10 @@ export interface PurchaseInvoice {
   grandTotal: number;
   amountPaid: number;
   balanceDue: number;
-  status: 'UNPAID' | 'PARTIAL' | 'PAID';
+  status: 'UNPAID' | 'PARTIAL' | 'PAID' | 'CANCELLED';
+  cancelledAt?: string;
+  cancelledBy?: string;
+  cancelReason?: string;
 }
 
 export interface DebitNote {
@@ -625,4 +637,101 @@ export interface PlatformCommercialConfig {
   allowPublicSignups: boolean;
   maintenanceMode: boolean;
   globalAnnouncement: string;
+}
+
+// ===== PHASE 14: DOUBLE-ENTRY ACCOUNTING, APPROVAL WORKFLOWS & PRINCIPAL AUTH =====
+
+export type AccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'REVENUE' | 'EXPENSE';
+
+export type AccountCode =
+  | '1000' // Cash in Hand
+  | '1010' // Bank & UPI Accounts
+  | '1100' // Accounts Receivable (Retailers)
+  | '1200' // Merchandise Inventory
+  | '1300' // Input GST Receivable (ITC)
+  | '2000' // Accounts Payable (Principals)
+  | '2100' // Output GST Payable
+  | '3000' // Owner Capital & Opening Equity
+  | '4000' // Sales Revenue (Taxable)
+  | '4100' // Sales Returns & Credit Notes
+  | '5000' // Cost of Goods Sold (COGS)
+  | '5100'; // Operating Expenses
+
+export interface JournalLine {
+  accountCode: AccountCode;
+  accountName: string;
+  accountType: AccountType;
+  debit: number;
+  credit: number;
+}
+
+export interface JournalEntry {
+  id: string;
+  voucherNumber: string;
+  date: string;
+  sourceType:
+    | 'OPENING_STOCK'
+    | 'GST_INVOICE'
+    | 'CREDIT_NOTE'
+    | 'RETAILER_PAYMENT'
+    | 'PURCHASE_BILL'
+    | 'DEBIT_NOTE'
+    | 'SUPPLIER_PAYMENT'
+    | 'OPERATING_EXPENSE'
+    | 'MANUAL_JOURNAL'
+    | 'REVERSAL_JOURNAL';
+  sourceId: string;
+  reversedEntryId?: string;
+  narration: string;
+  lines: JournalLine[];
+  totalDebit: number;
+  totalCredit: number;
+  createdBy?: string;
+}
+
+export interface BankReconciliationRecord {
+  id: string;
+  voucherNumber: string;
+  date: string;
+  cleared: boolean;
+  bankStatementDate?: string;
+  bankRemarks?: string;
+  reconciledBy?: string;
+  updatedAt: string;
+}
+
+export interface StockAdjustmentRequest {
+  id: string;
+  warehouseId: string;
+  requestedByUid: string;
+  requestedByName: string;
+  requestedAt: string;
+  note: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  variances: StockAuditVariance[];
+  netVarianceUnits: number;
+  netVarianceValueINR: number;
+  reviewedByName?: string;
+  reviewedAt?: string;
+  reviewNote?: string;
+}
+
+export interface PrincipalAuthRequest {
+  id: string; // tenantId
+  tenantId: string;
+  principalId: string;
+  distributorName: string;
+  gstin: string;
+  requestedByUid: string;
+  requestedByName: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  requestedAt: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  approvalHistory: Array<{
+    status: 'PENDING' | 'APPROVED' | 'REJECTED';
+    actorName: string;
+    note?: string;
+    timestamp: string;
+  }>;
 }
