@@ -27,7 +27,11 @@ import {
   SaasBillingInvoice,
   TenantInvite,
   TenantOrganisation,
-  UserProfile
+  UserProfile,
+  VendorLead,
+  VendorMember,
+  VendorRole,
+  VendorSupportTicket
 } from '../types/domain';
 import { createCleanTenantBootstrap, validateInviteCode } from './teamCompanyEngine';
 import {
@@ -90,14 +94,25 @@ export function savePendingSyncQueue(tenantId: string, queue: PendingSyncItem[])
 /**
  * Checks whether the authenticated user is registered as a Platform Software Owner (/saas_admins/{uid}).
  */
-export async function checkIsSaasSuperAdmin(uid: string): Promise<boolean> {
-  if (!isFirebaseConfigured || !db) return false;
+export async function resolveVendorAdminAccess(
+  uid: string
+): Promise<{ isAdmin: boolean; vendorRole: VendorRole | null }> {
+  if (!isFirebaseConfigured || !db) return { isAdmin: false, vendorRole: null };
   try {
     const snap = await getDoc(doc(db, 'saas_admins', uid));
-    return snap.exists() && Boolean((snap.data() as { active?: boolean }).active === true);
+    if (!snap.exists()) return { isAdmin: false, vendorRole: null };
+    const data = snap.data() as { active?: boolean; vendorRole?: VendorRole };
+    if (data.active !== true) return { isAdmin: false, vendorRole: null };
+    const role: VendorRole = data.vendorRole ?? 'vendor_super_admin';
+    return { isAdmin: true, vendorRole: role };
   } catch {
-    return false;
+    return { isAdmin: false, vendorRole: null };
   }
+}
+
+export async function checkIsSaasSuperAdmin(uid: string): Promise<boolean> {
+  const res = await resolveVendorAdminAccess(uid);
+  return res.isAdmin;
 }
 
 /**
@@ -875,5 +890,85 @@ export async function reviewPrincipalAuthRequestInFirestore(
     return { ok: true };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : 'Failed to review authorization request.' };
+  }
+}
+
+// ===== PHASE 17: PARENT COMPANY VENDOR ORGANIZATION FIRESTORE COLLECTIONS =====
+
+export function subscribeVendorLeads(
+  onData: (items: VendorLead[]) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  return onSnapshot(
+    collection(db, 'vendor_leads'),
+    (snap) => {
+      const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as VendorLead);
+      items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(items);
+    },
+    (err) => onError?.(err.message)
+  );
+}
+
+export async function upsertVendorLeadInFirestore(lead: VendorLead): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await setDoc(doc(db, 'vendor_leads', lead.id), stripUndefined(lead), { merge: true });
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to save vendor lead.' };
+  }
+}
+
+export function subscribeVendorTickets(
+  onData: (items: VendorSupportTicket[]) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  return onSnapshot(
+    collection(db, 'vendor_tickets'),
+    (snap) => {
+      const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as VendorSupportTicket);
+      items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      onData(items);
+    },
+    (err) => onError?.(err.message)
+  );
+}
+
+export async function upsertVendorTicketInFirestore(ticket: VendorSupportTicket): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await setDoc(doc(db, 'vendor_tickets', ticket.id), stripUndefined(ticket), { merge: true });
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to save support ticket.' };
+  }
+}
+
+export function subscribeVendorTeam(
+  onData: (items: VendorMember[]) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  return onSnapshot(
+    collection(db, 'vendor_team'),
+    (snap) => {
+      const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as VendorMember);
+      items.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      onData(items);
+    },
+    (err) => onError?.(err.message)
+  );
+}
+
+export async function upsertVendorMemberInFirestore(member: VendorMember): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await setDoc(doc(db, 'vendor_team', member.id), stripUndefined(member), { merge: true });
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to save vendor staff record.' };
   }
 }

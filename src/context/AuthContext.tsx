@@ -7,20 +7,23 @@ import {
   signOut,
   updateProfile
 } from 'firebase/auth';
-import { UserProfile, UserRole } from '../types/domain';
+import { UserProfile, UserRole, VendorRole } from '../types/domain';
 import { auth, isFirebaseConfigured } from '../lib/firebase';
 import {
-  checkIsSaasSuperAdmin,
   joinTenantWithInviteCode,
   provisionOwnerTenantInFirestore,
-  resolveUserProfileFromFirestore
+  resolveUserProfileFromFirestore,
+  resolveVendorAdminAccess
 } from '../lib/storageService';
+import { VENDOR_ROLE_LABELS } from '../lib/vendorConsoleEngine';
 
 interface AuthContextValue {
   user: UserProfile | null;
   loading: boolean;
   demoMode: boolean;
   demoVendorMode: boolean;
+  vendorOriginSession: boolean;
+  vendorRole: VendorRole | null;
   firebaseReady: boolean;
   isSuperAdmin: boolean;
   authError: string | null;
@@ -36,9 +39,11 @@ interface AuthContextValue {
   ) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   loginDemo: (role?: UserRole) => void;
-  loginVendorDemo: () => void;
+  loginVendorDemo: (role?: VendorRole) => void;
   switchDemoRole: (role: UserRole) => void;
-  toggleDemoVendorMode: (enabled: boolean) => void;
+  switchDemoVendorRole: (role: VendorRole) => void;
+  launchCustomerDemoFromVendor: () => void;
+  returnToVendorConsole: () => void;
   logout: () => Promise<void>;
 }
 
@@ -49,7 +54,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState<boolean>(isFirebaseConfigured);
   const [demoMode, setDemoMode] = useState<boolean>(false);
   const [demoVendorMode, setDemoVendorMode] = useState<boolean>(false);
+  const [demoVendorRole, setDemoVendorRole] = useState<VendorRole>('vendor_super_admin');
+  // Tracks whether the active Distributor Demo was launched FROM an authorized Vendor session
+  const [vendorOriginSession, setVendorOriginSession] = useState<boolean>(false);
   const [cloudSuperAdmin, setCloudSuperAdmin] = useState<boolean>(false);
+  const [cloudVendorRole, setCloudVendorRole] = useState<VendorRole | null>(null);
+  const [stashedCloudUser, setStashedCloudUser] = useState<{
+    profile: UserProfile;
+    companyName: string;
+    vendorRole: VendorRole;
+  } | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState<string>('Sharma Distributors (BLR)');
   const isRegisteringRef = useRef<boolean>(false);
@@ -67,18 +81,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (fbUser) {
         setDemoMode(false);
         setDemoVendorMode(false);
+        setVendorOriginSession(false);
+        setStashedCloudUser(null);
         const email = fbUser.email ?? '';
         const name = fbUser.displayName ?? (email.split('@')[0] || 'Distributor User');
 
         void (async () => {
-          const [resolved, superAdminFlag] = await Promise.all([
+          const [resolved, vendorAccess] = await Promise.all([
             resolveUserProfileFromFirestore(fbUser.uid, email, name),
-            checkIsSaasSuperAdmin(fbUser.uid)
+            resolveVendorAdminAccess(fbUser.uid)
           ]);
 
           if (resolved) {
             if (!resolved.profile.active) {
               setCloudSuperAdmin(false);
+              setCloudVendorRole(null);
               setUser(null);
               setAuthError('Your account has been suspended by your Distributor Administrator. Contact your owner to reactivate access.');
               if (auth) {
@@ -92,15 +109,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               return;
             }
             setAuthError(null);
-            setCloudSuperAdmin(superAdminFlag);
+            setCloudSuperAdmin(vendorAccess.isAdmin);
+            setCloudVendorRole(vendorAccess.vendorRole);
             setUser(resolved.profile);
             setCompanyName(resolved.companyName);
             setLoading(false);
             return;
           }
 
+          // Verified Parent Company Vendor staff member (in /saas_admins/{uid}) without a distributor workspace
+          if (vendorAccess.isAdmin && vendorAccess.vendorRole) {
+            setAuthError(null);
+            setCloudSuperAdmin(true);
+            setCloudVendorRole(vendorAccess.vendorRole);
+            setCompanyName('FlowSoftwares (Parent Platform)');
+            setUser({
+              uid: fbUser.uid,
+              email,
+              displayName: name,
+              role: 'distributor_owner',
+              tenantId: 'vendor-parent-org',
+              branchIds: [],
+              territoryIds: [],
+              active: true
+            });
+            setLoading(false);
+            return;
+          }
+
           // P0 SECURITY FIX: NEVER auto-provision an owner tenant during ordinary login!
           setCloudSuperAdmin(false);
+          setCloudVendorRole(null);
           setUser(null);
           setAuthError(
             'No DistributionFlow-ERP workspace profile is linked to this login. If you are a staff member, register using a Staff Invite Code from your owner, or create a new distributor workspace explicitly.'
@@ -116,6 +155,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         })();
       } else {
         setCloudSuperAdmin(false);
+        setCloudVendorRole(null);
         setUser((prev) => (demoMode ? prev : null));
         setLoading(false);
       }
@@ -155,7 +195,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           );
           setDemoMode(false);
           setDemoVendorMode(false);
+          setVendorOriginSession(false);
           setCloudSuperAdmin(false);
+          setCloudVendorRole(null);
           setUser(joined.profile);
           setCompanyName(joined.companyName);
         } catch (err) {
@@ -182,10 +224,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             cleanName,
             orgName.trim()
           );
-          const superAdminFlag = await checkIsSaasSuperAdmin(cred.user.uid);
+          const vendorAccess = await resolveVendorAdminAccess(cred.user.uid);
           setDemoMode(false);
           setDemoVendorMode(false);
-          setCloudSuperAdmin(superAdminFlag);
+          setVendorOriginSession(false);
+          setCloudSuperAdmin(vendorAccess.isAdmin);
+          setCloudVendorRole(vendorAccess.vendorRole);
           setUser(provisioned.profile);
           setCompanyName(provisioned.companyName);
         } catch (err) {
@@ -209,12 +253,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await sendPasswordResetEmail(auth, email.trim());
   };
 
-  // Standard Distributor Demo: NEVER grants Parent Company Super-Admin access!
+  // Standard Customer Distributor Demo: NEVER grants Parent Company Vendor access or Return-to-Vendor button!
   const loginDemo = (role: UserRole = 'distributor_owner') => {
     setAuthError(null);
     setDemoMode(true);
     setDemoVendorMode(false);
+    setVendorOriginSession(false);
+    setStashedCloudUser(null);
     setCloudSuperAdmin(false);
+    setCloudVendorRole(null);
     setCompanyName('Sharma Distributors (BLR)');
     setUser({
       uid: `demo-${role}`,
@@ -229,17 +276,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   };
 
-  // Explicit Software Vendor (Parent Company) Demo — strictly separated from distributor roles
-  const loginVendorDemo = () => {
+  // Dedicated Parent Company Vendor Console Demo (accessible ONLY via ?portal=vendor URL)
+  const loginVendorDemo = (role: VendorRole = 'vendor_super_admin') => {
     setAuthError(null);
     setDemoMode(true);
     setDemoVendorMode(true);
+    setDemoVendorRole(role);
+    setVendorOriginSession(true);
     setCloudSuperAdmin(false);
-    setCompanyName('FlowSoftwares (Parent Platform)');
+    setCompanyName('FlowSoftwares (Parent Company)');
     setUser({
-      uid: 'demo-platform-vendor',
-      email: 'founder@distributionflow.in',
-      displayName: 'Platform Owner (Vendor)',
+      uid: `demo-${role}`,
+      email: `${role.replace('vendor_', '')}@distributionflow.in`,
+      displayName: VENDOR_ROLE_LABELS[role],
       role: 'distributor_owner',
       tenantId: 'tenant-sharma-blr',
       branchIds: ['br-blr-01', 'br-mys-02'],
@@ -250,7 +299,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const switchDemoRole = (role: UserRole) => {
     if (!user || !demoMode) return;
-    // Switching to any distributor role automatically exits Parent Company vendor preview!
+    // Keep vendorOriginSession if a vendor launched customer demo; NEVER grant vendor access to regular distributor demo!
     setDemoVendorMode(false);
     setCompanyName('Sharma Distributors (BLR)');
     setUser({
@@ -263,20 +312,73 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   };
 
-  const toggleDemoVendorMode = (enabled: boolean) => {
-    if (!demoMode) return;
-    if (enabled) {
-      loginVendorDemo();
-    } else {
-      loginDemo('distributor_owner');
+  const switchDemoVendorRole = (role: VendorRole) => {
+    if (!demoMode || !demoVendorMode) return;
+    setDemoVendorRole(role);
+    setUser((prev) =>
+      prev
+        ? {
+            ...prev,
+            uid: `demo-${role}`,
+            email: `${role.replace('vendor_', '')}@distributionflow.in`,
+            displayName: VENDOR_ROLE_LABELS[role]
+          }
+        : prev
+    );
+  };
+
+  // ONE-WAY BRIDGE: Authorized Vendor (live OR vendor demo) -> Distributor Customer Demo (Sales Pitch Mode)
+  const launchCustomerDemoFromVendor = () => {
+    const activeVendor = demoMode ? demoVendorMode : cloudSuperAdmin;
+    if (!activeVendor || !user) return;
+
+    if (!demoMode && cloudSuperAdmin && cloudVendorRole) {
+      setStashedCloudUser({
+        profile: user,
+        companyName,
+        vendorRole: cloudVendorRole
+      });
     }
+    setVendorOriginSession(true);
+    setDemoMode(true);
+    setDemoVendorMode(false);
+    setCompanyName('Sharma Distributors (BLR)');
+    setUser({
+      uid: 'demo-distributor_owner',
+      email: 'distributor_owner@sharmadistributors.in',
+      displayName: 'Anand Sharma',
+      role: 'distributor_owner',
+      tenantId: 'tenant-sharma-blr',
+      branchIds: ['br-blr-01', 'br-mys-02'],
+      territoryIds: ['BLR-East', 'BLR-South'],
+      active: true
+    });
+  };
+
+  // Return ONLY works if the current session originated from an authorized Vendor user!
+  const returnToVendorConsole = () => {
+    if (!vendorOriginSession) return;
+    if (stashedCloudUser) {
+      setDemoMode(false);
+      setDemoVendorMode(false);
+      setCloudSuperAdmin(true);
+      setCloudVendorRole(stashedCloudUser.vendorRole);
+      setUser(stashedCloudUser.profile);
+      setCompanyName(stashedCloudUser.companyName);
+      setStashedCloudUser(null);
+      return;
+    }
+    loginVendorDemo(demoVendorRole);
   };
 
   const logout = async () => {
     setAuthError(null);
     setDemoMode(false);
     setDemoVendorMode(false);
+    setVendorOriginSession(false);
+    setStashedCloudUser(null);
     setCloudSuperAdmin(false);
+    setCloudVendorRole(null);
     if (auth && isFirebaseConfigured) {
       await signOut(auth);
     }
@@ -285,6 +387,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Strict Parent Company isolation: distributor_owner is NEVER treated as Super-Admin
   const isSuperAdmin = demoMode ? demoVendorMode : cloudSuperAdmin;
+  const vendorRole: VendorRole | null = isSuperAdmin
+    ? demoMode
+      ? demoVendorRole
+      : cloudVendorRole ?? 'vendor_super_admin'
+    : null;
 
   return (
     <AuthContext.Provider
@@ -293,6 +400,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         demoMode,
         demoVendorMode,
+        vendorOriginSession,
+        vendorRole,
         firebaseReady: isFirebaseConfigured,
         isSuperAdmin,
         authError,
@@ -304,7 +413,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginDemo,
         loginVendorDemo,
         switchDemoRole,
-        toggleDemoVendorMode,
+        switchDemoVendorRole,
+        launchCustomerDemoFromVendor,
+        returnToVendorConsole,
         logout
       }}
     >

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
   Crown, KeyRound, IndianRupee, Settings, ShieldAlert, CheckCircle2,
-  Ban, Copy, MessageCircle, Download, Plus, Sliders, Calendar, Users, Monitor, Layers
+  Ban, Copy, MessageCircle, Download, Plus, Sliders, Calendar, Users,
+  Monitor, Layers, Briefcase, Headphones, Shield, ExternalLink
 } from 'lucide-react';
 import {
   LicenseKey,
@@ -12,7 +13,11 @@ import {
   SubscriptionPlan,
   SubscriptionPlanId,
   TenantOrganisation,
-  UserProfile
+  UserProfile,
+  VendorLead,
+  VendorMember,
+  VendorRole,
+  VendorSupportTicket
 } from '../types/domain';
 import {
   ALL_FEATURE_FLAGS,
@@ -26,45 +31,74 @@ import {
   getEffectivePlans,
   hasEffectiveFeature
 } from '../lib/ownerConsoleEngine';
+import {
+  getAllowedVendorTabs,
+  hasVendorPermission,
+  VENDOR_ROLE_LABELS,
+  VendorTabId
+} from '../lib/vendorConsoleEngine';
 import { formatINR } from '../lib/indianFormat';
 import { NumericInput } from './NumericInput';
-
-type ConsoleView = 'tenants' | 'plans' | 'licenses' | 'revenue' | 'platform';
+import {
+  VendorSalesCrmView,
+  VendorSupportDeskView,
+  VendorTeamView
+} from './VendorOrgModules';
 
 interface Props {
   user: UserProfile;
   isSuperAdmin: boolean;
+  vendorRole: VendorRole | null;
   demoMode: boolean;
   organisations: TenantOrganisation[];
   licenseKeys: LicenseKey[];
   saasBillingInvoices: SaasBillingInvoice[];
   platformConfig: PlatformCommercialConfig;
+  vendorLeads: VendorLead[];
+  vendorTickets: VendorSupportTicket[];
+  vendorTeam: VendorMember[];
+  onSwitchDemoVendorRole?: (role: VendorRole) => void;
+  onLaunchCustomerDemo?: () => void;
   onUpdateTenant: (org: TenantOrganisation) => Promise<void>;
   onCreateLicenseKey: (key: LicenseKey) => Promise<void>;
   onRevokeLicenseKey: (keyCode: string) => Promise<void>;
   onRecordSaasBilling: (inv: SaasBillingInvoice) => Promise<void>;
   onSavePlatformConfig: (cfg: PlatformCommercialConfig) => Promise<void>;
+  onSaveVendorLead: (lead: VendorLead) => Promise<void>;
+  onSaveVendorTicket: (ticket: VendorSupportTicket) => Promise<void>;
+  onSaveVendorMember: (member: VendorMember) => Promise<void>;
   onNotify: (msg: string) => void;
 }
 
 export const OwnerConsolePanel: React.FC<Props> = ({
   user,
   isSuperAdmin,
+  vendorRole,
   demoMode,
   organisations,
   licenseKeys,
   saasBillingInvoices,
   platformConfig,
+  vendorLeads,
+  vendorTickets,
+  vendorTeam,
+  onSwitchDemoVendorRole,
+  onLaunchCustomerDemo,
   onUpdateTenant,
   onCreateLicenseKey,
   onRevokeLicenseKey,
   onRecordSaasBilling,
   onSavePlatformConfig,
+  onSaveVendorLead,
+  onSaveVendorTicket,
+  onSaveVendorMember,
   onNotify
 }) => {
   const effectivePlans = getEffectivePlans(platformConfig);
+  const activeVendorRole: VendorRole = vendorRole ?? 'vendor_super_admin';
+  const allowedTabs = getAllowedVendorTabs(activeVendorRole);
 
-  const [view, setView] = useState<ConsoleView>('tenants');
+  const [view, setView] = useState<VendorTabId>(allowedTabs[0] ?? 'tenants');
   const [expandedTenantId, setExpandedTenantId] = useState<string | null>(null);
 
   // Plan Designer State
@@ -99,23 +133,39 @@ export const OwnerConsolePanel: React.FC<Props> = ({
     setPlanDrafts(getEffectivePlans(platformConfig));
   }, [platformConfig]);
 
-  if (!isSuperAdmin) {
+  useEffect(() => {
+    if (!allowedTabs.includes(view) && allowedTabs.length > 0) {
+      setView(allowedTabs[0]);
+    }
+  }, [activeVendorRole, allowedTabs, view]);
+
+  if (!isSuperAdmin || !vendorRole) {
     return (
       <div className="rounded-2xl border border-rose-200 bg-white p-6 shadow-sm space-y-2">
         <div className="flex items-center gap-2 text-rose-700 font-bold text-sm">
-          <ShieldAlert className="h-5 w-5" /> Restricted — Software Owner Console Only
+          <ShieldAlert className="h-5 w-5" /> Restricted — Parent Company Vendor Console Only
         </div>
         <p className="text-xs text-slate-600">
-          This commercial control center is restricted strictly to registered Platform Super-Admins (<code className="rounded bg-slate-100 px-1">/saas_admins/{'{uid}'}</code>). Customer distributor accounts cannot access other tenants, license keys, or platform revenue.
+          This internal commercial control center is strictly exclusive to verified Parent Company Vendor staff. Customer distributor accounts cannot access vendor controls.
         </p>
       </div>
     );
   }
 
+  const canManagePlans = hasVendorPermission(activeVendorRole, 'manage_tenant_plans');
+  const canSuspendTenants = hasVendorPermission(activeVendorRole, 'suspend_tenants');
+  const canExtendGrace = hasVendorPermission(activeVendorRole, 'extend_trial_grace');
+  const canEditPlanCatalog = hasVendorPermission(activeVendorRole, 'edit_plan_catalog');
+  const canMintKeys = hasVendorPermission(activeVendorRole, 'mint_license_keys');
+  const canViewRevenue = hasVendorPermission(activeVendorRole, 'view_revenue');
+  const canManageRevenue = hasVendorPermission(activeVendorRole, 'manage_revenue');
+  const canLaunchDemo = hasVendorPermission(activeVendorRole, 'launch_distributor_demo');
+
   const metrics = computeSaasRevenueMetrics(organisations, saasBillingInvoices);
   const liveQuote = calculatePlanPrice(planDrafts[calcPlan], calcDays, calcExtraUsers, calcExtraScreens);
 
   const handlePlanChange = (org: TenantOrganisation, planId: SubscriptionPlanId) => {
+    if (!canManagePlans) return;
     const today = new Date().toISOString().slice(0, 10);
     const nextExp =
       planId === 'TRIAL'
@@ -134,6 +184,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
   };
 
   const handleExtendDays = (org: TenantOrganisation, days: number) => {
+    if (!canManagePlans && !(canExtendGrace && days <= 14)) return;
     const today = new Date().toISOString().slice(0, 10);
     const isTrial = org.planId === 'TRIAL';
     const currentExp = isTrial ? org.trialEndsAt : org.licenseExpiresAt;
@@ -151,6 +202,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
   };
 
   const handleToggleSuspend = (org: TenantOrganisation) => {
+    if (!canSuspendTenants) return;
     const suspending = org.status !== 'SUSPENDED';
     if (
       suspending &&
@@ -162,7 +214,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
     const updated: TenantOrganisation = {
       ...org,
       status: suspending ? 'SUSPENDED' : org.planId === 'TRIAL' ? 'TRIAL' : 'ACTIVE',
-      suspendedReason: suspending ? 'Subscription payment pending — contact Software Owner.' : ''
+      suspendedReason: suspending ? 'Subscription payment pending — contact Software Vendor.' : ''
     };
     void onUpdateTenant(updated);
     onNotify(
@@ -173,6 +225,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
   };
 
   const handleToggleFeature = (org: TenantOrganisation, feature: SaasFeatureFlag) => {
+    if (!canManagePlans) return;
     const currentlyEnabled = hasEffectiveFeature(org, feature);
     const updated: TenantOrganisation = {
       ...org,
@@ -190,6 +243,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
     field: 'customMaxUsers' | 'customMaxConcurrentScreens' | 'customMaxWarehouses' | 'customMaxMonthlyInvoices',
     rawValue: number
   ) => {
+    if (!canManagePlans) return;
     const updated: TenantOrganisation = {
       ...org,
       [field]: rawValue > 0 ? Math.floor(rawValue) : undefined
@@ -229,6 +283,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
   };
 
   const handlePublishPlans = () => {
+    if (!canEditPlanCatalog) return;
     const updatedCfg: PlatformCommercialConfig = {
       ...cfgForm,
       customPlans: planDrafts
@@ -237,7 +292,20 @@ export const OwnerConsolePanel: React.FC<Props> = ({
     onNotify('Published updated Commercial Plans (Users, Simultaneous Screens, Prices & Duration Discounts) live.');
   };
 
+  const handleLoadLeadIntoQuote = (lead: VendorLead) => {
+    const plan = planDrafts[lead.expectedPlan];
+    setCalcPlan(lead.expectedPlan);
+    setCalcDays(365);
+    setCalcExtraUsers(Math.max(0, lead.expectedUsers - plan.maxUsers));
+    setCalcExtraScreens(Math.max(0, lead.expectedScreens - plan.maxConcurrentScreens));
+    setKeyBuyerNote(lead.companyName);
+    setKeyBuyerPhone(lead.phone);
+    setView('plans');
+    onNotify(`Loaded ${lead.companyName} (${lead.expectedPlan}, ${lead.expectedUsers} Users / ${lead.expectedScreens} Screens) into Quote Calculator.`);
+  };
+
   const handleApplyQuoteToLicense = () => {
+    if (!canMintKeys) return;
     setKeyPlan(calcPlan);
     setKeyDays(calcDays);
     setKeyPrice(liveQuote.netBaseINR);
@@ -249,6 +317,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
   };
 
   const handleApplyQuoteToBilling = () => {
+    if (!canManageRevenue) return;
     setBillPlan(calcPlan);
     setBillDays(calcDays);
     setBillBaseAmount(liveQuote.netBaseINR);
@@ -258,6 +327,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
 
   const handleGenerateKey = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canMintKeys) return;
     const keyCode = generateLicenseKey(keyPlan);
     const key: LicenseKey = {
       id: keyCode,
@@ -284,6 +354,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
 
   const handleRecordBilling = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManageRevenue) return;
     const targetOrg = organisations.find((o) => o.tenantId === (billTenantId || organisations[0]?.tenantId));
     if (!targetOrg || !billRef.trim()) {
       onNotify('Select a customer tenant and enter the UPI/NEFT UTR reference.');
@@ -326,34 +397,79 @@ export const OwnerConsolePanel: React.FC<Props> = ({
     onNotify('Global Platform Commercial Settings published to all customer workspaces.');
   };
 
+  const allTabDefs: Array<{ id: VendorTabId; label: string; Icon: React.ComponentType<{ className?: string }> }> = [
+    { id: 'tenants', label: 'Customer Tenants', Icon: Users },
+    { id: 'sales_crm', label: 'Sales CRM & Leads', Icon: Briefcase },
+    { id: 'plans', label: canEditPlanCatalog ? 'Plan Designer & Quotes' : 'Quote Calculator', Icon: Layers },
+    { id: 'licenses', label: 'License Key Studio', Icon: KeyRound },
+    { id: 'revenue', label: 'Revenue & GST Ledger', Icon: IndianRupee },
+    { id: 'support', label: 'Support & Onboarding', Icon: Headphones },
+    { id: 'vendor_team', label: 'Vendor Team & Roles', Icon: Shield },
+    { id: 'platform', label: 'Global Controls & UPI', Icon: Settings }
+  ];
+
+  const visibleTabs = allTabDefs.filter((t) => allowedTabs.includes(t.id));
+
   return (
     <div className="space-y-6">
-      {/* Executive Header & Mode Banner */}
+      {/* Parent Company Vendor Executive Header */}
       <div className="rounded-2xl bg-slate-900 p-5 text-white shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500">
               <Crown className="h-5 w-5 text-white" />
             </div>
             <div>
-              <h2 className="text-base font-bold">Software Owner Commercial Console</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold">Parent Company Vendor Console</h2>
+                <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
+                  {VENDOR_ROLE_LABELS[activeVendorRole]}
+                </span>
+              </div>
               <p className="text-xs text-slate-300">
-                Design plans (Users, Durations &amp; Simultaneous Screens), mint License Keys &amp; control tenants
-                {demoMode ? ' • Demo Preview Mode' : ' • Live Firestore Super-Admin'}
+                Exclusive Software Vendor Operations — Commercial, Sales, Finance, Support &amp; Platform Governance
+                {demoMode ? ' • Vendor Demo Mode' : ' • Live Firestore Verified'}
               </p>
             </div>
           </div>
-          <span className="max-w-full rounded-xl bg-emerald-500/20 px-3 py-1.5 text-[11px] font-semibold text-emerald-300 break-words">
-            Parent Company Exclusive • Spark Load: {metrics.sparkCapacityUsedPercent}% ({metrics.activePaidTenants + metrics.trialTenants}/15 Pilot Tenants)
-          </span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Demo Mode 5-Role Vendor Organization Switcher */}
+            {demoMode && onSwitchDemoVendorRole && (
+              <select
+                aria-label="Switch Vendor Organization Role"
+                value={activeVendorRole}
+                onChange={(e) => onSwitchDemoVendorRole(e.target.value as VendorRole)}
+                className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                {(Object.keys(VENDOR_ROLE_LABELS) as VendorRole[]).map((r) => (
+                  <option key={r} value={r}>{VENDOR_ROLE_LABELS[r]}</option>
+                ))}
+              </select>
+            )}
+
+            {/* ONE-WAY VENDOR -> DISTRIBUTOR DEMO LAUNCHER (Sales Pitch Mode) */}
+            {canLaunchDemo && onLaunchCustomerDemo && (
+              <button
+                type="button"
+                onClick={onLaunchCustomerDemo}
+                className="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+              >
+                <ExternalLink className="h-3.5 w-3.5" /> Launch Distributor Demo (Pitch)
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5 text-xs">
-          <div className="rounded-xl bg-white/10 p-3">
-            <p className="text-slate-300">Monthly Recurring (MRR)</p>
-            <p className="mt-1 text-lg font-bold">{formatINR(metrics.mrrINR)}</p>
-            <p className="text-[11px] text-indigo-300">ARR: {formatINR(metrics.arrINR)}</p>
-          </div>
+        {/* Role-Aware Executive KPI Strip (Hides Revenue KPIs from Sales & Support!) */}
+        <div className={`grid grid-cols-2 gap-3 text-xs ${canViewRevenue ? 'md:grid-cols-5' : 'md:grid-cols-3'}`}>
+          {canViewRevenue && (
+            <div className="rounded-xl bg-white/10 p-3">
+              <p className="text-slate-300">Monthly Recurring (MRR)</p>
+              <p className="mt-1 text-lg font-bold">{formatINR(metrics.mrrINR)}</p>
+              <p className="text-[11px] text-indigo-300">ARR: {formatINR(metrics.arrINR)}</p>
+            </div>
+          )}
           <div className="rounded-xl bg-white/10 p-3">
             <p className="text-slate-300">Paid Active Tenants</p>
             <p className="mt-1 text-lg font-bold text-emerald-300">{metrics.activePaidTenants}</p>
@@ -367,29 +483,25 @@ export const OwnerConsolePanel: React.FC<Props> = ({
           <div className="rounded-xl bg-white/10 p-3">
             <p className="text-slate-300">Active Platform Users</p>
             <p className="mt-1 text-lg font-bold">{metrics.totalActiveUsers}</p>
-            <p className="text-[11px] text-slate-300">{metrics.totalMonthlyInvoices} bills/mo</p>
+            <p className="text-[11px] text-slate-300">Spark Load: {metrics.sparkCapacityUsedPercent}%</p>
           </div>
-          <div className="rounded-xl bg-white/10 p-3">
-            <p className="text-slate-300">Collected SaaS Revenue</p>
-            <p className="mt-1 text-lg font-bold text-emerald-300">{formatINR(metrics.collectedRevenueINR)}</p>
-            <p className="text-[11px] text-slate-300">{saasBillingInvoices.length} Receipt(s)</p>
-          </div>
+          {canViewRevenue && (
+            <div className="rounded-xl bg-white/10 p-3">
+              <p className="text-slate-300">Collected SaaS Revenue</p>
+              <p className="mt-1 text-lg font-bold text-emerald-300">{formatINR(metrics.collectedRevenueINR)}</p>
+              <p className="text-[11px] text-slate-300">{saasBillingInvoices.length} Receipt(s)</p>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Console Sub-Navigation */}
+      {/* Role-Filtered Vendor Organization Sub-Navigation */}
       <div className="flex flex-wrap gap-2">
-        {([
-          ['tenants', 'Customer Tenants', Users],
-          ['plans', 'Plan Designer (Users & Screens)', Layers],
-          ['licenses', 'License Key Studio', KeyRound],
-          ['revenue', 'SaaS Revenue Ledger', IndianRupee],
-          ['platform', 'Global Controls & UPI', Settings]
-        ] as const).map(([id, label, Icon]) => (
+        {visibleTabs.map(({ id, label, Icon }) => (
           <button
             key={id}
             onClick={() => setView(id)}
-            className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
               view === id ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-slate-700 hover:bg-slate-100'
             }`}
           >
@@ -398,7 +510,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
         ))}
       </div>
 
-      {/* TAB 1: CUSTOMER TENANTS & ACCESS CONTROL */}
+      {/* TAB 1: CUSTOMER TENANTS */}
       {view === 'tenants' && (
         <div className="space-y-3">
           {organisations.length === 0 ? (
@@ -443,51 +555,67 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <select
-                        value={org.planId}
-                        onChange={(e) => handlePlanChange(org, e.target.value as SubscriptionPlanId)}
-                        className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-semibold text-indigo-700"
-                      >
-                        {Object.values(effectivePlans).map((p) => (
-                          <option key={p.id} value={p.id}>{p.name} ({formatINR(p.monthlyPriceINR)}/mo)</option>
-                        ))}
-                      </select>
-                      <button
-                        onClick={() => handleExtendDays(org, 30)}
-                        className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100"
-                      >
-                        <Calendar className="h-3.5 w-3.5" /> +30d
-                      </button>
-                      <button
-                        onClick={() => handleExtendDays(org, 365)}
-                        className="rounded-lg bg-emerald-50 px-2.5 py-1.5 font-semibold text-emerald-700 hover:bg-emerald-100"
-                      >
-                        +1 Yr
-                      </button>
-                      <button
-                        onClick={() => handleToggleSuspend(org)}
-                        className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-semibold ${
-                          org.status === 'SUSPENDED'
-                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                            : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
-                        }`}
-                      >
-                        {org.status === 'SUSPENDED' ? (
-                          <><CheckCircle2 className="h-3.5 w-3.5" /> Reactivate</>
-                        ) : (
-                          <><Ban className="h-3.5 w-3.5" /> Suspend</>
-                        )}
-                      </button>
-                      <button
-                        onClick={() => setExpandedTenantId(isExpanded ? null : org.tenantId)}
-                        className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-200"
-                      >
-                        <Sliders className="h-3.5 w-3.5" /> {isExpanded ? 'Hide Controls' : 'Quotas & Modules'}
-                      </button>
+                      {canManagePlans && (
+                        <>
+                          <select
+                            value={org.planId}
+                            onChange={(e) => handlePlanChange(org, e.target.value as SubscriptionPlanId)}
+                            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-semibold text-indigo-700"
+                          >
+                            {Object.values(effectivePlans).map((p) => (
+                              <option key={p.id} value={p.id}>{p.name} ({formatINR(p.monthlyPriceINR)}/mo)</option>
+                            ))}
+                          </select>
+                          <button
+                            onClick={() => handleExtendDays(org, 30)}
+                            className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100"
+                          >
+                            <Calendar className="h-3.5 w-3.5" /> +30d
+                          </button>
+                          <button
+                            onClick={() => handleExtendDays(org, 365)}
+                            className="rounded-lg bg-emerald-50 px-2.5 py-1.5 font-semibold text-emerald-700 hover:bg-emerald-100"
+                          >
+                            +1 Yr
+                          </button>
+                        </>
+                      )}
+                      {!canManagePlans && canExtendGrace && org.planId === 'TRIAL' && (
+                        <button
+                          onClick={() => handleExtendDays(org, 7)}
+                          className="flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1.5 font-semibold text-amber-800 hover:bg-amber-100"
+                        >
+                          <Calendar className="h-3.5 w-3.5" /> +7d Trial Grace
+                        </button>
+                      )}
+                      {canSuspendTenants && (
+                        <button
+                          onClick={() => handleToggleSuspend(org)}
+                          className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-semibold ${
+                            org.status === 'SUSPENDED'
+                              ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                              : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+                          }`}
+                        >
+                          {org.status === 'SUSPENDED' ? (
+                            <><CheckCircle2 className="h-3.5 w-3.5" /> Reactivate</>
+                          ) : (
+                            <><Ban className="h-3.5 w-3.5" /> Suspend</>
+                          )}
+                        </button>
+                      )}
+                      {canManagePlans && (
+                        <button
+                          onClick={() => setExpandedTenantId(isExpanded ? null : org.tenantId)}
+                          className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-200"
+                        >
+                          <Sliders className="h-3.5 w-3.5" /> {isExpanded ? 'Hide Controls' : 'Quotas & Modules'}
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  {/* Usage Meters (Users, Simultaneous Screens, Warehouses, Monthly Invoices) */}
+                  {/* Usage Meters */}
                   <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 md:grid-cols-4">
                     <div>
                       <div className="flex justify-between text-[11px] text-slate-600">
@@ -523,7 +651,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  {isExpanded && (
+                  {isExpanded && canManagePlans && (
                     <div className="border-t border-slate-100 pt-3 space-y-4">
                       <div>
                         <p className="mb-2 font-bold text-slate-700">Custom Quota Overrides (Leave 0 for Plan Default)</p>
@@ -599,18 +727,27 @@ export const OwnerConsolePanel: React.FC<Props> = ({
         </div>
       )}
 
-      {/* TAB 2: COMMERCIAL PLAN DESIGNER (USERS, DURATIONS & SIMULTANEOUS SCREENS) */}
+      {/* TAB 2: VENDOR SALES CRM & LEAD PIPELINE */}
+      {view === 'sales_crm' && (
+        <VendorSalesCrmView
+          actorName={user.displayName}
+          leads={vendorLeads}
+          plansCatalog={planDrafts}
+          onSaveLead={onSaveVendorLead}
+          onLoadLeadIntoQuote={handleLoadLeadIntoQuote}
+          onNotify={onNotify}
+        />
+      )}
+
+      {/* TAB 3: COMMERCIAL PLAN DESIGNER & QUOTE CALCULATOR */}
       {view === 'plans' && (
         <div className="space-y-6 text-xs">
-          {/* Interactive Quote Calculator */}
           <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5 shadow-sm space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Monitor className="h-5 w-5 text-indigo-600" />
-                <div>
-                  <h3 className="text-sm font-bold text-indigo-950">Commercial Plan Quote Calculator (Users × Duration × Simultaneous Screens)</h3>
-                  <p className="text-indigo-800">Price custom customer deals with automatic duration discounts &amp; 18% GST</p>
-                </div>
+            <div className="flex items-center gap-2">
+              <Monitor className="h-5 w-5 text-indigo-600" />
+              <div>
+                <h3 className="text-sm font-bold text-indigo-950">Commercial Plan Quote Calculator (Users × Duration × Simultaneous Screens)</h3>
+                <p className="text-indigo-800">Price custom customer deals with automatic duration discounts &amp; 18% GST</p>
               </div>
             </div>
 
@@ -686,249 +823,256 @@ export const OwnerConsolePanel: React.FC<Props> = ({
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={handleApplyQuoteToLicense}
-                className="rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
-              >
-                Load Quote into License Key Studio
-              </button>
-              <button
-                type="button"
-                onClick={handleApplyQuoteToBilling}
-                className="rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700"
-              >
-                Load Quote into Subscription Payment
-              </button>
+              {canMintKeys && (
+                <button
+                  type="button"
+                  onClick={handleApplyQuoteToLicense}
+                  className="rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
+                >
+                  Load Quote into License Key Studio
+                </button>
+              )}
+              {canManageRevenue && (
+                <button
+                  type="button"
+                  onClick={handleApplyQuoteToBilling}
+                  className="rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700"
+                >
+                  Load Quote into Subscription Payment
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Editable Commercial Plan Matrix */}
-          <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Configure Commercial Plan Tiers</h3>
-                <p className="text-slate-500">Edit base monthly rates, named user caps, simultaneous screen limits, and duration discounts live</p>
+          {canEditPlanCatalog && (
+            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Configure Commercial Plan Tiers</h3>
+                  <p className="text-slate-500">Edit base monthly rates, named user caps, simultaneous screen limits, and duration discounts live</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handlePublishPlans}
+                  className="rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
+                >
+                  Publish Plan Catalog to Live App
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handlePublishPlans}
-                className="rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
-              >
-                Publish Plan Catalog to Live App
-              </button>
-            </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              {(['TRIAL', 'STARTER', 'GROWTH', 'ENTERPRISE'] as SubscriptionPlanId[]).map((pid) => {
-                const p = planDrafts[pid];
-                return (
-                  <div key={pid} className="rounded-xl border border-slate-200 p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="rounded bg-indigo-50 px-2 py-0.5 font-mono font-bold text-indigo-700">{pid}</span>
-                      <span className="font-bold text-slate-900">{formatINR(p.monthlyPriceINR)} / mo</span>
+              <div className="grid gap-4 md:grid-cols-2">
+                {(['TRIAL', 'STARTER', 'GROWTH', 'ENTERPRISE'] as SubscriptionPlanId[]).map((pid) => {
+                  const p = planDrafts[pid];
+                  return (
+                    <div key={pid} className="rounded-xl border border-slate-200 p-4 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="rounded bg-indigo-50 px-2 py-0.5 font-mono font-bold text-indigo-700">{pid}</span>
+                        <span className="font-bold text-slate-900">{formatINR(p.monthlyPriceINR)} / mo</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div className="col-span-2">
+                          <label className="text-[10px] text-slate-500">Plan Display Name</label>
+                          <input
+                            value={p.name}
+                            onChange={(e) => updatePlanField(pid, 'name', e.target.value)}
+                            className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-slate-500">Monthly Price (₹ Excl. GST)</label>
+                          <NumericInput
+                            min={0}
+                            value={p.monthlyPriceINR}
+                            onChange={(v) => updatePlanField(pid, 'monthlyPriceINR', v)}
+                            className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-slate-500">Max Named Users</label>
+                          <NumericInput
+                            min={1}
+                            value={p.maxUsers}
+                            onChange={(v) => updatePlanField(pid, 'maxUsers', v)}
+                            className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-semibold text-violet-700">Max Simultaneous Screens</label>
+                          <NumericInput
+                            min={1}
+                            value={p.maxConcurrentScreens}
+                            onChange={(v) => updatePlanField(pid, 'maxConcurrentScreens', v)}
+                            className="w-full rounded-lg border border-violet-200 bg-violet-50/40 px-2.5 py-1.5 font-bold text-violet-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-slate-500">Max Warehouses</label>
+                          <NumericInput
+                            min={1}
+                            value={p.maxWarehouses}
+                            onChange={(v) => updatePlanField(pid, 'maxWarehouses', v)}
+                            className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-slate-500">Max Invoices / Month</label>
+                          <NumericInput
+                            min={10}
+                            value={p.maxMonthlyInvoices}
+                            onChange={(v) => updatePlanField(pid, 'maxMonthlyInvoices', v)}
+                            className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-slate-500">Add-On User / Screen (₹/mo)</label>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <NumericInput
+                              min={0}
+                              value={p.extraUserPriceINR ?? 0}
+                              onChange={(v) => updatePlanField(pid, 'extraUserPriceINR', v)}
+                              placeholder="User ₹"
+                              className="w-full rounded-lg border border-slate-200 px-2 py-1.5 font-semibold"
+                            />
+                            <NumericInput
+                              min={0}
+                              value={p.extraScreenPriceINR ?? 0}
+                              onChange={(v) => updatePlanField(pid, 'extraScreenPriceINR', v)}
+                              placeholder="Scr ₹"
+                              className="w-full rounded-lg border border-slate-200 px-2 py-1.5 font-semibold"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      {pid !== 'TRIAL' && (
+                        <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-2">
+                          <div>
+                            <label className="text-[10px] text-slate-500">90d Disc %</label>
+                            <NumericInput
+                              min={0}
+                              max={80}
+                              value={p.durationDiscounts?.d90 ?? 5}
+                              onChange={(v) => updatePlanDiscount(pid, 'd90', v)}
+                              className="w-full rounded-lg border border-slate-200 px-2 py-1 font-semibold"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] text-slate-500">180d Disc %</label>
+                            <NumericInput
+                              min={0}
+                              max={80}
+                              value={p.durationDiscounts?.d180 ?? 10}
+                              onChange={(v) => updatePlanDiscount(pid, 'd180', v)}
+                              className="w-full rounded-lg border border-slate-200 px-2 py-1 font-semibold"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] text-slate-500">365d Disc %</label>
+                            <NumericInput
+                              min={0}
+                              max={80}
+                              value={p.durationDiscounts?.d365 ?? 17}
+                              onChange={(v) => updatePlanDiscount(pid, 'd365', v)}
+                              className="w-full rounded-lg border border-slate-200 px-2 py-1 font-semibold"
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <div className="col-span-2">
-                        <label className="text-[10px] text-slate-500">Plan Display Name</label>
-                        <input
-                          value={p.name}
-                          onChange={(e) => updatePlanField(pid, 'name', e.target.value)}
-                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] text-slate-500">Monthly Price (₹ Excl. GST)</label>
-                        <NumericInput
-                          min={0}
-                          value={p.monthlyPriceINR}
-                          onChange={(v) => updatePlanField(pid, 'monthlyPriceINR', v)}
-                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] text-slate-500">Max Named Users</label>
-                        <NumericInput
-                          min={1}
-                          value={p.maxUsers}
-                          onChange={(v) => updatePlanField(pid, 'maxUsers', v)}
-                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] font-semibold text-violet-700">Max Simultaneous Screens</label>
-                        <NumericInput
-                          min={1}
-                          value={p.maxConcurrentScreens}
-                          onChange={(v) => updatePlanField(pid, 'maxConcurrentScreens', v)}
-                          className="w-full rounded-lg border border-violet-200 bg-violet-50/40 px-2.5 py-1.5 font-bold text-violet-900"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] text-slate-500">Max Warehouses</label>
-                        <NumericInput
-                          min={1}
-                          value={p.maxWarehouses}
-                          onChange={(v) => updatePlanField(pid, 'maxWarehouses', v)}
-                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] text-slate-500">Max Invoices / Month</label>
-                        <NumericInput
-                          min={10}
-                          value={p.maxMonthlyInvoices}
-                          onChange={(v) => updatePlanField(pid, 'maxMonthlyInvoices', v)}
-                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] text-slate-500">Add-On User / Screen (₹/mo)</label>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <NumericInput
-                            min={0}
-                            value={p.extraUserPriceINR ?? 0}
-                            onChange={(v) => updatePlanField(pid, 'extraUserPriceINR', v)}
-                            placeholder="User ₹"
-                            className="w-full rounded-lg border border-slate-200 px-2 py-1.5 font-semibold"
-                          />
-                          <NumericInput
-                            min={0}
-                            value={p.extraScreenPriceINR ?? 0}
-                            onChange={(v) => updatePlanField(pid, 'extraScreenPriceINR', v)}
-                            placeholder="Scr ₹"
-                            className="w-full rounded-lg border border-slate-200 px-2 py-1.5 font-semibold"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                    {pid !== 'TRIAL' && (
-                      <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-2">
-                        <div>
-                          <label className="text-[10px] text-slate-500">90d Disc %</label>
-                          <NumericInput
-                            min={0}
-                            max={80}
-                            value={p.durationDiscounts?.d90 ?? 5}
-                            onChange={(v) => updatePlanDiscount(pid, 'd90', v)}
-                            className="w-full rounded-lg border border-slate-200 px-2 py-1 font-semibold"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] text-slate-500">180d Disc %</label>
-                          <NumericInput
-                            min={0}
-                            max={80}
-                            value={p.durationDiscounts?.d180 ?? 10}
-                            onChange={(v) => updatePlanDiscount(pid, 'd180', v)}
-                            className="w-full rounded-lg border border-slate-200 px-2 py-1 font-semibold"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] text-slate-500">365d Disc %</label>
-                          <NumericInput
-                            min={0}
-                            max={80}
-                            value={p.durationDiscounts?.d365 ?? 17}
-                            onChange={(v) => updatePlanDiscount(pid, 'd365', v)}
-                            className="w-full rounded-lg border border-slate-200 px-2 py-1 font-semibold"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 
-      {/* TAB 3: COMMERCIAL LICENSE KEY STUDIO */}
+      {/* TAB 4: COMMERCIAL LICENSE KEY STUDIO */}
       {view === 'licenses' && (
         <div className="space-y-5">
-          <form onSubmit={handleGenerateKey} className="rounded-2xl bg-white p-5 shadow-sm space-y-4 text-xs">
-            <div className="flex items-center gap-2">
-              <KeyRound className="h-5 w-5 text-indigo-600" />
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Generate Commercial Activation License Key</h3>
-                <p className="text-slate-500">
-                  Sell subscriptions via UPI/NEFT (0% payment gateway fee) and issue single-use keys that automatically activate customer workspaces.
-                </p>
+          {canMintKeys && (
+            <form onSubmit={handleGenerateKey} className="rounded-2xl bg-white p-5 shadow-sm space-y-4 text-xs">
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-5 w-5 text-indigo-600" />
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Generate Commercial Activation License Key</h3>
+                  <p className="text-slate-500">
+                    Sell subscriptions via UPI/NEFT (0% payment gateway fee) and issue single-use keys that automatically activate customer workspaces.
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <div className="grid gap-3 md:grid-cols-5">
-              <div>
-                <label className="mb-1 block font-medium text-slate-600">Commercial Tier</label>
-                <select
-                  value={keyPlan}
-                  onChange={(e) => {
-                    const p = e.target.value as Exclude<SubscriptionPlanId, 'TRIAL'>;
-                    setKeyPlan(p);
-                    setKeyPrice(calculatePlanPrice(effectivePlans[p], keyDays).netBaseINR);
-                  }}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
-                >
-                  <option value="STARTER">{effectivePlans.STARTER.name} ({formatINR(effectivePlans.STARTER.monthlyPriceINR)}/mo)</option>
-                  <option value="GROWTH">{effectivePlans.GROWTH.name} ({formatINR(effectivePlans.GROWTH.monthlyPriceINR)}/mo)</option>
-                  <option value="ENTERPRISE">{effectivePlans.ENTERPRISE.name} ({formatINR(effectivePlans.ENTERPRISE.monthlyPriceINR)}/mo)</option>
-                </select>
+              <div className="grid gap-3 md:grid-cols-5">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">Commercial Tier</label>
+                  <select
+                    value={keyPlan}
+                    onChange={(e) => {
+                      const p = e.target.value as Exclude<SubscriptionPlanId, 'TRIAL'>;
+                      setKeyPlan(p);
+                      setKeyPrice(calculatePlanPrice(effectivePlans[p], keyDays).netBaseINR);
+                    }}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                  >
+                    <option value="STARTER">{effectivePlans.STARTER.name} ({formatINR(effectivePlans.STARTER.monthlyPriceINR)}/mo)</option>
+                    <option value="GROWTH">{effectivePlans.GROWTH.name} ({formatINR(effectivePlans.GROWTH.monthlyPriceINR)}/mo)</option>
+                    <option value="ENTERPRISE">{effectivePlans.ENTERPRISE.name} ({formatINR(effectivePlans.ENTERPRISE.monthlyPriceINR)}/mo)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">Duration (Days)</label>
+                  <select
+                    value={keyDays}
+                    onChange={(e) => {
+                      const d = Number(e.target.value);
+                      setKeyDays(d);
+                      setKeyPrice(calculatePlanPrice(effectivePlans[keyPlan], d).netBaseINR);
+                    }}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                  >
+                    <option value={30}>30 Days (Monthly)</option>
+                    <option value={90}>90 Days (Quarterly)</option>
+                    <option value={180}>180 Days (Half-Yearly)</option>
+                    <option value={365}>365 Days (Annual)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">Sale Price (INR)</label>
+                  <NumericInput
+                    min={0}
+                    value={keyPrice}
+                    onChange={setKeyPrice}
+                    placeholder="Sale Price"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">Buyer / Company Note</label>
+                  <input
+                    value={keyBuyerNote}
+                    onChange={(e) => setKeyBuyerNote(e.target.value)}
+                    placeholder="e.g. Kaveri Agencies"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-600">Buyer WhatsApp (Optional)</label>
+                  <input
+                    value={keyBuyerPhone}
+                    onChange={(e) => setKeyBuyerPhone(e.target.value)}
+                    placeholder="10-digit mobile"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="mb-1 block font-medium text-slate-600">Duration (Days)</label>
-                <select
-                  value={keyDays}
-                  onChange={(e) => {
-                    const d = Number(e.target.value);
-                    setKeyDays(d);
-                    setKeyPrice(calculatePlanPrice(effectivePlans[keyPlan], d).netBaseINR);
-                  }}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
-                >
-                  <option value={30}>30 Days (Monthly)</option>
-                  <option value={90}>90 Days (Quarterly)</option>
-                  <option value={180}>180 Days (Half-Yearly)</option>
-                  <option value={365}>365 Days (Annual)</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block font-medium text-slate-600">Sale Price (INR)</label>
-                <NumericInput
-                  min={0}
-                  value={keyPrice}
-                  onChange={setKeyPrice}
-                  placeholder="Sale Price"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block font-medium text-slate-600">Buyer / Company Note</label>
-                <input
-                  value={keyBuyerNote}
-                  onChange={(e) => setKeyBuyerNote(e.target.value)}
-                  placeholder="e.g. Kaveri Agencies"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block font-medium text-slate-600">Buyer WhatsApp (Optional)</label>
-                <input
-                  value={keyBuyerPhone}
-                  onChange={(e) => setKeyBuyerPhone(e.target.value)}
-                  placeholder="10-digit mobile"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2"
-                />
-              </div>
-            </div>
 
-            <button
-              type="submit"
-              className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 font-semibold text-white hover:bg-indigo-700"
-            >
-              <Plus className="h-4 w-4" /> Mint Commercial License Key
-            </button>
-          </form>
+              <button
+                type="submit"
+                className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 font-semibold text-white hover:bg-indigo-700"
+              >
+                <Plus className="h-4 w-4" /> Mint Commercial License Key
+              </button>
+            </form>
+          )}
 
           <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3 text-xs">
             <h3 className="font-bold text-slate-900">Issued License Keys ({licenseKeys.length})</h3>
@@ -955,7 +1099,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                     {k.issuedToNote && <p className="mt-1 text-[11px] text-slate-500">Issued for: {k.issuedToNote}</p>}
                   </div>
 
-                  {k.active && (
+                  {k.active && canMintKeys && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         onClick={() => handleCopyText(k.keyCode, k.keyCode)}
@@ -991,89 +1135,91 @@ export const OwnerConsolePanel: React.FC<Props> = ({
         </div>
       )}
 
-      {/* TAB 4: SAAS REVENUE LEDGER */}
+      {/* TAB 5: SAAS REVENUE & GST LEDGER */}
       {view === 'revenue' && (
         <div className="grid gap-6 lg:grid-cols-5">
-          <form onSubmit={handleRecordBilling} className="rounded-2xl bg-white p-5 shadow-sm space-y-3 text-xs lg:col-span-2">
-            <h3 className="text-sm font-bold text-slate-900">Record Customer Subscription Payment</h3>
-            <select
-              value={billTenantId || organisations[0]?.tenantId || ''}
-              onChange={(e) => setBillTenantId(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2"
-            >
-              {organisations.map((o) => (
-                <option key={o.tenantId} value={o.tenantId}>{o.companyName} ({o.tenantId})</option>
-              ))}
-            </select>
-            <div className="grid grid-cols-2 gap-2">
+          {canManageRevenue && (
+            <form onSubmit={handleRecordBilling} className="rounded-2xl bg-white p-5 shadow-sm space-y-3 text-xs lg:col-span-2">
+              <h3 className="text-sm font-bold text-slate-900">Record Customer Subscription Payment</h3>
               <select
-                value={billPlan}
-                onChange={(e) => {
-                  const nextPlan = e.target.value as SubscriptionPlanId;
-                  setBillPlan(nextPlan);
-                  setBillBaseAmount(calculatePlanPrice(effectivePlans[nextPlan], billDays).netBaseINR);
-                }}
-                className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                value={billTenantId || organisations[0]?.tenantId || ''}
+                onChange={(e) => setBillTenantId(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2"
               >
-                <option value="STARTER">{effectivePlans.STARTER.name}</option>
-                <option value="GROWTH">{effectivePlans.GROWTH.name}</option>
-                <option value="ENTERPRISE">{effectivePlans.ENTERPRISE.name}</option>
+                {organisations.map((o) => (
+                  <option key={o.tenantId} value={o.tenantId}>{o.companyName} ({o.tenantId})</option>
+                ))}
               </select>
-              <NumericInput
-                min={1}
-                value={billDays}
-                onChange={(d) => {
-                  setBillDays(d);
-                  if (d >= 1) {
-                    setBillBaseAmount(calculatePlanPrice(effectivePlans[billPlan], d).netBaseINR);
-                  }
-                }}
-                placeholder="Cycle Days"
-                ariaLabel="Billing Cycle Days"
-                className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <NumericInput
-                min={0}
-                allowDecimal
-                value={billBaseAmount}
-                onChange={setBillBaseAmount}
-                placeholder="Base Fee (Excl. 18% GST)"
-                ariaLabel="Base SaaS Fee"
-                className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
-              />
-              <select
-                value={billMode}
-                onChange={(e) => setBillMode(e.target.value as PaymentMode)}
-                className="rounded-xl border border-slate-200 px-3 py-2"
-              >
-                <option value="UPI">UPI</option>
-                <option value="BANK_TRANSFER">NEFT / IMPS</option>
-                <option value="CHEQUE">Cheque</option>
-                <option value="CASH">Cash</option>
-              </select>
-            </div>
-            <input
-              required
-              value={billRef}
-              onChange={(e) => setBillRef(e.target.value)}
-              placeholder="UPI UTR / Bank Ref No *"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2"
-            />
-            <div className="rounded-xl bg-slate-50 p-3 space-y-1">
-              <div className="flex justify-between"><span>Base SaaS Fee:</span><span>{formatINR(billBaseAmount)}</span></div>
-              <div className="flex justify-between"><span>GST @18% (SAC 998314):</span><span>{formatINR(billBaseAmount * 0.18)}</span></div>
-              <div className="flex justify-between border-t border-slate-200 pt-1 font-bold text-slate-900">
-                <span>Total Receipt:</span><span>{formatINR(billBaseAmount * 1.18)}</span>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={billPlan}
+                  onChange={(e) => {
+                    const nextPlan = e.target.value as SubscriptionPlanId;
+                    setBillPlan(nextPlan);
+                    setBillBaseAmount(calculatePlanPrice(effectivePlans[nextPlan], billDays).netBaseINR);
+                  }}
+                  className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                >
+                  <option value="STARTER">{effectivePlans.STARTER.name}</option>
+                  <option value="GROWTH">{effectivePlans.GROWTH.name}</option>
+                  <option value="ENTERPRISE">{effectivePlans.ENTERPRISE.name}</option>
+                </select>
+                <NumericInput
+                  min={1}
+                  value={billDays}
+                  onChange={(d) => {
+                    setBillDays(d);
+                    if (d >= 1) {
+                      setBillBaseAmount(calculatePlanPrice(effectivePlans[billPlan], d).netBaseINR);
+                    }
+                  }}
+                  placeholder="Cycle Days"
+                  ariaLabel="Billing Cycle Days"
+                  className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                />
               </div>
-            </div>
-            <button type="submit" className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
-              Record SaaS Subscription Receipt
-            </button>
-          </form>
+              <div className="grid grid-cols-2 gap-2">
+                <NumericInput
+                  min={0}
+                  allowDecimal
+                  value={billBaseAmount}
+                  onChange={setBillBaseAmount}
+                  placeholder="Base Fee (Excl. 18% GST)"
+                  ariaLabel="Base SaaS Fee"
+                  className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                />
+                <select
+                  value={billMode}
+                  onChange={(e) => setBillMode(e.target.value as PaymentMode)}
+                  className="rounded-xl border border-slate-200 px-3 py-2"
+                >
+                  <option value="UPI">UPI</option>
+                  <option value="BANK_TRANSFER">NEFT / IMPS</option>
+                  <option value="CHEQUE">Cheque</option>
+                  <option value="CASH">Cash</option>
+                </select>
+              </div>
+              <input
+                required
+                value={billRef}
+                onChange={(e) => setBillRef(e.target.value)}
+                placeholder="UPI UTR / Bank Ref No *"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2"
+              />
+              <div className="rounded-xl bg-slate-50 p-3 space-y-1">
+                <div className="flex justify-between"><span>Base SaaS Fee:</span><span>{formatINR(billBaseAmount)}</span></div>
+                <div className="flex justify-between"><span>GST @18% (SAC 998314):</span><span>{formatINR(billBaseAmount * 0.18)}</span></div>
+                <div className="flex justify-between border-t border-slate-200 pt-1 font-bold text-slate-900">
+                  <span>Total Receipt:</span><span>{formatINR(billBaseAmount * 1.18)}</span>
+                </div>
+              </div>
+              <button type="submit" className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
+                Record SaaS Subscription Receipt
+              </button>
+            </form>
+          )}
 
-          <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3 text-xs lg:col-span-3">
+          <div className={`rounded-2xl bg-white p-5 shadow-sm space-y-3 text-xs ${canManageRevenue ? 'lg:col-span-3' : 'lg:col-span-5'}`}>
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">SaaS Billing &amp; Revenue Ledger ({saasBillingInvoices.length})</h3>
               <button
@@ -1107,7 +1253,27 @@ export const OwnerConsolePanel: React.FC<Props> = ({
         </div>
       )}
 
-      {/* TAB 5: PLATFORM GLOBAL CONTROLS */}
+      {/* TAB 6: CUSTOMER SUPPORT & ONBOARDING DESK */}
+      {view === 'support' && (
+        <VendorSupportDeskView
+          actorName={user.displayName}
+          organisations={organisations}
+          tickets={vendorTickets}
+          onSaveTicket={onSaveVendorTicket}
+          onNotify={onNotify}
+        />
+      )}
+
+      {/* TAB 7: VENDOR ORGANIZATION TEAM & ROLES */}
+      {view === 'vendor_team' && (
+        <VendorTeamView
+          vendorTeam={vendorTeam}
+          onSaveMember={onSaveVendorMember}
+          onNotify={onNotify}
+        />
+      )}
+
+      {/* TAB 8: PLATFORM GLOBAL CONTROLS */}
       {view === 'platform' && (
         <form onSubmit={handleSaveConfig} className="rounded-2xl bg-white p-6 shadow-sm space-y-4 text-xs">
           <h3 className="text-sm font-bold text-slate-900">Global Commercial Controls &amp; Payment Collection Details</h3>

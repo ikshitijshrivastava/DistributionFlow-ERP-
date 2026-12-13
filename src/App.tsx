@@ -36,7 +36,10 @@ import {
   TenantOrganisation,
   TradeScheme,
   UserProfile,
-  UserRole
+  UserRole,
+  VendorLead,
+  VendorMember,
+  VendorSupportTicket
 } from './types/domain';
 import { DEMO_DISTRIBUTOR_SNAPSHOTS } from './data/demoData';
 import { formatINR, getIndianFinancialYear } from './lib/indianFormat';
@@ -54,7 +57,10 @@ import {
   savePlatformConfigInFirestore,
   submitPrincipalAuthRequestInFirestore,
   updateTeamMemberInFirestore,
-  updateTenantOrganisationInFirestore
+  updateTenantOrganisationInFirestore,
+  upsertVendorLeadInFirestore,
+  upsertVendorMemberInFirestore,
+  upsertVendorTicketInFirestore
 } from './lib/storageService';
 import { canAccessTab, hasPermission, ROLE_HOME_TAB, ROLE_LABELS, TAB_FEATURE_REQUIREMENT } from './lib/rbac';
 import { t } from './lib/i18n';
@@ -115,7 +121,7 @@ interface SidebarGroup {
 }
 
 export default function App() {
-  const { user, loading, demoMode, demoVendorMode, isSuperAdmin, companyName, switchDemoRole, toggleDemoVendorMode, logout } = useAuth();
+  const { user, loading, demoMode, demoVendorMode, vendorOriginSession, vendorRole, isSuperAdmin, companyName, switchDemoRole, switchDemoVendorRole, launchCustomerDemoFromVendor, returnToVendorConsole, logout } = useAuth();
   const {
     branches, setBranches,
     principals, setPrincipals,
@@ -146,6 +152,9 @@ export default function App() {
     currentTenantOrg, setCurrentTenantOrg,
     licenseKeys, setLicenseKeys,
     saasBillingInvoices, setSaasBillingInvoices,
+    vendorLeads, setVendorLeads,
+    vendorTickets, setVendorTickets,
+    vendorTeam, setVendorTeam,
     platformConfig, setPlatformConfig,
     teamMembers, setTeamMembers,
     invites, setInvites,
@@ -227,10 +236,10 @@ export default function App() {
   }, [user, activeTab, isSuperAdmin]);
 
   useEffect(() => {
-    if (demoMode && demoVendorMode) {
+    if ((demoMode && demoVendorMode) || (isSuperAdmin && user?.tenantId === 'vendor-parent-org')) {
       setActiveTab('ownerConsole');
     }
-  }, [demoMode, demoVendorMode]);
+  }, [demoMode, demoVendorMode, isSuperAdmin, user?.tenantId]);
 
   if (loading) {
     return (
@@ -1049,6 +1058,39 @@ export default function App() {
     pushAudit('PLATFORM_CONFIG_UPDATED', 'saas_config', 'global', `Updated global platform controls (signups=${cfg.allowPublicSignups}, maintenance=${cfg.maintenanceMode})`);
   };
 
+  const handleSaveVendorLead = async (lead: VendorLead) => {
+    setVendorLeads((prev) => {
+      const exists = prev.some((l) => l.id === lead.id);
+      return exists ? prev.map((l) => (l.id === lead.id ? lead : l)) : [lead, ...prev];
+    });
+    if (liveCloud) {
+      const res = await upsertVendorLeadInFirestore(lead);
+      if (!res.ok) setSyncError(`Failed to save vendor lead: ${res.error}`);
+    }
+  };
+
+  const handleSaveVendorTicket = async (ticket: VendorSupportTicket) => {
+    setVendorTickets((prev) => {
+      const exists = prev.some((t) => t.id === ticket.id);
+      return exists ? prev.map((t) => (t.id === ticket.id ? ticket : t)) : [ticket, ...prev];
+    });
+    if (liveCloud) {
+      const res = await upsertVendorTicketInFirestore(ticket);
+      if (!res.ok) setSyncError(`Failed to save support ticket: ${res.error}`);
+    }
+  };
+
+  const handleSaveVendorMember = async (member: VendorMember) => {
+    setVendorTeam((prev) => {
+      const exists = prev.some((m) => m.id === member.id);
+      return exists ? prev.map((m) => (m.id === member.id ? member : m)) : [...prev, member];
+    });
+    if (liveCloud) {
+      const res = await upsertVendorMemberInFirestore(member);
+      if (!res.ok) setSyncError(`Failed to save vendor staff: ${res.error}`);
+    }
+  };
+
   const handleRedeemLicenseKey = async (keyCode: string): Promise<{ ok: boolean; message: string }> => {
     const cleanCode = keyCode.trim().toUpperCase();
     if (liveCloud) {
@@ -1142,7 +1184,7 @@ export default function App() {
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v16.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v17.0</p>
             </div>
           )}
           <button
@@ -1223,6 +1265,18 @@ export default function App() {
 
           {/* Smart Operational Alerts Bell + Offline Status */}
           <div className="flex items-center gap-1.5">
+            {vendorOriginSession && !isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  returnToVendorConsole();
+                  setActiveTab('ownerConsole');
+                }}
+                className="rounded-xl bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
+              >
+                ← Vendor Console
+              </button>
+            )}
             {!isOnline && (
               <span className="hidden items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-800 sm:inline-flex">
                 <WifiOff className="h-3 w-3" /> Offline
@@ -1283,8 +1337,8 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Demo Preview Controls STRICTLY hidden in real Firebase accounts */}
-                {demoMode && (
+                {/* Demo Role Preview — STRICTLY customer roles only; NEVER shows Vendor button to distributors! */}
+                {demoMode && !demoVendorMode && (
                   <div className="space-y-2 border-b border-slate-100 pb-2.5">
                     <div>
                       <label className="mb-1 block text-[11px] font-semibold text-slate-600">
@@ -1301,22 +1355,19 @@ export default function App() {
                         ))}
                       </select>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        toggleDemoVendorMode(!demoVendorMode);
-                        setProfileMenuOpen(false);
-                      }}
-                      className={`w-full rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${
-                        demoVendorMode
-                          ? 'bg-slate-900 text-white hover:bg-slate-800'
-                          : 'border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
-                      }`}
-                    >
-                      {demoVendorMode
-                        ? 'Exit Parent Company Console → Distributor View'
-                        : 'Preview Parent Company (Vendor) Console'}
-                    </button>
+                    {vendorOriginSession && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          returnToVendorConsole();
+                          setActiveTab('ownerConsole');
+                          setProfileMenuOpen(false);
+                        }}
+                        className="w-full rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800"
+                      >
+                        ← Return to Vendor Console
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -1482,16 +1533,28 @@ export default function App() {
             <OwnerConsolePanel
               user={user}
               isSuperAdmin={isSuperAdmin}
+              vendorRole={vendorRole}
               demoMode={demoMode}
               organisations={organisations}
               licenseKeys={licenseKeys}
               saasBillingInvoices={saasBillingInvoices}
               platformConfig={platformConfig}
+              vendorLeads={vendorLeads}
+              vendorTickets={vendorTickets}
+              vendorTeam={vendorTeam}
+              onSwitchDemoVendorRole={switchDemoVendorRole}
+              onLaunchCustomerDemo={() => {
+                launchCustomerDemoFromVendor();
+                setActiveTab('dashboard');
+              }}
               onUpdateTenant={handleOwnerUpdateTenant}
               onCreateLicenseKey={handleOwnerCreateLicenseKey}
               onRevokeLicenseKey={handleOwnerRevokeLicenseKey}
               onRecordSaasBilling={handleOwnerRecordSaasBilling}
               onSavePlatformConfig={handleOwnerSavePlatformConfig}
+              onSaveVendorLead={handleSaveVendorLead}
+              onSaveVendorTicket={handleSaveVendorTicket}
+              onSaveVendorMember={handleSaveVendorMember}
               onNotify={(msg) => setStatusBanner(msg)}
             />
           )}

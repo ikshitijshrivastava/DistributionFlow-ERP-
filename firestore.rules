@@ -14,6 +14,16 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/saas_admins/$(request.auth.uid)).data.active == true;
     }
 
+    function vendorMemberRole() {
+      return ('vendorRole' in get(/databases/$(database)/documents/saas_admins/$(request.auth.uid)).data)
+        ? get(/databases/$(database)/documents/saas_admins/$(request.auth.uid)).data.vendorRole
+        : 'vendor_super_admin';
+    }
+
+    function hasVendorRole(roles) {
+      return isSaasSuperAdmin() && vendorMemberRole() in roles;
+    }
+
     function tenantDocPath(tenantId) {
       return /databases/$(database)/documents/tenants/$(tenantId);
     }
@@ -169,7 +179,8 @@ service cloud.firestore {
     // Commercial License Activation Keys (Software Owner mints/revokes; Distributor Owner redeems strictly once)
     match /license_keys/{keyCode} {
       allow get: if isSignedIn();
-      allow list, create, delete: if isSaasSuperAdmin();
+      allow list: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_finance']);
+      allow create, delete: if hasVendorRole(['vendor_super_admin', 'vendor_commercial']);
       allow update: if isSaasSuperAdmin() || (
         isSignedIn()
         && resource.data.active == true
@@ -182,15 +193,32 @@ service cloud.firestore {
       );
     }
 
-    // SaaS Commercial Billing Ledger (Strictly Software Owner Super-Admin only)
+    // SaaS Commercial Billing Ledger (Parent Company Super-Admin, Commercial & Finance only)
     match /subscription_invoices/{subInvId} {
-      allow read, write: if isSaasSuperAdmin();
+      allow read: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_finance']);
+      allow write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_finance']);
+    }
+
+    // Parent Company Vendor Sales CRM & Lead Pipeline (Strictly isolated from customer tenants)
+    match /vendor_leads/{leadId} {
+      allow read, write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_sales']);
+    }
+
+    // Parent Company Customer Support & Onboarding Tickets (Strictly Vendor organization only)
+    match /vendor_tickets/{ticketId} {
+      allow read, write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_sales', 'vendor_support']);
+    }
+
+    // Parent Company Vendor Organization Roster (Readable by active vendor staff; managed by Vendor Super-Admin)
+    match /vendor_team/{memberId} {
+      allow read: if isSaasSuperAdmin();
+      allow write: if hasVendorRole(['vendor_super_admin']);
     }
 
     // Platform Global Commercial Settings (Public read for signup gate & banner; Super-Admin write)
     match /saas_config/{docId} {
       allow read: if true;
-      allow write: if isSaasSuperAdmin();
+      allow write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial']);
     }
 
     // Software Owner Super-Admin registry (Firebase Console managed only — zero client writes)

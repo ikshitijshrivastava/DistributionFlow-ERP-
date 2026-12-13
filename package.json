@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "16.0.1-zero-leak-commercial",
+  "version": "17.0.0-vendor-org-console",
   "type": "module",
   "scripts": {
     "dev": "vite",

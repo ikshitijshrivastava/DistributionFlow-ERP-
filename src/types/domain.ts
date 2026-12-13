@@ -776,3 +776,76 @@ export interface GrnLineInput {
   qtyReceived: number;
   purchasePrice: number;
 }
+
+// ===== PHASE 17: MULTI-ROLE PARENT COMPANY VENDOR CONSOLE =====
+
+export type VendorRole =
+  | 'vendor_super_admin'
+  | 'vendor_commercial'
+  | 'vendor_sales'
+  | 'vendor_finance'
+  | 'vendor_support';
+
+export interface VendorMember {
+  id: string;
+  uid?: string;
+  displayName: string;
+  email: string;
+  phone?: string;
+  vendorRole: VendorRole;
+  department: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export type VendorLeadStage =
+  | 'NEW'
+  | 'DEMO_SCHEDULED'
+  | 'TRIAL_ACTIVE'
+  | 'NEGOTIATION'
+  | 'WON'
+  | 'LOST';
+
+export interface VendorLead {
+  id: string;
+  companyName: string;
+  contactName: string;
+  phone: string;
+  city: string;
+  stateCode: string;
+  expectedPlan: Exclude<SubscriptionPlanId, 'TRIAL'>;
+  expectedUsers: number;
+  expectedScreens: number;
+  stage: VendorLeadStage;
+  assignedTo: string;
+  estimatedAnnualValueINR: number;
+  nextFollowUpDate: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export type SupportTicketCategory =
+  | 'ONBOARDING'
+  | 'GST_FILING'
+  | 'BILLING_SYNC'
+  | 'LICENSE_QUOTA'
+  | 'BUG_REPORT';
+
+export type SupportTicketPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+
+export interface VendorSupportTicket {
+  id: string;
+  ticketNumber: string;
+  tenantId: string;
+  companyName: string;
+  reporterName: string;
+  reporterPhone?: string;
+  category: SupportTicketCategory;
+  priority: SupportTicketPriority;
+  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
+  subject: string;
+  resolutionNote?: string;
+  assignedTo: string;
+  createdAt: string;
+  updatedAt: string;
+}
