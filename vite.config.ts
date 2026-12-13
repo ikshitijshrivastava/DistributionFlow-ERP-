@@ -7,15 +7,30 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      includeAssets: ['pwa-192x192.png', 'pwa-512x512.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'DistributionFlow-ERP',
         short_name: 'DistFlow-ERP',
-        description: 'Commercial-Grade Indian Distribution Management System',
+        description: 'Commercial-Grade Indian Distribution Management ERP (GST, FEFO, SFA, Tally/SAP)',
         theme_color: '#0f172a',
         background_color: '#f8fafc',
         display: 'standalone',
+        orientation: 'any',
         start_url: '/',
-        icons: []
+        icons: [
+          {
+            src: '/pwa-192x192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any maskable'
+          },
+          {
+            src: '/pwa-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable'
+          }
+        ]
       }
     })
   ],

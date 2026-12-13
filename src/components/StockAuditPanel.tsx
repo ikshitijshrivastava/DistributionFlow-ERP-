@@ -15,6 +15,7 @@ import {
 } from '../lib/phase12Engine';
 import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
+import { NumericInput } from './NumericInput';
 
 interface Props {
   user: UserProfile;
@@ -264,15 +265,14 @@ export const StockAuditPanel: React.FC<Props> = ({
                         {b.qtyAvailable} {sku?.uom}
                       </td>
                       <td className="border border-slate-200 p-2.5 text-right">
-                        <input
-                          type="number"
+                        <NumericInput
                           min={0}
                           disabled={!canAuditStock && !canApproveAdjustment}
                           value={phys}
-                          onChange={(e) =>
+                          onChange={(v) =>
                             setPhysicalCounts((prev) => ({
                               ...prev,
-                              [b.id]: Math.max(0, Number(e.target.value))
+                              [b.id]: Math.max(0, v)
                             }))
                           }
                           className="w-20 rounded-lg border border-slate-300 px-2 py-1 text-right font-semibold focus:border-indigo-500 focus:outline-none disabled:bg-slate-100"

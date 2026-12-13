@@ -11,6 +11,7 @@ import {
 } from '../types/domain';
 import { executeWarehouseTransfer } from '../lib/enterpriseOpsEngine';
 import { hasPermission } from '../lib/rbac';
+import { NumericInput } from './NumericInput';
 
 interface Props {
   user: UserProfile;
@@ -161,34 +162,32 @@ export const SchemesAndTransferPanel: React.FC<Props> = ({
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="text-[10px] text-slate-500">Min Order Qty</label>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={1}
                     value={minQty}
-                    onChange={(e) => setMinQty(Number(e.target.value))}
+                    onChange={setMinQty}
                     className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-semibold"
                   />
                 </div>
                 {schemeType === 'SLAB_DISCOUNT' ? (
                   <div>
                     <label className="text-[10px] text-slate-500">Discount %</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       min={1}
                       max={50}
+                      allowDecimal
                       value={discountPercent}
-                      onChange={(e) => setDiscountPercent(Number(e.target.value))}
+                      onChange={setDiscountPercent}
                       className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-semibold"
                     />
                   </div>
                 ) : (
                   <div>
                     <label className="text-[10px] text-slate-500">Free Units</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       min={1}
                       value={freeQty}
-                      onChange={(e) => setFreeQty(Number(e.target.value))}
+                      onChange={setFreeQty}
                       className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-semibold"
                     />
                   </div>
@@ -298,11 +297,10 @@ export const SchemesAndTransferPanel: React.FC<Props> = ({
                 </div>
                 <div>
                   <label className="mb-1 block font-medium text-slate-600">Transfer Qty</label>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={1}
                     value={transferQty}
-                    onChange={(e) => setTransferQty(Number(e.target.value))}
+                    onChange={setTransferQty}
                     className="w-full rounded-xl border border-slate-200 px-3 py-2.5 font-semibold"
                   />
                 </div>

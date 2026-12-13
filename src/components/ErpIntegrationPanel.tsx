@@ -33,6 +33,8 @@ import {
   isValidIndianVehicleNumber
 } from '../lib/bulkOpsEngine';
 import { hasPermission } from '../lib/rbac';
+import { filterInvoicesByDateRange } from '../lib/phase15Engine';
+import { NumericInput } from './NumericInput';
 
 interface Props {
   user: UserProfile;
@@ -51,6 +53,8 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
 }) => {
   const [logs, setLogs] = useState<IntegrationLogEntry[]>([]);
   const [filingPeriod, setFilingPeriod] = useState<string>('122026');
+  const [gstrFromDate, setGstrFromDate] = useState<string>('');
+  const [gstrToDate, setGstrToDate] = useState<string>('');
   const [ewayInvoiceId, setEwayInvoiceId] = useState<string>(invoices[0]?.id ?? '');
   const [ewayVehicleNo, setEwayVehicleNo] = useState<string>('KA01AB1234');
   const [ewayTransporter, setEwayTransporter] = useState<string>('VRL Logistics Ltd');
@@ -68,7 +72,9 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
   }
 
   const validation = validateInvoicesForErpExport(invoices, products);
-  const gstr1 = buildGstr1Summary(invoices, creditNotes);
+  const gstrInvoices = filterInvoicesByDateRange(invoices, gstrFromDate || undefined, gstrToDate || undefined);
+  const gstrCreditNotes = creditNotes.filter((c) => (!gstrFromDate || c.date >= gstrFromDate) && (!gstrToDate || c.date <= gstrToDate));
+  const gstr1 = buildGstr1Summary(gstrInvoices, gstrCreditNotes);
   const companyLegalName = companySettings.legalName || 'Sharma Distributors';
   const companyGstin = companySettings.gstin || '29AABCU9603R1ZM';
 
@@ -137,16 +143,16 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
 
   const handleGstr1Export = (kind: 'B2B' | 'CDNR' | 'HSN' | 'JSON') => {
     if (kind === 'B2B') {
-      downloadFile(`GSTR1-B2B-${filingPeriod}.csv`, buildGstr1B2BCsv(invoices), 'text/csv;charset=utf-8;');
+      downloadFile(`GSTR1-B2B-${filingPeriod}.csv`, buildGstr1B2BCsv(gstrInvoices), 'text/csv;charset=utf-8;');
       onNotify(`Downloaded GSTR-1 B2B CSV (${gstr1.b2bInvoices.length} registered invoices).`);
     } else if (kind === 'CDNR') {
-      downloadFile(`GSTR1-CDNR-${filingPeriod}.csv`, buildGstr1CDNRCsv(creditNotes), 'text/csv;charset=utf-8;');
+      downloadFile(`GSTR1-CDNR-${filingPeriod}.csv`, buildGstr1CDNRCsv(gstrCreditNotes), 'text/csv;charset=utf-8;');
       onNotify(`Downloaded GSTR-1 CDNR CSV (${creditNotes.length} credit notes).`);
     } else if (kind === 'HSN') {
-      downloadFile(`GSTR1-HSN-${filingPeriod}.csv`, buildGstr1HsnCsv(invoices), 'text/csv;charset=utf-8;');
+      downloadFile(`GSTR1-HSN-${filingPeriod}.csv`, buildGstr1HsnCsv(gstrInvoices), 'text/csv;charset=utf-8;');
       onNotify('Downloaded GSTR-1 HSN-wise Summary CSV.');
     } else {
-      const payload = buildGstr1Json(companySettings, filingPeriod, invoices, creditNotes);
+      const payload = buildGstr1Json(companySettings, filingPeriod, gstrInvoices, gstrCreditNotes);
       downloadFile(`GSTR1-COMPLETE-${filingPeriod}.json`, JSON.stringify(payload, null, 2), 'application/json');
       onNotify(`Downloaded Complete GSTR-1 JSON return for period ${filingPeriod}.`);
     }
@@ -224,13 +230,16 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 text-xs">
-            <label className="text-slate-500">Period (MMYYYY):</label>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <input type="date" aria-label="GSTR-1 From" value={gstrFromDate} onChange={(e) => setGstrFromDate(e.target.value)} className="rounded-lg border border-slate-200 px-2 py-1" />
+            <span className="text-slate-400">to</span>
+            <input type="date" aria-label="GSTR-1 To" value={gstrToDate} onChange={(e) => setGstrToDate(e.target.value)} className="rounded-lg border border-slate-200 px-2 py-1" />
+            <label className="text-slate-500">Period:</label>
             <input
               type="text"
               value={filingPeriod}
               onChange={(e) => setFilingPeriod(e.target.value)}
-              className="w-24 rounded-lg border border-slate-200 px-2.5 py-1.5 font-mono font-semibold"
+              className="w-20 rounded-lg border border-slate-200 px-2 py-1 font-mono font-semibold"
             />
           </div>
         </div>
@@ -354,11 +363,10 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
               </div>
               <div>
                 <label className="mb-1 block font-medium text-slate-600">Dist (km)</label>
-                <input
-                  type="number"
+                <NumericInput
                   min={1}
                   value={ewayDistance}
-                  onChange={(e) => setEwayDistance(Number(e.target.value))}
+                  onChange={setEwayDistance}
                   className="w-full rounded-xl border border-slate-200 px-2 py-2 font-semibold"
                 />
               </div>

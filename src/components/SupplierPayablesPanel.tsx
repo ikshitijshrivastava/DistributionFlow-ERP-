@@ -17,6 +17,7 @@ import {
 } from '../lib/phase11Engine';
 import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
+import { NumericInput } from './NumericInput';
 
 interface Props {
   user: UserProfile;
@@ -226,11 +227,11 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
                 ))}
               </select>
               <div className="grid grid-cols-2 gap-2.5">
-                <input
-                  type="number"
+                <NumericInput
                   min={1}
+                  allowDecimal
                   value={payAmount}
-                  onChange={(e) => setPayAmount(Number(e.target.value))}
+                  onChange={setPayAmount}
                   placeholder="Amount (INR)"
                   className="rounded-xl border border-slate-200 px-3 py-2.5 font-semibold"
                 />
@@ -307,13 +308,12 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
                 <option value="EXPIRY_CLAIM">Near-Expiry / Expired Stock Claim</option>
                 <option value="RATE_DIFFERENCE">Supplier Rate / Scheme Claim</option>
               </select>
-              <input
-                type="number"
+              <NumericInput
                 min={1}
                 max={dnTargetBill.taxableValue}
-                step="0.01"
+                allowDecimal
                 value={dnTaxable}
-                onChange={(e) => setDnTaxable(Number(e.target.value))}
+                onChange={setDnTaxable}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
               />
               <input

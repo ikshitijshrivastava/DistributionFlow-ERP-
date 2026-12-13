@@ -269,6 +269,9 @@ export interface PaymentReceipt {
   referenceNo: string;
   date: string;
   collectedBy: string;
+  reconciliationStatus?: 'RECONCILED' | 'PENDING_RECONCILIATION';
+  reconciledBy?: string;
+  reconciledAt?: string;
 }
 
 // ===== PHASE 3: SALES FORCE AUTOMATION (SFA) & DELIVERY =====
@@ -752,4 +755,23 @@ export interface PrincipalAuthRequest {
     note?: string;
     timestamp: string;
   }>;
+}
+
+// ===== PHASE 15: CROSS-DEVICE ACTIVE SESSIONS & GRN BATCH CAPTURE =====
+
+export interface ActiveScreenSession {
+  id: string;
+  uid: string;
+  displayName: string;
+  deviceLabel: string;
+  lastSeenMs: number;
+}
+
+export interface GrnLineInput {
+  skuId: string;
+  batchNumber: string;
+  mfgDate: string;    // YYYY-MM-DD
+  expiryDate: string; // YYYY-MM-DD
+  qtyReceived: number;
+  purchasePrice: number;
 }

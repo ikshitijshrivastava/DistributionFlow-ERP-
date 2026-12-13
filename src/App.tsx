@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard, Building2, Package, ShieldCheck, LogOut,
   ScanBarcode, AlertTriangle, Plus, ArrowRightLeft,
-  FileText, ShoppingCart, IndianRupee, CheckCircle2, MapPin, Truck,
+  FileText, ShoppingCart, IndianRupee, MapPin, Truck,
   Building, BarChart3, Database, Crown, Search, HelpCircle,
   Menu, X, Phone, MessageCircle, Edit3, Cloud, HardDrive,
   Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Sparkles, Percent, BookText, Upload, ClipboardCheck, Wallet, Landmark, Bell, Scale, ShieldAlert, Megaphone, BookOpen, WifiOff
@@ -16,6 +16,7 @@ import {
   CompanySettings,
   CreditNote,
   DebitNote,
+  GrnLineInput,
   GSTInvoice,
   InventoryBatch,
   JournalEntry,
@@ -32,6 +33,7 @@ import {
   Retailer,
   SaasBillingInvoice,
   SalesOrder,
+  SalesTarget,
   StockAdjustmentRequest,
   StockMovement,
   SupplierPayment,
@@ -53,7 +55,9 @@ import {
   redeemLicenseKeyInFirestore,
   revokeLicenseKeyInFirestore,
   revokeTenantInviteInFirestore,
+  reviewPrincipalAuthRequestInFirestore,
   savePlatformConfigInFirestore,
+  submitPrincipalAuthRequestInFirestore,
   updateTeamMemberInFirestore,
   updateTenantOrganisationInFirestore
 } from './lib/storageService';
@@ -88,7 +92,14 @@ import { SmartAlertsModal } from './components/SmartAlertsModal';
 import { OwnerConsolePanel } from './components/OwnerConsolePanel';
 import { SubscriptionLicenseWidget } from './components/SubscriptionLicenseWidget';
 import { AccountingPanel } from './components/AccountingPanel';
-import { NumericInput } from './components/NumericInput';
+import { CollectionsPanel, ProcurementPanel } from './components/ProcurementCollectionsPanels';
+import {
+  buildBatchesFromGrn,
+  buildFieldCollectionReceipt,
+  canDirectlyReconcileCollections,
+  reconcilePendingFieldReceipt,
+  restockCancelledInvoiceBatches
+} from './lib/phase15Engine';
 import {
   computeExtendedExpiry,
   evaluateTenantAccess,
@@ -96,7 +107,6 @@ import {
   hasEffectiveFeature,
   validateLicenseKey
 } from './lib/ownerConsoleEngine';
-import { buildWhatsAppPaymentReminderUrl } from './lib/enterpriseOpsEngine';
 
 interface SidebarGroup {
   title: string;
@@ -125,7 +135,7 @@ export default function App() {
     expenses, setExpenses,
     manualJournals, setManualJournals,
     bankReconciliations, setBankReconciliations,
-    targets,
+    targets, setTargets,
     visits, setVisits,
     deliveries, setDeliveries,
     claims, setClaims,
@@ -144,6 +154,8 @@ export default function App() {
     syncError,
     setSyncError,
     pendingSyncs,
+    recordLimit,
+    loadMoreRecords,
     retryPendingSyncs,
     loadSampleStarterData,
     restoreFromBackupData,
@@ -154,7 +166,7 @@ export default function App() {
     syncMany
   } = useTenantData(user, demoMode, companyName, isSuperAdmin);
 
-  const activeScreensCount = useConcurrentScreens(user?.tenantId);
+  const { activeScreens: activeScreensCount } = useConcurrentScreens(user, liveCloud);
   const [activeTab, setActiveTab] = useState<AppTabId>('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -433,29 +445,19 @@ export default function App() {
     );
   };
 
-  const handleReceiveGRN = (po: PurchaseOrder) => {
+  const handleConfirmGrn = (po: PurchaseOrder, supplierInvoiceNo: string, grnLines: GrnLineInput[]) => {
     if (po.status === 'RECEIVED') return;
-    const newBatches: InventoryBatch[] = po.lines.map((line, idx) => {
-      const sku = products.find((p) => p.id === line.skuId) ?? products[0];
-      return {
-        id: `bat-grn-${Date.now()}-${idx}`,
-        skuId: line.skuId,
-        warehouseId: po.warehouseId,
-        batchNumber: `GRN${String(Date.now()).slice(-5)}`,
-        mfgDate: new Date().toISOString().slice(0, 10),
-        expiryDate: '2027-12-31',
-        qtyAvailable: line.qtyOrdered,
-        mrp: sku?.mrp ?? line.purchasePrice * 1.25,
-        purchasePrice: line.purchasePrice,
-        sellingPrice: sku?.sellingPrice ?? line.purchasePrice * 1.15
-      };
-    });
-
+    const newBatches = buildBatchesFromGrn(po, grnLines, products);
     const updatedPo: PurchaseOrder = { ...po, status: 'RECEIVED' };
     setBatches((prev) => [...newBatches, ...prev]);
     setPurchaseOrders((prev) => prev.map((p) => (p.id === po.id ? updatedPo : p)));
     const principal = principals.find((p) => p.id === po.principalId);
-    const newBill = createPurchaseInvoiceFromPO(po, principal, companySettings.stateCode || sellerBranch.stateCode);
+    const newBill = createPurchaseInvoiceFromPO(
+      po,
+      principal,
+      companySettings.stateCode || sellerBranch.stateCode,
+      supplierInvoiceNo
+    );
     setPurchaseInvoices((prev) => [newBill, ...prev]);
     commitAtomic([
       { collectionName: 'purchase_orders', docId: updatedPo.id, record: updatedPo as unknown as Record<string, unknown> },
@@ -466,8 +468,13 @@ export default function App() {
         record: b as unknown as Record<string, unknown>
       }))
     ]);
-    pushAudit('GRN_RECEIVED', 'purchase_order', po.id, `Received GRN for ${po.poNumber} & recorded Supplier Bill ${newBill.supplierInvoiceNo} (ITC: ${formatINR(newBill.cgstAmount + newBill.sgstAmount + newBill.igstAmount)})`);
-    setStatusBanner(`GRN received for ${po.poNumber}. Stock batches & Supplier ITC Bill ${newBill.supplierInvoiceNo} recorded.`);
+    pushAudit(
+      'GRN_RECEIVED',
+      'purchase_order',
+      po.id,
+      `Received GRN for ${po.poNumber} (${newBatches.length} batch(es), Bill ${newBill.supplierInvoiceNo})`
+    );
+    setStatusBanner(`GRN received for ${po.poNumber}. Tracked FEFO batches & Supplier ITC Bill ${newBill.supplierInvoiceNo} saved.`);
   };
 
   const handleRecordPayment = () => {
@@ -484,28 +491,52 @@ export default function App() {
       setStatusBanner(`Duplicate payment blocked: Receipt ${duplicate.receiptNumber} already recorded today with reference ${payRef}.`);
       return;
     }
-    const { updatedInvoices } = applyPaymentToInvoices(invoices, payRetailerId, payAmount);
-    setInvoices(updatedInvoices);
-    const nextRetailers = retailers.map((r) =>
-      r.id === payRetailerId ? { ...r, outstandingBalance: Math.max(0, r.outstandingBalance - payAmount) } : r
-    );
-    setRetailers(nextRetailers);
-    const receipt: PaymentReceipt = {
-      id: `rcpt-${Date.now()}`,
+
+    const directReconcile = canDirectlyReconcileCollections(user);
+    const receipt = buildFieldCollectionReceipt({
       receiptNumber: `RCPT/26-27/${String(payments.length + 1).padStart(3, '0')}`,
       retailerId: payRetailerId,
       amount: payAmount,
       mode: payMode,
       referenceNo: payRef,
-      date: new Date().toISOString().slice(0, 10),
-      collectedBy: user.displayName
-    };
+      collectedBy: user.displayName,
+      directReconcile,
+      date: todayIso
+    });
+
     setPayments((prev) => [receipt, ...prev]);
+
+    if (!directReconcile) {
+      // Field staff (sales_rep / delivery_exec): write ONLY to /payments (zero PERMISSION_DENIED on invoices/retailers!)
+      syncDoc('payments', receipt);
+      pushAudit(
+        'FIELD_PAYMENT_SUBMITTED',
+        'payment',
+        receipt.id,
+        `Field receipt ${receipt.receiptNumber} (${formatINR(payAmount)} via ${payMode}) submitted for Accounts reconciliation`
+      );
+      setStatusBanner(`Field receipt ${receipt.receiptNumber} (${formatINR(payAmount)}) saved as Pending Reconciliation.`);
+      return;
+    }
+
+    const { updatedInvoices } = applyPaymentToInvoices(
+      invoices.filter((i) => i.status !== 'CANCELLED'),
+      payRetailerId,
+      payAmount
+    );
+    const mergedInvoices = invoices.map((orig) =>
+      orig.status === 'CANCELLED' ? orig : updatedInvoices.find((u) => u.id === orig.id) ?? orig
+    );
+    setInvoices(mergedInvoices);
+    const nextRetailers = retailers.map((r) =>
+      r.id === payRetailerId ? { ...r, outstandingBalance: Math.max(0, r.outstandingBalance - payAmount) } : r
+    );
+    setRetailers(nextRetailers);
     const updatedRet = nextRetailers.find((r) => r.id === payRetailerId);
     commitAtomic([
       { collectionName: 'payments', docId: receipt.id, record: receipt as unknown as Record<string, unknown> },
-      ...updatedInvoices
-        .filter((i) => i.retailerId === payRetailerId)
+      ...mergedInvoices
+        .filter((i) => i.retailerId === payRetailerId && i.status !== 'CANCELLED')
         .map((i) => ({
           collectionName: 'invoices',
           docId: i.id,
@@ -513,8 +544,41 @@ export default function App() {
         })),
       ...(updatedRet ? [{ collectionName: 'retailers', docId: updatedRet.id, record: updatedRet as unknown as Record<string, unknown> }] : [])
     ]);
-    pushAudit('PAYMENT_COLLECTED', 'payment', receipt.id, `Collected ${formatINR(payAmount)} via ${payMode} (${payRef})`);
+    pushAudit('PAYMENT_COLLECTED', 'payment', receipt.id, `Collected & reconciled ${formatINR(payAmount)} via ${payMode} (${payRef})`);
     setStatusBanner(`Payment ${receipt.receiptNumber} of ${formatINR(payAmount)} reconciled against oldest open invoices.`);
+  };
+
+  const handleReconcilePendingReceipt = (pending: PaymentReceipt) => {
+    if (!canDirectlyReconcileCollections(user)) return;
+    const { reconciledReceipt, updatedInvoices, updatedRetailer } = reconcilePendingFieldReceipt(
+      pending,
+      invoices,
+      retailers,
+      user.displayName
+    );
+    setPayments((prev) => prev.map((p) => (p.id === reconciledReceipt.id ? reconciledReceipt : p)));
+    setInvoices(updatedInvoices);
+    if (updatedRetailer) {
+      setRetailers((prev) => prev.map((r) => (r.id === updatedRetailer.id ? updatedRetailer : r)));
+    }
+    commitAtomic([
+      { collectionName: 'payments', docId: reconciledReceipt.id, record: reconciledReceipt as unknown as Record<string, unknown> },
+      ...updatedInvoices
+        .filter((i) => i.retailerId === pending.retailerId && i.status !== 'CANCELLED')
+        .map((i) => ({
+          collectionName: 'invoices',
+          docId: i.id,
+          record: i as unknown as Record<string, unknown>
+        })),
+      ...(updatedRetailer ? [{ collectionName: 'retailers', docId: updatedRetailer.id, record: updatedRetailer as unknown as Record<string, unknown> }] : [])
+    ]);
+    pushAudit(
+      'FIELD_PAYMENT_RECONCILED',
+      'payment',
+      reconciledReceipt.id,
+      `Reconciled field receipt ${reconciledReceipt.receiptNumber} (${formatINR(reconciledReceipt.amount)})`
+    );
+    setStatusBanner(`Reconciled field collection ${reconciledReceipt.receiptNumber} (${formatINR(reconciledReceipt.amount)}) against open invoices.`);
   };
 
   const handleStockAdjustment = (batchId: string, delta: number, reason: string) => {
@@ -658,7 +722,18 @@ export default function App() {
       cancelledBy: user.displayName,
       cancelReason: reason
     };
+    const restock = restockCancelledInvoiceBatches(
+      batches,
+      inv,
+      sellerBranch.id,
+      user.displayName,
+      reason
+    );
     setInvoices((prev) => prev.map((i) => (i.id === inv.id ? cancelled : i)));
+    if (restock.changedBatches.length > 0) {
+      setBatches(restock.updatedBatches);
+      setStockMovements((prev) => [...restock.movements, ...prev]);
+    }
     const nextRetailers = retailers.map((r) =>
       r.id === inv.retailerId
         ? { ...r, outstandingBalance: Math.max(0, Number((r.outstandingBalance - inv.grandTotal).toFixed(2))) }
@@ -668,17 +743,33 @@ export default function App() {
     const updatedRet = nextRetailers.find((r) => r.id === inv.retailerId);
     commitAtomic([
       { collectionName: 'invoices', docId: cancelled.id, record: cancelled as unknown as Record<string, unknown> },
+      ...restock.changedBatches.map((b) => ({
+        collectionName: 'inventory_batches',
+        docId: b.id,
+        record: b as unknown as Record<string, unknown>
+      })),
+      ...restock.movements.map((m) => ({
+        collectionName: 'stock_movements',
+        docId: m.id,
+        record: m as unknown as Record<string, unknown>
+      })),
       ...(updatedRet ? [{ collectionName: 'retailers', docId: updatedRet.id, record: updatedRet as unknown as Record<string, unknown> }] : [])
     ]);
     pushAudit(
       'GST_INVOICE_CANCELLED',
       'invoice',
       inv.id,
-      `Cancelled unpaid invoice ${inv.invoiceNumber} (${formatINR(inv.grandTotal)}). Reason: ${reason}`,
+      `Cancelled unpaid invoice ${inv.invoiceNumber} (${formatINR(inv.grandTotal)}), restocked ${restock.totalUnitsRestocked} unit(s). Reason: ${reason}`,
       `status=${inv.status},due=${inv.balanceDue}`,
-      `status=CANCELLED,due=0`
+      `status=CANCELLED,due=0,restocked=${restock.totalUnitsRestocked}`
     );
-    setStatusBanner(`Invoice ${inv.invoiceNumber} cancelled and retailer balance adjusted.`);
+    setStatusBanner(`Invoice ${inv.invoiceNumber} cancelled, ${restock.totalUnitsRestocked} unit(s) restocked to FEFO inventory, and retailer balance adjusted.`);
+  };
+
+  const handleSaveTarget = (target: SalesTarget) => {
+    setTargets((prev) => [target, ...prev]);
+    syncDoc('targets', target);
+    pushAudit('SALES_TARGET_SAVED', 'target', target.id, `Set monthly target ${formatINR(target.targetAmount)} for ${target.salespersonName}`);
   };
 
   const handleAddManualJournal = (entry: JournalEntry) => {
@@ -764,6 +855,11 @@ export default function App() {
       approvalHistory: [{ status: 'PENDING', actorName: user.displayName, timestamp: nowIso }]
     };
     setPrincipalAuthRequests((prev) => [req, ...prev]);
+    if (liveCloud) {
+      void submitPrincipalAuthRequestInFirestore(req).then((res) => {
+        if (!res.ok) setSyncError(`Failed to submit principal auth request: ${res.error}`);
+      });
+    }
     pushAudit('PRINCIPAL_AUTH_REQUESTED', 'principal_auth', req.id, `Submitted distributor authorization request to Principal ${principalId}`);
     setStatusBanner('Distributor Authorization Request submitted (PENDING Principal Admin approval).');
   };
@@ -778,6 +874,11 @@ export default function App() {
       approvalHistory: [...req.approvalHistory, { status: decision, actorName: user.displayName, timestamp: nowIso }]
     };
     setPrincipalAuthRequests((prev) => prev.map((r) => (r.id === req.id ? updated : r)));
+    if (liveCloud) {
+      void reviewPrincipalAuthRequestInFirestore(updated).then((res) => {
+        if (!res.ok) setSyncError(`Failed to persist authorization decision: ${res.error}`);
+      });
+    }
     pushAudit(`PRINCIPAL_AUTH_${decision}`, 'principal_auth', req.id, `Principal Admin marked ${req.distributorName} authorization ${decision}`);
     setStatusBanner(`Authorization request for ${req.distributorName} marked ${decision}.`);
   };
@@ -1000,7 +1101,7 @@ export default function App() {
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v14.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v15.0</p>
             </div>
           )}
           <button
@@ -1539,6 +1640,7 @@ export default function App() {
               onSyncClaim={(c) => syncDoc('principal_claims', c)}
               products={products}
               batches={batches}
+              invoices={invoices}
               onAudit={pushAudit}
               onNotify={(msg) => setStatusBanner(msg)}
             />
@@ -1605,6 +1707,8 @@ export default function App() {
               visits={visits}
               setVisits={setVisits}
               targets={targets}
+              onSaveTarget={handleSaveTarget}
+              teamMembers={teamMembers}
               invoices={invoices}
               deliveries={deliveries}
               setDeliveries={setDeliveries}
@@ -1616,44 +1720,14 @@ export default function App() {
           )}
 
           {activeTab === 'procurement' && (
-            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-semibold text-slate-900">Purchase Orders &amp; Goods Receipt (GRN)</h2>
-                {hasPermission(user, 'manage_purchases') && (
-                  <button
-                    onClick={() => setCrudModal('po')}
-                    className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-                  >
-                    <Plus className="h-4 w-4" /> Create Purchase Order
-                  </button>
-                )}
-              </div>
-              {purchaseOrders.length === 0 ? (
-                <p className="text-xs text-slate-500">No purchase orders created yet.</p>
-              ) : (
-                purchaseOrders.map((po) => {
-                  const principal = principals.find((p) => p.id === po.principalId);
-                  return (
-                    <div key={po.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-4">
-                      <div>
-                        <p className="font-semibold text-slate-900">{po.poNumber} — {principal?.name ?? po.principalId}</p>
-                        <p className="text-xs text-slate-500">Date: {po.orderDate} • Total: {formatINR(po.totalAmount)} • Status: <strong>{po.status}</strong></p>
-                      </div>
-                      {po.status !== 'RECEIVED' && hasPermission(user, 'manage_purchases') ? (
-                        <button
-                          onClick={() => handleReceiveGRN(po)}
-                          className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-                        >
-                          <CheckCircle2 className="h-4 w-4" /> Receive GRN into Stock
-                        </button>
-                      ) : (
-                        <span className="rounded-lg bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Stock Received</span>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
+            <ProcurementPanel
+              user={user}
+              principals={principals}
+              products={products}
+              purchaseOrders={purchaseOrders}
+              onOpenCreatePO={() => setCrudModal('po')}
+              onConfirmGrn={handleConfirmGrn}
+            />
           )}
 
           {activeTab === 'accounting' && (
@@ -1719,84 +1793,23 @@ export default function App() {
           )}
 
           {activeTab === 'collections' && (
-            <div className="grid gap-6 md:grid-cols-2">
-              <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
-                <h2 className="font-semibold text-slate-900">Record Retailer Collection</h2>
-                <select
-                  value={payRetailerId}
-                  onChange={(e) => setPayRetailerId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
-                >
-                  {retailers.map((r) => (
-                    <option key={r.id} value={r.id}>{r.name} (Due: {formatINR(r.outstandingBalance)})</option>
-                  ))}
-                </select>
-                <div className="grid grid-cols-2 gap-3">
-                  <NumericInput
-                    min={1}
-                    allowDecimal
-                    value={payAmount}
-                    onChange={setPayAmount}
-                    className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold"
-                    placeholder="Amount (INR)"
-                  />
-                  <select
-                    value={payMode}
-                    onChange={(e) => setPayMode(e.target.value as PaymentMode)}
-                    className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
-                  >
-                    <option value="UPI">UPI</option>
-                    <option value="CASH">Cash</option>
-                    <option value="BANK_TRANSFER">Bank (NEFT/IMPS)</option>
-                    <option value="CHEQUE">Cheque</option>
-                  </select>
-                </div>
-                <input
-                  type="text"
-                  value={payRef}
-                  onChange={(e) => setPayRef(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
-                  placeholder="UTR / UPI Ref / Cheque No"
-                />
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <button
-                    onClick={handleRecordPayment}
-                    className="w-full rounded-xl bg-emerald-600 py-3 text-xs font-semibold text-white hover:bg-emerald-700"
-                  >
-                    Record &amp; Reconcile Payment
-                  </button>
-                  {(() => {
-                    const targetRet = retailers.find((r) => r.id === payRetailerId);
-                    if (!targetRet) return null;
-                    return (
-                      <a
-                        href={buildWhatsAppPaymentReminderUrl(
-                          targetRet.phone,
-                          targetRet.name,
-                          targetRet.outstandingBalance,
-                          companySettings
-                        )}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 py-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
-                      >
-                        <MessageCircle className="h-4 w-4" /> WhatsApp Reminder
-                      </a>
-                    );
-                  })()}
-                </div>
-              </div>
-
-              <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
-                <h2 className="font-semibold text-slate-900">Receivables Ageing Report</h2>
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-slate-500">0–30 Days</p><p className="mt-1 text-base font-bold">{formatINR(ageing.bucket0to30)}</p></div>
-                  <div className="rounded-xl bg-amber-50 p-3"><p className="text-amber-700">31–60 Days</p><p className="mt-1 text-base font-bold text-amber-800">{formatINR(ageing.bucket31to60)}</p></div>
-                  <div className="rounded-xl bg-orange-50 p-3"><p className="text-orange-700">61–90 Days</p><p className="mt-1 text-base font-bold text-orange-800">{formatINR(ageing.bucket61to90)}</p></div>
-                  <div className="rounded-xl bg-rose-50 p-3"><p className="text-rose-700">90+ Days</p><p className="mt-1 text-base font-bold text-rose-800">{formatINR(ageing.bucket90Plus)}</p></div>
-                </div>
-              </div>
-            </div>
+            <CollectionsPanel
+              user={user}
+              companySettings={companySettings}
+              retailers={retailers}
+              payments={payments}
+              ageing={ageing}
+              payRetailerId={payRetailerId}
+              setPayRetailerId={setPayRetailerId}
+              payAmount={payAmount}
+              setPayAmount={setPayAmount}
+              payMode={payMode}
+              setPayMode={setPayMode}
+              payRef={payRef}
+              setPayRef={setPayRef}
+              onRecordPayment={handleRecordPayment}
+              onReconcilePendingReceipt={handleReconcilePendingReceipt}
+            />
           )}
 
           {activeTab === 'inventory' && (
@@ -2059,7 +2072,17 @@ export default function App() {
 
           {activeTab === 'audit' && (
             <div className="rounded-2xl bg-white p-5 shadow-sm space-y-2">
-              <h2 className="font-semibold text-slate-900">Immutable Audit Trail ({auditLogs.length})</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold text-slate-900">Immutable Audit Trail ({auditLogs.length})</h2>
+                {liveCloud && auditLogs.length >= recordLimit && (
+                  <button
+                    onClick={loadMoreRecords}
+                    className="rounded-lg bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    Load More (+250)
+                  </button>
+                )}
+              </div>
               {!hasPermission(user, 'view_audit_logs') ? (
                 <p className="text-sm text-rose-600">Access Denied: Only Distributor Owners &amp; Accountants can view audit logs.</p>
               ) : (

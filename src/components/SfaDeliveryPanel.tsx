@@ -16,6 +16,7 @@ import {
 import { loadOfflineOrderQueue, saveOfflineOrderQueue } from '../lib/storageService';
 import { hasPermission } from '../lib/rbac';
 import { SignaturePad } from './SignaturePad';
+import { NumericInput } from './NumericInput';
 import { buildVanLoadSheet } from '../lib/bulkOpsEngine';
 
 interface Props {
@@ -26,6 +27,8 @@ interface Props {
   visits: FieldVisit[];
   setVisits: React.Dispatch<React.SetStateAction<FieldVisit[]>>;
   targets: SalesTarget[];
+  onSaveTarget?: (target: SalesTarget) => void;
+  teamMembers?: UserProfile[];
   invoices?: GSTInvoice[];
   deliveries: DeliveryAssignment[];
   setDeliveries: React.Dispatch<React.SetStateAction<DeliveryAssignment[]>>;
@@ -37,7 +40,7 @@ interface Props {
 
 export const SfaDeliveryPanel: React.FC<Props> = ({
   mode, user, retailers, products, visits, setVisits,
-  targets, invoices = [], deliveries, setDeliveries, onSyncVisit, onSyncDelivery, onAudit, onNotify
+  targets, onSaveTarget, teamMembers = [], invoices = [], deliveries, setDeliveries, onSyncVisit, onSyncDelivery, onAudit, onNotify
 }) => {
   const [attendanceMarked, setAttendanceMarked] = useState(false);
   const [gpsConsent, setGpsConsent] = useState(true);
@@ -54,12 +57,59 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
   const [dispatchInvoiceId, setDispatchInvoiceId] = useState<string>('');
   const [dispatchRoute, setDispatchRoute] = useState<string>('Indiranagar Morning Van');
   const [dispatchExec, setDispatchExec] = useState<string>('Ramesh (Delivery Exec)');
+  const [dispatchExecUid, setDispatchExecUid] = useState<string>('');
+  const [onlyMyTerritory, setOnlyMyTerritory] = useState<boolean>(user.role === 'sales_rep');
+  const [onlyMyDeliveries, setOnlyMyDeliveries] = useState<boolean>(user.role === 'delivery_exec');
+  const [newVisitRetailerId, setNewVisitRetailerId] = useState<string>(retailers[0]?.id ?? '');
+  const [targetRepName, setTargetRepName] = useState<string>('');
+  const [targetAmt, setTargetAmt] = useState<number>(250000);
+  const [targetAchieved, setTargetAchieved] = useState<number>(0);
+  const [targetBasePct, setTargetBasePct] = useState<number>(2);
   const [showPickSheet, setShowPickSheet] = useState<boolean>(false);
   const [pickSheetRoute, setPickSheetRoute] = useState<string>('ALL');
 
   useEffect(() => {
     saveOfflineOrderQueue(user.tenantId, offlineQueue);
   }, [user.tenantId, offlineQueue]);
+
+  const canManageTeamPlans = user.role === 'distributor_owner' || user.role === 'sales_manager';
+
+  const handleAssignBeatVisit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const ret = retailers.find((r) => r.id === (newVisitRetailerId || retailers[0]?.id));
+    if (!ret) return;
+    const visit: FieldVisit = {
+      id: `vis-${Date.now()}`,
+      retailerId: ret.id,
+      retailerName: ret.name,
+      territory: ret.territory,
+      salespersonUid: user.uid,
+      visitDate: new Date().toISOString().slice(0, 10),
+      status: 'PLANNED',
+      gpsConsent: true
+    };
+    setVisits((prev) => [visit, ...prev]);
+    onSyncVisit?.(visit);
+    onAudit('BEAT_VISIT_ASSIGNED', 'visit', visit.id, `Scheduled beat visit for ${ret.name} (${ret.territory})`);
+    onNotify(`Scheduled beat visit for ${ret.name}.`);
+  };
+
+  const handleCreateTarget = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSaveTarget || !targetRepName.trim() || targetAmt <= 0) return;
+    const target: SalesTarget = {
+      id: `tgt-${Date.now()}`,
+      salespersonUid: `rep-${Date.now().toString(36)}`,
+      salespersonName: targetRepName.trim(),
+      month: new Date().toISOString().slice(0, 7),
+      targetAmount: targetAmt,
+      achievedAmount: targetAchieved,
+      baseIncentivePercent: Math.max(0.5, targetBasePct)
+    };
+    onSaveTarget(target);
+    setTargetRepName('');
+    onNotify(`Saved monthly target (${formatINR(target.targetAmount)}) for ${target.salespersonName}.`);
+  };
 
   const handleCheckIn = (visit: FieldVisit) => {
     const completeCheckIn = (lat?: number, lng?: number) => {
@@ -206,8 +256,38 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
         <div className="grid gap-6 md:grid-cols-2">
           {/* Daily Beat Plan */}
           <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
-            <h2 className="font-semibold text-slate-900">Today&apos;s Beat Plan &amp; Visits</h2>
-            {visits.map((v) => {
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold text-slate-900">Today&apos;s Beat Plan &amp; Visits</h2>
+              {user.territoryIds.length > 0 && (
+                <label className="flex items-center gap-1.5 text-[11px] font-medium text-indigo-700">
+                  <input
+                    type="checkbox"
+                    checked={onlyMyTerritory}
+                    onChange={(e) => setOnlyMyTerritory(e.target.checked)}
+                  />
+                  My Territory Only ({user.territoryIds.join(', ')})
+                </label>
+              )}
+            </div>
+            {canManageTeamPlans && retailers.length > 0 && (
+              <form onSubmit={handleAssignBeatVisit} className="flex gap-2 text-xs">
+                <select
+                  value={newVisitRetailerId || retailers[0]?.id || ''}
+                  onChange={(e) => setNewVisitRetailerId(e.target.value)}
+                  className="flex-1 rounded-xl border border-slate-200 px-2.5 py-1.5"
+                >
+                  {retailers.map((r) => (
+                    <option key={r.id} value={r.id}>{r.name} ({r.territory})</option>
+                  ))}
+                </select>
+                <button type="submit" className="rounded-xl bg-slate-900 px-3 py-1.5 font-semibold text-white hover:bg-slate-800">
+                  + Add Visit
+                </button>
+              </form>
+            )}
+            {visits
+              .filter((v) => !onlyMyTerritory || user.territoryIds.length === 0 || user.territoryIds.includes(v.territory))
+              .map((v) => {
               const ret = retailers.find((r) => r.id === v.retailerId);
               const waPhone = ret ? normalizeIndianPhoneForLinks(ret.phone) : '';
               return (
@@ -286,11 +366,10 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </select>
-              <input
-                type="number"
+              <NumericInput
                 min={1}
                 value={quickQty}
-                onChange={(e) => setQuickQty(Number(e.target.value))}
+                onChange={setQuickQty}
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold"
               />
             </div>
@@ -320,6 +399,23 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
           <h2 className="flex items-center gap-2 font-semibold text-slate-900">
             <Target className="h-4 w-4 text-indigo-600" /> Sales Targets &amp; Incentive Tracker
           </h2>
+          {canManageTeamPlans && onSaveTarget && (
+            <form onSubmit={handleCreateTarget} className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs sm:grid-cols-5">
+              <input
+                required
+                value={targetRepName}
+                onChange={(e) => setTargetRepName(e.target.value)}
+                placeholder="Salesperson Name *"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+              />
+              <NumericInput min={1000} value={targetAmt} onChange={setTargetAmt} placeholder="Target ₹" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold" />
+              <NumericInput min={0} value={targetAchieved} onChange={setTargetAchieved} placeholder="Achieved ₹" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold" />
+              <NumericInput min={1} max={20} allowDecimal value={targetBasePct} onChange={setTargetBasePct} placeholder="Inc %" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold" />
+              <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700">
+                Set Target
+              </button>
+            </form>
+          )}
           <div className="grid gap-3 md:grid-cols-2">
             {targets.map((t) => {
               const inc = calculateSalesIncentive(t);
@@ -371,6 +467,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
       retailerName: inv.retailerName,
       routeName: dispatchRoute.trim() || 'Main Delivery Route',
       assignedTo: dispatchExec.trim() || 'Delivery Executive',
+      assignedUid: dispatchExecUid || undefined,
       invoiceAmount: inv.grandTotal,
       status: 'DISPATCHED',
       cashCollected: 0,
@@ -444,12 +541,36 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
                 className="rounded-xl border border-slate-200 px-3 py-2"
               />
               <div className="flex gap-2">
-                <input
-                  value={dispatchExec}
-                  onChange={(e) => setDispatchExec(e.target.value)}
-                  placeholder="Driver / Exec"
-                  className="min-w-0 flex-1 rounded-xl border border-slate-200 px-2.5 py-2"
-                />
+                {(() => {
+                  const execs = teamMembers.filter((m) => m.active && m.role === 'delivery_exec');
+                  if (execs.length > 0) {
+                    return (
+                      <select
+                        value={dispatchExecUid}
+                        onChange={(e) => {
+                          const uid = e.target.value;
+                          setDispatchExecUid(uid);
+                          const matched = execs.find((x) => x.uid === uid);
+                          if (matched) setDispatchExec(matched.displayName);
+                        }}
+                        className="min-w-0 flex-1 rounded-xl border border-slate-200 px-2 py-2"
+                      >
+                        <option value="">Any Delivery Exec</option>
+                        {execs.map((ex) => (
+                          <option key={ex.uid} value={ex.uid}>{ex.displayName}</option>
+                        ))}
+                      </select>
+                    );
+                  }
+                  return (
+                    <input
+                      value={dispatchExec}
+                      onChange={(e) => setDispatchExec(e.target.value)}
+                      placeholder="Driver / Exec"
+                      className="min-w-0 flex-1 rounded-xl border border-slate-200 px-2.5 py-2"
+                    />
+                  );
+                })()}
                 <button
                   type="button"
                   onClick={handleDispatchInvoice}
@@ -558,9 +679,21 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
       )}
 
       <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4 print:hidden">
-        <h2 className="flex items-center gap-2 font-semibold text-slate-900">
-          <Truck className="h-4 w-4 text-indigo-600" /> Delivery Route &amp; Digital Signature POD
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+            <Truck className="h-4 w-4 text-indigo-600" /> Delivery Route &amp; Digital Signature POD
+          </h2>
+          {user.role === 'delivery_exec' && (
+            <label className="flex items-center gap-1.5 text-xs font-medium text-indigo-700">
+              <input
+                type="checkbox"
+                checked={onlyMyDeliveries}
+                onChange={(e) => setOnlyMyDeliveries(e.target.checked)}
+              />
+              My Assigned Deliveries Only
+            </label>
+          )}
+        </div>
         <div className="grid grid-cols-2 gap-3 text-xs">
           <input
             type="text"
@@ -569,18 +702,18 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
             placeholder="Receiver Name (POD)"
             className="rounded-xl border border-slate-200 px-3 py-2"
           />
-          <input
-            type="number"
+          <NumericInput
             min={0}
+            allowDecimal
             value={podCash}
-            onChange={(e) => setPodCash(Number(e.target.value))}
+            onChange={setPodCash}
             placeholder="Cash/UPI Collected (INR)"
             className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
           />
         </div>
         <SignaturePad onChange={setPodSignature} />
         <div className="space-y-3">
-          {deliveries.map((d) => (
+          {deliveries.filter((d) => !onlyMyDeliveries || !d.assignedUid || d.assignedUid === user.uid).map((d) => (
             <div key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-4">
               <div className="space-y-1">
                 <p className="font-semibold text-slate-900">{d.invoiceNumber} — {d.retailerName}</p>

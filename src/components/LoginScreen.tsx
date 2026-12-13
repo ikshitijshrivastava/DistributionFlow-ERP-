@@ -65,7 +65,7 @@ export const LoginScreen: React.FC = () => {
           </div>
           <h1 className="text-2xl font-bold text-slate-900">DistributionFlow-ERP</h1>
           <p className="mt-1 text-xs text-slate-500">
-            Enterprise Indian Distribution Management ERP • v14.0
+            Enterprise Indian Distribution Management ERP • v15.0
           </p>
         </div>
 

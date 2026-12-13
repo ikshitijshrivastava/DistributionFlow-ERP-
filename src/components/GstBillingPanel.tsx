@@ -18,6 +18,7 @@ import { calculateGstCreditNote } from '../lib/teamCompanyEngine';
 import { buildUpiPaymentLink, buildWhatsAppInvoiceUrl } from '../lib/enterpriseOpsEngine';
 import { amountToIndianWords, formatINR, INDIAN_STATE_CODES } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
+import { NumericInput } from './NumericInput';
 
 interface CartRow {
   id: string;
@@ -289,20 +290,19 @@ export const GstBillingPanel: React.FC<Props> = ({
                   </option>
                 ))}
               </select>
-              <input
-                type="number"
+              <NumericInput
                 min={1}
                 value={addQty}
-                onChange={(e) => setAddQty(Number(e.target.value))}
+                onChange={setAddQty}
                 placeholder="Qty"
                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold sm:col-span-2"
               />
-              <input
-                type="number"
+              <NumericInput
                 min={0}
                 max={50}
+                allowDecimal
                 value={addDiscount}
-                onChange={(e) => setAddDiscount(Number(e.target.value))}
+                onChange={setAddDiscount}
                 placeholder="Disc %"
                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs sm:col-span-2"
               />
@@ -340,11 +340,10 @@ export const GstBillingPanel: React.FC<Props> = ({
                             <p className="text-[11px] text-slate-500">HSN {line.hsnCode} • {line.gstRate}% GST</p>
                           </td>
                           <td className="p-2.5">
-                            <input
-                              type="number"
+                            <NumericInput
                               min={1}
                               value={line.qty}
-                              onChange={(e) => handleUpdateCartQty(rowId, Number(e.target.value))}
+                              onChange={(v) => handleUpdateCartQty(rowId, v)}
                               className="w-16 rounded border border-slate-200 px-2 py-1 text-xs font-semibold"
                             />
                           </td>
@@ -545,13 +544,12 @@ export const GstBillingPanel: React.FC<Props> = ({
                     Full Invoice
                   </button>
                 </div>
-                <input
-                  type="number"
+                <NumericInput
                   min={1}
                   max={cnTargetInvoice.totalTaxableValue}
-                  step="0.01"
+                  allowDecimal
                   value={cnTaxableAmount}
-                  onChange={(e) => setCnTaxableAmount(Number(e.target.value))}
+                  onChange={setCnTaxableAmount}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
                 />
               </div>

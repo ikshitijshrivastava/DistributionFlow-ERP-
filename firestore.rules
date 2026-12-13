@@ -439,13 +439,31 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // Posted Retailer Payments: immutable after creation; validated positive amount
+      // Posted Retailer Payments: immutable amount/party/mode; privileged roles may confirm PENDING_RECONCILIATION -> RECONCILED
       match /payments/{paymentId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager', 'sales_rep', 'delivery_exec'])
           && request.resource.data.amount > 0
           && request.resource.data.mode in ['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE'];
-        allow update, delete: if false;
+        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
+          && resource.data.reconciliationStatus == 'PENDING_RECONCILIATION'
+          && request.resource.data.reconciliationStatus == 'RECONCILED'
+          && request.resource.data.amount == resource.data.amount
+          && request.resource.data.retailerId == resource.data.retailerId
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['reconciliationStatus', 'reconciledBy', 'reconciledAt']);
+        allow delete: if false;
+      }
+
+      // Cross-Device Simultaneous Screen Sessions (lightweight heartbeat lease per active device)
+      match /active_sessions/{sessionId} {
+        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow create, update: if isTenantMember(tenantId)
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.lastSeenMs is int;
+        allow delete: if (isTenantMember(tenantId) && resource.data.uid == request.auth.uid)
+          || hasRole(tenantId, ['distributor_owner'])
+          || isSaasSuperAdmin();
       }
 
       match /expenses/{expenseId} {

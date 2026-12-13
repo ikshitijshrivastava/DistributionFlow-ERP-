@@ -17,6 +17,7 @@ import { allocateStockFEFO } from '../lib/fefoEngine';
 import { checkRetailerCreditLimit } from '../lib/orderToCashEngine';
 import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
+import { NumericInput } from './NumericInput';
 
 interface OrderCartRow {
   skuId: string;
@@ -271,11 +272,10 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
                 </option>
               ))}
             </select>
-            <input
-              type="number"
+            <NumericInput
               min={1}
               value={pickQty}
-              onChange={(e) => setPickQty(Number(e.target.value))}
+              onChange={setPickQty}
               className="col-span-2 rounded-xl border border-slate-200 px-2 py-2 font-semibold"
             />
             <button

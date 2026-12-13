@@ -65,6 +65,7 @@ import {
   subscribeAllTenants,
   subscribeCurrentTenantOrg,
   subscribeFirestoreCollection,
+  subscribeFirestoreCollectionLimited,
   subscribeFirestoreDoc,
   subscribeLicenseKeys,
   subscribePlatformConfig,
@@ -136,6 +137,7 @@ export function useTenantData(
   );
   const [syncError, setSyncError] = useState<string | null>(null);
   const [pendingSyncs, setPendingSyncs] = useState<PendingSyncItem[]>([]);
+  const [recordLimit, setRecordLimit] = useState<number>(250);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -248,9 +250,7 @@ export function useTenantData(
       subscribeFirestoreCollection<ProductSKU>(tenantId, 'products', setProducts, onErr),
       subscribeFirestoreCollection<InventoryBatch>(tenantId, 'inventory_batches', setBatches, onErr),
       subscribeFirestoreCollection<TradeScheme>(tenantId, 'schemes', setSchemes, onErr),
-      subscribeFirestoreCollection<StockMovement>(tenantId, 'stock_movements', (items) => {
-        setStockMovements([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
-      }, onErr),
+      subscribeFirestoreCollectionLimited<StockMovement>(tenantId, 'stock_movements', 'createdAt', recordLimit, setStockMovements, onErr),
       subscribeFirestoreCollection<StockAdjustmentRequest>(tenantId, 'stock_adjustments', (items) => {
         setStockAdjustments([...items].sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)));
       }, onErr),
@@ -260,15 +260,11 @@ export function useTenantData(
       subscribeFirestoreCollection<SalesOrder>(tenantId, 'sales_orders', (items) => {
         setSalesOrders([...items].sort((a, b) => b.orderDate.localeCompare(a.orderDate)));
       }, onErr),
-      subscribeFirestoreCollection<GSTInvoice>(tenantId, 'invoices', (items) => {
-        setInvoices([...items].sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate)));
-      }, onErr),
+      subscribeFirestoreCollectionLimited<GSTInvoice>(tenantId, 'invoices', 'invoiceDate', recordLimit, setInvoices, onErr),
       subscribeFirestoreCollection<CreditNote>(tenantId, 'credit_notes', (items) => {
         setCreditNotes([...items].sort((a, b) => b.date.localeCompare(a.date)));
       }, onErr),
-      subscribeFirestoreCollection<PaymentReceipt>(tenantId, 'payments', (items) => {
-        setPayments([...items].sort((a, b) => b.date.localeCompare(a.date)));
-      }, onErr),
+      subscribeFirestoreCollectionLimited<PaymentReceipt>(tenantId, 'payments', 'date', recordLimit, setPayments, onErr),
       subscribeFirestoreCollection<PurchaseInvoice>(tenantId, 'purchase_invoices', (items) => {
         setPurchaseInvoices([...items].sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate)));
       }, onErr),
@@ -299,9 +295,7 @@ export function useTenantData(
 
     if (canReadAuditAndBooks) {
       unsubs.push(
-        subscribeFirestoreCollection<AuditLog>(tenantId, 'audit_logs', (items) => {
-          setAuditLogs([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
-        }, onErr),
+        subscribeFirestoreCollectionLimited<AuditLog>(tenantId, 'audit_logs', 'createdAt', recordLimit, setAuditLogs, onErr),
         subscribeFirestoreCollection<JournalEntry>(tenantId, 'journal_entries', (items) => {
           setManualJournals([...items].sort((a, b) => b.date.localeCompare(a.date)));
         }, onErr),
@@ -324,7 +318,7 @@ export function useTenantData(
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [user, tenantId, liveCloud, fallbackCompanyName, isSuperAdmin]);
+  }, [user, tenantId, liveCloud, fallbackCompanyName, isSuperAdmin, recordLimit]);
 
   // Persist Demo Mode changes to localStorage
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_branches`, branches); }, [user, liveCloud, tenantId, branches]);
@@ -581,6 +575,8 @@ export function useTenantData(
     syncError,
     setSyncError,
     pendingSyncs,
+    recordLimit,
+    loadMoreRecords: () => setRecordLimit((prev) => prev + 250),
     retryPendingSyncs,
     loadSampleStarterData,
     restoreFromBackupData,

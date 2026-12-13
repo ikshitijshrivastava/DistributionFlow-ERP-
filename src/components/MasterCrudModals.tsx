@@ -9,6 +9,7 @@ import {
   RetailerSegment
 } from '../types/domain';
 import { INDIAN_STATE_CODES, isValidGSTIN, isValidIndianMobile } from '../lib/indianFormat';
+import { NumericInput } from './NumericInput';
 
 export type CrudModalType = 'retailer' | 'product' | 'branch' | 'principal' | 'po';
 
@@ -273,7 +274,7 @@ export const MasterCrudModals: React.FC<Props> = ({
                   <option value="C_SMALL">C - Small</option>
                   <option value="WHOLESALE">Wholesale</option>
                 </select>
-                <input type="number" min={0} value={rCredit} onChange={(e) => setRCredit(Number(e.target.value))} placeholder="Credit Limit ₹" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+                <NumericInput min={0} value={rCredit} onChange={setRCredit} placeholder="Credit Limit ₹" className="rounded-xl border border-slate-200 px-3 py-2.5" />
               </div>
             </>
           )}
@@ -307,10 +308,10 @@ export const MasterCrudModals: React.FC<Props> = ({
                 </select>
               </div>
               <div className="grid grid-cols-4 gap-2">
-                <div><label className="text-[10px] text-slate-500">MRP ₹</label><input type="number" min={1} value={pMrp} onChange={(e) => setPMrp(Number(e.target.value))} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>
-                <div><label className="text-[10px] text-slate-500">Buy ₹</label><input type="number" min={1} value={pPurchase} onChange={(e) => setPPurchase(Number(e.target.value))} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>
-                <div><label className="text-[10px] text-slate-500">Sell ₹</label><input type="number" min={1} value={pSell} onChange={(e) => setPSell(Number(e.target.value))} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>
-                <div><label className="text-[10px] text-slate-500">Reorder</label><input type="number" min={1} value={pReorder} onChange={(e) => setPReorder(Number(e.target.value))} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>
+                <div><label className="text-[10px] text-slate-500">MRP ₹</label><NumericInput min={1} allowDecimal value={pMrp} onChange={setPMrp} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>
+                <div><label className="text-[10px] text-slate-500">Buy ₹</label><NumericInput min={1} allowDecimal value={pPurchase} onChange={setPPurchase} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>
+                <div><label className="text-[10px] text-slate-500">Sell ₹</label><NumericInput min={1} allowDecimal value={pSell} onChange={setPSell} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>
+                <div><label className="text-[10px] text-slate-500">Reorder</label><NumericInput min={1} value={pReorder} onChange={setPReorder} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>
               </div>
               {principals.length > 0 && (
                 <select value={pPrincipal} onChange={(e) => setPPrincipal(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5">
@@ -362,7 +363,7 @@ export const MasterCrudModals: React.FC<Props> = ({
               </div>
               <div>
                 <label className="mb-1 block text-[11px] text-slate-500">Supplier Credit Payment Terms (Days)</label>
-                <input type="number" min={0} value={prTerms} onChange={(e) => setPrTerms(Number(e.target.value))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 font-semibold" />
+                <NumericInput min={0} value={prTerms} onChange={setPrTerms} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 font-semibold" />
               </div>
             </>
           )}
@@ -389,7 +390,7 @@ export const MasterCrudModals: React.FC<Props> = ({
                     <option key={p.id} value={p.id}>{p.name} (₹{p.purchasePrice})</option>
                   ))}
                 </select>
-                <input type="number" min={1} value={poQty} onChange={(e) => setPoQty(Number(e.target.value))} placeholder="Order Qty" className="rounded-xl border border-slate-200 px-3 py-2.5 font-semibold" />
+                <NumericInput min={1} value={poQty} onChange={setPoQty} placeholder="Order Qty" className="rounded-xl border border-slate-200 px-3 py-2.5 font-semibold" />
               </div>
             </>
           )}

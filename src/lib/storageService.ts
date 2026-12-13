@@ -1,9 +1,12 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   runTransaction,
   serverTimestamp,
@@ -14,8 +17,10 @@ import {
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebase';
 import {
+  ActiveScreenSession,
   AuditLog,
   CompanySettings,
+  PrincipalAuthRequest,
   LicenseKey,
   OfflineOrderItem,
   PlatformCommercialConfig,
@@ -742,5 +747,133 @@ export async function writeServerStampedAuditLog(
     return { ok: true };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : 'Audit log write failed.' };
+  }
+}
+
+/**
+ * Spark Free-Tier Optimized Listener: subscribes with orderBy + limit() so high-volume collections
+ * (invoices, audit_logs, stock_movements, payments) never burn through 50,000 reads/day.
+ */
+export function subscribeFirestoreCollectionLimited<T>(
+  tenantId: string,
+  collectionName: string,
+  orderField: string,
+  maxDocs: number,
+  onData: (items: T[]) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  const q = query(
+    collection(db, 'tenants', tenantId, collectionName),
+    orderBy(orderField, 'desc'),
+    limit(Math.max(25, maxDocs))
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
+      onData(items);
+    },
+    (err) => {
+      onError?.(`Real-time paginated sync error (${collectionName}): ${err.message}`);
+    }
+  );
+}
+
+// ===== CROSS-DEVICE SIMULTANEOUS SCREEN SESSIONS =====
+
+export async function upsertActiveScreenSession(
+  tenantId: string,
+  session: ActiveScreenSession
+): Promise<boolean> {
+  if (!isFirebaseConfigured || !db) return false;
+  try {
+    await setDoc(
+      doc(db, 'tenants', tenantId, 'active_sessions', session.id),
+      stripUndefined(session),
+      { merge: true }
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteActiveScreenSession(
+  tenantId: string,
+  sessionId: string
+): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await deleteDoc(doc(db, 'tenants', tenantId, 'active_sessions', sessionId));
+  } catch {
+    // Ignore unload cleanup errors
+  }
+}
+
+export function subscribeActiveScreenSessions(
+  tenantId: string,
+  onData: (sessions: ActiveScreenSession[]) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  return onSnapshot(
+    collection(db, 'tenants', tenantId, 'active_sessions'),
+    (snap) => {
+      const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as ActiveScreenSession);
+      onData(items);
+    },
+    () => {
+      // Non-fatal fallback
+    }
+  );
+}
+
+// ===== PRINCIPAL AUTHORIZATION GOVERNANCE FIRESTORE PERSISTENCE =====
+
+export async function submitPrincipalAuthRequestInFirestore(
+  req: PrincipalAuthRequest
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await setDoc(
+      doc(db, 'principals', req.principalId, 'authorization_requests', req.tenantId),
+      stripUndefined(req)
+    );
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to submit authorization request.' };
+  }
+}
+
+export async function reviewPrincipalAuthRequestInFirestore(
+  req: PrincipalAuthRequest
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    const batch = writeBatch(db);
+    batch.set(
+      doc(db, 'principals', req.principalId, 'authorization_requests', req.tenantId),
+      stripUndefined(req),
+      { merge: true }
+    );
+    if (req.status === 'APPROVED') {
+      batch.set(
+        doc(db, 'principals', req.principalId, 'authorized_distributors', req.tenantId),
+        stripUndefined({
+          tenantId: req.tenantId,
+          principalId: req.principalId,
+          distributorName: req.distributorName,
+          gstin: req.gstin,
+          approvedBy: req.reviewedBy || 'Principal Admin',
+          approvedAt: req.reviewedAt || new Date().toISOString(),
+          active: true
+        }),
+        { merge: true }
+      );
+    }
+    await batch.commit();
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to review authorization request.' };
   }
 }

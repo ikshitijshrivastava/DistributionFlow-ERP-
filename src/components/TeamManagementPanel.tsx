@@ -9,6 +9,7 @@ import {
 } from '../types/domain';
 import { ALLOWED_STAFF_INVITE_ROLES, generateInviteCode } from '../lib/teamCompanyEngine';
 import { hasPermission, ROLE_LABELS } from '../lib/rbac';
+import { NumericInput } from './NumericInput';
 
 interface Props {
   user: UserProfile;
@@ -162,12 +163,11 @@ export const TeamManagementPanel: React.FC<Props> = ({
 
           <div>
             <label className="mb-1 block font-medium text-slate-600">Valid For (Days)</label>
-            <input
-              type="number"
+            <NumericInput
               min={1}
               max={30}
               value={expiryDays}
-              onChange={(e) => setExpiryDays(Number(e.target.value))}
+              onChange={setExpiryDays}
               className="w-full rounded-xl border border-slate-200 px-3 py-2.5 font-semibold"
             />
           </div>

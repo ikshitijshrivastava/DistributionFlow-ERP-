@@ -17,7 +17,7 @@ try {
   const overallStatus = data.success ? 'PASS' : 'FAIL';
 
   const lines = [
-    '# DistributionFlow-ERP v14.0 — Automated QA Execution Report',
+    '# DistributionFlow-ERP v15.0 — Automated QA Execution Report',
     '',
     `- **Overall Status:** **${overallStatus}**`,
     `- **Test Suites:** ${passedSuites} passed / ${failedSuites} failed / ${totalSuites} total`,
@@ -58,7 +58,7 @@ try {
       lines.push(`- **${d.suite} — ${d.test}**`, '  ```', `  ${d.reason}`, '  ```');
     }
   } else {
-    lines.push('', '## Release Gate', '', 'All 21 automated QA suites passed with **0 defects**. Cleared for production build and Cloudflare Pages deployment.');
+    lines.push('', '## Release Gate', '', 'All 23 automated QA suites passed with **0 defects**. Cleared for production build and Cloudflare Pages deployment.');
   }
 
   const report = lines.join('\n') + '\n';

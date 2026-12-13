@@ -3,7 +3,7 @@ import {
   Building, BarChart3, Download, Printer, CheckCircle2, XCircle, TrendingUp
 } from 'lucide-react';
 import {
-  DistributorSnapshot, InventoryBatch, PrincipalAuthRequest, PrincipalClaim,
+  DistributorSnapshot, GSTInvoice, InventoryBatch, PrincipalAuthRequest, PrincipalClaim,
   PrincipalCompany, ProductSKU, UserProfile
 } from '../types/domain';
 import { formatINR } from '../lib/indianFormat';
@@ -14,6 +14,7 @@ import {
   summarizePrincipalNetwork
 } from '../lib/principalBiEngine';
 import { hasPermission } from '../lib/rbac';
+import { aggregateSalesQtyBySku } from '../lib/phase15Engine';
 
 interface Props {
   mode: 'principal' | 'analytics';
@@ -28,15 +29,18 @@ interface Props {
   onSyncClaim?: (claim: PrincipalClaim) => void;
   products: ProductSKU[];
   batches: InventoryBatch[];
+  invoices?: GSTInvoice[];
   onAudit: (action: string, entityType: string, entityId: string, summary: string) => void;
   onNotify: (msg: string) => void;
 }
 
 export const PrincipalBiPanel: React.FC<Props> = ({
   mode, user, principals, snapshots, claims, setClaims, authRequests = [], onSubmitAuthRequest, onReviewAuthRequest, onSyncClaim,
-  products, batches, onAudit, onNotify
+  products, batches, invoices = [], onAudit, onNotify
 }) => {
   const [selectedPrincipalId, setSelectedPrincipalId] = useState<string>(principals[0]?.id ?? 'pr-01');
+  const [biFromDate, setBiFromDate] = useState<string>('');
+  const [biToDate, setBiToDate] = useState<string>('');
 
   const triggerCsvDownload = (filename: string, headers: string[], rows: Array<Array<string | number>>) => {
     const csv = buildCsvReport(headers, rows);
@@ -307,17 +311,32 @@ export const PrincipalBiPanel: React.FC<Props> = ({
     );
   }
 
-  const demoSalesBySku: Record<string, number> = { 'sku-01': 145, 'sku-02': 18 };
-  const productMetrics = analyzeProductProfitability(products, batches, demoSalesBySku);
+  const liveSalesBySku = aggregateSalesQtyBySku(invoices, biFromDate || undefined, biToDate || undefined);
+  const productMetrics = analyzeProductProfitability(products, batches, liveSalesBySku);
   const totalRevenue = productMetrics.reduce((s, m) => s + m.revenue, 0);
   const totalMargin = productMetrics.reduce((s, m) => s + m.grossMargin, 0);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <BarChart3 className="h-5 w-5 text-indigo-600" />
-          <span className="font-semibold text-slate-900">Business Intelligence &amp; Profitability</span>
+          <span className="font-semibold text-slate-900">Live BI &amp; Product Profitability</span>
+          <input
+            type="date"
+            aria-label="BI From Date"
+            value={biFromDate}
+            onChange={(e) => setBiFromDate(e.target.value)}
+            className="rounded-lg border border-slate-200 px-2 py-1 text-xs"
+          />
+          <span className="text-xs text-slate-400">to</span>
+          <input
+            type="date"
+            aria-label="BI To Date"
+            value={biToDate}
+            onChange={(e) => setBiToDate(e.target.value)}
+            className="rounded-lg border border-slate-200 px-2 py-1 text-xs"
+          />
         </div>
         <div className="flex gap-2 print:hidden">
           <button

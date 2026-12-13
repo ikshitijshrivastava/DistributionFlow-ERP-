@@ -24,6 +24,7 @@ import {
 } from '../lib/phase12Engine';
 import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
+import { filterExpensesByDateRange, filterInvoicesByDateRange } from '../lib/phase15Engine';
 import { NumericInput } from './NumericInput';
 
 interface Props {
@@ -54,6 +55,8 @@ export const CashbookPnlPanel: React.FC<Props> = ({
   onNotify
 }) => {
   const [bucketFilter, setBucketFilter] = useState<'ALL' | 'CASH' | 'BANK'>('ALL');
+  const [fromDate, setFromDate] = useState<string>('');
+  const [toDate, setToDate] = useState<string>('');
   const [category, setCategory] = useState<ExpenseCategory>('FUEL_FREIGHT');
   const [payeeName, setPayeeName] = useState<string>('');
   const [description, setDescription] = useState<string>('');
@@ -62,8 +65,13 @@ export const CashbookPnlPanel: React.FC<Props> = ({
   const [referenceNo, setReferenceNo] = useState<string>('');
 
   const canRecordExpense = hasPermission(user, 'manage_erp_integrations');
-  const cashbook = buildCashbookLedger(payments, supplierPayments, expenses, retailers, bucketFilter);
-  const pnl = computeProfitAndLoss(invoices, creditNotes, products, expenses);
+  const scopedInvoices = filterInvoicesByDateRange(invoices, fromDate || undefined, toDate || undefined);
+  const scopedExpenses = filterExpensesByDateRange(expenses, fromDate || undefined, toDate || undefined);
+  const scopedPayments = payments.filter((p) => (!fromDate || p.date >= fromDate) && (!toDate || p.date <= toDate));
+  const scopedSupPay = supplierPayments.filter((p) => (!fromDate || p.date >= fromDate) && (!toDate || p.date <= toDate));
+  const scopedCns = creditNotes.filter((c) => (!fromDate || c.date >= fromDate) && (!toDate || c.date <= toDate));
+  const cashbook = buildCashbookLedger(scopedPayments, scopedSupPay, scopedExpenses, retailers, bucketFilter);
+  const pnl = computeProfitAndLoss(scopedInvoices, scopedCns, products, scopedExpenses);
 
   const downloadFile = (filename: string, content: string, mime: string) => {
     const blob = new Blob([content], { type: mime });
@@ -115,6 +123,17 @@ export const CashbookPnlPanel: React.FC<Props> = ({
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 text-xs shadow-sm print:hidden">
+        <span className="font-semibold text-slate-700">Cashbook &amp; P&amp;L Period Filter</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="date" aria-label="P&L From Date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="rounded-lg border border-slate-200 px-2.5 py-1" />
+          <span className="text-slate-400">to</span>
+          <input type="date" aria-label="P&L To Date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="rounded-lg border border-slate-200 px-2.5 py-1" />
+          {(fromDate || toDate) && (
+            <button onClick={() => { setFromDate(''); setToDate(''); }} className="rounded-lg bg-slate-100 px-2.5 py-1 font-semibold text-slate-600">Clear</button>
+          )}
+        </div>
+      </div>
       {/* Live P&L Executive KPI Strip */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className="rounded-2xl bg-white p-4 shadow-sm">
