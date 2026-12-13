@@ -537,7 +537,7 @@ export function buildOperationalAlerts(input: {
   }
 
   // 4. Low-Stock Reorder Suggestions
-  const reorders = getReorderSuggestions(input.products, input.batches);
+  const reorders = getReorderSuggestions(input.products, input.batches, today);
   if (reorders.length > 0) {
     alerts.push({
       id: 'al-reorder',

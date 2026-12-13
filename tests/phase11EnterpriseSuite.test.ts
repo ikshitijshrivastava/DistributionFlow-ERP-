@@ -56,7 +56,7 @@ describe('Phase 11: B2B Orders, Supplier Payables (AP), Debit Notes, GSTR-3B & B
   });
 
   it('reconciles supplier payouts FIFO across oldest unpaid bills and computes GSTR-3B Net GST Payable', () => {
-    const bill1 = createPurchaseInvoiceFromPO(DEMO_PURCHASE_ORDERS[0], DEMO_PRINCIPALS[1], '29', 'SUP-01');
+    const bill1 = createPurchaseInvoiceFromPO(DEMO_PURCHASE_ORDERS[0], DEMO_PRINCIPALS[1], '29', 'SUP-01', '2026-12-01');
     const bill2 = { ...bill1, id: 'pinv-2', supplierInvoiceNo: 'SUP-02', invoiceDate: '2026-12-10', grandTotal: 10000, balanceDue: 10000 };
 
     const { updatedBills, unallocatedAdvance } = applySupplierPaymentToBills([bill1, bill2], bill1.principalId, 30000);

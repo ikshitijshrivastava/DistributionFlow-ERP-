@@ -53,7 +53,8 @@ export function createPurchaseInvoiceFromPO(
   po: PurchaseOrder,
   principal: PrincipalCompany | undefined,
   sellerStateCode: string,
-  supplierInvoiceNo?: string
+  supplierInvoiceNo?: string,
+  invoiceDate?: string
 ): PurchaseInvoice {
   const buyerState = sellerStateCode || '29';
   const supplierState = principal?.stateCode || buyerState;
@@ -76,9 +77,10 @@ export function createPurchaseInvoiceFromPO(
   }
 
   const grandTotal = Math.round(taxableValue + cgstAmount + sgstAmount + igstAmount);
-  const today = new Date();
+  const baseDateStr = invoiceDate ?? new Date().toISOString().slice(0, 10);
+  const baseDate = new Date(baseDateStr);
   const terms = principal?.paymentTermsDays ?? 21;
-  const due = new Date(today.getTime() + terms * 24 * 60 * 60 * 1000);
+  const due = new Date(baseDate.getTime() + terms * 24 * 60 * 60 * 1000);
 
   return {
     id: `pinv-${Date.now()}`,
@@ -89,7 +91,7 @@ export function createPurchaseInvoiceFromPO(
     principalName: principal?.name ?? po.principalId,
     principalGstin: principal?.gstin,
     supplyType: isIntra ? 'INTRA_STATE' : 'INTER_STATE',
-    invoiceDate: today.toISOString().slice(0, 10),
+    invoiceDate: baseDateStr,
     dueDate: due.toISOString().slice(0, 10),
     taxableValue,
     cgstAmount,
