@@ -1,6 +1,10 @@
 import React from 'react';
-import { Sparkles, Package, MapPin, ClipboardCheck, ArrowRight, CheckCircle2 } from 'lucide-react';
 import {
+  Sparkles, Package, MapPin, ClipboardCheck, ArrowRight, CheckCircle2,
+  FileText, IndianRupee, BookText, Truck, Database
+} from 'lucide-react';
+import {
+  AppLanguage,
   BranchWarehouse,
   CompanySettings,
   CreditNote,
@@ -18,11 +22,14 @@ import { Gstr3bSummary } from '../lib/phase11Engine';
 import { ReorderSuggestion } from '../lib/fefoEngine';
 import { AppTabId } from '../lib/helpIndex';
 import { formatINR } from '../lib/indianFormat';
+import { t } from '../lib/i18n';
 import { VisualChartsWidget } from './VisualChartsWidget';
 import { computeOnboardingChecklist } from '../lib/phase18Engine';
+import { FieldHint } from './FieldHint';
 
 interface Props {
   user: UserProfile;
+  lang?: AppLanguage;
   demoMode: boolean;
   companySettings?: CompanySettings;
   branches?: BranchWarehouse[];
@@ -45,8 +52,17 @@ interface Props {
   onNotify: (msg: string) => void;
 }
 
+interface QuickActionCard {
+  tab: AppTabId;
+  titleKey: string;
+  descKey: string;
+  accent: string;
+  Icon: React.ComponentType<{ className?: string }>;
+}
+
 export const DashboardPanel: React.FC<Props> = ({
   user,
+  lang = 'en',
   demoMode,
   companySettings,
   branches = [],
@@ -73,16 +89,77 @@ export const DashboardPanel: React.FC<Props> = ({
     user.role === 'accountant' ||
     user.role === 'sales_manager';
 
-  // ===== WAREHOUSE MANAGER DASHBOARD (Operational Inventory Only — No Company Receivables/GSTR-3B) =====
+  const getRoleQuickActions = (): QuickActionCard[] => {
+    if (user.role === 'warehouse_manager') {
+      return [
+        { tab: 'procurement', titleKey: 'qaReceiveStock', descKey: 'qaReceiveStockDesc', accent: 'bg-emerald-600 text-white', Icon: Package },
+        { tab: 'inventory', titleKey: 'qaCheckStock', descKey: 'qaCheckStockDesc', accent: 'bg-indigo-600 text-white', Icon: Package },
+        { tab: 'delivery', titleKey: 'qaMyDeliveries', descKey: 'qaMyDeliveriesDesc', accent: 'bg-slate-900 text-white', Icon: Truck }
+      ];
+    }
+    if (user.role === 'sales_rep') {
+      return [
+        { tab: 'sfa', titleKey: 'qaStartBeat', descKey: 'qaStartBeatDesc', accent: 'bg-indigo-600 text-white', Icon: MapPin },
+        { tab: 'orders', titleKey: 'qaAddOrder', descKey: 'qaAddOrderDesc', accent: 'bg-slate-900 text-white', Icon: ClipboardCheck },
+        { tab: 'collections', titleKey: 'qaCollectMoney', descKey: 'qaCollectMoneyDesc', accent: 'bg-emerald-600 text-white', Icon: IndianRupee }
+      ];
+    }
+    if (user.role === 'accountant') {
+      return [
+        { tab: 'billing', titleKey: 'qaCreateBill', descKey: 'qaCreateBillDesc', accent: 'bg-indigo-600 text-white', Icon: FileText },
+        { tab: 'collections', titleKey: 'qaCollectMoney', descKey: 'qaCollectMoneyDesc', accent: 'bg-emerald-600 text-white', Icon: IndianRupee },
+        { tab: 'ledger', titleKey: 'qaPartyStatement', descKey: 'qaPartyStatementDesc', accent: 'bg-slate-900 text-white', Icon: BookText },
+        { tab: 'erp', titleKey: 'qaFileGst', descKey: 'qaFileGstDesc', accent: 'bg-amber-600 text-white', Icon: Database }
+      ];
+    }
+    return [
+      { tab: 'billing', titleKey: 'qaCreateBill', descKey: 'qaCreateBillDesc', accent: 'bg-indigo-600 text-white', Icon: FileText },
+      { tab: 'collections', titleKey: 'qaCollectMoney', descKey: 'qaCollectMoneyDesc', accent: 'bg-emerald-600 text-white', Icon: IndianRupee },
+      { tab: 'procurement', titleKey: 'qaReceiveStock', descKey: 'qaReceiveStockDesc', accent: 'bg-slate-900 text-white', Icon: Package },
+      { tab: 'ledger', titleKey: 'qaPartyStatement', descKey: 'qaPartyStatementDesc', accent: 'bg-amber-600 text-white', Icon: BookText }
+    ];
+  };
+
+  const quickActions = getRoleQuickActions();
+
+  const QuickActionsStrip = (
+    <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
+      <h2 className="text-sm font-bold text-slate-900">{t(lang, 'quickActionsTitle')}</h2>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {quickActions.map(({ tab, titleKey, descKey, accent, Icon }) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => onGoToTab(tab)}
+            className="flex items-start gap-3 rounded-xl border border-slate-200 p-3.5 text-left transition hover:border-indigo-300 hover:bg-indigo-50/40 active:scale-[0.99]"
+          >
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${accent}`}>
+              <Icon className="h-5 w-5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-xs font-bold text-slate-900">{t(lang, titleKey)}</span>
+              <span className="mt-0.5 block text-[11px] text-slate-500">{t(lang, descKey)}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  // ===== WAREHOUSE MANAGER DASHBOARD =====
   if (user.role === 'warehouse_manager') {
     const openPos = purchaseOrders.filter((p) => p.status !== 'RECEIVED').length;
     const totalUnits = batches.reduce((s, b) => s + b.qtyAvailable, 0);
 
     return (
       <div className="space-y-6">
+        {QuickActionsStrip}
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
           <div className="rounded-2xl bg-white p-4 shadow-sm">
-            <p className="text-xs text-slate-500">Active Stock Units</p>
+            <p className="text-xs text-slate-500">
+              Active Stock Units
+              <FieldHint term="FEFO Stock" explanation="First-Expired, First-Out: batches expiring soonest are automatically picked first during billing." />
+            </p>
             <p className="mt-1 text-xl font-bold text-slate-900">{totalUnits}</p>
             <p className="text-[11px] text-slate-500">{batches.length} FEFO Batch(es)</p>
           </div>
@@ -91,30 +168,18 @@ export const DashboardPanel: React.FC<Props> = ({
             <p className="mt-1 text-xl font-bold text-indigo-900">{openPos}</p>
           </div>
           <div className="rounded-2xl bg-amber-50 p-4 shadow-sm">
-            <p className="text-xs text-amber-700">Near-Expiry (60d)</p>
+            <p className="text-xs text-amber-700">{t(lang, 'nearExpiry60d')}</p>
             <p className="mt-1 text-xl font-bold text-amber-800">{nearExpiry.length}</p>
           </div>
           <div className="rounded-2xl bg-rose-50 p-4 shadow-sm">
-            <p className="text-xs text-rose-700">Reorder Alerts</p>
+            <p className="text-xs text-rose-700">{t(lang, 'reorderAlerts')}</p>
             <p className="mt-1 text-xl font-bold text-rose-800">{reorderList.length}</p>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <button onClick={() => onGoToTab('procurement')} className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white">
-            <Package className="h-4 w-4" /> Receive GRN <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-          <button onClick={() => onGoToTab('inventory')} className="rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white">
-            Open FEFO Stock
-          </button>
-          <button onClick={() => onGoToTab('stockAudit')} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700">
-            Physical Stock Audit
-          </button>
-        </div>
-
         {reorderList.length > 0 && (
           <div className="rounded-2xl border border-rose-200 bg-white p-5">
-            <h2 className="mb-3 text-sm font-semibold text-rose-700">Auto-Reorder Stock Alerts</h2>
+            <h2 className="mb-3 text-sm font-semibold text-rose-700">{t(lang, 'autoReorderTitle')}</h2>
             <div className="space-y-2">
               {reorderList.map((r) => (
                 <div key={r.sku.id} className="flex items-center justify-between rounded-xl bg-rose-50/60 px-3 py-2 text-xs">
@@ -131,7 +196,7 @@ export const DashboardPanel: React.FC<Props> = ({
     );
   }
 
-  // ===== FIELD SALES REP DASHBOARD (Territory & Beat Progress Only — No Company P&L / GSTR-3B) =====
+  // ===== FIELD SALES REP DASHBOARD =====
   if (user.role === 'sales_rep') {
     const myRetailers =
       user.territoryIds.length > 0
@@ -145,6 +210,7 @@ export const DashboardPanel: React.FC<Props> = ({
 
     return (
       <div className="space-y-6">
+        {QuickActionsStrip}
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
           <div className="rounded-2xl bg-white p-4 shadow-sm">
             <p className="text-xs text-slate-500">My Territory Outlets</p>
@@ -160,18 +226,6 @@ export const DashboardPanel: React.FC<Props> = ({
             <p className="text-xs text-emerald-700">Active Monthly Targets</p>
             <p className="mt-1 text-xl font-bold text-emerald-900">{targets.length}</p>
           </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button onClick={() => onGoToTab('sfa')} className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white">
-            <MapPin className="h-4 w-4" /> Start Today&apos;s Beat (SFA)
-          </button>
-          <button onClick={() => onGoToTab('orders')} className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white">
-            <ClipboardCheck className="h-4 w-4" /> Book B2B Order
-          </button>
-          <button onClick={() => onGoToTab('collections')} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700">
-            Submit Field Collection
-          </button>
         </div>
       </div>
     );
@@ -191,28 +245,29 @@ export const DashboardPanel: React.FC<Props> = ({
 
   return (
     <div className="space-y-6">
+      {/* Zero-Training Primary Quick Actions */}
+      {QuickActionsStrip}
+
       {/* Clean New-Account Onboarding Banner (Load Sample Starter Data strictly locked to Distributor Owner) */}
       {!demoMode && user.role === 'distributor_owner' && retailers.length === 0 && products.length === 0 && (
         <div className="rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-white p-5 shadow-sm space-y-3">
           <div className="flex items-center gap-2 text-indigo-800 font-bold text-sm">
             <Sparkles className="h-5 w-5 text-indigo-600" />
-            Welcome to Your Clean Production Workspace!
+            {t(lang, 'emptyWorkspaceTitle')}
           </div>
-          <p className="text-xs text-slate-600">
-            No fake demo records were mixed into your books. Configure your <strong>Company &amp; GST Settings</strong>, add your real Retailers &amp; SKUs in <strong>Masters</strong>, or load optional starter sample data to test drive.
-          </p>
+          <p className="text-xs text-slate-600">{t(lang, 'emptyWorkspaceDesc')}</p>
           <div className="flex flex-wrap gap-2">
             <button
               onClick={() => onGoToTab('settings')}
               className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
             >
-              1. Set Company GSTIN &amp; UPI
+              1. {t(lang, 'settings')}
             </button>
             <button
               onClick={() => onGoToTab('masters')}
               className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
             >
-              2. Add Retailers &amp; Products
+              2. {t(lang, 'masters')}
             </button>
             <button
               onClick={() =>
@@ -228,18 +283,18 @@ export const DashboardPanel: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Go-Live Onboarding Readiness Checklist (Distributor Owner only, auto-hides at 100%) */}
+      {/* Guided Go-Live Setup Checklist (Distributor Owner only, auto-hides at 100%) */}
       {user.role === 'distributor_owner' && onboarding && !onboarding.isComplete && (
         <div className="rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm space-y-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Go-Live Readiness Checklist</h2>
+              <h2 className="text-sm font-bold text-slate-900">{t(lang, 'goLiveTitle')}</h2>
               <p className="text-slate-500">
-                {onboarding.completedCount} of {onboarding.totalCount} essential setup milestones completed ({onboarding.percentComplete}%)
+                {onboarding.completedCount} / {onboarding.totalCount} ({onboarding.percentComplete}%)
               </p>
             </div>
             <span className="rounded-full bg-indigo-50 px-3 py-1 font-bold text-indigo-700">
-              {onboarding.percentComplete}% Ready
+              {onboarding.percentComplete}% {t(lang, 'goLiveReady')}
             </span>
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
@@ -272,19 +327,22 @@ export const DashboardPanel: React.FC<Props> = ({
         <>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             <div className="rounded-2xl bg-white p-4 shadow-sm">
-              <p className="text-xs text-slate-500">Total Receivables</p>
+              <p className="text-xs text-slate-500">
+                {t(lang, 'totalReceivables')}
+                <FieldHint term="Receivables (Udhaar)" explanation="Total unpaid amount owed to you by all retailers across open GST invoices." />
+              </p>
               <p className="mt-1 text-xl font-bold text-slate-900">{formatINR(ageing.totalOutstanding)}</p>
             </div>
             <div className="rounded-2xl bg-white p-4 shadow-sm">
-              <p className="text-xs text-slate-500">GST Invoices / CNs</p>
+              <p className="text-xs text-slate-500">{t(lang, 'invoicesAndCns')}</p>
               <p className="mt-1 text-xl font-bold text-slate-900">{invoices.length} / {creditNotes.length}</p>
             </div>
             <div className="rounded-2xl bg-amber-50 p-4 shadow-sm">
-              <p className="text-xs text-amber-700">Near-Expiry (60d)</p>
+              <p className="text-xs text-amber-700">{t(lang, 'nearExpiry60d')}</p>
               <p className="mt-1 text-xl font-bold text-amber-800">{nearExpiry.length}</p>
             </div>
             <div className="rounded-2xl bg-rose-50 p-4 shadow-sm">
-              <p className="text-xs text-rose-700">Reorder Alerts</p>
+              <p className="text-xs text-rose-700">{t(lang, 'reorderAlerts')}</p>
               <p className="mt-1 text-xl font-bold text-rose-800">{reorderList.length}</p>
             </div>
           </div>
@@ -300,7 +358,7 @@ export const DashboardPanel: React.FC<Props> = ({
 
       {reorderList.length > 0 && (
         <div className="rounded-2xl border border-rose-200 bg-white p-5">
-          <h2 className="mb-3 text-sm font-semibold text-rose-700">Auto-Reorder Stock Alerts</h2>
+          <h2 className="mb-3 text-sm font-semibold text-rose-700">{t(lang, 'autoReorderTitle')}</h2>
           <div className="space-y-2">
             {reorderList.map((r) => (
               <div key={r.sku.id} className="flex items-center justify-between rounded-xl bg-rose-50/60 px-3 py-2 text-xs">

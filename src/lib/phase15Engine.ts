@@ -115,6 +115,7 @@ export function buildFieldCollectionReceipt(input: {
   mode: PaymentMode;
   referenceNo: string;
   collectedBy: string;
+  collectedByUid?: string;
   directReconcile: boolean;
   date?: string;
 }): PaymentReceipt {
@@ -128,6 +129,7 @@ export function buildFieldCollectionReceipt(input: {
     referenceNo: input.referenceNo.trim(),
     date: input.date ?? nowIso.slice(0, 10),
     collectedBy: input.collectedBy,
+    collectedByUid: input.collectedByUid,
     reconciliationStatus: input.directReconcile ? 'RECONCILED' : 'PENDING_RECONCILIATION',
     reconciledBy: input.directReconcile ? input.collectedBy : undefined,
     reconciledAt: input.directReconcile ? nowIso : undefined

@@ -1,7 +1,30 @@
 import { AppLanguage } from '../types/domain';
 
+const LANG_STORAGE_KEY = 'distflow_ui_lang_v19';
+
+export function loadSavedLanguage(): AppLanguage {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return 'en';
+    const raw = window.localStorage.getItem(LANG_STORAGE_KEY);
+    if (raw === 'en' || raw === 'hi' || raw === 'kn' || raw === 'ta') return raw;
+    return 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+export function saveLanguage(lang: AppLanguage): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(LANG_STORAGE_KEY, lang);
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
 const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
   en: {
+    // Navigation tabs (preserve exact keys!)
     dashboard: 'Dashboard',
     orders: 'B2B Orders',
     principal: 'Principal Portal',
@@ -25,7 +48,48 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     ownerConsole: 'Owner Console',
     saas: 'Backup & Plans',
     audit: 'Audit Trail',
-    help: 'Help Index'
+    help: 'Help Index',
+    // Progressive disclosure & everyday workspace UI
+    dailyEssentials: 'Daily Essentials',
+    advancedModules: 'Advanced & Compliance',
+    showAdvanced: 'Show Advanced Modules',
+    hideAdvanced: 'Simple Mode (Hide Advanced)',
+    quickActionsTitle: 'What would you like to do right now?',
+    qaCreateBill: 'Create GST Bill',
+    qaCreateBillDesc: 'Generate tax invoice & auto-deduct stock',
+    qaCollectMoney: 'Collect Payment',
+    qaCollectMoneyDesc: 'Record UPI, Cash or Bank receipt',
+    qaReceiveStock: 'Receive Stock (GRN)',
+    qaReceiveStockDesc: 'Add new batches & expiry dates',
+    qaPartyStatement: 'Party Khata / Ledger',
+    qaPartyStatementDesc: 'Check dues & share on WhatsApp',
+    qaAddOrder: 'Take Order',
+    qaAddOrderDesc: 'Book retailer order in seconds',
+    qaCheckStock: 'Check Stock & Expiry',
+    qaCheckStockDesc: 'Search SKUs or scan barcode',
+    qaStartBeat: 'Start Today Beat',
+    qaStartBeatDesc: 'Check in at shops & book orders',
+    qaMyDeliveries: 'My Deliveries & POD',
+    qaMyDeliveriesDesc: 'Capture customer signature & cash',
+    qaFileGst: 'GSTR-1 & Tally Export',
+    qaFileGstDesc: 'Download filing CSV/JSON & XML',
+    goLiveTitle: 'Guided Go-Live Setup Checklist',
+    goLiveReady: 'Ready',
+    searchPlaceholder: 'Search bills, khata, stock, or screens...',
+    syncLive: 'Synced to Cloud',
+    syncLocal: 'Demo Mode (Local)',
+    syncOffline: 'Offline — Saved Locally',
+    syncSyncing: 'Syncing...',
+    syncError: 'Sync Issue — Tap to Retry',
+    signOut: 'Sign Out',
+    languageLabel: 'App Language (Saved Automatically)',
+    totalReceivables: 'Total Receivables',
+    invoicesAndCns: 'GST Invoices / CNs',
+    nearExpiry60d: 'Near-Expiry (60d)',
+    reorderAlerts: 'Reorder Alerts',
+    autoReorderTitle: 'Auto-Reorder Stock Alerts',
+    emptyWorkspaceTitle: 'Welcome to Your Clean Workspace!',
+    emptyWorkspaceDesc: 'Follow the guided steps below to set up your GSTIN, add customers & items, receive stock, and print your first GST invoice.'
   },
   hi: {
     dashboard: 'डैशबोर्ड',
@@ -51,7 +115,47 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     ownerConsole: 'सॉफ्टवेयर ओनर कंसोल',
     saas: 'बैकअप और प्लान',
     audit: 'ऑडिट लॉग',
-    help: 'सहायता (Help)'
+    help: 'सहायता (Help)',
+    dailyEssentials: 'रोज़ाना के मुख्य काम',
+    advancedModules: 'एडवांस और GST अकाउंटिंग',
+    showAdvanced: 'एडवांस मॉड्यूल दिखाएं',
+    hideAdvanced: 'सरल मोड (एडवांस छुपाएं)',
+    quickActionsTitle: 'अभी आप क्या करना चाहते हैं?',
+    qaCreateBill: 'GST बिल बनाएं',
+    qaCreateBillDesc: 'टैक्स इनवॉइस बनाएं और स्टॉक घटाएं',
+    qaCollectMoney: 'भुगतान (उधारी) दर्ज करें',
+    qaCollectMoneyDesc: 'UPI, कैश या बैंक रसीद जोड़ें',
+    qaReceiveStock: 'स्टॉक प्राप्त करें (GRN)',
+    qaReceiveStockDesc: 'नया बैच और एक्सपायरी दर्ज करें',
+    qaPartyStatement: 'पार्टी खाता / लेजर',
+    qaPartyStatementDesc: 'बकाया देखें और WhatsApp पर भेजें',
+    qaAddOrder: 'नया ऑर्डर लें',
+    qaAddOrderDesc: 'दुकानदार का ऑर्डर तुरंत बुक करें',
+    qaCheckStock: 'स्टॉक और एक्सपायरी देखें',
+    qaCheckStockDesc: 'आइटम खोजें या बारकोड स्कैन करें',
+    qaStartBeat: 'आज का बीट शुरू करें',
+    qaStartBeatDesc: 'दुकान चेक-इन और ऑर्डर बुकिंग',
+    qaMyDeliveries: 'मेरी डिलीवरी और POD',
+    qaMyDeliveriesDesc: 'ग्राहक के हस्ताक्षर और कैश दर्ज करें',
+    qaFileGst: 'GSTR-1 और टैली एक्सपोर्ट',
+    qaFileGstDesc: 'GST रिटर्न और टैली XML डाउनलोड करें',
+    goLiveTitle: 'शुरुआती सेटअप चेकलिस्ट (Go-Live)',
+    goLiveReady: 'तैयार',
+    searchPlaceholder: 'बिल, खाता, माल या स्क्रीन खोजें...',
+    syncLive: 'क्लाउड सिंक चालू',
+    syncLocal: 'डेमो मोड (लोकल)',
+    syncOffline: 'ऑफ़लाइन — डेटा सुरक्षित है',
+    syncSyncing: 'सिंक हो रहा है...',
+    syncError: 'सिंक त्रुटि — पुनः प्रयास करें',
+    signOut: 'लॉग आउट',
+    languageLabel: 'ऐप भाषा (स्वतः सेव)',
+    totalReceivables: 'कुल बकाया (Receivables)',
+    invoicesAndCns: 'GST बिल / क्रेडिट नोट',
+    nearExpiry60d: 'जल्द एक्सपायरी (60 दिन)',
+    reorderAlerts: 'कम स्टॉक अलर्ट',
+    autoReorderTitle: 'कम स्टॉक — ऑर्डर करने योग्य आइटम',
+    emptyWorkspaceTitle: 'आपके स्वच्छ वर्कस्पेस में स्वागत है!',
+    emptyWorkspaceDesc: 'अपना GSTIN सेट करने, ग्राहक व आइटम जोड़ने और पहला GST बिल बनाने के लिए नीचे दिए गए चरणों का पालन करें।'
   },
   kn: {
     dashboard: 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
@@ -77,7 +181,47 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     ownerConsole: 'ಓನರ್ ಕನ್ಸೋಲ್',
     saas: 'ಬ್ಯಾಕಪ್ ಮತ್ತು ಪ್ಲಾನ್',
     audit: 'ಆಡಿಟ್ ಲಾಗ್',
-    help: 'ಸಹಾಯ ಕೇಂದ್ರ'
+    help: 'ಸಹಾಯ ಕೇಂದ್ರ',
+    dailyEssentials: 'ದೈನಂದಿನ ಮುಖ್ಯ ಕೆಲಸಗಳು',
+    advancedModules: 'ಸುಧಾರಿತ ಮತ್ತು GST ಖಾತೆಗಳು',
+    showAdvanced: 'ಸುಧಾರಿತ ಆಯ್ಕೆಗಳನ್ನು ತೋರಿಸಿ',
+    hideAdvanced: 'ಸರಳ ಮೋಡ್ (ಮುಚ್ಚಿ)',
+    quickActionsTitle: 'ಈಗ ನೀವು ಏನು ಮಾಡಲು ಬಯಸುತ್ತೀರಿ?',
+    qaCreateBill: 'GST ಬಿಲ್ ಮಾಡಿ',
+    qaCreateBillDesc: 'ತೆರಿಗೆ ಬಿಲ್ ತಯಾರಿಸಿ ಮತ್ತು ಸ್ಟಾಕ್ ಕಳೆಯಿರಿ',
+    qaCollectMoney: 'ಪಾವತಿ ದಾಖಲಿಸಿ',
+    qaCollectMoneyDesc: 'UPI, ನಗದು ಅಥವಾ ಬ್ಯಾಂಕ್ ರಸೀದಿ ಸೇರಿಸಿ',
+    qaReceiveStock: 'ಸ್ಟಾಕ್ ಸ್ವೀಕರಿಸಿ (GRN)',
+    qaReceiveStockDesc: 'ಹೊಸ ಬ್ಯಾಚ್ ಮತ್ತು ಅವಧಿ ದಾಖಲಿಸಿ',
+    qaPartyStatement: 'ಪಾರ್ಟಿ ಖಾತೆ / ಲೆಡ್ಜರ್',
+    qaPartyStatementDesc: 'ಬಾಕಿ ಪರಿಶೀಲಿಸಿ ಮತ್ತು WhatsApp ಕಳುಹಿಸಿ',
+    qaAddOrder: 'ಆರ್ಡರ್ ತೆಗೆದುಕೊಳ್ಳಿ',
+    qaAddOrderDesc: 'ಅಂಗಡಿಯವರ ಆರ್ಡರ್ ತಕ್ಷಣ ದಾಖಲಿಸಿ',
+    qaCheckStock: 'ಸ್ಟಾಕ್ ಮತ್ತು ಅವಧಿ ಪರಿಶೀಲಿಸಿ',
+    qaCheckStockDesc: 'ವಸ್ತು ಹುಡುಕಿ ಅಥವಾ ಬಾರ್‌ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ',
+    qaStartBeat: 'ಇಂದಿನ ಬೀಟ್ ಪ್ರಾರಂಭಿಸಿ',
+    qaStartBeatDesc: 'ಅಂಗಡಿ ಚೆಕ್-ಇನ್ ಮತ್ತು ಆರ್ಡರ್ ಬುಕಿಂಗ್',
+    qaMyDeliveries: 'ನನ್ನ ಡೆಲಿವರಿ ಮತ್ತು POD',
+    qaMyDeliveriesDesc: 'ಗ್ರಾಹಕರ ಸಹಿ ಮತ್ತು ನಗದು ದಾಖಲಿಸಿ',
+    qaFileGst: 'GSTR-1 ಮತ್ತು ಟ್ಯಾಲಿ ಎಕ್ಸ್‌ಪೋರ್ಟ್',
+    qaFileGstDesc: 'GST ರಿಟರ್ನ್ ಮತ್ತು ಟ್ಯಾಲಿ XML ಪಡೆಯಿರಿ',
+    goLiveTitle: 'ಪ್ರಾರಂಭಿಕ ಸೆಟಪ್ ಚೆಕ್‌ಲಿಸ್ಟ್',
+    goLiveReady: 'ಸಿದ್ಧವಾಗಿದೆ',
+    searchPlaceholder: 'ಬಿಲ್, ಖಾತೆ, ಸ್ಟಾಕ್ ಅಥವಾ ಸ್ಕ್ರೀನ್ ಹುಡುಕಿ...',
+    syncLive: 'ಕ್ಲೌಡ್ ಸಿಂಕ್ ಸಕ್ರಿಯ',
+    syncLocal: 'ಡೆಮೊ ಮೋಡ್ (ಲೋಕಲ್)',
+    syncOffline: 'ಆಫ್‌ಲೈನ್ — ಸ್ಥಳೀಯವಾಗಿ ಉಳಿಸಲಾಗಿದೆ',
+    syncSyncing: 'ಸಿಂಕ್ ಆಗುತ್ತಿದೆ...',
+    syncError: 'ಸಿಂಕ್ ದೋಷ — ಮರುಪ್ರಯತ್ನಿಸಿ',
+    signOut: 'ಸೈನ್ ಔಟ್',
+    languageLabel: 'ಆ್ಯಪ್ ಭಾಷೆ (ಸ್ವಯಂ ಉಳಿಕೆ)',
+    totalReceivables: 'ಒಟ್ಟು ಬಾಕಿ ಮೊತ್ತ',
+    invoicesAndCns: 'GST ಬಿಲ್‌ಗಳು / CN',
+    nearExpiry60d: 'ಶೀಘ್ರ ಅವಧಿ (60 ದಿನ)',
+    reorderAlerts: 'ಕಡಿಮೆ ಸ್ಟಾಕ್ ಎಚ್ಚರಿಕೆ',
+    autoReorderTitle: 'ಮರು-ಆರ್ಡರ್ ಮಾಡಬೇಕಾದ ವಸ್ತುಗಳು',
+    emptyWorkspaceTitle: 'ನಿಮ್ಮ ಸ್ವಚ್ಛ ವರ್ಕ್‌ಸ್ಪೇಸ್‌ಗೆ ಸ್ವಾಗತ!',
+    emptyWorkspaceDesc: 'ನಿಮ್ಮ GSTIN, ಗ್ರಾಹಕರು, ಉತ್ಪನ್ನಗಳನ್ನು ಸೇರಿಸಿ ಮತ್ತು ಮೊದಲ GST ಬಿಲ್ ರಚಿಸಲು ಕೆಳಗಿನ ಹಂತಗಳನ್ನು ಅನುಸರಿಸಿ.'
   },
   ta: {
     dashboard: 'டாஷ்போர்டு',
@@ -103,7 +247,47 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     ownerConsole: 'உரிமையாளர் கன்சோல்',
     saas: 'பேக்கப் & திட்டம்',
     audit: 'தணிக்கை பதிவு',
-    help: 'உதவி மையம்'
+    help: 'உதவி மையம்',
+    dailyEssentials: 'தினசரி முக்கிய பணிகள்',
+    advancedModules: 'மேம்பட்ட & GST கணக்குகள்',
+    showAdvanced: 'மேம்பட்ட பிரிவுகளைக் காட்டு',
+    hideAdvanced: 'எளிய முறை (மறை)',
+    quickActionsTitle: 'இப்போது என்ன செய்ய விரும்புகிறீர்கள்?',
+    qaCreateBill: 'GST பில் போடு',
+    qaCreateBillDesc: 'வரி பில் தயாரித்து இருப்பைக் குறைக்கவும்',
+    qaCollectMoney: 'வசூல் பதிவு செய்',
+    qaCollectMoneyDesc: 'UPI, ரொக்கம் அல்லது வங்கி ரசீது',
+    qaReceiveStock: 'சரக்கு பெறு (GRN)',
+    qaReceiveStockDesc: 'புதிய பேட்ச் & காலாவதி தேதி பதிவு',
+    qaPartyStatement: 'பார்ட்டி கணக்கு / லெட்ஜர்',
+    qaPartyStatementDesc: 'நிலுவை பார்த்து WhatsApp அனுப்பவும்',
+    qaAddOrder: 'ஆர்டர் எடு',
+    qaAddOrderDesc: 'கடைக்காரர் ஆர்டரை உடனே பதிவு செய்',
+    qaCheckStock: 'இருப்பு & காலாவதி பார்',
+    qaCheckStockDesc: 'பொருள் தேடு அல்லது பார்கோடு ஸ்கேன்',
+    qaStartBeat: 'இன்றைய பீட் தொடங்கு',
+    qaStartBeatDesc: 'கடை வருகை & ஆர்டர் பதிவு',
+    qaMyDeliveries: 'எனது டெலிவரி & POD',
+    qaMyDeliveriesDesc: 'வாடிக்கையாளர் கையொப்பம் & வசூல்',
+    qaFileGst: 'GSTR-1 & டேலி எக்ஸ்போர்ட்',
+    qaFileGstDesc: 'GST ரிட்டர்ன் & டேலி XML பதிவிறக்கு',
+    goLiveTitle: 'தொடக்க அமைப்பு சரிபார்ப்பு பட்டியல்',
+    goLiveReady: 'தயார்',
+    searchPlaceholder: 'பில், கணக்கு, இருப்பு அல்லது திரை தேடு...',
+    syncLive: 'கிளவுட் சிங்க் செயலில்',
+    syncLocal: 'டெமோ முறை (உள்ளூர்)',
+    syncOffline: 'ஆஃப்லைன் — உள்ளூரில் சேமிக்கப்பட்டது',
+    syncSyncing: 'ஒத்திசைக்கிறது...',
+    syncError: 'ஒத்திசைவு பிழை — மீண்டும் முயற்சி',
+    signOut: 'வெளியேறு',
+    languageLabel: 'பயன்பாட்டு மொழி (தானாக சேமிக்கப்படும்)',
+    totalReceivables: 'மொத்த வரவேண்டிய தொகை',
+    invoicesAndCns: 'GST பில்கள் / CN',
+    nearExpiry60d: 'விரைவில் காலாவதி (60 நாள்)',
+    reorderAlerts: 'குறைந்த இருப்பு எச்சரிக்கை',
+    autoReorderTitle: 'மீண்டும் ஆர்டர் செய்ய வேண்டிய பொருட்கள்',
+    emptyWorkspaceTitle: 'உங்கள் தூய்மையான பணியிடத்திற்கு வரவேற்கிறோம்!',
+    emptyWorkspaceDesc: 'உங்கள் GSTIN, வாடிக்கையாளர்கள், பொருட்களைச் சேர்த்து முதல் GST பில் உருவாக்க கீழே உள்ள படிகளைப் பின்பற்றவும்.'
   }
 };
 

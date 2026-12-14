@@ -65,7 +65,7 @@ import {
   upsertVendorTicketInFirestore
 } from './lib/storageService';
 import { canAccessTab, hasPermission, ROLE_HOME_TAB, ROLE_LABELS, TAB_FEATURE_REQUIREMENT } from './lib/rbac';
-import { t } from './lib/i18n';
+import { loadSavedLanguage, saveLanguage, t } from './lib/i18n';
 import { AppTabId } from './lib/helpIndex';
 import { useTenantData } from './hooks/useTenantData';
 import { useConcurrentScreens } from './hooks/useConcurrentScreens';
@@ -186,7 +186,29 @@ export default function App() {
   const [showScanner, setShowScanner] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
-  const [lang, setLang] = useState<AppLanguage>('en');
+  const [lang, setLang] = useState<AppLanguage>(() => loadSavedLanguage());
+  const [showAdvancedNav, setShowAdvancedNav] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage?.getItem('distflow_nav_advanced') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const handleChangeLang = (next: AppLanguage) => {
+    setLang(next);
+    saveLanguage(next);
+  };
+  const handleToggleAdvancedNav = () => {
+    setShowAdvancedNav((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage?.setItem('distflow_nav_advanced', next ? '1' : '0');
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  };
   const [showGlobalSearch, setShowGlobalSearch] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
   const [activeHelpId, setActiveHelpId] = useState<string | null>(null);
@@ -389,6 +411,23 @@ export default function App() {
     sidebarGroups.flatMap((g) => g.items.map(([id]) => id))
   );
 
+  // Progressive Disclosure: Simple Mode highlights Daily Essentials first; 1-tap unlocks all Advanced modules
+  const ESSENTIAL_TABS = new Set<AppTabId>([
+    'dashboard', 'orders', 'billing', 'procurement', 'collections',
+    'ledger', 'inventory', 'sfa', 'delivery', 'masters', 'settings', 'ownerConsole', 'help'
+  ]);
+  const advancedHiddenCount = sidebarGroups
+    .flatMap((g) => g.items)
+    .filter(([id]) => !ESSENTIAL_TABS.has(id)).length;
+  const displayedSidebarGroups: SidebarGroup[] = showAdvancedNav
+    ? sidebarGroups
+    : sidebarGroups
+        .map((group) => ({
+          ...group,
+          items: group.items.filter(([id]) => ESSENTIAL_TABS.has(id) || id === activeTab)
+        }))
+        .filter((group) => group.items.length > 0);
+
   // Zero-leak Smart Alerts: every role sees ONLY alerts for their authorized screens
   const operationalAlerts = filterAlertsForUser(rawOperationalAlerts, allowedTabsSet);
 
@@ -546,6 +585,7 @@ export default function App() {
       mode: payMode,
       referenceNo: payRef,
       collectedBy: user.displayName,
+      collectedByUid: user.uid,
       directReconcile,
       date: todayIso
     });
@@ -1220,7 +1260,7 @@ export default function App() {
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v18.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v19.0</p>
             </div>
           )}
           <button
@@ -1233,7 +1273,7 @@ export default function App() {
         </div>
 
         <nav className="flex-1 space-y-4 overflow-y-auto p-2.5">
-          {sidebarGroups.map((group) => (
+          {displayedSidebarGroups.map((group) => (
             <div key={group.title} className="space-y-1">
               {!sidebarCollapsed && (
                 <p className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -1260,6 +1300,19 @@ export default function App() {
               })}
             </div>
           ))}
+          {advancedHiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={handleToggleAdvancedNav}
+              className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-left text-[11px] font-semibold text-indigo-300 hover:bg-slate-800"
+            >
+              {sidebarCollapsed
+                ? (showAdvancedNav ? '−' : '+')
+                : showAdvancedNav
+                  ? `▾ ${t(lang, 'hideAdvanced')}`
+                  : `▸ ${t(lang, 'showAdvanced')} (+${advancedHiddenCount})`}
+            </button>
+          )}
         </nav>
       </aside>
 
@@ -1292,7 +1345,7 @@ export default function App() {
           >
             <span className="flex items-center gap-2 truncate">
               <Search className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">Search / Go-To...</span>
+              <span className="truncate">{t(lang, 'searchPlaceholder')}</span>
             </span>
             <span className="hidden rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-500 sm:inline">
               Alt+G
@@ -1408,7 +1461,7 @@ export default function App() {
                 )}
 
                 <div className="space-y-1.5">
-                  <span className="block font-medium text-slate-600">Language</span>
+                  <span className="block font-medium text-slate-600">{t(lang, 'languageLabel')}</span>
                   <div className="grid grid-cols-4 gap-1 rounded-lg bg-slate-100 p-0.5">
                     {([
                       ['en', 'EN'],
@@ -1418,7 +1471,7 @@ export default function App() {
                     ] as const).map(([code, label]) => (
                       <button
                         key={code}
-                        onClick={() => setLang(code)}
+                        onClick={() => handleChangeLang(code)}
                         className={`rounded-md py-1 text-[11px] font-semibold ${lang === code ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
                       >
                         {label}
@@ -1438,7 +1491,7 @@ export default function App() {
                     onClick={() => { setProfileMenuOpen(false); void logout(); }}
                     className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-rose-600 hover:bg-rose-50"
                   >
-                    <LogOut className="h-4 w-4" /> Sign Out
+                    <LogOut className="h-4 w-4" /> {t(lang, 'signOut')}
                   </button>
                 </div>
               </div>
@@ -1467,7 +1520,7 @@ export default function App() {
                 </button>
               </div>
               <div className="flex-1 space-y-4 overflow-y-auto">
-                {sidebarGroups.map((group) => (
+                {displayedSidebarGroups.map((group) => (
                   <div key={group.title} className="space-y-1">
                     <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       {group.title}
@@ -1486,6 +1539,17 @@ export default function App() {
                     ))}
                   </div>
                 ))}
+                {advancedHiddenCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleToggleAdvancedNav}
+                    className="w-full rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-left text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    {showAdvancedNav
+                      ? `▾ ${t(lang, 'hideAdvanced')}`
+                      : `▸ ${t(lang, 'showAdvanced')} (+${advancedHiddenCount})`}
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -1598,6 +1662,7 @@ export default function App() {
           {activeTab === 'dashboard' && (
             <DashboardPanel
               user={user}
+              lang={lang}
               demoMode={demoMode}
               companySettings={companySettings}
               branches={branches}

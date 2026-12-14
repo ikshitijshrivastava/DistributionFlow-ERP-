@@ -69,6 +69,7 @@ import {
   subscribeCurrentTenantOrg,
   subscribeFirestoreCollection,
   subscribeFirestoreCollectionLimited,
+  subscribeFirestoreCollectionWhere,
   subscribeFirestoreDoc,
   subscribeLicenseKeys,
   subscribePlatformConfig,
@@ -277,17 +278,7 @@ export function useTenantData(
       subscribeFirestoreCollection<ProductSKU>(tenantId, 'products', setProducts, onErr),
       subscribeFirestoreCollection<InventoryBatch>(tenantId, 'inventory_batches', setBatches, onErr),
       subscribeFirestoreCollection<TradeScheme>(tenantId, 'schemes', setSchemes, onErr),
-      subscribeFirestoreCollectionLimited<StockMovement>(tenantId, 'stock_movements', 'createdAt', recordLimit, setStockMovements, onErr),
-      subscribeFirestoreCollection<StockAdjustmentRequest>(tenantId, 'stock_adjustments', (items) => {
-        setStockAdjustments([...items].sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)));
-      }, onErr),
-      subscribeFirestoreCollection<CreditNote>(tenantId, 'credit_notes', (items) => {
-        setCreditNotes([...items].sort((a, b) => b.date.localeCompare(a.date)));
-      }, onErr),
-      subscribeFirestoreCollectionLimited<PaymentReceipt>(tenantId, 'payments', 'date', recordLimit, setPayments, onErr),
-      subscribeFirestoreCollection<SalesTarget>(tenantId, 'targets', setTargets, onErr),
-      subscribeFirestoreCollection<FieldVisit>(tenantId, 'visits', setVisits, onErr),
-      subscribeFirestoreCollection<DeliveryAssignment>(tenantId, 'deliveries', setDeliveries, onErr),
+
       subscribeFirestoreCollection<UserProfile>(tenantId, 'users', setTeamMembers, onErr),
       subscribeFirestoreDoc<CompanySettings>(tenantId, 'settings', 'company', (docVal) => {
         if (docVal) setCompanySettings(docVal);
@@ -297,19 +288,84 @@ export function useTenantData(
       subscribeOwnTenantSupportTickets(tenantId, setMySupportTickets, onErr)
     ];
 
-    if (!isRetailerRole) {
+    const isFieldRole = user.role === 'sales_rep' || user.role === 'delivery_exec';
+    const isDeliveryRole = user.role === 'delivery_exec';
+    const isPrincipalRole = user.role === 'principal_admin';
+
+    if (!isRetailerRole && !isPrincipalRole) {
+      unsubs.push(subscribeFirestoreCollection<Retailer>(tenantId, 'retailers', setRetailers, onErr));
+    } else if (isRetailerRole && user.retailerId) {
       unsubs.push(
-        subscribeFirestoreCollection<Retailer>(tenantId, 'retailers', setRetailers, onErr),
+        subscribeFirestoreDoc<Retailer>(tenantId, 'retailers', user.retailerId, (r) => {
+          setRetailers(r ? [r] : []);
+        }, onErr),
+        subscribeFirestoreCollectionWhere<SalesOrder>(tenantId, 'sales_orders', 'retailerId', user.retailerId, (items) => {
+          setSalesOrders([...items].sort((a, b) => b.orderDate.localeCompare(a.orderDate)));
+        }, onErr),
+        subscribeFirestoreCollectionWhere<GSTInvoice>(tenantId, 'invoices', 'retailerId', user.retailerId, (items) => {
+          setInvoices([...items].sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate)));
+        }, onErr),
+        subscribeFirestoreCollectionWhere<CreditNote>(tenantId, 'credit_notes', 'retailerId', user.retailerId, (items) => {
+          setCreditNotes([...items].sort((a, b) => b.date.localeCompare(a.date)));
+        }, onErr),
+        subscribeFirestoreCollectionWhere<PaymentReceipt>(tenantId, 'payments', 'retailerId', user.retailerId, (items) => {
+          setPayments([...items].sort((a, b) => b.date.localeCompare(a.date)));
+        }, onErr)
+      );
+    }
+
+    if (!isRetailerRole && !isDeliveryRole && !isPrincipalRole) {
+      unsubs.push(
         subscribeFirestoreCollection<SalesOrder>(tenantId, 'sales_orders', (items) => {
           setSalesOrders([...items].sort((a, b) => b.orderDate.localeCompare(a.orderDate)));
         }, onErr),
         subscribeFirestoreCollectionLimited<GSTInvoice>(tenantId, 'invoices', 'invoiceDate', recordLimit, setInvoices, onErr)
       );
-    } else if (user.retailerId) {
+    }
+
+    if (canReadExpenses) {
+      // Management / Accountant / Sales Manager: full payments & credit notes
       unsubs.push(
-        subscribeFirestoreDoc<Retailer>(tenantId, 'retailers', user.retailerId, (r) => {
-          setRetailers(r ? [r] : []);
+        subscribeFirestoreCollection<CreditNote>(tenantId, 'credit_notes', (items) => {
+          setCreditNotes([...items].sort((a, b) => b.date.localeCompare(a.date)));
+        }, onErr),
+        subscribeFirestoreCollectionLimited<PaymentReceipt>(tenantId, 'payments', 'date', recordLimit, setPayments, onErr)
+      );
+    } else if (isFieldRole) {
+      // Sales Rep & Delivery Exec: strictly own collected receipts
+      unsubs.push(
+        subscribeFirestoreCollectionWhere<PaymentReceipt>(tenantId, 'payments', 'collectedByUid', user.uid, (items) => {
+          setPayments([...items].sort((a, b) => b.date.localeCompare(a.date)));
         }, onErr)
+      );
+    }
+
+    if (canReadProcurementAndPrincipals) {
+      unsubs.push(
+        subscribeFirestoreCollectionLimited<StockMovement>(tenantId, 'stock_movements', 'createdAt', recordLimit, setStockMovements, onErr)
+      );
+    }
+
+    if (canReadAuditAndBooks || user.role === 'warehouse_manager') {
+      unsubs.push(
+        subscribeFirestoreCollection<StockAdjustmentRequest>(tenantId, 'stock_adjustments', (items) => {
+          setStockAdjustments([...items].sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)));
+        }, onErr)
+      );
+    }
+
+    if (isSuperAdmin || user.role === 'distributor_owner' || user.role === 'sales_manager' || user.role === 'sales_rep') {
+      unsubs.push(
+        subscribeFirestoreCollection<SalesTarget>(tenantId, 'targets', setTargets, onErr),
+        subscribeFirestoreCollection<FieldVisit>(tenantId, 'visits', setVisits, onErr)
+      );
+    }
+
+    if (isSuperAdmin || canReadProcurementAndPrincipals || user.role === 'sales_rep') {
+      unsubs.push(subscribeFirestoreCollection<DeliveryAssignment>(tenantId, 'deliveries', setDeliveries, onErr));
+    } else if (isDeliveryRole) {
+      unsubs.push(
+        subscribeFirestoreCollectionWhere<DeliveryAssignment>(tenantId, 'deliveries', 'assignedUid', user.uid, setDeliveries, onErr)
       );
     }
 

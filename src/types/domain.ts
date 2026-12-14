@@ -270,6 +270,7 @@ export interface PaymentReceipt {
   referenceNo: string;
   date: string;
   collectedBy: string;
+  collectedByUid?: string;
   reconciliationStatus?: 'RECONCILED' | 'PENDING_RECONCILIATION';
   reconciledBy?: string;
   reconciledAt?: string;

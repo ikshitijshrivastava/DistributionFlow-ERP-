@@ -175,7 +175,7 @@ export const SubscriptionLicenseWidget: React.FC<Props> = ({
             <div>
               <p className="font-bold text-indigo-950">Need a License Key or Plan Upgrade?</p>
               <p className="text-[11px] text-indigo-800">
-                Pay via UPI ID: <strong className="font-mono">{platformConfig.ownerUpiId}</strong> &amp; request your activation key on WhatsApp.
+                Initiate payment via UPI ID <strong className="font-mono">{platformConfig.ownerUpiId}</strong>. <strong>Note:</strong> UPI links only open your UPI app (not auto-verified) — send your 12-digit UTR on WhatsApp for verification &amp; License Key.
               </p>
             </div>
             <select
@@ -195,7 +195,7 @@ export const SubscriptionLicenseWidget: React.FC<Props> = ({
                   href={upiPayUrl}
                   className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-semibold text-white hover:bg-indigo-700"
                 >
-                  <Smartphone className="h-4 w-4" /> Pay {formatINR(renewalAmount)} via UPI App
+                  <Smartphone className="h-4 w-4" /> Initiate {formatINR(renewalAmount)} in UPI App
                 </a>
               )}
               <button

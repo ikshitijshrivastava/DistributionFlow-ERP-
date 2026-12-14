@@ -76,7 +76,12 @@ export const PrincipalBiPanel: React.FC<Props> = ({
       claim: PrincipalClaim,
       status: 'VERIFIED' | 'APPROVED' | 'REJECTED' | 'SETTLED'
     ) => {
-      if (!canApproveClaims || claim.status === 'SETTLED') return;
+      const allowedNext: Record<string, string[]> = {
+        SUBMITTED: ['VERIFIED', 'REJECTED'],
+        VERIFIED: ['APPROVED', 'REJECTED'],
+        APPROVED: ['SETTLED', 'REJECTED']
+      };
+      if (!canApproveClaims || !(allowedNext[claim.status] ?? []).includes(status)) return;
       const historyEntry = {
         status,
         actorName: user.displayName,
@@ -261,7 +266,7 @@ export const PrincipalBiPanel: React.FC<Props> = ({
                         Verify
                       </button>
                     )}
-                    {(c.status === 'SUBMITTED' || c.status === 'VERIFIED') && (
+                    {c.status === 'VERIFIED' && (
                       <button
                         onClick={() => handleClaimAction(c, 'APPROVED')}
                         className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white"

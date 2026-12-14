@@ -472,7 +472,7 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
                           href={upiHref}
                           className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
                         >
-                          <Smartphone className="h-3 w-3" /> Pay UPI
+                          <Smartphone className="h-3 w-3" /> Initiate UPI
                         </a>
                       )}
                     </div>

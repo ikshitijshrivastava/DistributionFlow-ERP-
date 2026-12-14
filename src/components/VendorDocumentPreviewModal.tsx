@@ -251,7 +251,7 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
 
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
                   <div className="space-y-0.5">
-                    <p className="font-bold text-emerald-950">Instant Zero-Fee UPI Activation</p>
+                    <p className="font-bold text-emerald-950">Zero-Fee UPI Payment Initiation (Manual UTR Verification)</p>
                     <p className="text-emerald-800">
                       Pay via UPI ID: <strong className="font-mono">{platformConfig.ownerUpiId}</strong> • Share UTR on WhatsApp ({platformConfig.ownerSupportPhone}) to receive your single-use License Key.
                     </p>
@@ -262,7 +262,7 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
                       href={upiLink}
                       className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 print:hidden"
                     >
-                      <Smartphone className="h-4 w-4" /> Pay via UPI App
+                      <Smartphone className="h-4 w-4" /> Initiate UPI Payment
                     </a>
                   )}
                 </div>

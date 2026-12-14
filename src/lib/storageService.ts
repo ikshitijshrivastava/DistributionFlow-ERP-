@@ -241,7 +241,11 @@ export async function provisionOwnerTenantInFirestore(
   await setDoc(doc(db, 'user_directory', uid), { uid, tenantId, email, role: 'distributor_owner' }, { merge: true });
   await setDoc(doc(db, 'tenants', tenantId, 'settings', 'company'), stripUndefined(bootstrap.companySettings), { merge: true });
   await setDoc(doc(db, 'tenants', tenantId, 'branches', bootstrap.branches[0].id), stripUndefined(bootstrap.branches[0]), { merge: true });
-  await setDoc(doc(db, 'tenants', tenantId, 'audit_logs', bootstrap.auditLogs[0].id), stripUndefined(bootstrap.auditLogs[0]));
+  await setDoc(doc(db, 'tenants', tenantId, 'audit_logs', bootstrap.auditLogs[0].id), {
+    ...stripUndefined(bootstrap.auditLogs[0]),
+    tenantId,
+    serverTimestamp: serverTimestamp()
+  });
 
   return { profile, companyName: cleanCompany };
 }
@@ -988,5 +992,34 @@ export function subscribeOwnTenantSupportTickets(
       onData(items);
     },
     (err) => onError?.(err.message)
+  );
+}
+
+/**
+ * Role-scoped Firestore collection listener using an explicit where() clause matching firestore.rules
+ * (used for Retailer own-record isolation and Field Staff own-collection isolation).
+ */
+export function subscribeFirestoreCollectionWhere<T>(
+  tenantId: string,
+  collectionName: string,
+  field: string,
+  value: string,
+  onData: (items: T[]) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db || !value) return () => {};
+  const q = query(
+    collection(db, 'tenants', tenantId, collectionName),
+    where(field, '==', value)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
+      onData(items);
+    },
+    (err) => {
+      onError?.(`Scoped sync error (${collectionName}): ${err.message}`);
+    }
   );
 }
