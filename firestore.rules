@@ -204,9 +204,20 @@ service cloud.firestore {
       allow read, write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_sales']);
     }
 
-    // Parent Company Customer Support & Onboarding Tickets (Strictly Vendor organization only)
+    // Parent Company Customer Support & Onboarding Tickets (Customers submit OPEN & read own tenant only; Vendor resolves)
     match /vendor_tickets/{ticketId} {
-      allow read, write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_sales', 'vendor_support']);
+      allow read: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_sales', 'vendor_support'])
+        || (isSignedIn() && resource.data.tenantId is string && isTenantMember(resource.data.tenantId));
+      allow create: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_sales', 'vendor_support'])
+        || (
+          isSignedIn()
+          && request.resource.data.tenantId is string
+          && isTenantMember(request.resource.data.tenantId)
+          && request.resource.data.status == 'OPEN'
+          && request.resource.data.subject is string
+          && request.resource.data.subject.size() >= 5
+        );
+      allow update, delete: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_sales', 'vendor_support']);
     }
 
     // Parent Company Vendor Organization Roster (Readable by active vendor staff; managed by Vendor Super-Admin)

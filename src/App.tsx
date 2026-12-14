@@ -32,6 +32,8 @@ import {
   StockAdjustmentRequest,
   StockMovement,
   SupplierPayment,
+  SupportTicketCategory,
+  SupportTicketPriority,
   TenantInvite,
   TenantOrganisation,
   TradeScheme,
@@ -155,6 +157,7 @@ export default function App() {
     vendorLeads, setVendorLeads,
     vendorTickets, setVendorTickets,
     vendorTeam, setVendorTeam,
+    mySupportTickets, setMySupportTickets,
     platformConfig, setPlatformConfig,
     teamMembers, setTeamMembers,
     invites, setInvites,
@@ -1091,6 +1094,39 @@ export default function App() {
     }
   };
 
+  const handleCustomerRaiseSupportTicket = async (input: {
+    category: SupportTicketCategory;
+    priority: SupportTicketPriority;
+    subject: string;
+    reporterPhone?: string;
+  }) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const ticket: VendorSupportTicket = {
+      id: `vtkt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      ticketNumber: `SUP/26-27/${String(mySupportTickets.length + vendorTickets.length + 1).padStart(3, '0')}`,
+      tenantId: user.tenantId,
+      companyName: activeCompanyTitle,
+      reporterName: user.displayName,
+      reporterPhone: input.reporterPhone,
+      category: input.category,
+      priority: input.priority,
+      status: 'OPEN',
+      subject: input.subject,
+      assignedTo: 'Support Queue',
+      createdAt: today,
+      updatedAt: today
+    };
+    setMySupportTickets((prev) => [ticket, ...prev]);
+    if (liveCloud) {
+      const res = await upsertVendorTicketInFirestore(ticket);
+      if (!res.ok) {
+        setSyncError(`Failed to submit support ticket: ${res.error}`);
+      }
+    }
+    pushAudit('SUPPORT_TICKET_RAISED', 'support_ticket', ticket.id, `Submitted support ticket ${ticket.ticketNumber}: ${ticket.subject}`);
+    setStatusBanner(`Support ticket ${ticket.ticketNumber} submitted to DistributionFlow Support Desk.`);
+  };
+
   const handleRedeemLicenseKey = async (keyCode: string): Promise<{ ok: boolean; message: string }> => {
     const cleanCode = keyCode.trim().toUpperCase();
     if (liveCloud) {
@@ -1184,7 +1220,7 @@ export default function App() {
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v17.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v18.0</p>
             </div>
           )}
           <button
@@ -1563,6 +1599,8 @@ export default function App() {
             <DashboardPanel
               user={user}
               demoMode={demoMode}
+              companySettings={companySettings}
+              branches={branches}
               retailers={retailers}
               products={products}
               batches={batches}
@@ -1593,6 +1631,7 @@ export default function App() {
               batches={batches}
               schemes={schemes}
               salesOrders={salesOrders}
+              invoices={invoices}
               onSaveOrder={handleSaveSalesOrder}
               onAllocateInvoiceNumber={handleAllocateInvoiceNumber}
               onConvertToInvoice={handleConvertOrderToInvoice}
@@ -1845,6 +1884,7 @@ export default function App() {
 
           {activeTab === 'ledger' && (
             <PartyLedgerPanel
+              user={user}
               companySettings={companySettings}
               retailers={retailers}
               invoices={invoices}
@@ -1913,6 +1953,8 @@ export default function App() {
               initialArticleId={activeHelpId}
               isSuperAdmin={isSuperAdmin}
               allowedTabs={allowedTabsSet}
+              mySupportTickets={mySupportTickets}
+              onSubmitSupportTicket={handleCustomerRaiseSupportTicket}
               onGoToTab={(tab) => setActiveTab(tab)}
             />
           )}

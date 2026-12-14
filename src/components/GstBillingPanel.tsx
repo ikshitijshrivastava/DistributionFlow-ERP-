@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban, IndianRupee } from 'lucide-react';
+import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban, IndianRupee, Smartphone } from 'lucide-react';
 import {
   BranchWarehouse,
   CompanySettings,
@@ -639,6 +639,19 @@ export const GstBillingPanel: React.FC<Props> = ({
                   >
                     <Copy className="h-3.5 w-3.5" /> Copy UPI Link
                   </button>
+                )}
+                {companySettings.upiId && printInvoice.balanceDue > 0 && (
+                  <a
+                    href={buildUpiPaymentLink(
+                      companySettings.upiId,
+                      companySettings.legalName,
+                      printInvoice.balanceDue,
+                      printInvoice.invoiceNumber
+                    )}
+                    className="flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    <Smartphone className="h-3.5 w-3.5" /> Pay via UPI App
+                  </a>
                 )}
                 <a
                   href={buildWhatsAppInvoiceUrl(

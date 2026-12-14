@@ -1,0 +1,280 @@
+import React from 'react';
+import { Printer, X, FileText, Smartphone } from 'lucide-react';
+import {
+  PlatformCommercialConfig,
+  SaasBillingInvoice,
+  SubscriptionPlan
+} from '../types/domain';
+import { PlanPricingQuote } from '../lib/ownerConsoleEngine';
+import { buildSaasGstTaxSplit, buildUpiPaymentLink } from '../lib/phase18Engine';
+import { amountToIndianWords, formatINR } from '../lib/indianFormat';
+
+export type VendorDocModalState =
+  | {
+      kind: 'saas_invoice';
+      invoice: SaasBillingInvoice;
+    }
+  | {
+      kind: 'commercial_proposal';
+      prospectName: string;
+      plan: SubscriptionPlan;
+      extraUsers: number;
+      extraScreens: number;
+      quote: PlanPricingQuote;
+    };
+
+interface Props {
+  doc: VendorDocModalState;
+  platformConfig: PlatformCommercialConfig;
+  onClose: () => void;
+}
+
+export const VendorDocumentPreviewModal: React.FC<Props> = ({
+  doc,
+  platformConfig,
+  onClose
+}) => {
+  const vendorName = platformConfig.vendorLegalName || platformConfig.platformBrandName || 'FlowSoftwares Technologies';
+  const vendorGstin = platformConfig.vendorGstin || '29AABCF1234R1Z5';
+  const vendorState = platformConfig.vendorStateCode || '29';
+  const vendorAddress = platformConfig.vendorAddress || 'Bengaluru, Karnataka';
+  const vendorBank = platformConfig.vendorBankDetails || '';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 sm:p-6"
+      onClick={onClose}
+    >
+      <div
+        className="print-only-container max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl space-y-5 text-xs text-slate-800"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Top Action Bar (hidden on print) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 print:hidden">
+          <div className="flex items-center gap-2 font-bold text-slate-900">
+            <FileText className="h-4 w-4 text-indigo-600" />
+            <span>
+              {doc.kind === 'saas_invoice'
+                ? `Indian SaaS GST Tax Invoice — ${doc.invoice.invoiceNumber}`
+                : `Commercial Proposal & Subscription Quote`}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 font-semibold text-white hover:bg-slate-800"
+            >
+              <Printer className="h-3.5 w-3.5" /> Print / Save PDF
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+              aria-label="Close Document Preview"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Printable Document Header */}
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-900 pb-4">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+              {doc.kind === 'saas_invoice' ? 'TAX INVOICE (ORIGINAL FOR RECIPIENT)' : 'COMMERCIAL SUBSCRIPTION PROPOSAL'}
+            </p>
+            <h2 className="mt-1 text-xl font-extrabold text-slate-900">{vendorName}</h2>
+            <p className="text-slate-600">{vendorAddress}</p>
+            <p className="mt-1 font-mono text-[11px] text-slate-700">
+              GSTIN: <strong>{vendorGstin}</strong> • State Code: <strong>{vendorState}</strong> • SAC: <strong>998314</strong>
+            </p>
+          </div>
+          <div className="text-right space-y-0.5">
+            {doc.kind === 'saas_invoice' ? (
+              <>
+                <p className="font-mono text-sm font-bold text-slate-900">{doc.invoice.invoiceNumber}</p>
+                <p>Date: <strong>{doc.invoice.paidDate}</strong></p>
+                <p>Status: <strong className="text-emerald-700">{doc.invoice.status}</strong></p>
+                <p>Ref: <span className="font-mono">{doc.invoice.referenceNo}</span> ({doc.invoice.paymentMode})</p>
+              </>
+            ) : (
+              <>
+                <p className="font-mono text-sm font-bold text-slate-900">QUOTE / {new Date().toISOString().slice(0, 10)}</p>
+                <p>Prepared For: <strong>{doc.prospectName || 'Valued Distributor'}</strong></p>
+                <p>Validity: <strong>15 Days</strong></p>
+                <p>Support: {platformConfig.ownerSupportPhone}</p>
+              </>
+            )}
+          </div>
+        </div>
+
+        {doc.kind === 'saas_invoice' ? (
+          (() => {
+            const split = buildSaasGstTaxSplit(doc.invoice, vendorState, doc.invoice.customerStateCode);
+            return (
+              <div className="space-y-4">
+                <div className="rounded-xl bg-slate-50 p-3.5">
+                  <p className="text-[10px] font-bold uppercase text-slate-500">Billed To (Customer Tenant)</p>
+                  <p className="mt-0.5 text-sm font-bold text-slate-900">{doc.invoice.companyName}</p>
+                  <p className="text-slate-600">
+                    Tenant ID: <span className="font-mono">{doc.invoice.tenantId}</span>
+                    {doc.invoice.customerGstin ? ` • GSTIN: ${doc.invoice.customerGstin}` : ''}
+                    {doc.invoice.customerStateCode ? ` • State: ${doc.invoice.customerStateCode}` : ''}
+                  </p>
+                </div>
+
+                <table className="w-full border-collapse border border-slate-300 text-left">
+                  <thead className="bg-slate-100 text-slate-700">
+                    <tr>
+                      <th className="border border-slate-300 p-2.5">Description of SaaS Service</th>
+                      <th className="border border-slate-300 p-2.5">SAC</th>
+                      <th className="border border-slate-300 p-2.5 text-right">Cycle</th>
+                      <th className="border border-slate-300 p-2.5 text-right">Taxable Value (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="border border-slate-300 p-2.5">
+                        <p className="font-semibold text-slate-900">
+                          {platformConfig.platformBrandName} — {doc.invoice.planId} Subscription License
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Cloud ERP Software Access, GST Compliance &amp; Data Sync Services
+                        </p>
+                      </td>
+                      <td className="border border-slate-300 p-2.5 font-mono">{split.sacCode}</td>
+                      <td className="border border-slate-300 p-2.5 text-right">{doc.invoice.billingCycleDays} Days</td>
+                      <td className="border border-slate-300 p-2.5 text-right font-semibold">{formatINR(split.baseAmountINR)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="rounded-xl border border-slate-200 p-3.5 space-y-1.5">
+                    <p className="font-bold text-slate-900">Amount Chargeable (in Words)</p>
+                    <p className="italic text-slate-700">{amountToIndianWords(split.grandTotalINR)}</p>
+                    {vendorBank && (
+                      <p className="pt-2 text-[11px] text-slate-600">
+                        <strong>Bank:</strong> {vendorBank}
+                      </p>
+                    )}
+                    <p className="text-[11px] text-slate-600">
+                      <strong>UPI ID:</strong> <span className="font-mono">{platformConfig.ownerUpiId}</span>
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 p-3.5 space-y-1.5">
+                    <div className="flex justify-between"><span>Taxable Value:</span><span>{formatINR(split.baseAmountINR)}</span></div>
+                    {split.supplyType === 'INTRA_STATE' ? (
+                      <>
+                        <div className="flex justify-between"><span>CGST @ {split.cgstRate}%:</span><span>{formatINR(split.cgstAmountINR)}</span></div>
+                        <div className="flex justify-between"><span>SGST @ {split.sgstRate}%:</span><span>{formatINR(split.sgstAmountINR)}</span></div>
+                      </>
+                    ) : (
+                      <div className="flex justify-between"><span>IGST @ {split.igstRate}%:</span><span>{formatINR(split.igstAmountINR)}</span></div>
+                    )}
+                    <div className="flex justify-between border-t border-slate-900 pt-2 text-sm font-extrabold text-slate-900">
+                      <span>Grand Total (INR):</span>
+                      <span>{formatINR(split.grandTotalINR)}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()
+        ) : (
+          (() => {
+            const upiLink = buildUpiPaymentLink({
+              upiId: platformConfig.ownerUpiId,
+              payeeName: vendorName,
+              amountINR: doc.quote.grandTotalINR,
+              note: `${doc.plan.id} ${doc.quote.durationDays}d License`
+            });
+            return (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3 rounded-xl bg-indigo-50/70 p-4 sm:grid-cols-4">
+                  <div>
+                    <p className="text-[10px] uppercase text-indigo-700">Selected Tier</p>
+                    <p className="mt-0.5 font-bold text-slate-900">{doc.plan.name}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase text-indigo-700">Duration</p>
+                    <p className="mt-0.5 font-bold text-slate-900">{doc.quote.durationDays} Days</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase text-indigo-700">Named Users</p>
+                    <p className="mt-0.5 font-bold text-slate-900">{doc.plan.maxUsers + doc.extraUsers} Users</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase text-indigo-700">Simultaneous Screens</p>
+                    <p className="mt-0.5 font-bold text-slate-900">{doc.plan.maxConcurrentScreens + doc.extraScreens} Active Screens</p>
+                  </div>
+                </div>
+
+                <table className="w-full border-collapse border border-slate-300 text-left">
+                  <thead className="bg-slate-100 text-slate-700">
+                    <tr>
+                      <th className="border border-slate-300 p-2.5">Commercial Package Component</th>
+                      <th className="border border-slate-300 p-2.5 text-right">Amount (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="border border-slate-300 p-2.5">
+                        Base Subscription ({doc.plan.name} • {formatINR(doc.quote.monthlyBaseINR)}/mo + {formatINR(doc.quote.addOnMonthlyINR)}/mo add-ons × {doc.quote.durationDays} days)
+                      </td>
+                      <td className="border border-slate-300 p-2.5 text-right">{formatINR(doc.quote.grossPeriodINR)}</td>
+                    </tr>
+                    {doc.quote.discountPercent > 0 && (
+                      <tr className="text-emerald-700">
+                        <td className="border border-slate-300 p-2.5 font-semibold">
+                          Multi-Month Duration Discount ({doc.quote.discountPercent}% Off)
+                        </td>
+                        <td className="border border-slate-300 p-2.5 text-right font-semibold">-{formatINR(doc.quote.discountAmountINR)}</td>
+                      </tr>
+                    )}
+                    <tr>
+                      <td className="border border-slate-300 p-2.5 font-semibold">Net Subscription Base Fee (SAC 998314)</td>
+                      <td className="border border-slate-300 p-2.5 text-right font-semibold">{formatINR(doc.quote.netBaseINR)}</td>
+                    </tr>
+                    <tr>
+                      <td className="border border-slate-300 p-2.5">GST @ 18% (Eligible for B2B ITC)</td>
+                      <td className="border border-slate-300 p-2.5 text-right">{formatINR(doc.quote.gst18INR)}</td>
+                    </tr>
+                    <tr className="bg-slate-900 text-sm font-bold text-white">
+                      <td className="border border-slate-900 p-2.5">Total Commercial Payable</td>
+                      <td className="border border-slate-900 p-2.5 text-right">{formatINR(doc.quote.grandTotalINR)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+                  <div className="space-y-0.5">
+                    <p className="font-bold text-emerald-950">Instant Zero-Fee UPI Activation</p>
+                    <p className="text-emerald-800">
+                      Pay via UPI ID: <strong className="font-mono">{platformConfig.ownerUpiId}</strong> • Share UTR on WhatsApp ({platformConfig.ownerSupportPhone}) to receive your single-use License Key.
+                    </p>
+                    {vendorBank && <p className="text-[11px] text-emerald-800">NEFT/IMPS: {vendorBank}</p>}
+                  </div>
+                  {upiLink && (
+                    <a
+                      href={upiLink}
+                      className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 print:hidden"
+                    >
+                      <Smartphone className="h-4 w-4" /> Pay via UPI App
+                    </a>
+                  )}
+                </div>
+              </div>
+            );
+          })()
+        )}
+
+        <p className="border-t border-slate-200 pt-3 text-center text-[10px] text-slate-400">
+          Computer-generated document from {vendorName} • No physical signature required.
+        </p>
+      </div>
+    </div>
+  );
+};

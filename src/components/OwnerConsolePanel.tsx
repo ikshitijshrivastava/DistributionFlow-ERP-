@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Crown, KeyRound, IndianRupee, Settings, ShieldAlert, CheckCircle2,
   Ban, Copy, MessageCircle, Download, Plus, Sliders, Calendar, Users,
-  Monitor, Layers, Briefcase, Headphones, Shield, ExternalLink
+  Monitor, Layers, Briefcase, Headphones, Shield, ExternalLink, Printer, Activity
 } from 'lucide-react';
 import {
   LicenseKey,
@@ -39,6 +39,14 @@ import {
 } from '../lib/vendorConsoleEngine';
 import { formatINR } from '../lib/indianFormat';
 import { NumericInput } from './NumericInput';
+import {
+  buildWhatsAppRenewalNudgeUrl,
+  computeTenantHealthAndRadar
+} from '../lib/phase18Engine';
+import {
+  VendorDocModalState,
+  VendorDocumentPreviewModal
+} from './VendorDocumentPreviewModal';
 import {
   VendorSalesCrmView,
   VendorSupportDeskView,
@@ -100,6 +108,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
 
   const [view, setView] = useState<VendorTabId>(allowedTabs[0] ?? 'tenants');
   const [expandedTenantId, setExpandedTenantId] = useState<string | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<VendorDocModalState | null>(null);
 
   // Plan Designer State
   const [planDrafts, setPlanDrafts] = useState<Record<SubscriptionPlanId, SubscriptionPlan>>(effectivePlans);
@@ -163,6 +172,8 @@ export const OwnerConsolePanel: React.FC<Props> = ({
 
   const metrics = computeSaasRevenueMetrics(organisations, saasBillingInvoices);
   const liveQuote = calculatePlanPrice(planDrafts[calcPlan], calcDays, calcExtraUsers, calcExtraScreens);
+  const radar = computeTenantHealthAndRadar(organisations, effectivePlans);
+  const healthByTenant = new Map(radar.insights.map((ins) => [ins.tenantId, ins]));
 
   const handlePlanChange = (org: TenantOrganisation, planId: SubscriptionPlanId) => {
     if (!canManagePlans) return;
@@ -364,7 +375,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       onNotify('Enter a valid Base SaaS Fee greater than ₹0.');
       return;
     }
-    const inv = createSaasBillingInvoice({
+    const baseInv = createSaasBillingInvoice({
       invoiceNumber: `DF-SUB/${String(saasBillingInvoices.length + 1).padStart(4, '0')}`,
       tenantId: targetOrg.tenantId,
       companyName: targetOrg.companyName,
@@ -374,6 +385,11 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       paymentMode: billMode,
       referenceNo: billRef
     });
+    const inv: SaasBillingInvoice = {
+      ...baseInv,
+      customerGstin: targetOrg.gstin || undefined,
+      customerStateCode: targetOrg.stateCode || undefined
+    };
     void onRecordSaasBilling(inv);
     setBillRef('');
     onNotify(`Recorded SaaS Subscription Receipt ${inv.invoiceNumber} (${formatINR(inv.totalAmountINR)} incl. 18% GST).`);
@@ -510,9 +526,25 @@ export const OwnerConsolePanel: React.FC<Props> = ({
         ))}
       </div>
 
-      {/* TAB 1: CUSTOMER TENANTS */}
+      {/* TAB 1: CUSTOMER TENANTS + RENEWAL & UPSELL RADAR */}
       {view === 'tenants' && (
         <div className="space-y-3">
+          {organisations.length > 0 && (
+            <div className="grid grid-cols-3 gap-3 rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm text-xs">
+              <div className="rounded-xl bg-amber-50 p-3">
+                <p className="text-amber-700">Renewal / Expiring ≤7d</p>
+                <p className="mt-0.5 text-lg font-bold text-amber-900">{radar.expiringSoonCount}</p>
+              </div>
+              <div className="rounded-xl bg-emerald-50 p-3">
+                <p className="text-emerald-700">Upsell Ready (≥85% Quota)</p>
+                <p className="mt-0.5 text-lg font-bold text-emerald-900">{radar.upsellReadyCount}</p>
+              </div>
+              <div className="rounded-xl bg-rose-50 p-3">
+                <p className="text-rose-700">At Risk / Suspended</p>
+                <p className="mt-0.5 text-lg font-bold text-rose-900">{radar.atRiskCount}</p>
+              </div>
+            </div>
+          )}
           {organisations.length === 0 ? (
             <div className="rounded-2xl bg-white p-6 text-xs text-slate-500 shadow-sm">
               No customer organisations registered yet.
@@ -547,7 +579,27 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                         <span className="rounded bg-indigo-50 px-2 py-0.5 font-mono text-[10px] font-bold text-indigo-700">
                           {org.planId}
                         </span>
+                        {(() => {
+                          const ins = healthByTenant.get(org.tenantId);
+                          if (!ins) return null;
+                          const badgeColor =
+                            ins.healthScore >= 80
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : ins.healthScore >= 50
+                                ? 'bg-amber-50 text-amber-800'
+                                : 'bg-rose-50 text-rose-700';
+                          return (
+                            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${badgeColor}`}>
+                              <Activity className="h-3 w-3" /> Health {ins.healthScore}/100
+                            </span>
+                          );
+                        })()}
                       </div>
+                      {healthByTenant.get(org.tenantId) && (
+                        <p className="mt-0.5 text-[11px] font-medium text-indigo-700">
+                          {healthByTenant.get(org.tenantId)?.recommendedAction}
+                        </p>
+                      )}
                       <p className="mt-0.5 text-slate-500">
                         Tenant ID: <span className="font-mono">{org.tenantId}</span> • Owner: {org.ownerEmail}
                         {expiry ? ` • Valid Until: ${expiry}` : ''}
@@ -603,6 +655,21 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                             <><Ban className="h-3.5 w-3.5" /> Suspend</>
                           )}
                         </button>
+                      )}
+                      {healthByTenant.get(org.tenantId) && (
+                        <a
+                          href={buildWhatsAppRenewalNudgeUrl(
+                            healthByTenant.get(org.tenantId)!,
+                            platformConfig.platformBrandName,
+                            platformConfig.ownerUpiId,
+                            plan.monthlyPriceINR
+                          )}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 font-semibold text-emerald-700 hover:bg-emerald-100"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" /> Nudge
+                        </a>
                       )}
                       {canManagePlans && (
                         <button
@@ -823,6 +890,22 @@ export const OwnerConsolePanel: React.FC<Props> = ({
             </div>
 
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setPreviewDoc({
+                    kind: 'commercial_proposal',
+                    prospectName: keyBuyerNote || 'Prospective Distributor',
+                    plan: planDrafts[calcPlan],
+                    extraUsers: calcExtraUsers,
+                    extraScreens: calcExtraScreens,
+                    quote: liveQuote
+                  })
+                }
+                className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 font-semibold text-white hover:bg-slate-800"
+              >
+                <Printer className="h-3.5 w-3.5" /> Print / PDF Proposal
+              </button>
               {canMintKeys && (
                 <button
                   type="button"
@@ -1241,9 +1324,18 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                         {inv.paidDate} • {inv.planId} ({inv.billingCycleDays}d) • {inv.paymentMode} ({inv.referenceNo})
                       </p>
                     </div>
-                    <div className="text-right">
-                      <p className="font-bold text-emerald-700">{formatINR(inv.totalAmountINR)}</p>
-                      <p className="text-[10px] text-slate-500">Base {formatINR(inv.baseAmountINR)} + GST {formatINR(inv.gstAmountINR)}</p>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <p className="font-bold text-emerald-700">{formatINR(inv.totalAmountINR)}</p>
+                        <p className="text-[10px] text-slate-500">Base {formatINR(inv.baseAmountINR)} + GST {formatINR(inv.gstAmountINR)}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewDoc({ kind: 'saas_invoice', invoice: inv })}
+                        className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100"
+                      >
+                        <Printer className="h-3.5 w-3.5" /> GST Invoice
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -1338,6 +1430,52 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                 Enable Global Maintenance Notice
               </label>
             </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">Parent Company Legal Name (On SAC 998314 Invoices)</label>
+              <input
+                value={cfgForm.vendorLegalName ?? ''}
+                onChange={(e) => setCfgForm({ ...cfgForm, vendorLegalName: e.target.value })}
+                placeholder="e.g. FlowSoftwares Technologies"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2"
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="col-span-2">
+                <label className="mb-1 block font-medium text-slate-700">Vendor GSTIN (15-Char)</label>
+                <input
+                  value={cfgForm.vendorGstin ?? ''}
+                  onChange={(e) => setCfgForm({ ...cfgForm, vendorGstin: e.target.value.toUpperCase() })}
+                  placeholder="29AABCF1234R1Z5"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono uppercase"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">State Code</label>
+                <input
+                  value={cfgForm.vendorStateCode ?? '29'}
+                  onChange={(e) => setCfgForm({ ...cfgForm, vendorStateCode: e.target.value })}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">Vendor Registered Address</label>
+              <input
+                value={cfgForm.vendorAddress ?? ''}
+                onChange={(e) => setCfgForm({ ...cfgForm, vendorAddress: e.target.value })}
+                placeholder="City, State - Pincode"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">Vendor Bank Account (NEFT / IMPS Details)</label>
+              <input
+                value={cfgForm.vendorBankDetails ?? ''}
+                onChange={(e) => setCfgForm({ ...cfgForm, vendorBankDetails: e.target.value })}
+                placeholder="Bank Name • A/C No • IFSC"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2"
+              />
+            </div>
             <div className="md:col-span-2">
               <label className="mb-1 block font-medium text-slate-700">Global Broadcast Banner (Shown to All Logged-In Customer Tenants)</label>
               <input
@@ -1356,6 +1494,14 @@ export const OwnerConsolePanel: React.FC<Props> = ({
             Publish Global Platform Settings
           </button>
         </form>
+      )}
+
+      {previewDoc && (
+        <VendorDocumentPreviewModal
+          doc={previewDoc}
+          platformConfig={platformConfig}
+          onClose={() => setPreviewDoc(null)}
+        />
       )}
     </div>
   );

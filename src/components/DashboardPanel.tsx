@@ -1,6 +1,8 @@
 import React from 'react';
-import { Sparkles, Package, MapPin, ClipboardCheck, ArrowRight } from 'lucide-react';
+import { Sparkles, Package, MapPin, ClipboardCheck, ArrowRight, CheckCircle2 } from 'lucide-react';
 import {
+  BranchWarehouse,
+  CompanySettings,
   CreditNote,
   FieldVisit,
   GSTInvoice,
@@ -17,10 +19,13 @@ import { ReorderSuggestion } from '../lib/fefoEngine';
 import { AppTabId } from '../lib/helpIndex';
 import { formatINR } from '../lib/indianFormat';
 import { VisualChartsWidget } from './VisualChartsWidget';
+import { computeOnboardingChecklist } from '../lib/phase18Engine';
 
 interface Props {
   user: UserProfile;
   demoMode: boolean;
+  companySettings?: CompanySettings;
+  branches?: BranchWarehouse[];
   retailers: Retailer[];
   products: ProductSKU[];
   batches: InventoryBatch[];
@@ -43,6 +48,8 @@ interface Props {
 export const DashboardPanel: React.FC<Props> = ({
   user,
   demoMode,
+  companySettings,
+  branches = [],
   retailers,
   products,
   batches,
@@ -171,6 +178,17 @@ export const DashboardPanel: React.FC<Props> = ({
   }
 
   // ===== EXECUTIVE MANAGEMENT DASHBOARD (Owner / Accountant / Sales Manager) =====
+  const onboarding = companySettings
+    ? computeOnboardingChecklist({
+        companySettings,
+        branches,
+        retailers,
+        products,
+        batches,
+        invoices
+      })
+    : null;
+
   return (
     <div className="space-y-6">
       {/* Clean New-Account Onboarding Banner (Load Sample Starter Data strictly locked to Distributor Owner) */}
@@ -206,6 +224,46 @@ export const DashboardPanel: React.FC<Props> = ({
             >
               Load Sample Starter Data
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Go-Live Onboarding Readiness Checklist (Distributor Owner only, auto-hides at 100%) */}
+      {user.role === 'distributor_owner' && onboarding && !onboarding.isComplete && (
+        <div className="rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Go-Live Readiness Checklist</h2>
+              <p className="text-slate-500">
+                {onboarding.completedCount} of {onboarding.totalCount} essential setup milestones completed ({onboarding.percentComplete}%)
+              </p>
+            </div>
+            <span className="rounded-full bg-indigo-50 px-3 py-1 font-bold text-indigo-700">
+              {onboarding.percentComplete}% Ready
+            </span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+            <div className="h-full bg-indigo-600 transition-all" style={{ width: `${onboarding.percentComplete}%` }} />
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {onboarding.steps.map((step) => (
+              <button
+                key={step.id}
+                type="button"
+                onClick={() => onGoToTab(step.targetTab)}
+                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                  step.completed
+                    ? 'border-emerald-200 bg-emerald-50/70 text-emerald-800'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/40'
+                }`}
+              >
+                <span className="flex items-center gap-1.5 font-medium">
+                  <CheckCircle2 className={`h-4 w-4 shrink-0 ${step.completed ? 'text-emerald-600' : 'text-slate-300'}`} />
+                  {step.label}
+                </span>
+                {!step.completed && <ArrowRight className="h-3.5 w-3.5 shrink-0 text-indigo-600" />}
+              </button>
+            ))}
           </div>
         </div>
       )}

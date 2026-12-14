@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { KeyRound, ShieldAlert, CheckCircle2, MessageCircle, Crown } from 'lucide-react';
+import { KeyRound, ShieldAlert, CheckCircle2, MessageCircle, Crown, Smartphone, Copy } from 'lucide-react';
 import {
   PlatformCommercialConfig,
   SubscriptionPlanId,
@@ -12,6 +12,7 @@ import {
   TenantAccessDecision
 } from '../lib/ownerConsoleEngine';
 import { formatINR } from '../lib/indianFormat';
+import { buildUpiPaymentLink } from '../lib/phase18Engine';
 
 interface Props {
   org: TenantOrganisation | null;
@@ -41,6 +42,14 @@ export const SubscriptionLicenseWidget: React.FC<Props> = ({
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [desiredPlan, setDesiredPlan] = useState<SubscriptionPlanId>('GROWTH');
   const effectivePlans = getEffectivePlans(platformConfig);
+  const [copiedUpi, setCopiedUpi] = useState(false);
+  const renewalAmount = Math.round(effectivePlans[desiredPlan].monthlyPriceINR * 1.18);
+  const upiPayUrl = buildUpiPaymentLink({
+    upiId: platformConfig.ownerUpiId,
+    payeeName: platformConfig.platformBrandName,
+    amountINR: renewalAmount,
+    note: `${desiredPlan} Renewal (${tenantId})`
+  });
 
   const handleSubmitKey = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -180,19 +189,41 @@ export const SubscriptionLicenseWidget: React.FC<Props> = ({
             </select>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <a
-              href={buildWhatsAppRenewalRequestUrl(
-                platformConfig.ownerSupportPhone,
-                companyName,
-                tenantId,
-                desiredPlan
+            <div className="flex flex-wrap items-center gap-2">
+              {upiPayUrl && (
+                <a
+                  href={upiPayUrl}
+                  className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-semibold text-white hover:bg-indigo-700"
+                >
+                  <Smartphone className="h-4 w-4" /> Pay {formatINR(renewalAmount)} via UPI App
+                </a>
               )}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700"
-            >
-              <MessageCircle className="h-4 w-4" /> Request License Key on WhatsApp
-            </a>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                    void navigator.clipboard.writeText(platformConfig.ownerUpiId);
+                    setCopiedUpi(true);
+                  }
+                }}
+                className="flex items-center gap-1 rounded-xl border border-indigo-200 bg-white px-3 py-2 font-semibold text-indigo-700 hover:bg-indigo-50"
+              >
+                <Copy className="h-3.5 w-3.5" /> {copiedUpi ? 'UPI Copied!' : 'Copy UPI ID'}
+              </button>
+              <a
+                href={buildWhatsAppRenewalRequestUrl(
+                  platformConfig.ownerSupportPhone,
+                  companyName,
+                  tenantId,
+                  desiredPlan
+                )}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 font-semibold text-white hover:bg-emerald-700"
+              >
+                <MessageCircle className="h-4 w-4" /> WhatsApp UTR for Key
+              </a>
+            </div>
             {lockoutMode && onLogout && (
               <button
                 type="button"

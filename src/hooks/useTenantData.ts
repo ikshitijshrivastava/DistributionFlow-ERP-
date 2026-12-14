@@ -75,6 +75,7 @@ import {
   subscribeSaasBillingInvoices,
   subscribeTenantInvites,
   subscribeVendorLeads,
+  subscribeOwnTenantSupportTickets,
   subscribeVendorTeam,
   subscribeVendorTickets,
   upsertFirestoreBatch,
@@ -130,6 +131,7 @@ export function useTenantData(
   const [vendorLeads, setVendorLeads] = useState<VendorLead[]>(demoMode && isSuperAdmin ? DEMO_VENDOR_LEADS : []);
   const [vendorTickets, setVendorTickets] = useState<VendorSupportTicket[]>(demoMode && isSuperAdmin ? DEMO_VENDOR_TICKETS : []);
   const [vendorTeam, setVendorTeam] = useState<VendorMember[]>(demoMode && isSuperAdmin ? DEMO_VENDOR_TEAM : []);
+  const [mySupportTickets, setMySupportTickets] = useState<VendorSupportTicket[]>([]);
   const [platformConfig, setPlatformConfig] = useState<PlatformCommercialConfig>(DEFAULT_PLATFORM_CONFIG);
   const [teamMembers, setTeamMembers] = useState<UserProfile[]>([]);
   const [invites, setInvites] = useState<TenantInvite[]>([]);
@@ -202,6 +204,7 @@ export function useTenantData(
       setVendorLeads(isSuperAdmin ? loadLocalState('vendor_org_leads', DEMO_VENDOR_LEADS) : []);
       setVendorTickets(isSuperAdmin ? loadLocalState('vendor_org_tickets', DEMO_VENDOR_TICKETS) : []);
       setVendorTeam(isSuperAdmin ? loadLocalState('vendor_org_team', DEMO_VENDOR_TEAM) : []);
+      setMySupportTickets(loadLocalState(`${tenantId}_my_support_tickets`, []));
       setPlatformConfig(loadLocalState('platform_commercial_config', DEFAULT_PLATFORM_CONFIG));
       setInvites(loadLocalState(`${tenantId}_invites`, []));
       setTeamMembers(loadLocalState(`${tenantId}_team`, [user]));
@@ -243,6 +246,7 @@ export function useTenantData(
     setVendorLeads([]);
     setVendorTickets([]);
     setVendorTeam([]);
+    setMySupportTickets([]);
     setTeamMembers([user]);
     setCompanySettings(createCleanCompanySettings(fallbackCompanyName, user.email));
     setSyncStatus('CLOUD_SYNCING');
@@ -289,7 +293,8 @@ export function useTenantData(
         if (docVal) setCompanySettings(docVal);
       }, onErr),
       subscribePlatformConfig(setPlatformConfig, onErr),
-      subscribeCurrentTenantOrg(tenantId, setCurrentTenantOrg, onErr)
+      subscribeCurrentTenantOrg(tenantId, setCurrentTenantOrg, onErr),
+      subscribeOwnTenantSupportTickets(tenantId, setMySupportTickets, onErr)
     ];
 
     if (!isRetailerRole) {
@@ -408,6 +413,7 @@ export function useTenantData(
   useEffect(() => { if (user && !liveCloud && isSuperAdmin && vendorLeads.length > 0) saveLocalState('vendor_org_leads', vendorLeads); }, [user, liveCloud, isSuperAdmin, vendorLeads]);
   useEffect(() => { if (user && !liveCloud && isSuperAdmin && vendorTickets.length > 0) saveLocalState('vendor_org_tickets', vendorTickets); }, [user, liveCloud, isSuperAdmin, vendorTickets]);
   useEffect(() => { if (user && !liveCloud && isSuperAdmin && vendorTeam.length > 0) saveLocalState('vendor_org_team', vendorTeam); }, [user, liveCloud, isSuperAdmin, vendorTeam]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_my_support_tickets`, mySupportTickets); }, [user, liveCloud, tenantId, mySupportTickets]);
   useEffect(() => { if (user && !liveCloud) saveLocalState('platform_commercial_config', platformConfig); }, [user, liveCloud, platformConfig]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_invites`, invites); }, [user, liveCloud, tenantId, invites]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_company_settings`, companySettings); }, [user, liveCloud, tenantId, companySettings]);
@@ -628,6 +634,7 @@ export function useTenantData(
     vendorLeads, setVendorLeads,
     vendorTickets, setVendorTickets,
     vendorTeam, setVendorTeam,
+    mySupportTickets, setMySupportTickets,
     platformConfig, setPlatformConfig,
     teamMembers, setTeamMembers,
     invites, setInvites,

@@ -37,7 +37,12 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformCommercialConfig = {
   defaultTrialDays: 14,
   allowPublicSignups: true,
   maintenanceMode: false,
-  globalAnnouncement: ''
+  globalAnnouncement: '',
+  vendorLegalName: 'FlowSoftwares Technologies',
+  vendorGstin: '29AABCF1234R1Z5',
+  vendorStateCode: '29',
+  vendorAddress: 'Bengaluru, Karnataka - 560001',
+  vendorBankDetails: 'HDFC Bank • A/C 50200012345678 • IFSC HDFC0000123'
 };
 
 export function generateLicenseKey(planId: Exclude<SubscriptionPlanId, 'TRIAL'>): string {

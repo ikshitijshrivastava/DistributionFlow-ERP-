@@ -637,6 +637,8 @@ export interface SaasBillingInvoice {
   invoiceNumber: string;
   tenantId: string;
   companyName: string;
+  customerGstin?: string;
+  customerStateCode?: string;
   planId: SubscriptionPlanId;
   billingCycleDays: number;
   baseAmountINR: number;
@@ -658,6 +660,11 @@ export interface PlatformCommercialConfig {
   allowPublicSignups: boolean;
   maintenanceMode: boolean;
   globalAnnouncement: string;
+  vendorLegalName?: string;
+  vendorGstin?: string;
+  vendorStateCode?: string;
+  vendorAddress?: string;
+  vendorBankDetails?: string;
   customPlans?: Partial<Record<SubscriptionPlanId, SubscriptionPlan>>;
 }
 

@@ -5,7 +5,8 @@ import {
   CreditNote,
   GSTInvoice,
   PaymentReceipt,
-  Retailer
+  Retailer,
+  UserProfile
 } from '../types/domain';
 import {
   buildLedgerCsv,
@@ -13,8 +14,10 @@ import {
   buildWhatsAppStatementUrl
 } from '../lib/bulkOpsEngine';
 import { formatINR } from '../lib/indianFormat';
+import { filterRetailersForUser } from '../lib/phase16Engine';
 
 interface Props {
+  user?: UserProfile;
   companySettings: CompanySettings;
   retailers: Retailer[];
   invoices: GSTInvoice[];
@@ -24,6 +27,7 @@ interface Props {
 }
 
 export const PartyLedgerPanel: React.FC<Props> = ({
+  user,
   companySettings,
   retailers,
   invoices,
@@ -35,7 +39,11 @@ export const PartyLedgerPanel: React.FC<Props> = ({
   const [fromDate, setFromDate] = useState<string>('');
   const [toDate, setToDate] = useState<string>('');
 
-  const retailer = retailers.find((r) => r.id === selectedRetailerId) ?? retailers[0];
+  const isRetailerRole = user?.role === 'retailer';
+  const scopedRetailers = user ? filterRetailersForUser(retailers, user) : retailers;
+  const retailer = isRetailerRole
+    ? scopedRetailers[0]
+    : scopedRetailers.find((r) => r.id === selectedRetailerId) ?? scopedRetailers[0];
 
   if (!retailer) {
     return (

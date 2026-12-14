@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ClipboardCheck, Plus, Trash2, CheckCircle2, XCircle, ArrowRight } from 'lucide-react';
+import { ClipboardCheck, Plus, Trash2, CheckCircle2, XCircle, ArrowRight, Smartphone, FileText } from 'lucide-react';
 import {
   BranchWarehouse,
   CompanySettings,
@@ -19,6 +19,7 @@ import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
 import { filterRetailersForUser, filterSalesOrdersForUser } from '../lib/phase16Engine';
 import { NumericInput } from './NumericInput';
+import { buildUpiPaymentLink } from '../lib/phase18Engine';
 
 interface OrderCartRow {
   skuId: string;
@@ -34,6 +35,7 @@ interface Props {
   batches: InventoryBatch[];
   schemes: TradeScheme[];
   salesOrders: SalesOrder[];
+  invoices?: GSTInvoice[];
   onSaveOrder: (order: SalesOrder) => void;
   onAllocateInvoiceNumber: () => Promise<string>;
   onConvertToInvoice: (
@@ -54,6 +56,7 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
   batches,
   schemes,
   salesOrders,
+  invoices = [],
   onSaveOrder,
   onAllocateInvoiceNumber,
   onConvertToInvoice,
@@ -426,6 +429,57 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {/* Retailer Self-Service: Own Unpaid GST Invoices & Direct UPI Payment */}
+        {isRetailerRole && selectedRetailer && (
+          <div className="border-t border-slate-100 pt-4 space-y-2.5">
+            <h3 className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+              <FileText className="h-4 w-4 text-indigo-600" /> My Recent GST Invoices
+            </h3>
+            {(() => {
+              const myInvoices = invoices.filter(
+                (i) => i.retailerId === selectedRetailer.id && i.status !== 'CANCELLED'
+              );
+              if (myInvoices.length === 0) {
+                return <p className="text-[11px] text-slate-500">No billed GST invoices for your account yet.</p>;
+              }
+              return myInvoices.slice(0, 5).map((inv) => {
+                const upiHref =
+                  inv.balanceDue > 0 && companySettings.upiId
+                    ? buildUpiPaymentLink({
+                        upiId: companySettings.upiId,
+                        payeeName: companySettings.legalName,
+                        amountINR: inv.balanceDue,
+                        note: `Payment for ${inv.invoiceNumber}`
+                      })
+                    : '';
+                return (
+                  <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs">
+                    <div>
+                      <p className="font-mono font-bold text-slate-900">{inv.invoiceNumber}</p>
+                      <p className="text-[11px] text-slate-500">
+                        Date: {inv.invoiceDate} • Total: {formatINR(inv.grandTotal)} • Due: <strong>{formatINR(inv.balanceDue)}</strong>
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${inv.status === 'PAID' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>
+                        {inv.status}
+                      </span>
+                      {upiHref && (
+                        <a
+                          href={upiHref}
+                          className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                        >
+                          <Smartphone className="h-3 w-3" /> Pay UPI
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                );
+              });
+            })()}
           </div>
         )}
       </div>

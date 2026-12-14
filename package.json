@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "17.0.0-vendor-org-console",
+  "version": "18.0.0-commercial-growth",
   "type": "module",
   "scripts": {
     "dev": "vite",

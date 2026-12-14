@@ -120,7 +120,7 @@ const ROLE_ALLOWED_TABS: Record<UserRole, AppTabId[]> = {
     'delivery', 'collections', 'inventory', 'help'
   ],
   retailer: [
-    'orders', 'inventory', 'help'
+    'orders', 'ledger', 'inventory', 'help'
   ],
   principal_admin: [
     'principal', 'analytics', 'inventory', 'help'

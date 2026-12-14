@@ -972,3 +972,21 @@ export async function upsertVendorMemberInFirestore(member: VendorMember): Promi
     return { ok: false, error: err instanceof Error ? err.message : 'Failed to save vendor staff record.' };
   }
 }
+
+export function subscribeOwnTenantSupportTickets(
+  tenantId: string,
+  onData: (items: VendorSupportTicket[]) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db || !tenantId || tenantId === 'guest') return () => {};
+  const q = query(collection(db, 'vendor_tickets'), where('tenantId', '==', tenantId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as VendorSupportTicket);
+      items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      onData(items);
+    },
+    (err) => onError?.(err.message)
+  );
+}

@@ -1,11 +1,23 @@
 import React, { useState } from 'react';
-import { BookOpen, Search, ArrowUpRight, Tag } from 'lucide-react';
+import { BookOpen, Search, ArrowUpRight, Tag, Headphones, Send, CheckCircle2 } from 'lucide-react';
+import {
+  SupportTicketCategory,
+  SupportTicketPriority,
+  VendorSupportTicket
+} from '../types/domain';
 import { AppTabId, filterHelpArticles } from '../lib/helpIndex';
 
 interface Props {
   initialArticleId?: string | null;
   isSuperAdmin?: boolean;
   allowedTabs?: Set<AppTabId>;
+  mySupportTickets?: VendorSupportTicket[];
+  onSubmitSupportTicket?: (input: {
+    category: SupportTicketCategory;
+    priority: SupportTicketPriority;
+    subject: string;
+    reporterPhone?: string;
+  }) => Promise<void>;
   onGoToTab: (tab: AppTabId) => void;
 }
 
@@ -24,6 +36,8 @@ export const HelpCenterPanel: React.FC<Props> = ({
   initialArticleId,
   isSuperAdmin = false,
   allowedTabs,
+  mySupportTickets = [],
+  onSubmitSupportTicket,
   onGoToTab
 }) => {
   const [query, setQuery] = useState('');
@@ -35,12 +49,142 @@ export const HelpCenterPanel: React.FC<Props> = ({
     initialArticleId ?? visibleBase[0]?.id ?? null
   );
 
+  // Customer Support Ticket Form State
+  const [tCategory, setTCategory] = useState<SupportTicketCategory>('ONBOARDING');
+  const [tPriority, setTPriority] = useState<SupportTicketPriority>('MEDIUM');
+  const [tSubject, setTSubject] = useState('');
+  const [tPhone, setTPhone] = useState('');
+  const [submittingTicket, setSubmittingTicket] = useState(false);
+  const [ticketSent, setTicketSent] = useState(false);
+
   const visibleCategories = ALL_CATEGORIES.filter(
     (cat) => cat === 'ALL' || visibleBase.some((a) => a.category === cat)
   );
 
+  const handleRaiseTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSubmitSupportTicket || tSubject.trim().length < 5) return;
+    setSubmittingTicket(true);
+    setTicketSent(false);
+    try {
+      await onSubmitSupportTicket({
+        category: tCategory,
+        priority: tPriority,
+        subject: tSubject.trim(),
+        reporterPhone: tPhone.trim() || undefined
+      });
+      setTSubject('');
+      setTicketSent(true);
+    } finally {
+      setSubmittingTicket(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
+      {/* Direct Customer Support Ticket Card (Closes the Loop with Parent Company Support Desk) */}
+      {!isSuperAdmin && onSubmitSupportTicket && (
+        <div className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Headphones className="h-5 w-5 text-indigo-600" />
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Need Help? Raise a Direct Support Ticket</h2>
+                <p className="text-slate-500">
+                  Submit GST, onboarding, CSV import, or billing questions directly to the DistributionFlow Support Desk.
+                </p>
+              </div>
+            </div>
+            <span className="rounded-full bg-indigo-50 px-3 py-1 font-semibold text-indigo-700">
+              {mySupportTickets.filter((t) => t.status !== 'RESOLVED').length} Open Ticket(s)
+            </span>
+          </div>
+
+          <form onSubmit={(e) => void handleRaiseTicket(e)} className="grid gap-2.5 md:grid-cols-4">
+            <select
+              value={tCategory}
+              onChange={(e) => setTCategory(e.target.value as SupportTicketCategory)}
+              className="rounded-xl border border-slate-200 px-3 py-2 font-medium"
+            >
+              <option value="ONBOARDING">Onboarding / Setup</option>
+              <option value="GST_FILING">GST / GSTR-1 / E-Way</option>
+              <option value="BILLING_SYNC">Billing / Cloud Sync</option>
+              <option value="LICENSE_QUOTA">License / Seat Quota</option>
+              <option value="BUG_REPORT">Technical Issue</option>
+            </select>
+            <select
+              value={tPriority}
+              onChange={(e) => setTPriority(e.target.value as SupportTicketPriority)}
+              className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+            >
+              <option value="LOW">Priority: Low</option>
+              <option value="MEDIUM">Priority: Medium</option>
+              <option value="HIGH">Priority: High</option>
+              <option value="CRITICAL">Priority: Critical</option>
+            </select>
+            <input
+              value={tPhone}
+              onChange={(e) => setTPhone(e.target.value)}
+              placeholder="Callback Mobile (Optional)"
+              className="rounded-xl border border-slate-200 px-3 py-2 md:col-span-2"
+            />
+            <input
+              required
+              minLength={5}
+              value={tSubject}
+              onChange={(e) => setTSubject(e.target.value)}
+              placeholder="Describe your issue or request (minimum 5 characters) *"
+              className="rounded-xl border border-slate-200 px-3 py-2 md:col-span-3"
+            />
+            <button
+              type="submit"
+              disabled={submittingTicket || tSubject.trim().length < 5}
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              <Send className="h-3.5 w-3.5" /> {submittingTicket ? 'Sending...' : 'Submit Ticket'}
+            </button>
+          </form>
+
+          {ticketSent && (
+            <p className="flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 font-semibold text-emerald-700">
+              <CheckCircle2 className="h-4 w-4" /> Support ticket submitted! Track live progress below.
+            </p>
+          )}
+
+          {mySupportTickets.length > 0 && (
+            <div className="space-y-2 border-t border-slate-100 pt-3">
+              <p className="font-bold text-slate-700">My Workspace Support Tickets ({mySupportTickets.length})</p>
+              {mySupportTickets.slice(0, 5).map((t) => (
+                <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                  <div>
+                    <p className="font-semibold text-slate-900">
+                      <span className="font-mono">{t.ticketNumber}</span> — {t.subject}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      {t.category} • {t.priority} • Updated {t.updatedAt}
+                    </p>
+                    {t.resolutionNote && (
+                      <p className="mt-0.5 text-[11px] font-medium text-emerald-700">Support Reply: {t.resolutionNote}</p>
+                    )}
+                  </div>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                      t.status === 'RESOLVED'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : t.status === 'IN_PROGRESS'
+                          ? 'bg-indigo-50 text-indigo-700'
+                          : 'bg-amber-50 text-amber-800'
+                    }`}
+                  >
+                    {t.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
