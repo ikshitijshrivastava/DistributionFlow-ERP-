@@ -115,17 +115,23 @@ export const PartyLedgerPanel: React.FC<Props> = ({
         <div className="grid gap-3 md:grid-cols-3 text-xs">
           <div>
             <label className="mb-1 block font-medium text-slate-600">Select Retailer / Party</label>
-            <select
-              value={retailer.id}
-              onChange={(e) => setSelectedRetailerId(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 font-medium"
-            >
-              {retailers.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name} ({r.territory})
-                </option>
-              ))}
-            </select>
+            {isRetailerRole ? (
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 px-3 py-2.5 font-semibold text-indigo-900">
+                {retailer.name} (My Account Statement)
+              </div>
+            ) : (
+              <select
+                value={retailer.id}
+                onChange={(e) => setSelectedRetailerId(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 font-medium"
+              >
+                {scopedRetailers.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name} ({r.territory})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
           <div>
             <label className="mb-1 block font-medium text-slate-600">From Date (Optional)</label>
