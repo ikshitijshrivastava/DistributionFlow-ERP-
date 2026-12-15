@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ScanBarcode, Plus, Upload, AlertTriangle } from 'lucide-react';
+import {
+  AppLanguage, ScanBarcode, Plus, Upload, AlertTriangle } from 'lucide-react';
 import {
   BranchWarehouse,
   InventoryBatch,
@@ -11,7 +12,7 @@ import { t } from '../lib/i18n';
 
 interface Props {
   user: UserProfile;
-  lang?: import('../types/domain').AppLanguage;
+  lang?: AppLanguage;
   branches: BranchWarehouse[];
   products: ProductSKU[];
   batches: InventoryBatch[];

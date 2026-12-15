@@ -1,5 +1,6 @@
 import React from 'react';
-import { Upload, Plus, Edit3, Phone, MessageCircle } from 'lucide-react';
+import {
+  AppLanguage, Upload, Plus, Edit3, Phone, MessageCircle } from 'lucide-react';
 import {
   BranchWarehouse,
   PrincipalCompany,
@@ -15,7 +16,7 @@ import { BulkImportKind } from './BulkImportModal';
 
 interface Props {
   user: UserProfile;
-  lang?: import('../types/domain').AppLanguage;
+  lang?: AppLanguage;
   branches: BranchWarehouse[];
   retailers: Retailer[];
   principals: PrincipalCompany[];

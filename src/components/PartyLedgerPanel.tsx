@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { BookText, Download, Printer, MessageCircle } from 'lucide-react';
+import {
+  AppLanguage, BookText, Download, Printer, MessageCircle } from 'lucide-react';
 import {
   CompanySettings,
   CreditNote,
@@ -19,7 +20,7 @@ import { filterRetailersForUser } from '../lib/phase16Engine';
 
 interface Props {
   user?: UserProfile;
-  lang?: import('../types/domain').AppLanguage;
+  lang?: AppLanguage;
   companySettings: CompanySettings;
   retailers: Retailer[];
   invoices: GSTInvoice[];

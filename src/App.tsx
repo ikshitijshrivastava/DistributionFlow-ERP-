@@ -824,21 +824,32 @@ export default function App() {
   };
 
   const handleStockAdjustment = (batchId: string, delta: number, reason: string) => {
-    let updatedBatch: InventoryBatch | null = null;
-    setBatches((prev) =>
-      prev.map((b) => {
-        if (b.id !== batchId) return b;
-        updatedBatch = { ...b, qtyAvailable: Math.max(0, b.qtyAvailable + delta) };
-        return updatedBatch;
-      })
-    );
-    if (updatedBatch) {
-      commitAtomic([
-        { collectionName: 'inventory_batches', docId: updatedBatch.id, record: updatedBatch as unknown as Record<string, unknown> },
-        { collectionName: 'stock_availability', docId: updatedBatch.id, record: toStockAvailabilityItem(updatedBatch) as unknown as Record<string, unknown> }
-      ]);
-    }
-    pushAudit(delta >= 0 ? 'STOCK_IN' : 'STOCK_ADJUST_OUT', 'inventory_batch', batchId, `${reason} (${delta > 0 ? '+' : ''}${delta} units)`);
+    const existing = batches.find((b) => b.id === batchId);
+    if (!existing) return;
+    const updatedBatch: InventoryBatch = {
+      ...existing,
+      qtyAvailable: Math.max(0, existing.qtyAvailable + delta)
+    };
+    const actualDelta = updatedBatch.qtyAvailable - existing.qtyAvailable;
+    const movement: StockMovement = {
+      id: `mov-adj-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      skuId: updatedBatch.skuId,
+      batchId: updatedBatch.id,
+      warehouseId: updatedBatch.warehouseId,
+      type: delta >= 0 ? 'ADJUSTMENT' : 'DAMAGE',
+      quantityDelta: actualDelta,
+      reason,
+      createdBy: user.displayName,
+      createdAt: new Date().toISOString()
+    };
+    setBatches((prev) => prev.map((b) => (b.id === batchId ? updatedBatch : b)));
+    setStockMovements((prev) => [movement, ...prev]);
+    commitAtomic([
+      { collectionName: 'inventory_batches', docId: updatedBatch.id, record: updatedBatch as unknown as Record<string, unknown> },
+      { collectionName: 'stock_availability', docId: updatedBatch.id, record: toStockAvailabilityItem(updatedBatch) as unknown as Record<string, unknown> },
+      { collectionName: 'stock_movements', docId: movement.id, record: movement as unknown as Record<string, unknown> }
+    ]);
+    pushAudit(delta >= 0 ? 'STOCK_IN' : 'STOCK_ADJUST_OUT', 'inventory_batch', batchId, `${reason} (${actualDelta > 0 ? '+' : ''}${actualDelta} units)`);
   };
 
   const handleSaveRetailer = (r: Retailer) => {

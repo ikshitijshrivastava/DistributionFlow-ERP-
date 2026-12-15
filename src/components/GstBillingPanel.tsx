@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban, IndianRupee, Smartphone } from 'lucide-react';
+import {
+  AppLanguage, Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban, IndianRupee, Smartphone } from 'lucide-react';
 import {
   BranchWarehouse,
   CompanySettings,
@@ -30,7 +31,7 @@ interface CartRow {
 
 interface Props {
   user: UserProfile;
-  lang?: import('../types/domain').AppLanguage;
+  lang?: AppLanguage;
   companySettings: CompanySettings;
   sellerBranch: BranchWarehouse;
   retailers: Retailer[];
