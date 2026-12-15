@@ -7,9 +7,11 @@ import {
   UserProfile
 } from '../types/domain';
 import { hasPermission } from '../lib/rbac';
+import { t } from '../lib/i18n';
 
 interface Props {
   user: UserProfile;
+  lang?: import('../types/domain').AppLanguage;
   branches: BranchWarehouse[];
   products: ProductSKU[];
   batches: InventoryBatch[];
@@ -23,6 +25,7 @@ interface Props {
 
 export const InventoryPanel: React.FC<Props> = ({
   user,
+  lang = 'en',
   branches,
   products,
   batches,
@@ -74,14 +77,14 @@ export const InventoryPanel: React.FC<Props> = ({
           onClick={onOpenScanner}
           className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white"
         >
-          <ScanBarcode className="h-4 w-4" /> Scan Barcode
+          <ScanBarcode className="h-4 w-4" /> {t(lang, 'scanBarcodeBtn')}
         </button>
         {hasPermission(user, 'manage_products') && (
           <button
             onClick={onOpenAddSku}
             className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white"
           >
-            <Plus className="h-4 w-4" /> Add Product SKU
+            <Plus className="h-4 w-4" /> {t(lang, 'addSkuBtn')}
           </button>
         )}
         {hasPermission(user, 'adjust_stock') && (
@@ -95,7 +98,7 @@ export const InventoryPanel: React.FC<Props> = ({
       </div>
 
       <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
-        <h2 className="font-semibold text-slate-900">Batch &amp; Expiry Ledger (FEFO Ready)</h2>
+        <h2 className="font-semibold text-slate-900">{t(lang, 'inventoryHeader')}</h2>
         {visibleBatches.length === 0 ? (
           <p className="text-xs text-slate-500">
             No matching inventory batches found. Create a Purchase Order and receive a GRN to add tracked stock.

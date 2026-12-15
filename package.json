@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "20.0.0-production-release",
+  "version": "20.0.3-production-release",
   "type": "module",
   "scripts": {
     "dev": "vite",

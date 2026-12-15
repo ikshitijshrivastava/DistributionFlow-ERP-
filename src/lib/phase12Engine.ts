@@ -225,12 +225,13 @@ export function computeProfitAndLoss(
   products: ProductSKU[],
   expenses: OperatingExpense[]
 ): ProfitAndLossSummary {
-  const grossTaxableSales = round2(invoices.reduce((s, i) => s + i.totalTaxableValue, 0));
+  const activeInvoices = invoices.filter((i) => i.status !== 'CANCELLED');
+  const grossTaxableSales = round2(activeInvoices.reduce((s, i) => s + i.totalTaxableValue, 0));
   const salesReturnsTaxable = round2(creditNotes.reduce((s, c) => s + c.taxableAmount, 0));
   const netTaxableSales = round2(Math.max(0, grossTaxableSales - salesReturnsTaxable));
 
   let rawCogs = 0;
-  for (const inv of invoices) {
+  for (const inv of activeInvoices) {
     if (inv.lines.length > 0) {
       for (const l of inv.lines) {
         const sku = products.find((p) => p.id === l.skuId);

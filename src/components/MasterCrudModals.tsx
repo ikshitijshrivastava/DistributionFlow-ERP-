@@ -314,7 +314,7 @@ export const MasterCrudModals: React.FC<Props> = ({
                 <div><label className="text-[10px] text-slate-500">Reorder</label><NumericInput min={1} value={pReorder} onChange={setPReorder} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>
               </div>
               {principals.length > 0 && (
-                <select value={pPrincipal} onChange={(e) => setPPrincipal(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5">
+                <select value={pPrincipal || principals[0]?.id || ''} onChange={(e) => setPPrincipal(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5">
                   {principals.map((pr) => (
                     <option key={pr.id} value={pr.id}>Principal: {pr.name}</option>
                   ))}

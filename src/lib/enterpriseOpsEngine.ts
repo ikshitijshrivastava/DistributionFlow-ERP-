@@ -147,14 +147,15 @@ export function buildGstr1Summary(
   invoices: GSTInvoice[],
   creditNotes: CreditNote[]
 ): Gstr1Summary {
-  const b2bInvoices = invoices.filter((i) => Boolean(i.retailerGstin && isValidGSTIN(i.retailerGstin)));
-  const b2csInvoices = invoices.filter((i) => !i.retailerGstin || !isValidGSTIN(i.retailerGstin));
+  const activeInvoices = invoices.filter((i) => i.status !== 'CANCELLED');
+  const b2bInvoices = activeInvoices.filter((i) => Boolean(i.retailerGstin && isValidGSTIN(i.retailerGstin)));
+  const b2csInvoices = activeInvoices.filter((i) => !i.retailerGstin || !isValidGSTIN(i.retailerGstin));
 
   const b2bTaxableTotal = round2(b2bInvoices.reduce((s, i) => s + i.totalTaxableValue, 0));
   const b2csTaxableTotal = round2(b2csInvoices.reduce((s, i) => s + i.totalTaxableValue, 0));
   const cdnrCreditTotal = round2(creditNotes.reduce((s, c) => s + c.totalCredit, 0));
 
-  const grossTax = invoices.reduce((s, i) => s + i.totalCgst + i.totalSgst + i.totalIgst + i.totalCess, 0);
+  const grossTax = activeInvoices.reduce((s, i) => s + i.totalCgst + i.totalSgst + i.totalIgst + i.totalCess, 0);
   const reversedTax = creditNotes.reduce((s, c) => s + c.cgstAmount + c.sgstAmount + c.igstAmount, 0);
   const totalOutputTax = round2(Math.max(0, grossTax - reversedTax));
 
@@ -170,7 +171,7 @@ export function buildGstr1Summary(
 }
 
 export function buildGstr1B2BCsv(invoices: GSTInvoice[]): string {
-  const b2b = invoices.filter((i) => Boolean(i.retailerGstin && isValidGSTIN(i.retailerGstin)));
+  const b2b = invoices.filter((i) => i.status !== 'CANCELLED' && Boolean(i.retailerGstin && isValidGSTIN(i.retailerGstin)));
   return buildCsvReport(
     [
       'GSTIN/UIN of Recipient',
@@ -233,7 +234,7 @@ export function buildGstr1CDNRCsv(creditNotes: CreditNote[]): string {
 }
 
 export function buildGstr1HsnCsv(invoices: GSTInvoice[]): string {
-  const allLines = invoices.flatMap((i) => i.lines);
+  const allLines = invoices.filter((i) => i.status !== 'CANCELLED').flatMap((i) => i.lines);
   const hsnRows = summarizeHSN(allLines);
   return buildCsvReport(
     ['HSN Code', 'GST Rate (%)', 'Taxable Value', 'CGST', 'SGST', 'IGST', 'Cess', 'Total Tax'],
@@ -256,8 +257,9 @@ export function buildGstr1Json(
   invoices: GSTInvoice[],
   creditNotes: CreditNote[]
 ): Record<string, unknown> {
-  const summary = buildGstr1Summary(invoices, creditNotes);
-  const allLines = invoices.flatMap((i) => i.lines);
+  const activeInvoices = invoices.filter((i) => i.status !== 'CANCELLED');
+  const summary = buildGstr1Summary(activeInvoices, creditNotes);
+  const allLines = activeInvoices.flatMap((i) => i.lines);
   return {
     gstin: company.gstin || 'UNREGISTERED',
     legalName: company.legalName,

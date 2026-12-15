@@ -48,6 +48,7 @@ import { DEMO_DISTRIBUTOR_SNAPSHOTS } from './data/demoData';
 import { formatINR, getIndianFinancialYear } from './lib/indianFormat';
 import { getNearExpiryBatches, getReorderSuggestions } from './lib/fefoEngine';
 import { applyPaymentToInvoices, buildPaymentIdempotencyKey, calculateAgeingBuckets, reversePaymentReceipt } from './lib/orderToCashEngine';
+import { addMoney, reconcileBalanceDue, subMoney, sumMoney, toPaise } from './lib/moneyMath';
 import {
   allocateNextInvoiceNumber,
   createLicenseKeyInFirestore,
@@ -316,8 +317,12 @@ export default function App() {
   const reorderList = getReorderSuggestions(products, batches);
   const ageing = calculateAgeingBuckets(invoices);
   const gstr3b = computeGstr3bSummary(invoices, creditNotes, purchaseInvoices, debitNotes);
-  const totalBilled = invoices.reduce((s, i) => s + i.grandTotal, 0);
-  const totalCollected = payments.reduce((s, p) => s + p.amount, 0);
+  const totalBilled = sumMoney(invoices.filter((i) => i.status !== 'CANCELLED').map((i) => i.grandTotal));
+  const totalCollected = sumMoney(
+    payments
+      .filter((p) => p.reconciliationStatus !== 'PENDING_RECONCILIATION' && p.reconciliationStatus !== 'REVERSED')
+      .map((p) => p.amount)
+  );
   const rawOperationalAlerts = buildOperationalAlerts({
     batches,
     products,
@@ -330,7 +335,7 @@ export default function App() {
   });
 
   const currentMonthPrefix = new Date().toISOString().slice(0, 7);
-  const currentMonthInvoicesCount = invoices.filter((i) => i.invoiceDate.startsWith(currentMonthPrefix)).length;
+  const currentMonthInvoicesCount = invoices.filter((i) => i.status !== 'CANCELLED' && i.invoiceDate.startsWith(currentMonthPrefix)).length;
   const effectivePlans = getEffectivePlans(platformConfig);
   const liveTenantUsage = {
     activeUsers: Math.max(1, teamMembers.filter((m) => m.active).length),
@@ -466,32 +471,65 @@ export default function App() {
   const handleCreateInvoice = (
     newInv: GSTInvoice,
     updatedBatches: InventoryBatch[],
-    retailerId: string
-  ) => {
+    retailerId: string,
+    linkedSalesOrder?: SalesOrder
+  ): boolean => {
     if (!tenantAccess.canCreateInvoice && !isSuperAdmin) {
       setStatusBanner(
         `Monthly GST Invoice quota reached (${liveTenantUsage.monthlyInvoices}/${tenantAccess.limits.maxMonthlyInvoices}). Redeem a License Key under Company & GST to upgrade.`
       );
-      return;
+      return false;
+    }
+    const prevQtyMap = new Map(batches.map((b) => [b.id, b.qtyAvailable]));
+    const changedBatches = updatedBatches.filter(
+      (b) => !prevQtyMap.has(b.id) || prevQtyMap.get(b.id) !== b.qtyAvailable
+    );
+    const nowIso = new Date().toISOString();
+    const saleTs = Date.now();
+    const saleMovements: StockMovement[] = changedBatches.map((b, idx) => ({
+      id: `mov-sale-${saleTs}-${idx}`,
+      skuId: b.skuId,
+      batchId: b.id,
+      warehouseId: b.warehouseId,
+      type: 'SALES_OUT',
+      quantityDelta: b.qtyAvailable - (prevQtyMap.get(b.id) ?? b.qtyAvailable),
+      reason: `Billed via ${newInv.invoiceNumber} (${newInv.retailerName})`,
+      createdBy: user.displayName,
+      createdAt: nowIso
+    }));
+
+    if (linkedSalesOrder) {
+      setSalesOrders((prev) => prev.map((o) => (o.id === linkedSalesOrder.id ? linkedSalesOrder : o)));
     }
     setBatches(updatedBatches);
+    if (saleMovements.length > 0) {
+      setStockMovements((prev) => [...saleMovements, ...prev]);
+    }
     setInvoices((prev) => [newInv, ...prev]);
     const nextRetailers = retailers.map((r) =>
-      r.id === retailerId ? { ...r, outstandingBalance: r.outstandingBalance + newInv.grandTotal } : r
+      r.id === retailerId ? { ...r, outstandingBalance: addMoney(r.outstandingBalance, newInv.grandTotal) } : r
     );
     setRetailers(nextRetailers);
     const updatedRet = nextRetailers.find((r) => r.id === retailerId);
     commitAtomic([
+      ...(linkedSalesOrder
+        ? [{ collectionName: 'sales_orders', docId: linkedSalesOrder.id, record: linkedSalesOrder as unknown as Record<string, unknown> }]
+        : []),
       { collectionName: 'invoices', docId: newInv.id, record: newInv as unknown as Record<string, unknown> },
-      ...updatedBatches.map((b) => ({
+      ...changedBatches.map((b) => ({
         collectionName: 'inventory_batches',
         docId: b.id,
         record: b as unknown as Record<string, unknown>
       })),
-      ...updatedBatches.map((b) => ({
+      ...changedBatches.map((b) => ({
         collectionName: 'stock_availability',
         docId: b.id,
         record: toStockAvailabilityItem(b) as unknown as Record<string, unknown>
+      })),
+      ...saleMovements.map((m) => ({
+        collectionName: 'stock_movements',
+        docId: m.id,
+        record: m as unknown as Record<string, unknown>
       })),
       ...(updatedRet ? [{ collectionName: 'retailers', docId: updatedRet.id, record: updatedRet as unknown as Record<string, unknown> }] : [])
     ]);
@@ -501,21 +539,23 @@ export default function App() {
       newInv.id,
       `Generated ${newInv.invoiceNumber} (${newInv.lines.length} SKU) for ${newInv.retailerName} — ${formatINR(newInv.grandTotal)}`
     );
+    return true;
   };
 
   const handleCreateCreditNote = (note: CreditNote, originalInvoice: GSTInvoice) => {
     setCreditNotes((prev) => [note, ...prev]);
-    const nextBalance = Math.max(0, Number((originalInvoice.balanceDue - note.totalCredit).toFixed(2)));
+    const nextBalance = Math.max(0, subMoney(originalInvoice.balanceDue, note.totalCredit));
+    const nextPaid = reconcileBalanceDue(originalInvoice.grandTotal, nextBalance);
     const updatedInv: GSTInvoice = {
       ...originalInvoice,
       balanceDue: nextBalance,
-      amountPaid: Number((originalInvoice.grandTotal - nextBalance).toFixed(2)),
-      status: nextBalance <= 0 ? 'PAID' : 'PARTIAL'
+      amountPaid: nextPaid,
+      status: toPaise(nextBalance) <= 0 ? 'PAID' : 'PARTIAL'
     };
     setInvoices((prev) => prev.map((i) => (i.id === updatedInv.id ? updatedInv : i)));
     const nextRetailers = retailers.map((r) =>
       r.id === originalInvoice.retailerId
-        ? { ...r, outstandingBalance: Math.max(0, Number((r.outstandingBalance - note.totalCredit).toFixed(2))) }
+        ? { ...r, outstandingBalance: Math.max(0, subMoney(r.outstandingBalance, note.totalCredit)) }
         : r
     );
     setRetailers(nextRetailers);
@@ -553,6 +593,20 @@ export default function App() {
       companySettings.stateCode || sellerBranch.stateCode,
       supplierInvoiceNo
     );
+    const grnIso = new Date().toISOString();
+    const grnTs = Date.now();
+    const grnMovements: StockMovement[] = newBatches.map((b, idx) => ({
+      id: `mov-grn-${grnTs}-${idx}`,
+      skuId: b.skuId,
+      batchId: b.id,
+      warehouseId: b.warehouseId,
+      type: 'PURCHASE_IN',
+      quantityDelta: b.qtyAvailable,
+      reason: `GRN received for ${po.poNumber} (Bill ${newBill.supplierInvoiceNo})`,
+      createdBy: user.displayName,
+      createdAt: grnIso
+    }));
+    setStockMovements((prev) => [...grnMovements, ...prev]);
     setPurchaseInvoices((prev) => [newBill, ...prev]);
     commitAtomic([
       { collectionName: 'purchase_orders', docId: updatedPo.id, record: updatedPo as unknown as Record<string, unknown> },
@@ -566,6 +620,11 @@ export default function App() {
         collectionName: 'stock_availability',
         docId: b.id,
         record: toStockAvailabilityItem(b) as unknown as Record<string, unknown>
+      })),
+      ...grnMovements.map((m) => ({
+        collectionName: 'stock_movements',
+        docId: m.id,
+        record: m as unknown as Record<string, unknown>
       }))
     ]);
     pushAudit(
@@ -649,7 +708,7 @@ export default function App() {
       );
       setInvoices(mergedInvoices);
       const nextRetailers = retailers.map((r) =>
-        r.id === activeRetailerId ? { ...r, outstandingBalance: Math.max(0, Number((r.outstandingBalance - payAmount).toFixed(2))) } : r
+        r.id === activeRetailerId ? { ...r, outstandingBalance: Math.max(0, subMoney(r.outstandingBalance, payAmount)) } : r
       );
       setRetailers(nextRetailers);
       const updatedRet = nextRetailers.find((r) => r.id === activeRetailerId);
@@ -747,7 +806,7 @@ export default function App() {
     commitAtomic([
       { collectionName: 'payments', docId: reconciledReceipt.id, record: reconciledReceipt as unknown as Record<string, unknown> },
       ...updatedInvoices
-        .filter((i) => i.retailerId === pending.retailerId && i.status !== 'CANCELLED')
+        .filter((i) => (reconciledReceipt.allocatedInvoiceIds ?? []).includes(i.id))
         .map((i) => ({
           collectionName: 'invoices',
           docId: i.id,
@@ -773,7 +832,12 @@ export default function App() {
         return updatedBatch;
       })
     );
-    if (updatedBatch) syncDoc('inventory_batches', updatedBatch);
+    if (updatedBatch) {
+      commitAtomic([
+        { collectionName: 'inventory_batches', docId: updatedBatch.id, record: updatedBatch as unknown as Record<string, unknown> },
+        { collectionName: 'stock_availability', docId: updatedBatch.id, record: toStockAvailabilityItem(updatedBatch) as unknown as Record<string, unknown> }
+      ]);
+    }
     pushAudit(delta >= 0 ? 'STOCK_IN' : 'STOCK_ADJUST_OUT', 'inventory_batch', batchId, `${reason} (${delta > 0 ? '+' : ''}${delta} units)`);
   };
 
@@ -827,6 +891,7 @@ export default function App() {
     setBatches(updatedBatches);
     setStockMovements((prev) => [...movements, ...prev]);
     syncMany('inventory_batches', changedBatches);
+    syncMany('stock_availability', changedBatches.map(toStockAvailabilityItem));
     syncMany('stock_movements', movements);
     const outMov = movements[0];
     if (outMov) {
@@ -877,25 +942,37 @@ export default function App() {
     newInv: GSTInvoice,
     updatedBatches: InventoryBatch[],
     retailerId: string
-  ) => {
-    setSalesOrders((prev) => prev.map((o) => (o.id === invoicedOrder.id ? invoicedOrder : o)));
-    syncDoc('sales_orders', invoicedOrder);
-    handleCreateInvoice(newInv, updatedBatches, retailerId);
+  ): boolean => {
+    // Quota check + single atomic batch (sales_orders + invoices + changedBatches + stock_availability + movements + retailer)
+    return handleCreateInvoice(newInv, updatedBatches, retailerId, invoicedOrder);
   };
 
   const handleCreateDebitNote = (dn: DebitNote, updatedBill: PurchaseInvoice) => {
     setDebitNotes((prev) => [dn, ...prev]);
     setPurchaseInvoices((prev) => prev.map((b) => (b.id === updatedBill.id ? updatedBill : b)));
-    syncDoc('debit_notes', dn);
-    syncDoc('purchase_invoices', updatedBill);
+    commitAtomic([
+      { collectionName: 'debit_notes', docId: dn.id, record: dn as unknown as Record<string, unknown> },
+      { collectionName: 'purchase_invoices', docId: updatedBill.id, record: updatedBill as unknown as Record<string, unknown> }
+    ]);
     pushAudit('GST_DEBIT_NOTE_ISSUED', 'debit_note', dn.id, `Issued ${dn.debitNoteNumber} (${formatINR(dn.totalDebit)}, ${dn.reason}) to ${dn.principalName}`);
   };
 
   const handleRecordSupplierPayment = (payment: SupplierPayment, updatedBills: PurchaseInvoice[]) => {
+    const prevBillMap = new Map(purchaseInvoices.map((b) => [b.id, b]));
+    const changedBills = updatedBills.filter((b) => {
+      const prev = prevBillMap.get(b.id);
+      return !prev || prev.amountPaid !== b.amountPaid || prev.balanceDue !== b.balanceDue || prev.status !== b.status;
+    });
     setSupplierPayments((prev) => [payment, ...prev]);
     setPurchaseInvoices(updatedBills);
-    syncDoc('supplier_payments', payment);
-    syncMany('purchase_invoices', updatedBills.filter((b) => b.principalId === payment.principalId));
+    commitAtomic([
+      { collectionName: 'supplier_payments', docId: payment.id, record: payment as unknown as Record<string, unknown> },
+      ...changedBills.map((b) => ({
+        collectionName: 'purchase_invoices',
+        docId: b.id,
+        record: b as unknown as Record<string, unknown>
+      }))
+    ]);
     pushAudit('SUPPLIER_PAYMENT_RECORDED', 'supplier_payment', payment.id, `Paid ${formatINR(payment.amount)} to ${payment.principalName} via ${payment.mode} (${payment.referenceNo})`);
   };
 
@@ -929,7 +1006,7 @@ export default function App() {
     }
     const nextRetailers = retailers.map((r) =>
       r.id === inv.retailerId
-        ? { ...r, outstandingBalance: Math.max(0, Number((r.outstandingBalance - inv.grandTotal).toFixed(2))) }
+        ? { ...r, outstandingBalance: Math.max(0, subMoney(r.outstandingBalance, inv.grandTotal)) }
         : r
     );
     setRetailers(nextRetailers);
@@ -940,6 +1017,11 @@ export default function App() {
         collectionName: 'inventory_batches',
         docId: b.id,
         record: b as unknown as Record<string, unknown>
+      })),
+      ...restock.changedBatches.map((b) => ({
+        collectionName: 'stock_availability',
+        docId: b.id,
+        record: toStockAvailabilityItem(b) as unknown as Record<string, unknown>
       })),
       ...restock.movements.map((m) => ({
         collectionName: 'stock_movements',
@@ -1016,6 +1098,11 @@ export default function App() {
           docId: b.id,
           record: b as unknown as Record<string, unknown>
         })),
+        ...changedBatches.map((b) => ({
+          collectionName: 'stock_availability',
+          docId: b.id,
+          record: toStockAvailabilityItem(b) as unknown as Record<string, unknown>
+        })),
         ...movements.map((m) => ({
           collectionName: 'stock_movements',
           docId: m.id,
@@ -1085,6 +1172,7 @@ export default function App() {
     setBatches(updatedBatches);
     setStockMovements((prev) => [...movements, ...prev]);
     syncMany('inventory_batches', changedBatches);
+    syncMany('stock_availability', changedBatches.map(toStockAvailabilityItem));
     syncMany('stock_movements', movements);
     pushAudit(
       'PHYSICAL_STOCK_AUDIT',
@@ -1127,7 +1215,7 @@ export default function App() {
   const handleSaveCompanySettings = (next: CompanySettings) => {
     setCompanySettings(next);
     syncDoc('settings', next);
-    pushAudit('COMPANY_SETTINGS_UPDATED', 'settings', 'company', `Updated Company Profile (${next.legalName}, State ${next.stateCode})`);
+    pushAudit('COMPANY_SETTINGS_UPDATED', 'company_settings', 'company', `Updated Company Profile (${next.legalName}, State ${next.stateCode})`);
   };
 
   const handleUpdateTeamMember = async (member: UserProfile) => {
@@ -1335,7 +1423,7 @@ export default function App() {
         setSyncError(`Failed to save invite code to cloud: ${res.error || 'Permission denied'}`);
       }
     }
-    pushAudit('STAFF_INVITE_CREATED', 'tenant_invite', invite.code, `Generated invite ${invite.code} for role ${invite.role}`);
+    pushAudit('STAFF_INVITE_CREATED', 'invite', invite.code, `Generated invite ${invite.code} for role ${invite.role}`);
   };
 
   const handleRevokeInvite = async (code: string) => {
@@ -1346,7 +1434,7 @@ export default function App() {
         setSyncError(`Failed to revoke invite code: ${res.error || 'Permission denied'}`);
       }
     }
-    pushAudit('STAFF_INVITE_REVOKED', 'tenant_invite', code, `Revoked staff invite ${code}`);
+    pushAudit('STAFF_INVITE_REVOKED', 'invite', code, `Revoked staff invite ${code}`);
     setStatusBanner(`Invite code ${code} revoked.`);
   };
 
@@ -1838,6 +1926,7 @@ export default function App() {
           {activeTab === 'billing' && (
             <GstBillingPanel
               user={user}
+              lang={lang}
               companySettings={companySettings}
               sellerBranch={sellerBranch}
               retailers={retailers}
@@ -2054,6 +2143,7 @@ export default function App() {
           {activeTab === 'ledger' && (
             <PartyLedgerPanel
               user={user}
+              lang={lang}
               companySettings={companySettings}
               retailers={retailers}
               invoices={invoices}
@@ -2088,6 +2178,7 @@ export default function App() {
           {activeTab === 'inventory' && (
             <InventoryPanel
               user={user}
+              lang={lang}
               branches={branches}
               products={products}
               batches={batches}
@@ -2103,6 +2194,7 @@ export default function App() {
           {activeTab === 'masters' && (
             <MastersPanel
               user={user}
+              lang={lang}
               branches={branches}
               retailers={retailers}
               principals={principals}

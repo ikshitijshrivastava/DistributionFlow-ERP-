@@ -41,7 +41,7 @@ interface Props {
 
 export const SfaDeliveryPanel: React.FC<Props> = ({
   mode, user, retailers, products, visits, setVisits,
-  targets, onSaveTarget, teamMembers = [], invoices = [], deliveries, setDeliveries, onSyncVisit, onSyncDelivery, onAudit, onNotify
+  targets, onSaveTarget, teamMembers = [], invoices = [], deliveries, setDeliveries, onSyncVisit, onSyncDelivery, onDeliveryCashCollected, onAudit, onNotify
 }) => {
   const [attendanceMarked, setAttendanceMarked] = useState(false);
   const [gpsConsent, setGpsConsent] = useState(true);

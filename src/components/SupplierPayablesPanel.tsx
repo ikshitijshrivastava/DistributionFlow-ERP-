@@ -16,6 +16,7 @@ import {
   computeGstr3bSummary
 } from '../lib/phase11Engine';
 import { formatINR } from '../lib/indianFormat';
+import { reconcileBalanceDue, subMoney, toPaise } from '../lib/moneyMath';
 import { hasPermission } from '../lib/rbac';
 import { NumericInput } from './NumericInput';
 
@@ -79,12 +80,13 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
 
   const handleConfirmDebitNote = () => {
     if (!dnTargetBill || !dnPreview || dnPreview.totalDebit <= 0) return;
-    const nextDue = Math.max(0, Number((dnTargetBill.balanceDue - dnPreview.totalDebit).toFixed(2)));
+    const nextDue = Math.max(0, subMoney(dnTargetBill.balanceDue, dnPreview.totalDebit));
+    const nextPaid = reconcileBalanceDue(dnTargetBill.grandTotal, nextDue);
     const updatedBill: PurchaseInvoice = {
       ...dnTargetBill,
       balanceDue: nextDue,
-      amountPaid: Number((dnTargetBill.grandTotal - nextDue).toFixed(2)),
-      status: nextDue <= 0 ? 'PAID' : 'PARTIAL'
+      amountPaid: nextPaid,
+      status: toPaise(nextDue) <= 0 ? 'PAID' : 'PARTIAL'
     };
     onCreateDebitNote(dnPreview, updatedBill);
     setDnTargetBill(null);
@@ -94,6 +96,18 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
   const handlePaySupplier = () => {
     const activePrincipalId = payPrincipalId || principals[0]?.id;
     if (!activePrincipalId || payAmount <= 0) return;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const dup = supplierPayments.find(
+      (p) =>
+        p.principalId === activePrincipalId &&
+        p.amount === payAmount &&
+        p.referenceNo.trim().toUpperCase() === payRef.trim().toUpperCase() &&
+        p.date === todayIso
+    );
+    if (dup) {
+      onNotify(`Duplicate supplier payout blocked: ${dup.voucherNumber} already recorded today with ref ${payRef}.`);
+      return;
+    }
     const principal = principals.find((p) => p.id === activePrincipalId);
     const { updatedBills } = applySupplierPaymentToBills(purchaseInvoices, activePrincipalId, payAmount);
     const payment: SupplierPayment = {

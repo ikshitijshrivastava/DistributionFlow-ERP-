@@ -357,7 +357,7 @@ export function buildRetailerLedger(
   const txns: RawTxn[] = [];
 
   for (const inv of invoices) {
-    if (inv.retailerId !== retailer.id) continue;
+    if (inv.retailerId !== retailer.id || inv.status === 'CANCELLED') continue;
     txns.push({
       id: `led-inv-${inv.id}`,
       date: inv.invoiceDate,

@@ -8,12 +8,14 @@ import {
   UserProfile
 } from '../types/domain';
 import { hasPermission } from '../lib/rbac';
+import { t } from '../lib/i18n';
 import { filterRetailersForUser } from '../lib/phase16Engine';
 import { formatINR, normalizeIndianPhoneForLinks } from '../lib/indianFormat';
 import { BulkImportKind } from './BulkImportModal';
 
 interface Props {
   user: UserProfile;
+  lang?: import('../types/domain').AppLanguage;
   branches: BranchWarehouse[];
   retailers: Retailer[];
   principals: PrincipalCompany[];
@@ -31,6 +33,7 @@ interface Props {
 
 export const MastersPanel: React.FC<Props> = ({
   user,
+  lang = 'en',
   branches,
   retailers,
   principals,
@@ -87,7 +90,7 @@ export const MastersPanel: React.FC<Props> = ({
         {canViewBranches && (
           <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="font-semibold text-slate-900">Branches &amp; Warehouses ({branches.length})</h2>
+              <h2 className="font-semibold text-slate-900">{t(lang, 'mastersBranches')} ({branches.length})</h2>
               {hasPermission(user, 'manage_branches') && (
                 <button
                   onClick={onAddBranch}
@@ -169,7 +172,7 @@ export const MastersPanel: React.FC<Props> = ({
       {canViewPrincipals && (
         <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-slate-900">Principal Companies &amp; Suppliers ({principals.length})</h2>
+            <h2 className="font-semibold text-slate-900">{t(lang, 'mastersPrincipals')} ({principals.length})</h2>
             {hasPermission(user, 'manage_principals') && (
               <button
                 onClick={onAddPrincipal}
@@ -206,7 +209,7 @@ export const MastersPanel: React.FC<Props> = ({
       {/* Product SKU Master */}
       <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold text-slate-900">Product SKU Catalog ({products.length})</h2>
+          <h2 className="font-semibold text-slate-900">{t(lang, 'mastersProducts')} ({products.length})</h2>
           {hasPermission(user, 'manage_products') && (
             <button
               onClick={onAddProduct}

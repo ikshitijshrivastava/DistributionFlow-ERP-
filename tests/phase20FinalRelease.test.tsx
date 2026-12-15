@@ -21,7 +21,10 @@ import {
 } from '../src/lib/orderToCashEngine';
 import { toProductCatalogItem, toStockAvailabilityItem } from '../src/lib/phase16Engine';
 import { buildDoubleEntryLedger, computeTrialBalance } from '../src/lib/accountingEngine';
-import { buildCashbookLedger } from '../src/lib/phase12Engine';
+import { buildCashbookLedger, computeProfitAndLoss } from '../src/lib/phase12Engine';
+import { computeGstr3bSummary } from '../src/lib/phase11Engine';
+import { buildGstr1B2BCsv, buildGstr1Summary } from '../src/lib/enterpriseOpsEngine';
+import { generateTallyReceiptXml, generateTallySalesVoucherXml } from '../src/lib/erpIntegrationEngine';
 import { buildRetailerLedger } from '../src/lib/bulkOpsEngine';
 import { t } from '../src/lib/i18n';
 import { CollectionsPanel, ProcurementPanel } from '../src/components/ProcurementCollectionsPanels';
@@ -203,5 +206,61 @@ describe('Phase 20: Integer-Paise Math, Payment Reversal, Non-Cost Catalog, 100%
     expect(rulesText).toContain('match /product_catalog/{skuId}');
     expect(rulesText).toContain("!('purchasePrice' in request.resource.data)");
     expect(rulesText).not.toContain("resource.data.assignedUid == ''");
+  });
+
+  it('excludes CANCELLED invoices across GSTR-1, GSTR-3B, P&L, Party Ledger & Tally XML, includes Output GST Cess, and excludes PENDING/REVERSED receipts from Tally', () => {
+    const activeInv = {
+      ...DEMO_INVOICES[0],
+      id: 'inv-act',
+      invoiceNumber: 'INV/ACT/001',
+      totalCess: 50,
+      grandTotal: 14850,
+      balanceDue: 14850
+    };
+    const cancelledInv = {
+      ...DEMO_INVOICES[0],
+      id: 'inv-can',
+      invoiceNumber: 'INV/CAN/002',
+      status: 'CANCELLED' as const,
+      balanceDue: 0
+    };
+
+    // GSTR-3B must ignore CANCELLED invoice
+    const g3b = computeGstr3bSummary([activeInv, cancelledInv], [], [], []);
+    expect(g3b.grossOutputCgst).toBe(activeInv.totalCgst);
+    expect(g3b.grossOutputCess).toBe(50);
+
+    // P&L must ignore CANCELLED invoice
+    const pnl = computeProfitAndLoss([activeInv, cancelledInv], [], DEMO_PRODUCTS, []);
+    expect(pnl.grossTaxableSales).toBe(activeInv.totalTaxableValue);
+
+    // GSTR-1 Summary & B2B CSV must ignore CANCELLED invoice
+    const g1 = buildGstr1Summary([activeInv, cancelledInv], []);
+    expect(g1.b2bInvoices.map((i) => i.invoiceNumber)).toEqual(['INV/ACT/001']);
+    const b2bCsv = buildGstr1B2BCsv([activeInv, cancelledInv]);
+    expect(b2bCsv).toContain('INV/ACT/001');
+    expect(b2bCsv).not.toContain('INV/CAN/002');
+
+    // Party Ledger must ignore CANCELLED invoice
+    const ledger = buildRetailerLedger(DEMO_RETAILERS[0], [activeInv, cancelledInv], [], []);
+    expect(ledger.entries).toHaveLength(1);
+    expect(ledger.closingBalance).toBe(14850);
+
+    // Tally Sales XML excludes CANCELLED and includes Output GST Cess
+    const salesXml = generateTallySalesVoucherXml([activeInv, cancelledInv], 'Sharma Distributors');
+    expect(salesXml).toContain('INV/ACT/001');
+    expect(salesXml).not.toContain('INV/CAN/002');
+    expect(salesXml).toContain('Output GST Cess');
+
+    // Tally Receipt XML excludes PENDING_RECONCILIATION & REVERSED receipts
+    const rcpts: PaymentReceipt[] = [
+      { id: 'r1', receiptNumber: 'RCPT/OK', retailerId: 'ret-01', amount: 1000, mode: 'UPI', referenceNo: 'U1', date: '2026-12-15', collectedBy: 'Acc', reconciliationStatus: 'RECONCILED' },
+      { id: 'r2', receiptNumber: 'RCPT/PEND', retailerId: 'ret-01', amount: 2000, mode: 'CASH', referenceNo: 'C1', date: '2026-12-15', collectedBy: 'Rep', reconciliationStatus: 'PENDING_RECONCILIATION' },
+      { id: 'r3', receiptNumber: 'RCPT/REV', retailerId: 'ret-01', amount: 3000, mode: 'UPI', referenceNo: 'U2', date: '2026-12-15', collectedBy: 'Acc', reconciliationStatus: 'REVERSED' }
+    ];
+    const rcptXml = generateTallyReceiptXml(rcpts, DEMO_RETAILERS, 'Sharma Distributors');
+    expect(rcptXml).toContain('RCPT/OK');
+    expect(rcptXml).not.toContain('RCPT/PEND');
+    expect(rcptXml).not.toContain('RCPT/REV');
   });
 });

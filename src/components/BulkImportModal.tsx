@@ -149,7 +149,7 @@ export const BulkImportModal: React.FC<Props> = ({
           <div>
             <label className="mb-1 block font-medium text-slate-600">Default Principal / Supplier</label>
             <select
-              value={targetPrincipalId}
+              value={targetPrincipalId || principals[0]?.id || ''}
               onChange={(e) => setTargetPrincipalId(e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-3 py-2"
             >
@@ -164,7 +164,7 @@ export const BulkImportModal: React.FC<Props> = ({
           <div>
             <label className="mb-1 block font-medium text-slate-600">Target Warehouse for Opening Stock</label>
             <select
-              value={targetWarehouseId}
+              value={targetWarehouseId || branches[0]?.id || ''}
               onChange={(e) => setTargetWarehouseId(e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-3 py-2"
             >

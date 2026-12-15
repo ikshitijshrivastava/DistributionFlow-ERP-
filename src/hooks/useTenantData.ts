@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AuditLog,
   BankReconciliationRecord,
@@ -154,6 +154,7 @@ export function useTenantData(
   const [syncError, setSyncError] = useState<string | null>(null);
   const [pendingSyncs, setPendingSyncs] = useState<PendingSyncItem[]>([]);
   const [recordLimit, setRecordLimit] = useState<number>(250);
+  const isRetryingRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -548,9 +549,11 @@ export function useTenantData(
   };
 
   const retryPendingSyncs = async (): Promise<number> => {
-    if (!liveCloud || pendingSyncs.length === 0) return 0;
+    if (!liveCloud || pendingSyncs.length === 0 || isRetryingRef.current) return 0;
+    isRetryingRef.current = true;
     const remaining: PendingSyncItem[] = [];
     let succeeded = 0;
+    try {
 
     for (const item of pendingSyncs) {
       const res =
@@ -574,6 +577,9 @@ export function useTenantData(
       setSyncStatus('CLOUD_LIVE');
     }
     return succeeded;
+    } finally {
+      isRetryingRef.current = false;
+    }
   };
 
   useEffect(() => {
@@ -582,6 +588,27 @@ export function useTenantData(
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOnline, liveCloud]);
+
+  // Automatic 1-time Phase 19 -> Phase 20 non-cost catalog/stock projection backfill for existing workspaces
+  useEffect(() => {
+    if (!liveCloud || !user || typeof window === 'undefined' || !window.localStorage) return;
+    const canBackfill =
+      isSuperAdmin ||
+      user.role === 'distributor_owner' ||
+      user.role === 'accountant' ||
+      user.role === 'warehouse_manager' ||
+      user.role === 'sales_manager';
+    if (!canBackfill || (products.length === 0 && batches.length === 0)) return;
+    const flagKey = `distflow_v20_proj_backfill_${tenantId}`;
+    if (window.localStorage.getItem(flagKey) === '1') return;
+    window.localStorage.setItem(flagKey, '1');
+    if (products.length > 0) {
+      void upsertFirestoreBatch(tenantId, 'product_catalog', products.map(toProductCatalogItem));
+    }
+    if (batches.length > 0) {
+      void upsertFirestoreBatch(tenantId, 'stock_availability', batches.map(toStockAvailabilityItem));
+    }
+  }, [liveCloud, user, isSuperAdmin, tenantId, products, batches]);
 
   const loadSampleStarterData = async () => {
     setBranches(DEMO_BRANCHES);
@@ -648,7 +675,25 @@ export function useTenantData(
     applyCol<PrincipalClaim>('claims', 'principal_claims', setClaims);
     applyCol<Retailer>('retailers', 'retailers', setRetailers);
     applyCol<ProductSKU>('products', 'products', setProducts);
+    if (liveCloud && Array.isArray(data.products) && data.products.length > 0) {
+      writes.push(
+        upsertFirestoreBatch(
+          tenantId,
+          'product_catalog',
+          (data.products as ProductSKU[]).map(toProductCatalogItem)
+        )
+      );
+    }
     applyCol<InventoryBatch>('batches', 'inventory_batches', setBatches);
+    if (liveCloud && Array.isArray(data.batches) && data.batches.length > 0) {
+      writes.push(
+        upsertFirestoreBatch(
+          tenantId,
+          'stock_availability',
+          (data.batches as InventoryBatch[]).map(toStockAvailabilityItem)
+        )
+      );
+    }
     applyCol<TradeScheme>('schemes', 'schemes', setSchemes);
     applyCol<StockMovement>('stockMovements', 'stock_movements', setStockMovements);
     applyCol<StockAdjustmentRequest>('stockAdjustments', 'stock_adjustments', setStockAdjustments);
@@ -656,7 +701,16 @@ export function useTenantData(
     applyCol<SalesOrder>('salesOrders', 'sales_orders', setSalesOrders);
     applyCol<GSTInvoice>('invoices', 'invoices', setInvoices);
     applyCol<CreditNote>('creditNotes', 'credit_notes', setCreditNotes);
-    applyCol<PaymentReceipt>('payments', 'payments', setPayments);
+    if (Array.isArray(data.payments)) {
+      const normalizedPayments = (data.payments as PaymentReceipt[]).map((p) => ({
+        ...p,
+        collectedByUid: p.collectedByUid || user?.uid || 'restored-owner'
+      }));
+      setPayments(normalizedPayments);
+      if (liveCloud && normalizedPayments.length > 0) {
+        writes.push(upsertFirestoreBatch(tenantId, 'payments', normalizedPayments));
+      }
+    }
     applyCol<PurchaseInvoice>('purchaseInvoices', 'purchase_invoices', setPurchaseInvoices);
     applyCol<DebitNote>('debitNotes', 'debit_notes', setDebitNotes);
     applyCol<SupplierPayment>('supplierPayments', 'supplier_payments', setSupplierPayments);
@@ -665,8 +719,20 @@ export function useTenantData(
     applyCol<BankReconciliationRecord>('bankReconciliations', 'bank_reconciliations', setBankReconciliations);
     applyCol<SalesTarget>('targets', 'targets', setTargets);
     applyCol<FieldVisit>('visits', 'visits', setVisits);
-    applyCol<DeliveryAssignment>('deliveries', 'deliveries', setDeliveries);
-    applyCol<AuditLog>('auditLogs', 'audit_logs', setAuditLogs);
+    if (Array.isArray(data.deliveries)) {
+      const normalizedDeliveries = (data.deliveries as DeliveryAssignment[]).map((d) => ({
+        ...d,
+        assignedUid: d.assignedUid || user?.uid || 'restored-delivery'
+      }));
+      setDeliveries(normalizedDeliveries);
+      if (liveCloud && normalizedDeliveries.length > 0) {
+        writes.push(upsertFirestoreBatch(tenantId, 'deliveries', normalizedDeliveries));
+      }
+    }
+    // Preserve immutable cloud audit trail (update local view in Demo Mode only; live restore logs a fresh server-stamped TENANT_BACKUP_RESTORED event)
+    if (!liveCloud && Array.isArray(data.auditLogs)) {
+      setAuditLogs(data.auditLogs as AuditLog[]);
+    }
 
     if (writes.length > 0) {
       await Promise.all(writes);

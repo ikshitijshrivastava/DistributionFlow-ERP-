@@ -499,7 +499,7 @@ export const AccountingPanel: React.FC<Props> = ({
                           voucherNumber: entry.voucherNumber,
                           date: entry.date,
                           cleared: !entry.cleared,
-                          bankStatementDate: !entry.cleared ? new Date().toISOString().slice(0, 10) : undefined,
+                          bankStatementDate: !entry.cleared ? new Date().toISOString().slice(0, 10) : '',
                           reconciledBy: user.displayName,
                           updatedAt: new Date().toISOString()
                         })

@@ -18,6 +18,7 @@ import { calculateGstCreditNote } from '../lib/teamCompanyEngine';
 import { buildUpiPaymentLink, buildWhatsAppInvoiceUrl } from '../lib/enterpriseOpsEngine';
 import { amountToIndianWords, formatINR, INDIAN_STATE_CODES } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
+import { t } from '../lib/i18n';
 import { NumericInput } from './NumericInput';
 
 interface CartRow {
@@ -29,6 +30,7 @@ interface CartRow {
 
 interface Props {
   user: UserProfile;
+  lang?: import('../types/domain').AppLanguage;
   companySettings: CompanySettings;
   sellerBranch: BranchWarehouse;
   retailers: Retailer[];
@@ -51,6 +53,7 @@ interface Props {
 
 export const GstBillingPanel: React.FC<Props> = ({
   user,
+  lang = 'en',
   companySettings,
   sellerBranch,
   retailers,
@@ -256,7 +259,7 @@ export const GstBillingPanel: React.FC<Props> = ({
         <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4 lg:col-span-3">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-semibold text-slate-900">
-              <FileText className="h-4 w-4 text-indigo-600" /> Multi-Line GST Tax Invoice Builder
+              <FileText className="h-4 w-4 text-indigo-600" /> {t(lang, 'billingHeader')}
             </h2>
             <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
               {cart.length} SKU(s) in Cart
@@ -403,7 +406,7 @@ export const GstBillingPanel: React.FC<Props> = ({
                   onClick={() => void handleGenerateInvoice()}
                   className="w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                 >
-                  {isGenerating ? 'Allocating Invoice # & FEFO Stock...' : 'Generate GST Invoice & Deduct FEFO Stock'}
+                  {isGenerating ? 'Allocating Invoice # & FEFO Stock...' : t(lang, 'generateInvoiceBtn')}
                 </button>
               ) : (
                 <p className="text-xs text-rose-600">Current role ({user.role}) cannot finalize GST invoices.</p>

@@ -110,7 +110,20 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     syncNowBtn: 'Sync Now',
     logoutAnywayBtn: 'Sign Out Anyway (Keep Queued)',
     cancelBtn: 'Cancel',
-    auditHonestyBanner: 'Audit events are stamped with Firestore Server Time and verified caller identity. Because Spark Free Tier runs without paid Cloud Functions, entries are labeled Client-Verified Session (append-only; edits & deletes blocked at database layer).'
+    auditHonestyBanner: 'Audit events are stamped with Firestore Server Time and verified caller identity. Because Spark Free Tier runs without paid Cloud Functions, entries are labeled Client-Verified Session (append-only; edits & deletes blocked at database layer).',
+    billingHeader: 'Create GST Tax Invoice',
+    generateInvoiceBtn: 'Generate GST Invoice',
+    ordersHeader: 'B2B Sales Orders & Approvals',
+    inventoryHeader: 'Batch & Expiry Ledger (FEFO Ready)',
+    scanBarcodeBtn: 'Scan Barcode',
+    addSkuBtn: 'Add Product SKU',
+    mastersBranches: 'Branches & Warehouses',
+    mastersRetailers: 'Retailers & Credit',
+    mastersPrincipals: 'Principal Companies & Suppliers',
+    mastersProducts: 'Product SKU Catalog',
+    ledgerHeader: 'Retailer Party Ledger & Statement of Account',
+    printPdfBtn: 'Print / PDF',
+    exportCsvBtn: 'Export CSV'
   },
   hi: {
     dashboard: 'डैशबोर्ड',
@@ -197,7 +210,20 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     syncNowBtn: 'अभी सिंक करें',
     logoutAnywayBtn: 'फिर भी लॉग आउट करें',
     cancelBtn: 'रद्द करें',
-    auditHonestyBanner: 'ऑडिट लॉग Firestore सर्वर समय और सत्यापित यूज़र पहचान के साथ सेव होते हैं (केवल जोड़ने योग्य; बदलाव या डिलीट डेटाबेस स्तर पर बंद है)।'
+    auditHonestyBanner: 'ऑडिट लॉग Firestore सर्वर समय और सत्यापित यूज़र पहचान के साथ सेव होते हैं (केवल जोड़ने योग्य; बदलाव या डिलीट डेटाबेस स्तर पर बंद है)।',
+    billingHeader: 'नया GST टैक्स इनवॉइस बनाएं',
+    generateInvoiceBtn: 'GST बिल जनरेट करें',
+    ordersHeader: 'B2B सेल्स ऑर्डर और स्वीकृति',
+    inventoryHeader: 'बैच और एक्सपायरी स्टॉक (FEFO)',
+    scanBarcodeBtn: 'बारकोड स्कैन करें',
+    addSkuBtn: 'नया प्रोडक्ट (SKU) जोड़ें',
+    mastersBranches: 'ब्रांच और गोदाम',
+    mastersRetailers: 'दुकानदार और उधार सीमा',
+    mastersPrincipals: 'प्रिंसिपल कंपनियां व सप्लायर',
+    mastersProducts: 'प्रोडक्ट कैटलॉग (SKU)',
+    ledgerHeader: 'पार्टी लेजर और खाता विवरण',
+    printPdfBtn: 'प्रिंट / PDF',
+    exportCsvBtn: 'CSV एक्सपोर्ट'
   },
   kn: {
     dashboard: 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
@@ -284,7 +310,20 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     syncNowBtn: 'ಈಗಲೇ ಸಿಂಕ್ ಮಾಡಿ',
     logoutAnywayBtn: 'ಹಾಗೆಯೇ ಸೈನ್ ಔಟ್ ಮಾಡಿ',
     cancelBtn: 'ರದ್ದುಮಾಡಿ',
-    auditHonestyBanner: 'ಆಡಿಟ್ ದಾಖಲೆಗಳು Firestore ಸರ್ವರ್ ಸಮಯ ಮತ್ತು ದೃಢೀಕರಿಸಿದ ಬಳಕೆದಾರರ ಗುರುತಿನೊಂದಿಗೆ ಉಳಿಸಲ್ಪಡುತ್ತವೆ (ಬದಲಾವಣೆ ಅಥವಾ ಅಳಿಸುವಿಕೆ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ).'
+    auditHonestyBanner: 'ಆಡಿಟ್ ದಾಖಲೆಗಳು Firestore ಸರ್ವರ್ ಸಮಯ ಮತ್ತು ದೃಢೀಕರಿಸಿದ ಬಳಕೆದಾರರ ಗುರುತಿನೊಂದಿಗೆ ಉಳಿಸಲ್ಪಡುತ್ತವೆ (ಬದಲಾವಣೆ ಅಥವಾ ಅಳಿಸುವಿಕೆ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ).',
+    billingHeader: 'ಹೊಸ GST ತೆರಿಗೆ ಬಿಲ್ ರಚಿಸಿ',
+    generateInvoiceBtn: 'GST ಬಿಲ್ ರಚಿಸಿ',
+    ordersHeader: 'B2B ಮಾರಾಟ ಆರ್ಡರ್ ಮತ್ತು ಅನುಮೋದನೆ',
+    inventoryHeader: 'ಬ್ಯಾಚ್ ಮತ್ತು ಅವಧಿ ಸ್ಟಾಕ್ (FEFO)',
+    scanBarcodeBtn: 'ಬಾರ್‌ಕೋಡ್ ಸ್ಕ್ಯಾನ್',
+    addSkuBtn: 'ಹೊಸ ಉತ್ಪನ್ನ (SKU) ಸೇರಿಸಿ',
+    mastersBranches: 'ಶಾಖೆಗಳು ಮತ್ತು ಗೋದಾಮುಗಳು',
+    mastersRetailers: 'ಅಂಗಡಿಗಳು ಮತ್ತು ಸಾಲ ಮಿತಿ',
+    mastersPrincipals: 'ಪ್ರಿನ್ಸಿಪಲ್ ಕಂಪನಿಗಳು',
+    mastersProducts: 'ಉತ್ಪನ್ನಗಳ ಪಟ್ಟಿ (SKU)',
+    ledgerHeader: 'ಪಾರ್ಟಿ ಲೆಡ್ಜರ್ ಮತ್ತು ಖಾತೆ ವಿವರ',
+    printPdfBtn: 'ಪ್ರಿಂಟ್ / PDF',
+    exportCsvBtn: 'CSV ಎಕ್ಸ್‌ಪೋರ್ಟ್'
   },
   ta: {
     dashboard: 'டாஷ்போர்டு',
@@ -371,7 +410,20 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     syncNowBtn: 'இப்போது ஒத்திசை',
     logoutAnywayBtn: 'இருப்பினும் வெளியேறு',
     cancelBtn: 'ரத்து செய்',
-    auditHonestyBanner: 'தணிக்கை பதிவுகள் Firestore சர்வர் நேரம் மற்றும் சரிபார்க்கப்பட்ட பயனர் அடையாளத்துடன் சேமிக்கப்படுகின்றன (மாற்றம் மற்றும் நீக்கம் தடுக்கப்பட்டுள்ளது).'
+    auditHonestyBanner: 'தணிக்கை பதிவுகள் Firestore சர்வர் நேரம் மற்றும் சரிபார்க்கப்பட்ட பயனர் அடையாளத்துடன் சேமிக்கப்படுகின்றன (மாற்றம் மற்றும் நீக்கம் தடுக்கப்பட்டுள்ளது).',
+    billingHeader: 'புதிய GST வரி பில் உருவாக்கு',
+    generateInvoiceBtn: 'GST பில் உருவாக்கு',
+    ordersHeader: 'B2B விற்பனை ஆர்டர்கள் & ஒப்புதல்',
+    inventoryHeader: 'பேட்ச் & காலாவதி இருப்பு (FEFO)',
+    scanBarcodeBtn: 'பார்கோடு ஸ்கேன்',
+    addSkuBtn: 'புதிய பொருள் (SKU) சேர்',
+    mastersBranches: 'கிளைகள் & கிடங்குகள்',
+    mastersRetailers: 'கடைகள் & கடன் வரம்பு',
+    mastersPrincipals: 'பிரின்சிபல் நிறுவனங்கள்',
+    mastersProducts: 'பொருள் பட்டியல் (SKU)',
+    ledgerHeader: 'பார்ட்டி லெட்ஜர் & கணக்கு அறிக்கை',
+    printPdfBtn: 'அச்சிடு / PDF',
+    exportCsvBtn: 'CSV ஏற்றுமதி'
   }
 };
 

@@ -736,12 +736,17 @@ export async function commitAtomicTenantBatch(
 ): Promise<{ ok: boolean; error?: string }> {
   if (!isFirebaseConfigured || !db || operations.length === 0) return { ok: true };
   try {
-    const batch = writeBatch(db);
-    for (const op of operations) {
-      const ref = doc(db, 'tenants', tenantId, op.collectionName, op.docId);
-      batch.set(ref, stripUndefined(op.record), { merge: true });
+    // Respect Firestore's hard 500-operation per-batch limit via safe 400-op chunks
+    const CHUNK_SIZE = 400;
+    for (let i = 0; i < operations.length; i += CHUNK_SIZE) {
+      const chunk = operations.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const op of chunk) {
+        const ref = doc(db, 'tenants', tenantId, op.collectionName, op.docId);
+        batch.set(ref, stripUndefined(op.record), { merge: true });
+      }
+      await batch.commit();
     }
-    await batch.commit();
     return { ok: true };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : 'Atomic Firestore batch commit failed.' };

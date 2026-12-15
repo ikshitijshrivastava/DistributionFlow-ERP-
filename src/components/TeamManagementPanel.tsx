@@ -147,7 +147,7 @@ export const TeamManagementPanel: React.FC<Props> = ({
           <div>
             <label className="mb-1 block font-medium text-slate-600">Assigned Branch / Warehouse</label>
             <select
-              value={branchId}
+              value={branchId || branches[0]?.id || ''}
               onChange={(e) => setBranchId(e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-3 py-2.5"
             >

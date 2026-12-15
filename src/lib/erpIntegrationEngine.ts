@@ -1,3 +1,4 @@
+import { sumMoney } from './moneyMath';
 import { GSTInvoice, PaymentReceipt, ProductSKU, Retailer, SapFieldMapping } from '../types/domain';
 import { isValidGSTIN } from './indianFormat';
 
@@ -23,6 +24,7 @@ export function generateTallySalesVoucherXml(
   companyName: string = 'Sharma Distributors'
 ): string {
   const vouchersXml = invoices
+    .filter((inv) => inv.status !== 'CANCELLED')
     .map((inv) => {
       const tallyDate = formatTallyDate(inv.invoiceDate);
       const partyName = escapeXml(inv.retailerName);
@@ -52,6 +54,15 @@ export function generateTallySalesVoucherXml(
               <LEDGERNAME>Output IGST</LEDGERNAME>
               <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
               <AMOUNT>${inv.totalIgst.toFixed(2)}</AMOUNT>
+            </ALLLEDGERENTRIES.LIST>`);
+      }
+
+      if (inv.totalCess > 0) {
+        taxEntries.push(`
+            <ALLLEDGERENTRIES.LIST>
+              <LEDGERNAME>Output GST Cess</LEDGERNAME>
+              <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+              <AMOUNT>${inv.totalCess.toFixed(2)}</AMOUNT>
             </ALLLEDGERENTRIES.LIST>`);
       }
 
@@ -116,6 +127,7 @@ export function generateTallyReceiptXml(
   companyName: string = 'Sharma Distributors'
 ): string {
   const messages = payments
+    .filter((p) => p.reconciliationStatus !== 'PENDING_RECONCILIATION' && p.reconciliationStatus !== 'REVERSED')
     .map((p) => {
       const ret = retailers.find((r) => r.id === p.retailerId);
       const party = escapeXml(ret?.name ?? p.retailerId);
@@ -187,7 +199,7 @@ export function buildSapInvoicePayload(
         DocDueDate: inv.dueDate,
         DocCurrency: 'INR',
         DocTotal: inv.grandTotal,
-        TaxTotal: Number((inv.totalCgst + inv.totalSgst + inv.totalIgst + inv.totalCess).toFixed(2)),
+        TaxTotal: sumMoney([inv.totalCgst, inv.totalSgst, inv.totalIgst, inv.totalCess]),
         DocumentLines: inv.lines.map((l) => ({
           ItemCode: l.skuId,
           Quantity: l.qty,
@@ -208,7 +220,7 @@ export function buildSapInvoicePayload(
       BillingDocumentDate: inv.invoiceDate,
       TransactionCurrency: 'INR',
       TotalNetAmount: inv.totalTaxableValue,
-      TotalTaxAmount: Number((inv.totalCgst + inv.totalSgst + inv.totalIgst + inv.totalCess).toFixed(2)),
+      TotalTaxAmount: sumMoney([inv.totalCgst, inv.totalSgst, inv.totalIgst, inv.totalCess]),
       TotalGrossAmount: inv.grandTotal
     }))
   };

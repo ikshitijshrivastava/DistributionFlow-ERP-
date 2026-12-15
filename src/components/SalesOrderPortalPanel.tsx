@@ -43,7 +43,7 @@ interface Props {
     invoice: GSTInvoice,
     updatedBatches: InventoryBatch[],
     retailerId: string
-  ) => void;
+  ) => boolean | void;
   onNotify: (msg: string) => void;
 }
 
@@ -226,8 +226,10 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
         convertedInvoiceNumber: invNum
       };
 
-      onConvertToInvoice(invoicedOrder, newInv, workingBatches, ret.id);
-      onNotify(`Converted ${order.orderNumber} into GST Tax Invoice ${invNum} (${formatINR(newInv.grandTotal)}) & deducted FEFO stock.`);
+      const ok = onConvertToInvoice(invoicedOrder, newInv, workingBatches, ret.id);
+      if (ok !== false) {
+        onNotify(`Converted ${order.orderNumber} into GST Tax Invoice ${invNum} (${formatINR(newInv.grandTotal)}) & deducted FEFO stock.`);
+      }
     } finally {
       setConvertingId(null);
     }

@@ -104,7 +104,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 20 Real Firebase Emulator Security Rules Suite (15 Live Allow/Deny Tests)', () => {
+describe('Phase 20 Real Firebase Emulator Security Rules Suite (16 Live Allow/Deny Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -273,5 +273,27 @@ describe('Phase 20 Real Firebase Emulator Security Rules Suite (15 Live Allow/De
     await assertSucceeds(updateDoc(doc(accA, 'tenants', TENANT_A, 'payments', 'pay-rec-1'), {
       reconciliationStatus: 'REVERSED', reversedBy: 'Accountant A', reversedAt: '2026-12-15T10:00:00Z', reversalReason: 'Cheque bounced'
     }));
+  });
+
+  it('16. Allows Vendor Sales/Support +7d Trial Grace ONLY on TRIAL tenants (blocks plan escalation & paid tenant edits)', async () => {
+    const futureMs = Date.now() + 20 * 24 * 60 * 60 * 1000;
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'saas_admins', 'vendor-sales-1'), { active: true, vendorRole: 'vendor_sales' });
+      await setDoc(doc(db, 'tenants', 'tenant-trial'), {
+        tenantId: 'tenant-trial', companyName: 'Trial Co', ownerUid: 'owner-t',
+        planId: 'TRIAL', status: 'TRIAL', trialEndsAt: '2026-12-20', accessExpiresAtMs: futureMs
+      });
+    });
+
+    const vSales = testEnv.authenticatedContext('vendor-sales-1').firestore();
+    // Extending TRIAL expiry -> ALLOWED
+    await assertSucceeds(updateDoc(doc(vSales, 'tenants', 'tenant-trial'), {
+      trialEndsAt: '2026-12-27', accessExpiresAtMs: futureMs + 7 * 86400000, status: 'TRIAL', suspendedReason: ''
+    }));
+    // Escalating TRIAL to ENTERPRISE by vendor_sales -> DENIED!
+    await assertFails(updateDoc(doc(vSales, 'tenants', 'tenant-trial'), { planId: 'ENTERPRISE', status: 'ACTIVE' }));
+    // Modifying paid ACTIVE tenant by vendor_sales -> DENIED!
+    await assertFails(updateDoc(doc(vSales, 'tenants', TENANT_A), { status: 'SUSPENDED' }));
   });
 });

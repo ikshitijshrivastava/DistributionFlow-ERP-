@@ -11,6 +11,7 @@ import {
   TradeScheme
 } from '../types/domain';
 import { calculateGSTInvoice, round2 } from './gstEngine';
+import { addMoney, mulMoney, pctMoney, reconcileBalanceDue, subMoney, sumMoney, toPaise } from './moneyMath';
 
 // ===== 1. B2B SALES ORDER PIPELINE =====
 
@@ -66,17 +67,17 @@ export function createPurchaseInvoiceFromPO(
   let igstAmount = 0;
 
   for (const line of po.lines) {
-    const lineTaxable = round2(line.qtyOrdered * line.purchasePrice);
-    taxableValue = round2(taxableValue + lineTaxable);
+    const lineTaxable = mulMoney(line.purchasePrice, line.qtyOrdered);
+    taxableValue = addMoney(taxableValue, lineTaxable);
     if (isIntra) {
-      cgstAmount = round2(cgstAmount + (lineTaxable * (line.gstRate / 2)) / 100);
-      sgstAmount = round2(sgstAmount + (lineTaxable * (line.gstRate / 2)) / 100);
+      cgstAmount = addMoney(cgstAmount, pctMoney(lineTaxable, line.gstRate / 2));
+      sgstAmount = addMoney(sgstAmount, pctMoney(lineTaxable, line.gstRate / 2));
     } else {
-      igstAmount = round2(igstAmount + (lineTaxable * line.gstRate) / 100);
+      igstAmount = addMoney(igstAmount, pctMoney(lineTaxable, line.gstRate));
     }
   }
 
-  const grandTotal = Math.round(taxableValue + cgstAmount + sgstAmount + igstAmount);
+  const grandTotal = Math.round(sumMoney([taxableValue, cgstAmount, sgstAmount, igstAmount]));
   const baseDateStr = invoiceDate ?? new Date().toISOString().slice(0, 10);
   const baseDate = new Date(baseDateStr);
   const terms = principal?.paymentTermsDays ?? 21;
@@ -164,23 +165,25 @@ export function applySupplierPaymentToBills(
 
   const alloc = new Map<string, number>();
   for (const id of openIds) {
-    if (remaining <= 0) break;
+    if (toPaise(remaining) <= 0) break;
     const bill = bills.find((b) => b.id === id)!;
-    const pay = round2(Math.min(bill.balanceDue, remaining));
-    alloc.set(id, pay);
-    remaining = round2(remaining - pay);
+    const pay = Math.min(bill.balanceDue, remaining);
+    if (toPaise(pay) > 0) {
+      alloc.set(id, round2(pay));
+      remaining = subMoney(remaining, pay);
+    }
   }
 
   const updatedBills = bills.map((bill) => {
     const paidNow = alloc.get(bill.id);
     if (!paidNow) return bill;
-    const newPaid = round2(bill.amountPaid + paidNow);
-    const newDue = round2(Math.max(0, bill.grandTotal - newPaid));
+    const newPaid = Math.min(bill.grandTotal, addMoney(bill.amountPaid, paidNow));
+    const newDue = reconcileBalanceDue(bill.grandTotal, newPaid);
     return {
       ...bill,
       amountPaid: newPaid,
       balanceDue: newDue,
-      status: newDue <= 0 ? ('PAID' as const) : ('PARTIAL' as const)
+      status: toPaise(newDue) <= 0 ? ('PAID' as const) : ('PARTIAL' as const)
     };
   });
 
@@ -213,10 +216,11 @@ export function computeGstr3bSummary(
   purchaseInvoices: PurchaseInvoice[],
   debitNotes: DebitNote[]
 ): Gstr3bSummary {
-  const grossOutputCgst = round2(salesInvoices.reduce((s, i) => s + i.totalCgst, 0));
-  const grossOutputSgst = round2(salesInvoices.reduce((s, i) => s + i.totalSgst, 0));
-  const grossOutputIgst = round2(salesInvoices.reduce((s, i) => s + i.totalIgst, 0));
-  const grossOutputCess = round2(salesInvoices.reduce((s, i) => s + i.totalCess, 0));
+  const activeSales = salesInvoices.filter((i) => i.status !== 'CANCELLED');
+  const grossOutputCgst = sumMoney(activeSales.map((i) => i.totalCgst));
+  const grossOutputSgst = sumMoney(activeSales.map((i) => i.totalSgst));
+  const grossOutputIgst = sumMoney(activeSales.map((i) => i.totalIgst));
+  const grossOutputCess = sumMoney(activeSales.map((i) => i.totalCess));
   const creditNoteTaxReversal = round2(
     creditNotes.reduce((s, c) => s + c.cgstAmount + c.sgstAmount + c.igstAmount, 0)
   );

@@ -210,7 +210,7 @@ service cloud.firestore {
         'debit_note', 'supplier_payment', 'sales_order', 'invoice', 'credit_note',
         'payment', 'expense', 'journal_entry', 'bank_reconciliation', 'visit',
         'target', 'delivery', 'integration', 'license_key', 'subscription_invoice',
-        'saas_config', 'support_ticket', 'company_settings'
+        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite'
       ];
     }
 
@@ -335,6 +335,13 @@ service cloud.firestore {
       allow read: if isTenantMember(tenantId) || isTenantOwnerDoc(tenantId) || isSaasSuperAdmin();
 
       allow update: if hasVendorRole(['vendor_super_admin', 'vendor_commercial']) || (
+        // Vendor Sales & Support may grant short Trial Grace extensions ONLY on TRIAL workspaces
+        hasVendorRole(['vendor_sales', 'vendor_support'])
+        && resource.data.planId == 'TRIAL'
+        && request.resource.data.planId == 'TRIAL'
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['trialEndsAt', 'accessExpiresAtMs', 'status', 'suspendedReason'])
+      ) || (
         hasRole(tenantId, ['distributor_owner']) && (
           (isTenantSubscriptionActive(tenantId) && onlySafeTenantProfileFieldsChanged())
           || (
@@ -560,13 +567,26 @@ service cloud.firestore {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep'])
           || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId);
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
-          && request.resource.data.grandTotal is number
+        allow create: if request.resource.data.grandTotal is number
           && request.resource.data.grandTotal >= 0
-          && request.resource.data.amountPaid == 0
-          && request.resource.data.balanceDue == request.resource.data.grandTotal
-          && request.resource.data.status == 'UNPAID'
-          && request.resource.data.invoiceNumber is string;
+          && request.resource.data.invoiceNumber is string
+          && isMoneyBalanced(request.resource.data.grandTotal, request.resource.data.amountPaid, request.resource.data.balanceDue)
+          && (
+            (
+              hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
+              && request.resource.data.amountPaid == 0
+              && request.resource.data.balanceDue == request.resource.data.grandTotal
+              && request.resource.data.status == 'UNPAID'
+            )
+            // Disaster-recovery JSON backup restore by Distributor Owner (exact mathematical & status parity enforced)
+            || (
+              hasActiveRole(tenantId, ['distributor_owner'])
+              && (
+                (request.resource.data.status == 'PAID' && request.resource.data.balanceDue == 0)
+                || (request.resource.data.status == 'PARTIAL' && request.resource.data.balanceDue > 0 && request.resource.data.amountPaid > 0)
+              )
+            )
+          );
         allow update: if (
           resource.data.status != 'CANCELLED'
           && request.resource.data.grandTotal == resource.data.grandTotal
