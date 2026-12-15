@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
+import { ScanBarcode, Plus, Upload, AlertTriangle } from 'lucide-react';
 import {
-  AppLanguage, ScanBarcode, Plus, Upload, AlertTriangle } from 'lucide-react';
-import {
+  AppLanguage,
   BranchWarehouse,
   InventoryBatch,
   ProductSKU,

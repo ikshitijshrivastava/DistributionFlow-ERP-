@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
+import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban, IndianRupee, Smartphone } from 'lucide-react';
 import {
-  AppLanguage, Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban, IndianRupee, Smartphone } from 'lucide-react';
-import {
+  AppLanguage,
   BranchWarehouse,
   CompanySettings,
   CreditNote,
