@@ -12,6 +12,7 @@ import {
 import { executeWarehouseTransfer } from '../lib/enterpriseOpsEngine';
 import { hasPermission } from '../lib/rbac';
 import { NumericInput } from './NumericInput';
+import { formatHistoryWindowLabel, formatLoadOlderButtonLabel } from '../lib/sparkQuotaEngine';
 
 interface Props {
   user: UserProfile;

@@ -1600,7 +1600,7 @@ export default function App() {
 
           {!tenantAccess.allowed && !isSuperAdmin ? (
             <SubscriptionLicenseWidget
-              fullPageGate
+              lockoutMode
               org={currentTenantOrg}
               companyName={activeCompanyTitle}
               tenantId={user.tenantId}

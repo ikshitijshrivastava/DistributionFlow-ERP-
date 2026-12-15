@@ -193,7 +193,8 @@ interface WorkspaceViewsProps {
   onApplyAuditAdjustments: (
     updatedBatches: InventoryBatch[],
     changedBatches: InventoryBatch[],
-    movements: StockMovement[]
+    movements: StockMovement[],
+    netVarianceValueINR: number
   ) => void;
   onRecordPayment: () => Promise<void>;
   onReconcilePendingReceipt: (pending: PaymentReceipt) => Promise<void>;
