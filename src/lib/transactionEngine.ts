@@ -143,7 +143,7 @@ export async function executeInvoiceTransactionCore(
     );
     if (!fefo.fulfilled) {
       throw new Error(
-        `Insufficient live stock for ${line.skuName}: needed ${totalNeeded}, available ${fefo.totalAvailable} (shortfall: ${fefo.shortfallQty}). Another user may have just billed this batch.`
+        `Insufficient live stock for ${line.skuName}: needed ${totalNeeded}, available ${fefo.allocatedQty} (shortfall: ${fefo.shortfallQty}). Another user may have just billed this batch.`
       );
     }
     const deductMap = new Map(fefo.allocations.map((a) => [a.batchId, a.allocatedQty]));
