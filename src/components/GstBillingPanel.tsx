@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban, IndianRupee, Smartphone } from 'lucide-react';
+import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban, IndianRupee, Smartphone, Download, History } from 'lucide-react';
 import {
   AppLanguage,
   BranchWarehouse,
@@ -17,6 +17,8 @@ import { allocateStockFEFO } from '../lib/fefoEngine';
 import { checkRetailerCreditLimit } from '../lib/orderToCashEngine';
 import { calculateGstCreditNote } from '../lib/teamCompanyEngine';
 import { buildUpiPaymentLink, buildWhatsAppInvoiceUrl } from '../lib/enterpriseOpsEngine';
+import { downloadGstInvoicePdf } from '../lib/invoicePdfGenerator';
+import { formatHistoryWindowLabel, formatLoadOlderButtonLabel } from '../lib/sparkQuotaEngine';
 import { amountToIndianWords, formatINR, INDIAN_STATE_CODES } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
 import { t } from '../lib/i18n';
@@ -48,6 +50,8 @@ interface Props {
   onCreateCreditNote: (note: CreditNote, invoice: GSTInvoice) => Promise<boolean> | boolean | void;
   onCancelInvoice?: (invoice: GSTInvoice, reason: string) => void;
   onQuickCollect?: (retailerId: string, balanceDue: number) => void;
+  historyWindowDays?: number | null;
+  onLoadOlderHistory?: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -66,6 +70,8 @@ export const GstBillingPanel: React.FC<Props> = ({
   onCreateCreditNote,
   onCancelInvoice,
   onQuickCollect,
+  historyWindowDays = 90,
+  onLoadOlderHistory,
   onNotify
 }) => {
   const [selectedRetailerId, setSelectedRetailerId] = useState<string>(retailers[0]?.id ?? '');
@@ -76,6 +82,7 @@ export const GstBillingPanel: React.FC<Props> = ({
     products[0] ? [{ id: 'row-init', skuId: products[0].id, qty: 10, manualDiscountPercent: 0 }] : []
   );
   const [isGenerating, setIsGenerating] = useState(false);
+  const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
   const [printInvoice, setPrintInvoice] = useState<GSTInvoice | null>(null);
   const [printFormat, setPrintFormat] = useState<'A4' | 'THERMAL'>('A4');
 
@@ -87,6 +94,20 @@ export const GstBillingPanel: React.FC<Props> = ({
 
   const selectedRetailer = retailers.find((r) => r.id === selectedRetailerId) ?? retailers[0];
   const sellerStateCode = companySettings.stateCode || sellerBranch.stateCode || '29';
+
+  const handleDownloadPdf = async (inv: GSTInvoice) => {
+    if (downloadingPdfId) return;
+    setDownloadingPdfId(inv.id);
+    try {
+      const targetRet = retailers.find((r) => r.id === inv.retailerId);
+      const filename = await downloadGstInvoicePdf(inv, companySettings, targetRet);
+      onNotify(`Downloaded A4 GST Invoice PDF (${filename}) with HSN Summary & UPI QR.`);
+    } catch (err) {
+      onNotify(`PDF generation failed: ${err instanceof Error ? err.message : 'Please try again.'}`);
+    } finally {
+      setDownloadingPdfId(null);
+    }
+  };
 
   const handleAddToCart = () => {
     const sku = products.find((p) => p.id === (addSkuId || products[0]?.id));
@@ -423,7 +444,21 @@ export const GstBillingPanel: React.FC<Props> = ({
         {/* Right 2 cols: Recent GST Invoices & Credit Notes */}
         <div className="space-y-4 lg:col-span-2">
           <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
-            <h2 className="font-semibold text-slate-900">Recent GST Invoices ({invoices.length})</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-semibold text-slate-900">Recent GST Invoices ({invoices.length})</h2>
+                <p className="text-[11px] text-slate-500">Showing: {formatHistoryWindowLabel(historyWindowDays)}</p>
+              </div>
+              {onLoadOlderHistory && formatLoadOlderButtonLabel(historyWindowDays) && (
+                <button
+                  type="button"
+                  onClick={onLoadOlderHistory}
+                  className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                >
+                  <History className="h-3.5 w-3.5" /> {formatLoadOlderButtonLabel(historyWindowDays)}
+                </button>
+              )}
+            </div>
             <div className="space-y-2.5 max-h-[360px] overflow-y-auto">
               {invoices.length === 0 ? (
                 <p className="text-xs text-slate-500">No invoices generated yet.</p>
@@ -441,12 +476,14 @@ export const GstBillingPanel: React.FC<Props> = ({
                         {inv.status} (Due: {formatINR(inv.balanceDue)})
                       </span>
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5 pt-1">
+                    <div className="grid grid-cols-2 gap-1.5 pt-1">
                       <button
-                        onClick={() => setPrintInvoice(inv)}
-                        className="flex items-center justify-center gap-1 rounded-lg bg-slate-100 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
+                        type="button"
+                        disabled={downloadingPdfId === inv.id}
+                        onClick={() => void handleDownloadPdf(inv)}
+                        className="flex items-center justify-center gap-1 rounded-lg bg-indigo-600 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                       >
-                        <Eye className="h-3.5 w-3.5" /> Print
+                        <Download className="h-3.5 w-3.5" /> {downloadingPdfId === inv.id ? 'Generating...' : 'Download PDF'}
                       </button>
                       <a
                         href={buildWhatsAppInvoiceUrl(
@@ -458,28 +495,38 @@ export const GstBillingPanel: React.FC<Props> = ({
                         rel="noopener noreferrer"
                         className="flex items-center justify-center gap-1 rounded-lg bg-emerald-50 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
                       >
-                        <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                        <MessageCircle className="h-3.5 w-3.5" /> Share on WhatsApp
                       </a>
+                      <button
+                        type="button"
+                        onClick={() => setPrintInvoice(inv)}
+                        className="flex items-center justify-center gap-1 rounded-lg bg-slate-100 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
+                      >
+                        <Eye className="h-3.5 w-3.5" /> Preview / Print
+                      </button>
                       {hasPermission(user, 'generate_gst_invoice') && inv.status !== 'CANCELLED' && (
                         <button
+                          type="button"
                           onClick={() => openCreditNoteModal(inv)}
                           className="flex items-center justify-center gap-1 rounded-lg bg-amber-50 py-1.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
                         >
-                          <RotateCcw className="h-3.5 w-3.5" /> CN
+                          <RotateCcw className="h-3.5 w-3.5" /> Credit Note
                         </button>
                       )}
                       {onQuickCollect && inv.balanceDue > 0 && inv.status !== 'CANCELLED' && hasPermission(user, 'record_collections') && (
                         <button
+                          type="button"
                           onClick={() => onQuickCollect(inv.retailerId, inv.balanceDue)}
-                          className="col-span-3 flex items-center justify-center gap-1 rounded-lg bg-indigo-50 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                          className="col-span-2 flex items-center justify-center gap-1 rounded-lg bg-indigo-50 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
                         >
                           <IndianRupee className="h-3.5 w-3.5" /> Collect Due ({formatINR(inv.balanceDue)})
                         </button>
                       )}
                       {hasPermission(user, 'cancel_gst_invoice') && inv.status === 'UNPAID' && onCancelInvoice && (
                         <button
+                          type="button"
                           onClick={() => handleCancelInvoice(inv)}
-                          className="col-span-3 flex items-center justify-center gap-1 rounded-lg bg-rose-50 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                          className="col-span-2 flex items-center justify-center gap-1 rounded-lg bg-rose-50 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
                         >
                           <Ban className="h-3 w-3" /> Cancel Unpaid Invoice (Audited)
                         </button>
@@ -667,13 +714,22 @@ export const GstBillingPanel: React.FC<Props> = ({
                   rel="noopener noreferrer"
                   className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
                 >
-                  <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                  <MessageCircle className="h-3.5 w-3.5" /> Share on WhatsApp
                 </a>
                 <button
+                  type="button"
+                  disabled={downloadingPdfId === printInvoice.id}
+                  onClick={() => void handleDownloadPdf(printInvoice)}
+                  className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                >
+                  <Download className="h-4 w-4" /> {downloadingPdfId === printInvoice.id ? 'Building PDF...' : 'Download PDF'}
+                </button>
+                <button
+                  type="button"
                   onClick={() => window.print()}
                   className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
                 >
-                  <Printer className="h-4 w-4" /> Print / PDF
+                  <Printer className="h-4 w-4" /> Print
                 </button>
                 <button
                   onClick={() => setPrintInvoice(null)}

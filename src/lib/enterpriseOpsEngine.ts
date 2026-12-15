@@ -338,6 +338,13 @@ export function buildWhatsAppInvoiceUrl(
   ];
   if (company.upiId) {
     lines.push(`Pay via UPI: ${company.upiId}`);
+    const payAmt = invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal;
+    if (payAmt > 0) {
+      const upiUrl = buildUpiPaymentLink(company.upiId, company.legalName, payAmt, `Invoice ${invoice.invoiceNumber}`);
+      if (upiUrl) {
+        lines.push(`UPI Pay Link: ${upiUrl}`);
+      }
+    }
   }
   lines.push('Thank you for your business!');
   const text = encodeURIComponent(lines.join('\n'));

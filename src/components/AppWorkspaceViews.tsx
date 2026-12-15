@@ -1,0 +1,772 @@
+import React, { Suspense, lazy } from 'react';
+import {
+  AppLanguage, AuditLog, BankReconciliationRecord, BranchWarehouse, CompanySettings,
+  CreditNote, DebitNote, DeliveryAssignment, DistributorSnapshot, FieldVisit,
+  GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OperatingExpense,
+  PaymentMode, PaymentReceipt, PlatformCommercialConfig, PrincipalAuthRequest,
+  PrincipalClaim, PrincipalCompany, ProductSKU, PurchaseInvoice, PurchaseOrder,
+  Retailer, SaasBillingInvoice, SalesOrder, SalesTarget, StockAdjustmentRequest,
+  StockMovement, SupplierPayment, SupportTicketCategory, SupportTicketPriority,
+  TenantInvite, TenantOrganisation, TradeScheme, UserProfile, VendorLead,
+  VendorMember, VendorRole, VendorSupportTicket
+} from '../types/domain';
+import { AppTabId } from '../lib/helpIndex';
+import { AgeingBuckets } from '../lib/orderToCashEngine';
+import { Gstr3bSummary } from '../lib/phase11Engine';
+import { ReorderSuggestion } from '../lib/fefoEngine';
+import { LiveTenantUsage, TenantAccessDecision } from '../lib/ownerConsoleEngine';
+import type { CrudModalType } from './MasterCrudModals';
+import type { BulkImportKind } from './BulkImportModal';
+
+const OwnerConsolePanel = lazy(() => import('./OwnerConsolePanel').then((m) => ({ default: m.OwnerConsolePanel })));
+const DashboardPanel = lazy(() => import('./DashboardPanel').then((m) => ({ default: m.DashboardPanel })));
+const SalesOrderPortalPanel = lazy(() => import('./SalesOrderPortalPanel').then((m) => ({ default: m.SalesOrderPortalPanel })));
+const SupplierPayablesPanel = lazy(() => import('./SupplierPayablesPanel').then((m) => ({ default: m.SupplierPayablesPanel })));
+const SchemesAndTransferPanel = lazy(() => import('./SchemesAndTransferPanel').then((m) => ({ default: m.SchemesAndTransferPanel })));
+const GstBillingPanel = lazy(() => import('./GstBillingPanel').then((m) => ({ default: m.GstBillingPanel })));
+const TeamManagementPanel = lazy(() => import('./TeamManagementPanel').then((m) => ({ default: m.TeamManagementPanel })));
+const CompanySettingsPanel = lazy(() => import('./CompanySettingsPanel').then((m) => ({ default: m.CompanySettingsPanel })));
+const SubscriptionLicenseWidget = lazy(() => import('./SubscriptionLicenseWidget').then((m) => ({ default: m.SubscriptionLicenseWidget })));
+const PrincipalBiPanel = lazy(() => import('./PrincipalBiPanel').then((m) => ({ default: m.PrincipalBiPanel })));
+const TenantBackupPanel = lazy(() => import('./TenantBackupPanel').then((m) => ({ default: m.TenantBackupPanel })));
+const ErpIntegrationPanel = lazy(() => import('./ErpIntegrationPanel').then((m) => ({ default: m.ErpIntegrationPanel })));
+const SfaDeliveryPanel = lazy(() => import('./SfaDeliveryPanel').then((m) => ({ default: m.SfaDeliveryPanel })));
+const ProcurementPanel = lazy(() => import('./ProcurementCollectionsPanels').then((m) => ({ default: m.ProcurementPanel })));
+const CollectionsPanel = lazy(() => import('./ProcurementCollectionsPanels').then((m) => ({ default: m.CollectionsPanel })));
+const AccountingPanel = lazy(() => import('./AccountingPanel').then((m) => ({ default: m.AccountingPanel })));
+const CashbookPnlPanel = lazy(() => import('./CashbookPnlPanel').then((m) => ({ default: m.CashbookPnlPanel })));
+const StockAuditPanel = lazy(() => import('./StockAuditPanel').then((m) => ({ default: m.StockAuditPanel })));
+const PartyLedgerPanel = lazy(() => import('./PartyLedgerPanel').then((m) => ({ default: m.PartyLedgerPanel })));
+const InventoryPanel = lazy(() => import('./InventoryPanel').then((m) => ({ default: m.InventoryPanel })));
+const MastersPanel = lazy(() => import('./MastersPanel').then((m) => ({ default: m.MastersPanel })));
+const HelpCenterPanel = lazy(() => import('./HelpCenterPanel').then((m) => ({ default: m.HelpCenterPanel })));
+const AuditTrailPanel = lazy(() => import('./AuditTrailPanel').then((m) => ({ default: m.AuditTrailPanel })));
+
+const PanelLoadingFallback: React.FC = () => (
+  <div className="flex items-center justify-center rounded-2xl bg-white p-10 text-xs font-medium text-slate-500 shadow-sm">
+    Loading module...
+  </div>
+);
+
+interface WorkspaceViewsProps {
+  activeTab: AppTabId;
+  setActiveTab: (tab: AppTabId) => void;
+  user: UserProfile;
+  lang: AppLanguage;
+  demoMode: boolean;
+  liveCloud: boolean;
+  isSuperAdmin: boolean;
+  vendorRole: VendorRole | null;
+  activeCompanyTitle: string;
+  companySettings: CompanySettings;
+  sellerBranch: BranchWarehouse;
+  branches: BranchWarehouse[];
+  principals: PrincipalCompany[];
+  retailers: Retailer[];
+  products: ProductSKU[];
+  batches: InventoryBatch[];
+  schemes: TradeScheme[];
+  stockMovements: StockMovement[];
+  stockAdjustments: StockAdjustmentRequest[];
+  purchaseOrders: PurchaseOrder[];
+  salesOrders: SalesOrder[];
+  invoices: GSTInvoice[];
+  creditNotes: CreditNote[];
+  payments: PaymentReceipt[];
+  purchaseInvoices: PurchaseInvoice[];
+  debitNotes: DebitNote[];
+  supplierPayments: SupplierPayment[];
+  expenses: OperatingExpense[];
+  manualJournals: JournalEntry[];
+  bankReconciliations: BankReconciliationRecord[];
+  targets: SalesTarget[];
+  visits: FieldVisit[];
+  setVisits: React.Dispatch<React.SetStateAction<FieldVisit[]>>;
+  deliveries: DeliveryAssignment[];
+  setDeliveries: React.Dispatch<React.SetStateAction<DeliveryAssignment[]>>;
+  claims: PrincipalClaim[];
+  setClaims: React.Dispatch<React.SetStateAction<PrincipalClaim[]>>;
+  principalAuthRequests: PrincipalAuthRequest[];
+  livePrincipalSnapshots: DistributorSnapshot[];
+  auditLogs: AuditLog[];
+  organisations: TenantOrganisation[];
+  currentTenantOrg: TenantOrganisation | null;
+  licenseKeys: LicenseKey[];
+  saasBillingInvoices: SaasBillingInvoice[];
+  vendorLeads: VendorLead[];
+  vendorTickets: VendorSupportTicket[];
+  vendorTeam: VendorMember[];
+  mySupportTickets: VendorSupportTicket[];
+  platformConfig: PlatformCommercialConfig;
+  teamMembers: UserProfile[];
+  invites: TenantInvite[];
+  nearExpiry: InventoryBatch[];
+  reorderList: ReorderSuggestion[];
+  ageing: AgeingBuckets;
+  gstr3b: Gstr3bSummary;
+  totalBilled: number;
+  totalCollected: number;
+  liveTenantUsage: LiveTenantUsage;
+  tenantAccess: TenantAccessDecision;
+  allowedTabsSet: Set<AppTabId>;
+  activeHelpId: string | null;
+  recordLimit: number;
+  historyWindowDays: number | null;
+  onLoadMoreRecords: () => void;
+  onLoadOlderHistory: () => void;
+  searchQuery: string;
+  setSearchQuery: (q: string) => void;
+  payRetailerId: string;
+  setPayRetailerId: (id: string) => void;
+  payAmount: number;
+  setPayAmount: (amt: number) => void;
+  payMode: PaymentMode;
+  setPayMode: (mode: PaymentMode) => void;
+  payRef: string;
+  setPayRef: (ref: string) => void;
+  onSwitchDemoVendorRole: (role: VendorRole) => void;
+  onLaunchCustomerDemo: () => void;
+  onOwnerUpdateTenant: (org: TenantOrganisation) => Promise<void>;
+  onOwnerCreateLicenseKey: (key: LicenseKey) => Promise<void>;
+  onOwnerRevokeLicenseKey: (keyCode: string) => Promise<void>;
+  onOwnerRecordSaasBilling: (inv: SaasBillingInvoice) => Promise<void>;
+  onOwnerSavePlatformConfig: (cfg: PlatformCommercialConfig) => Promise<void>;
+  onSaveVendorLead: (lead: VendorLead) => Promise<void>;
+  onSaveVendorTicket: (ticket: VendorSupportTicket) => Promise<void>;
+  onSaveVendorMember: (member: VendorMember) => Promise<void>;
+  onCustomerRaiseSupportTicket: (input: {
+    category: SupportTicketCategory;
+    priority: SupportTicketPriority;
+    subject: string;
+    reporterPhone?: string;
+  }) => Promise<void>;
+  onLoadSampleData: () => Promise<void>;
+  onSaveSalesOrder: (order: SalesOrder) => void;
+  onConvertOrderToInvoice: (
+    order: SalesOrder,
+    invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>,
+    updatedBatches: InventoryBatch[],
+    retailerId: string
+  ) => Promise<GSTInvoice | null>;
+  onCreateDebitNote: (dn: DebitNote, updatedBill: PurchaseInvoice) => void;
+  onRecordSupplierPayment: (payment: SupplierPayment, updatedBills: PurchaseInvoice[]) => void;
+  onSaveScheme: (sch: TradeScheme) => void;
+  onExecuteTransfer: (
+    updatedBatches: InventoryBatch[],
+    changedBatches: InventoryBatch[],
+    movements: StockMovement[]
+  ) => void;
+  onCreateInvoice: (
+    invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>,
+    previewBatches: InventoryBatch[],
+    retailerId: string
+  ) => Promise<GSTInvoice | null>;
+  onCreateCreditNote: (note: CreditNote, originalInvoice: GSTInvoice) => Promise<boolean>;
+  onCancelInvoice: (inv: GSTInvoice, reason: string) => void;
+  onQuickCollect: (retailerId: string, balanceDue: number) => void;
+  onCreateInvite: (invite: TenantInvite) => Promise<void>;
+  onRevokeInvite: (code: string) => Promise<void>;
+  onUpdateTeamMember: (member: UserProfile) => Promise<void>;
+  onRedeemLicenseKey: (keyCode: string) => Promise<{ ok: boolean; message: string }>;
+  onSaveCompanySettings: (next: CompanySettings) => void;
+  onSubmitPrincipalAuthRequest: (principalId: string) => void;
+  onReviewPrincipalAuthRequest: (req: PrincipalAuthRequest, decision: 'APPROVED' | 'REJECTED') => void;
+  onSyncClaim: (c: PrincipalClaim) => void;
+  onRestoreBackup: (data: Record<string, unknown[]>) => Promise<void>;
+  onSaveTarget: (target: SalesTarget) => void;
+  onSyncVisit: (v: FieldVisit) => void;
+  onSyncDelivery: (d: DeliveryAssignment) => void;
+  onDeliveryCashCollected: (delivery: DeliveryAssignment, amount: number) => void;
+  onOpenCrudModal: (type: CrudModalType) => void;
+  onConfirmGrn: (po: PurchaseOrder, supplierInvoiceNo: string, lines: GrnLineInput[]) => Promise<boolean>;
+  onAddManualJournal: (entry: JournalEntry) => void;
+  onToggleBankCleared: (record: BankReconciliationRecord) => void;
+  onRecordExpense: (expense: OperatingExpense) => void;
+  onSubmitStockAdjustmentRequest: (req: StockAdjustmentRequest) => void;
+  onReviewStockAdjustmentRequest: (
+    req: StockAdjustmentRequest,
+    decision: 'APPROVED' | 'REJECTED',
+    updatedBatches?: InventoryBatch[],
+    changedBatches?: InventoryBatch[],
+    movements?: StockMovement[]
+  ) => void;
+  onApplyAuditAdjustments: (
+    updatedBatches: InventoryBatch[],
+    changedBatches: InventoryBatch[],
+    movements: StockMovement[]
+  ) => void;
+  onRecordPayment: () => Promise<void>;
+  onReconcilePendingReceipt: (pending: PaymentReceipt) => Promise<void>;
+  onReversePayment: (receipt: PaymentReceipt, reason: string) => void;
+  onOpenScanner: () => void;
+  onOpenBulkImport: (kind: BulkImportKind) => void;
+  onStockAdjustment: (batchId: string, delta: number, reason: string) => void;
+  onAddBranch: () => void;
+  onEditBranch: (b: BranchWarehouse) => void;
+  onAddRetailer: () => void;
+  onEditRetailer: (r: Retailer) => void;
+  onAddPrincipal: () => void;
+  onEditPrincipal: (pr: PrincipalCompany) => void;
+  onAddProduct: () => void;
+  onEditProduct: (p: ProductSKU) => void;
+  onAudit: (action: string, entityType: string, entityId: string, summary: string) => void;
+  onNotify: (msg: string) => void;
+}
+
+export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
+  activeTab,
+  setActiveTab,
+  user,
+  lang,
+  demoMode,
+  liveCloud,
+  isSuperAdmin,
+  vendorRole,
+  activeCompanyTitle,
+  companySettings,
+  sellerBranch,
+  branches,
+  principals,
+  retailers,
+  products,
+  batches,
+  schemes,
+  stockMovements,
+  stockAdjustments,
+  purchaseOrders,
+  salesOrders,
+  invoices,
+  creditNotes,
+  payments,
+  purchaseInvoices,
+  debitNotes,
+  supplierPayments,
+  expenses,
+  manualJournals,
+  bankReconciliations,
+  targets,
+  visits,
+  setVisits,
+  deliveries,
+  setDeliveries,
+  claims,
+  setClaims,
+  principalAuthRequests,
+  livePrincipalSnapshots,
+  auditLogs,
+  organisations,
+  currentTenantOrg,
+  licenseKeys,
+  saasBillingInvoices,
+  vendorLeads,
+  vendorTickets,
+  vendorTeam,
+  mySupportTickets,
+  platformConfig,
+  teamMembers,
+  invites,
+  nearExpiry,
+  reorderList,
+  ageing,
+  gstr3b,
+  totalBilled,
+  totalCollected,
+  liveTenantUsage,
+  tenantAccess,
+  allowedTabsSet,
+  activeHelpId,
+  recordLimit,
+  historyWindowDays,
+  onLoadMoreRecords,
+  onLoadOlderHistory,
+  searchQuery,
+  setSearchQuery,
+  payRetailerId,
+  setPayRetailerId,
+  payAmount,
+  setPayAmount,
+  payMode,
+  setPayMode,
+  payRef,
+  setPayRef,
+  onSwitchDemoVendorRole,
+  onLaunchCustomerDemo,
+  onOwnerUpdateTenant,
+  onOwnerCreateLicenseKey,
+  onOwnerRevokeLicenseKey,
+  onOwnerRecordSaasBilling,
+  onOwnerSavePlatformConfig,
+  onSaveVendorLead,
+  onSaveVendorTicket,
+  onSaveVendorMember,
+  onCustomerRaiseSupportTicket,
+  onLoadSampleData,
+  onSaveSalesOrder,
+  onConvertOrderToInvoice,
+  onCreateDebitNote,
+  onRecordSupplierPayment,
+  onSaveScheme,
+  onExecuteTransfer,
+  onCreateInvoice,
+  onCreateCreditNote,
+  onCancelInvoice,
+  onQuickCollect,
+  onCreateInvite,
+  onRevokeInvite,
+  onUpdateTeamMember,
+  onRedeemLicenseKey,
+  onSaveCompanySettings,
+  onSubmitPrincipalAuthRequest,
+  onReviewPrincipalAuthRequest,
+  onSyncClaim,
+  onRestoreBackup,
+  onSaveTarget,
+  onSyncVisit,
+  onSyncDelivery,
+  onDeliveryCashCollected,
+  onOpenCrudModal,
+  onConfirmGrn,
+  onAddManualJournal,
+  onToggleBankCleared,
+  onRecordExpense,
+  onSubmitStockAdjustmentRequest,
+  onReviewStockAdjustmentRequest,
+  onApplyAuditAdjustments,
+  onRecordPayment,
+  onReconcilePendingReceipt,
+  onReversePayment,
+  onOpenScanner,
+  onOpenBulkImport,
+  onStockAdjustment,
+  onAddBranch,
+  onEditBranch,
+  onAddRetailer,
+  onEditRetailer,
+  onAddPrincipal,
+  onEditPrincipal,
+  onAddProduct,
+  onEditProduct,
+  onAudit,
+  onNotify
+}) => {
+  return (
+    <Suspense fallback={<PanelLoadingFallback />}>
+      {activeTab === 'ownerConsole' && (
+        <OwnerConsolePanel
+          user={user}
+          isSuperAdmin={isSuperAdmin}
+          vendorRole={vendorRole}
+          demoMode={demoMode}
+          organisations={organisations}
+          licenseKeys={licenseKeys}
+          saasBillingInvoices={saasBillingInvoices}
+          platformConfig={platformConfig}
+          vendorLeads={vendorLeads}
+          vendorTickets={vendorTickets}
+          vendorTeam={vendorTeam}
+          onSwitchDemoVendorRole={onSwitchDemoVendorRole}
+          onLaunchCustomerDemo={onLaunchCustomerDemo}
+          onUpdateTenant={onOwnerUpdateTenant}
+          onCreateLicenseKey={onOwnerCreateLicenseKey}
+          onRevokeLicenseKey={onOwnerRevokeLicenseKey}
+          onRecordSaasBilling={onOwnerRecordSaasBilling}
+          onSavePlatformConfig={onOwnerSavePlatformConfig}
+          onSaveVendorLead={onSaveVendorLead}
+          onSaveVendorTicket={onSaveVendorTicket}
+          onSaveVendorMember={onSaveVendorMember}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'dashboard' && (
+        <DashboardPanel
+          user={user}
+          lang={lang}
+          demoMode={demoMode}
+          companySettings={companySettings}
+          branches={branches}
+          retailers={retailers}
+          products={products}
+          batches={batches}
+          purchaseOrders={purchaseOrders}
+          invoices={invoices}
+          creditNotes={creditNotes}
+          visits={visits}
+          targets={targets}
+          nearExpiry={nearExpiry}
+          reorderList={reorderList}
+          ageing={ageing}
+          gstr3b={gstr3b}
+          totalBilled={totalBilled}
+          totalCollected={totalCollected}
+          onGoToTab={setActiveTab}
+          onLoadSampleData={onLoadSampleData}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'orders' && (
+        <SalesOrderPortalPanel
+          user={user}
+          companySettings={companySettings}
+          sellerBranch={sellerBranch}
+          retailers={retailers}
+          products={products}
+          batches={batches}
+          schemes={schemes}
+          salesOrders={salesOrders}
+          invoices={invoices}
+          onSaveOrder={onSaveSalesOrder}
+          onConvertToInvoice={onConvertOrderToInvoice}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'payables' && (
+        <SupplierPayablesPanel
+          user={user}
+          principals={principals}
+          salesInvoices={invoices}
+          creditNotes={creditNotes}
+          purchaseInvoices={purchaseInvoices}
+          debitNotes={debitNotes}
+          supplierPayments={supplierPayments}
+          onCreateDebitNote={onCreateDebitNote}
+          onRecordSupplierPayment={onRecordSupplierPayment}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'schemes' && (
+        <SchemesAndTransferPanel
+          user={user}
+          branches={branches}
+          products={products}
+          batches={batches}
+          schemes={schemes}
+          stockMovements={stockMovements}
+          onSaveScheme={onSaveScheme}
+          onExecuteTransfer={onExecuteTransfer}
+          historyWindowDays={historyWindowDays}
+          onLoadOlderHistory={onLoadOlderHistory}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'billing' && (
+        <GstBillingPanel
+          user={user}
+          lang={lang}
+          companySettings={companySettings}
+          sellerBranch={sellerBranch}
+          retailers={retailers}
+          products={products}
+          batches={batches}
+          schemes={schemes}
+          invoices={invoices}
+          creditNotes={creditNotes}
+          onCreateInvoice={onCreateInvoice}
+          onCreateCreditNote={onCreateCreditNote}
+          onCancelInvoice={onCancelInvoice}
+          onQuickCollect={onQuickCollect}
+          historyWindowDays={historyWindowDays}
+          onLoadOlderHistory={onLoadOlderHistory}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'team' && (
+        <TeamManagementPanel
+          user={user}
+          companyName={activeCompanyTitle}
+          branches={branches}
+          teamMembers={teamMembers}
+          invites={invites}
+          maxUsersAllowed={tenantAccess.limits.maxUsers}
+          onCreateInvite={onCreateInvite}
+          onRevokeInvite={onRevokeInvite}
+          onUpdateMember={onUpdateTeamMember}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'settings' && (
+        <div className="space-y-6">
+          <SubscriptionLicenseWidget
+            org={currentTenantOrg}
+            companyName={activeCompanyTitle}
+            tenantId={user.tenantId}
+            usage={liveTenantUsage}
+            access={tenantAccess}
+            platformConfig={platformConfig}
+            onRedeemKey={onRedeemLicenseKey}
+          />
+          <CompanySettingsPanel
+            user={user}
+            settings={companySettings}
+            onSaveSettings={onSaveCompanySettings}
+            onNotify={onNotify}
+          />
+        </div>
+      )}
+
+      {(activeTab === 'principal' || activeTab === 'analytics') && (
+        <PrincipalBiPanel
+          mode={activeTab}
+          user={user}
+          principals={principals}
+          snapshots={livePrincipalSnapshots}
+          claims={claims}
+          setClaims={setClaims}
+          authRequests={principalAuthRequests}
+          onSubmitAuthRequest={onSubmitPrincipalAuthRequest}
+          onReviewAuthRequest={onReviewPrincipalAuthRequest}
+          onSyncClaim={onSyncClaim}
+          products={products}
+          batches={batches}
+          invoices={invoices}
+          onAudit={onAudit}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'saas' && (
+        <TenantBackupPanel
+          user={user}
+          companyName={activeCompanyTitle}
+          currentTenantOrg={currentTenantOrg}
+          usage={liveTenantUsage}
+          access={tenantAccess}
+          platformConfig={platformConfig}
+          backupCollections={{
+            companySettings: [companySettings],
+            branches,
+            principals,
+            retailers,
+            products,
+            batches,
+            schemes,
+            stockMovements,
+            purchaseOrders,
+            salesOrders,
+            invoices,
+            creditNotes,
+            payments,
+            purchaseInvoices,
+            debitNotes,
+            supplierPayments,
+            expenses,
+            journalEntries: manualJournals,
+            bankReconciliations,
+            stockAdjustments,
+            targets,
+            visits,
+            deliveries,
+            claims,
+            auditLogs
+          }}
+          onRedeemKey={onRedeemLicenseKey}
+          onRestoreBackup={onRestoreBackup}
+          onAudit={onAudit}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'erp' && (
+        <ErpIntegrationPanel
+          user={user}
+          companySettings={companySettings}
+          invoices={invoices}
+          creditNotes={creditNotes}
+          payments={payments}
+          retailers={retailers}
+          products={products}
+          onAudit={onAudit}
+          onNotify={onNotify}
+        />
+      )}
+
+      {(activeTab === 'sfa' || activeTab === 'delivery') && (
+        <SfaDeliveryPanel
+          mode={activeTab}
+          user={user}
+          retailers={retailers}
+          products={products}
+          visits={visits}
+          setVisits={setVisits}
+          targets={targets}
+          onSaveTarget={onSaveTarget}
+          teamMembers={teamMembers}
+          invoices={invoices}
+          deliveries={deliveries}
+          setDeliveries={setDeliveries}
+          onSyncVisit={onSyncVisit}
+          onSyncDelivery={onSyncDelivery}
+          onDeliveryCashCollected={onDeliveryCashCollected}
+          onAudit={onAudit}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'procurement' && (
+        <ProcurementPanel
+          user={user}
+          lang={lang}
+          principals={principals}
+          products={products}
+          purchaseOrders={purchaseOrders}
+          onOpenCreatePO={() => onOpenCrudModal('po')}
+          onConfirmGrn={onConfirmGrn}
+        />
+      )}
+
+      {activeTab === 'accounting' && (
+        <AccountingPanel
+          user={user}
+          principals={principals}
+          retailers={retailers}
+          products={products}
+          invoices={invoices}
+          creditNotes={creditNotes}
+          payments={payments}
+          purchaseInvoices={purchaseInvoices}
+          debitNotes={debitNotes}
+          supplierPayments={supplierPayments}
+          expenses={expenses}
+          manualJournals={manualJournals}
+          bankReconciliations={bankReconciliations}
+          onAddManualJournal={onAddManualJournal}
+          onToggleBankCleared={onToggleBankCleared}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'cashbook' && (
+        <CashbookPnlPanel
+          user={user}
+          companySettings={companySettings}
+          retailers={retailers}
+          products={products}
+          invoices={invoices}
+          creditNotes={creditNotes}
+          payments={payments}
+          supplierPayments={supplierPayments}
+          expenses={expenses}
+          onRecordExpense={onRecordExpense}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'stockAudit' && (
+        <StockAuditPanel
+          user={user}
+          branches={branches}
+          products={products}
+          batches={batches}
+          stockAdjustments={stockAdjustments}
+          onSubmitAdjustmentRequest={onSubmitStockAdjustmentRequest}
+          onReviewAdjustmentRequest={onReviewStockAdjustmentRequest}
+          onApplyAuditAdjustments={onApplyAuditAdjustments}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'ledger' && (
+        <PartyLedgerPanel
+          user={user}
+          lang={lang}
+          companySettings={companySettings}
+          retailers={retailers}
+          invoices={invoices}
+          payments={payments}
+          creditNotes={creditNotes}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'collections' && (
+        <CollectionsPanel
+          user={user}
+          lang={lang}
+          companySettings={companySettings}
+          retailers={retailers}
+          payments={payments}
+          ageing={ageing}
+          payRetailerId={payRetailerId}
+          setPayRetailerId={setPayRetailerId}
+          payAmount={payAmount}
+          setPayAmount={setPayAmount}
+          payMode={payMode}
+          setPayMode={setPayMode}
+          payRef={payRef}
+          setPayRef={setPayRef}
+          onRecordPayment={onRecordPayment}
+          onReconcilePendingReceipt={onReconcilePendingReceipt}
+          onReversePayment={onReversePayment}
+          historyWindowDays={historyWindowDays}
+          onLoadOlderHistory={onLoadOlderHistory}
+        />
+      )}
+
+      {activeTab === 'inventory' && (
+        <InventoryPanel
+          user={user}
+          lang={lang}
+          branches={branches}
+          products={products}
+          batches={batches}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          onOpenScanner={onOpenScanner}
+          onOpenAddSku={onAddProduct}
+          onOpenBulkImportBatches={() => onOpenBulkImport('batches')}
+          onStockAdjustment={onStockAdjustment}
+        />
+      )}
+
+      {activeTab === 'masters' && (
+        <MastersPanel
+          user={user}
+          lang={lang}
+          branches={branches}
+          retailers={retailers}
+          principals={principals}
+          products={products}
+          onOpenBulkImport={onOpenBulkImport}
+          onAddBranch={onAddBranch}
+          onEditBranch={onEditBranch}
+          onAddRetailer={onAddRetailer}
+          onEditRetailer={onEditRetailer}
+          onAddPrincipal={onAddPrincipal}
+          onEditPrincipal={onEditPrincipal}
+          onAddProduct={onAddProduct}
+          onEditProduct={onEditProduct}
+        />
+      )}
+
+      {activeTab === 'help' && (
+        <HelpCenterPanel
+          initialArticleId={activeHelpId}
+          isSuperAdmin={isSuperAdmin}
+          allowedTabs={allowedTabsSet}
+          mySupportTickets={mySupportTickets}
+          onSubmitSupportTicket={onCustomerRaiseSupportTicket}
+          onGoToTab={setActiveTab}
+        />
+      )}
+
+      {activeTab === 'audit' && (
+        <AuditTrailPanel
+          user={user}
+          lang={lang}
+          auditLogs={auditLogs}
+          liveCloud={liveCloud}
+          recordLimit={recordLimit}
+          historyWindowDays={historyWindowDays}
+          onLoadMoreRecords={onLoadMoreRecords}
+          onLoadOlderHistory={onLoadOlderHistory}
+        />
+      )}
+    </Suspense>
+  );
+};

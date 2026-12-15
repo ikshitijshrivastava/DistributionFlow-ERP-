@@ -70,7 +70,7 @@ import {
   subscribeAllTenants,
   subscribeCurrentTenantOrg,
   subscribeFirestoreCollection,
-  subscribeFirestoreCollectionLimited,
+  subscribeFirestoreCollectionSince,
   subscribeFirestoreCollectionWhere,
   subscribeFirestoreDoc,
   subscribeLicenseKeys,
@@ -91,6 +91,15 @@ import {
 } from '../lib/teamCompanyEngine';
 import { isFirebaseConfigured } from '../lib/firebase';
 import { DEFAULT_PLATFORM_CONFIG } from '../lib/ownerConsoleEngine';
+import {
+  computeHistoryCutoffDate,
+  computeHistoryCutoffIso,
+  DailyReadsSnapshot,
+  DEFAULT_HISTORY_WINDOW_DAYS,
+  getDailyFirestoreReads,
+  getNextHistoryWindow,
+  subscribeDailyReads
+} from '../lib/sparkQuotaEngine';
 import { toProductCatalogItem, toStockAvailabilityItem } from '../lib/phase16Engine';
 import { DEMO_VENDOR_LEADS, DEMO_VENDOR_TEAM, DEMO_VENDOR_TICKETS } from '../lib/vendorConsoleEngine';
 
@@ -154,7 +163,16 @@ export function useTenantData(
   const [syncError, setSyncError] = useState<string | null>(null);
   const [pendingSyncs, setPendingSyncs] = useState<PendingSyncItem[]>([]);
   const [recordLimit, setRecordLimit] = useState<number>(250);
+  const [historyWindowDays, setHistoryWindowDays] = useState<number | null>(DEFAULT_HISTORY_WINDOW_DAYS);
+  const [dailyReads, setDailyReads] = useState<DailyReadsSnapshot>(() => getDailyFirestoreReads(tenantId));
   const isRetryingRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    setDailyReads(getDailyFirestoreReads(tenantId));
+    return subscribeDailyReads(() => {
+      setDailyReads(getDailyFirestoreReads(tenantId));
+    });
+  }, [tenantId]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -273,6 +291,8 @@ export function useTenantData(
     const canReadClaims =
       canReadExpenses || user.role === 'principal_admin';
     const isRetailerRole = user.role === 'retailer';
+    const historyCutoffDate = computeHistoryCutoffDate(historyWindowDays);
+    const historyCutoffIso = computeHistoryCutoffIso(historyWindowDays);
 
     const unsubs = [
       subscribeFirestoreCollection<BranchWarehouse>(tenantId, 'branches', (items) => {
@@ -321,7 +341,7 @@ export function useTenantData(
         subscribeFirestoreCollection<SalesOrder>(tenantId, 'sales_orders', (items) => {
           setSalesOrders([...items].sort((a, b) => b.orderDate.localeCompare(a.orderDate)));
         }, onErr),
-        subscribeFirestoreCollectionLimited<GSTInvoice>(tenantId, 'invoices', 'invoiceDate', recordLimit, setInvoices, onErr)
+        subscribeFirestoreCollectionSince<GSTInvoice>(tenantId, 'invoices', 'invoiceDate', historyCutoffDate, recordLimit, setInvoices, onErr)
       );
     }
 
@@ -331,7 +351,7 @@ export function useTenantData(
         subscribeFirestoreCollection<CreditNote>(tenantId, 'credit_notes', (items) => {
           setCreditNotes([...items].sort((a, b) => b.date.localeCompare(a.date)));
         }, onErr),
-        subscribeFirestoreCollectionLimited<PaymentReceipt>(tenantId, 'payments', 'date', recordLimit, setPayments, onErr)
+        subscribeFirestoreCollectionSince<PaymentReceipt>(tenantId, 'payments', 'date', historyCutoffDate, recordLimit, setPayments, onErr)
       );
     } else if (isFieldRole) {
       // Sales Rep & Delivery Exec: strictly own collected receipts
@@ -344,7 +364,7 @@ export function useTenantData(
 
     if (canReadProcurementAndPrincipals) {
       unsubs.push(
-        subscribeFirestoreCollectionLimited<StockMovement>(tenantId, 'stock_movements', 'createdAt', recordLimit, setStockMovements, onErr)
+        subscribeFirestoreCollectionSince<StockMovement>(tenantId, 'stock_movements', 'createdAt', historyCutoffIso, recordLimit, setStockMovements, onErr)
       );
     }
 
@@ -424,7 +444,7 @@ export function useTenantData(
 
     if (canReadAuditAndBooks) {
       unsubs.push(
-        subscribeFirestoreCollectionLimited<AuditLog>(tenantId, 'audit_logs', 'createdAt', recordLimit, setAuditLogs, onErr),
+        subscribeFirestoreCollectionSince<AuditLog>(tenantId, 'audit_logs', 'createdAt', historyCutoffIso, recordLimit, setAuditLogs, onErr),
         subscribeFirestoreCollection<JournalEntry>(tenantId, 'journal_entries', (items) => {
           setManualJournals([...items].sort((a, b) => b.date.localeCompare(a.date)));
         }, onErr),
@@ -450,7 +470,7 @@ export function useTenantData(
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [user, tenantId, liveCloud, fallbackCompanyName, isSuperAdmin, recordLimit]);
+  }, [user, tenantId, liveCloud, fallbackCompanyName, isSuperAdmin, recordLimit, historyWindowDays]);
 
   // Persist Demo Mode changes to localStorage
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_branches`, branches); }, [user, liveCloud, tenantId, branches]);
@@ -784,6 +804,13 @@ export function useTenantData(
     pendingSyncs,
     recordLimit,
     loadMoreRecords: () => setRecordLimit((prev) => prev + 250),
+    historyWindowDays,
+    hasOlderHistory: historyWindowDays !== null,
+    loadOlderHistory: () => {
+      setHistoryWindowDays((prev) => getNextHistoryWindow(prev));
+      setRecordLimit((prev) => Math.min(2000, prev + 250));
+    },
+    dailyReads,
     retryPendingSyncs,
     loadSampleStarterData,
     restoreFromBackupData,

@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "21.1.0-security-hardened",
+  "version": "21.2.0-spark-pdf",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -17,7 +17,9 @@
     "firebase": "^10.14.1",
     "lucide-react": "^0.447.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "jspdf": "^2.5.2",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "@types/react": "^18.3.11",
@@ -32,7 +34,8 @@
     "vite-plugin-pwa": "^0.20.5",
     "vitest": "^2.1.2",
     "@types/node": "^22.10.0",
-    "@firebase/rules-unit-testing": "^3.0.4"
+    "@firebase/rules-unit-testing": "^3.0.4",
+    "@types/qrcode": "^1.5.5"
   },
   "optionalDependencies": {
     "@rollup/rollup-linux-x64-gnu": "*"

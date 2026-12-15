@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, CheckCircle2, MessageCircle, Clock, RotateCcw } from 'lucide-react';
+import { Plus, CheckCircle2, MessageCircle, Clock, RotateCcw, History } from 'lucide-react';
 import {
   AppLanguage,
   CompanySettings,
@@ -19,6 +19,7 @@ import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
 import { t } from '../lib/i18n';
 import { NumericInput } from './NumericInput';
+import { formatHistoryWindowLabel, formatLoadOlderButtonLabel } from '../lib/sparkQuotaEngine';
 import { ReceiveGrnModal } from './ReceiveGrnModal';
 
 interface ProcurementProps {
@@ -132,6 +133,8 @@ interface CollectionsProps {
   onRecordPayment: () => Promise<void> | void;
   onReconcilePendingReceipt: (receipt: PaymentReceipt) => Promise<void> | void;
   onReversePayment?: (receipt: PaymentReceipt, reason: string) => void;
+  historyWindowDays?: number | null;
+  onLoadOlderHistory?: () => void;
 }
 
 export const CollectionsPanel: React.FC<CollectionsProps> = ({
@@ -151,7 +154,9 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
   setPayRef,
   onRecordPayment,
   onReconcilePendingReceipt,
-  onReversePayment
+  onReversePayment,
+  historyWindowDays = 90,
+  onLoadOlderHistory
 }) => {
   const canDirectReconcile = canDirectlyReconcileCollections(user);
   const canReversePayment =
@@ -341,9 +346,23 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
 
       {canDirectReconcile && reconciledOrReversed.length > 0 && (
         <div className="rounded-2xl bg-white p-5 shadow-sm space-y-2.5 text-xs">
-          <h2 className="text-sm font-semibold text-slate-900">
-            Posted Collection Receipts ({reconciledOrReversed.length})
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Posted Collection Receipts ({reconciledOrReversed.length})
+              </h2>
+              <p className="text-[11px] text-slate-500">Window: {formatHistoryWindowLabel(historyWindowDays)}</p>
+            </div>
+            {onLoadOlderHistory && formatLoadOlderButtonLabel(historyWindowDays) && (
+              <button
+                type="button"
+                onClick={onLoadOlderHistory}
+                className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+              >
+                <History className="h-3.5 w-3.5" /> {formatLoadOlderButtonLabel(historyWindowDays)}
+              </button>
+            )}
+          </div>
           {reconciledOrReversed.slice(0, 12).map((rcpt) => {
             const ret = retailers.find((r) => r.id === rcpt.retailerId);
             const isReversed = rcpt.reconciliationStatus === 'REVERSED';

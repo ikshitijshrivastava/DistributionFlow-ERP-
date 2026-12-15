@@ -1,51 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard, Building2, Package, ShieldCheck, LogOut, AlertTriangle, FileText, ShoppingCart, IndianRupee, MapPin, Truck, Building, BarChart3, Database, Crown, Search, HelpCircle, Menu, X, Phone, Cloud, HardDrive, Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Percent, BookText, ClipboardCheck, Wallet, Landmark, Bell, Scale, ShieldAlert, Megaphone, BookOpen, WifiOff
+  LayoutDashboard, Building2, Package, ShieldCheck, FileText, ShoppingCart, IndianRupee, MapPin, Truck, Building, BarChart3, Database, Crown, HelpCircle, Cloud, Users, Settings, Percent, BookText, ClipboardCheck, Wallet, Landmark, Scale, Megaphone, BookOpen
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
-  AppLanguage,
-  AuditLog,
-  BankReconciliationRecord,
-  BranchWarehouse,
-  CompanySettings,
-  CreditNote,
-  DebitNote,
-  GrnLineInput,
-  GSTInvoice,
-  InventoryBatch,
-  JournalEntry,
-  LicenseKey,
-  OperatingExpense,
-  PaymentMode,
-  PaymentReceipt,
-  PlatformCommercialConfig,
-  PrincipalAuthRequest,
-  PrincipalCompany,
-  ProductSKU,
-  PurchaseInvoice,
-  PurchaseOrder,
-  Retailer,
-  SaasBillingInvoice,
-  SalesOrder,
-  SalesTarget,
-  StockAdjustmentRequest,
-  StockMovement,
-  SupplierPayment,
-  SupportTicketCategory,
-  DeliveryAssignment,
-  SupportTicketPriority,
-  TenantInvite,
-  TenantOrganisation,
-  TradeScheme,
-  UserProfile,
-  UserRole,
-  VendorLead,
-  VendorMember,
-  VendorSupportTicket
+  AppLanguage, AuditLog, BankReconciliationRecord, BranchWarehouse, CompanySettings, CreditNote, DebitNote, GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OperatingExpense, PaymentMode, PaymentReceipt, PlatformCommercialConfig, PrincipalAuthRequest, PrincipalCompany, ProductSKU, PurchaseInvoice, PurchaseOrder, Retailer, SaasBillingInvoice, SalesOrder, SalesTarget, StockAdjustmentRequest, StockMovement, SupplierPayment, SupportTicketCategory, DeliveryAssignment, SupportTicketPriority, TenantInvite, TenantOrganisation, TradeScheme, UserProfile, VendorLead, VendorMember, VendorSupportTicket
 } from './types/domain';
 import { DEMO_DISTRIBUTOR_SNAPSHOTS } from './data/demoData';
-import { formatINR, getIndianFinancialYear } from './lib/indianFormat';
+import {
+  formatINR
+} from './lib/indianFormat';
 import { getNearExpiryBatches, getReorderSuggestions } from './lib/fefoEngine';
 import { buildPaymentIdempotencyKey, calculateAgeingBuckets, reversePaymentReceipt } from './lib/orderToCashEngine';
 import { subMoney, sumMoney } from './lib/moneyMath';
@@ -79,40 +43,23 @@ import {
   upsertVendorMemberInFirestore,
   upsertVendorTicketInFirestore
 } from './lib/storageService';
-import { canAccessTab, hasPermission, ROLE_HOME_TAB, ROLE_LABELS, TAB_FEATURE_REQUIREMENT } from './lib/rbac';
+import {
+  canAccessTab, ROLE_HOME_TAB, TAB_FEATURE_REQUIREMENT
+} from './lib/rbac';
 import { loadSavedLanguage, saveLanguage, t } from './lib/i18n';
 import { AppTabId } from './lib/helpIndex';
 import { useTenantData } from './hooks/useTenantData';
 import { useConcurrentScreens } from './hooks/useConcurrentScreens';
-import { BarcodeScannerModal } from './components/BarcodeScannerModal';
 import { LoginScreen } from './components/LoginScreen';
-import { SfaDeliveryPanel } from './components/SfaDeliveryPanel';
-import { PrincipalBiPanel } from './components/PrincipalBiPanel';
-import { ErpIntegrationPanel } from './components/ErpIntegrationPanel';
-import { TenantBackupPanel } from './components/TenantBackupPanel';
-import { DashboardPanel } from './components/DashboardPanel';
-import { InventoryPanel } from './components/InventoryPanel';
-import { MastersPanel } from './components/MastersPanel';
-import { GlobalSearchModal } from './components/GlobalSearchModal';
-import { HelpCenterPanel } from './components/HelpCenterPanel';
-import { GstBillingPanel } from './components/GstBillingPanel';
-import { CrudModalType, MasterCrudModals } from './components/MasterCrudModals';
-import { TeamManagementPanel } from './components/TeamManagementPanel';
-import { CompanySettingsPanel } from './components/CompanySettingsPanel';
-import { SchemesAndTransferPanel } from './components/SchemesAndTransferPanel';
-import { PartyLedgerPanel } from './components/PartyLedgerPanel';
-import { BulkImportKind, BulkImportModal } from './components/BulkImportModal';
-import { SalesOrderPortalPanel } from './components/SalesOrderPortalPanel';
-import { SupplierPayablesPanel } from './components/SupplierPayablesPanel';
+import { AppSidebar, SidebarGroup } from './components/AppSidebar';
+import { AppTopHeader } from './components/AppTopHeader';
+import { AppWorkspaceViews } from './components/AppWorkspaceViews';
+import { AppModalsHost } from './components/AppModalsHost';
+import type { CrudModalType } from './components/MasterCrudModals';
+import type { BulkImportKind } from './components/BulkImportModal';
 import { computeGstr3bSummary } from './lib/phase11Engine';
 import { buildOperationalAlerts } from './lib/phase12Engine';
-import { CashbookPnlPanel } from './components/CashbookPnlPanel';
-import { StockAuditPanel } from './components/StockAuditPanel';
-import { SmartAlertsModal } from './components/SmartAlertsModal';
-import { OwnerConsolePanel } from './components/OwnerConsolePanel';
 import { SubscriptionLicenseWidget } from './components/SubscriptionLicenseWidget';
-import { AccountingPanel } from './components/AccountingPanel';
-import { CollectionsPanel, ProcurementPanel } from './components/ProcurementCollectionsPanels';
 import {
   buildFieldCollectionReceipt,
   canDirectlyReconcileCollections,
@@ -132,10 +79,6 @@ import {
   validateLicenseKey
 } from './lib/ownerConsoleEngine';
 
-interface SidebarGroup {
-  title: string;
-  items: Array<[AppTabId, string, React.ComponentType<{ className?: string }>]>;
-}
 
 export default function App() {
   const { user, loading, demoMode, demoVendorMode, vendorOriginSession, vendorRole, isSuperAdmin, companyName, switchDemoRole, switchDemoVendorRole, launchCustomerDemoFromVendor, returnToVendorConsole, logout } = useAuth();
@@ -184,6 +127,9 @@ export default function App() {
     pendingSyncs,
     recordLimit,
     loadMoreRecords,
+    historyWindowDays,
+    loadOlderHistory,
+    dailyReads,
     retryPendingSyncs,
     loadSampleStarterData,
     restoreFromBackupData,
@@ -1544,314 +1490,61 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen bg-slate-50">
-      {/* Collapsible Grouped Left Sidebar (Tablet & Desktop md:+) */}
-      <aside
-        className={`hidden shrink-0 flex-col border-r border-slate-200 bg-white transition-all duration-200 md:flex print:hidden ${
-          sidebarCollapsed ? 'w-16' : 'w-60'
-        }`}
-      >
-        <div className="flex h-14 items-center justify-between border-b border-slate-100 px-3">
-          {!sidebarCollapsed && (
-            <div className="truncate">
-              <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v21.0</p>
-            </div>
-          )}
-          <button
-            onClick={() => setSidebarCollapsed((v) => !v)}
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-            title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-          >
-            {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-          </button>
-        </div>
-
-        <nav className="flex-1 space-y-4 overflow-y-auto p-2.5">
-          {displayedSidebarGroups.map((group) => (
-            <div key={group.title} className="space-y-1">
-              {!sidebarCollapsed && (
-                <p className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  {group.title}
-                </p>
-              )}
-              {group.items.map(([id, label, Icon]) => {
-                const isActive = activeTab === id;
-                return (
-                  <button
-                    key={id}
-                    onClick={() => setActiveTab(id)}
-                    title={sidebarCollapsed ? label : undefined}
-                    className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium transition ${
-                      isActive
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                    } ${sidebarCollapsed ? 'justify-center' : ''}`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    {!sidebarCollapsed && <span className="truncate">{label}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-          {advancedHiddenCount > 0 && (
-            <button
-              type="button"
-              onClick={handleToggleAdvancedNav}
-              className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-left text-[11px] font-semibold text-indigo-300 hover:bg-slate-800"
-            >
-              {sidebarCollapsed
-                ? (showAdvancedNav ? '−' : '+')
-                : showAdvancedNav
-                  ? `▾ ${t(lang, 'hideAdvanced')}`
-                  : `▸ ${t(lang, 'showAdvanced')} (+${advancedHiddenCount})`}
-            </button>
-          )}
-        </nav>
-      </aside>
+      <AppSidebar
+        user={user}
+        lang={lang}
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        sidebarCollapsed={sidebarCollapsed}
+        setSidebarCollapsed={setSidebarCollapsed}
+        mobileMenuOpen={mobileMenuOpen}
+        setMobileMenuOpen={setMobileMenuOpen}
+        displayedSidebarGroups={displayedSidebarGroups}
+        allowedTabsSet={allowedTabsSet}
+        advancedHiddenCount={advancedHiddenCount}
+        showAdvancedNav={showAdvancedNav}
+        onToggleAdvancedNav={handleToggleAdvancedNav}
+      />
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
-        {/* Decluttered Top Header (Phone-friendly) */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:px-5 print:hidden">
-          <div className="flex min-w-0 items-center gap-2">
-            <button
-              onClick={() => setMobileMenuOpen(true)}
-              className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 md:hidden"
-              aria-label="Open Navigation Menu"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-slate-900">{activeCompanyTitle}</p>
-              <p className="truncate text-[10px] text-slate-500">
-                State {companySettings.stateCode || '29'} • {ROLE_LABELS[user.role]}
-                {demoMode ? ' (Demo)' : ''}
-              </p>
-            </div>
-          </div>
-
-          {/* Prominent Global Search / Go-To Bar */}
-          <button
-            onClick={() => setShowGlobalSearch(true)}
-            className="flex max-w-xs flex-1 items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 sm:max-w-sm"
-            title="Global Search & Go-To (Ctrl+K or Alt+G)"
-          >
-            <span className="flex items-center gap-2 truncate">
-              <Search className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{t(lang, 'searchPlaceholder')}</span>
-            </span>
-            <span className="hidden rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-500 sm:inline">
-              Alt+G
-            </span>
-          </button>
-
-          {/* Smart Operational Alerts Bell + Offline Status */}
-          <div className="flex items-center gap-1.5">
-            {vendorOriginSession && !isSuperAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  returnToVendorConsole();
-                  setActiveTab('ownerConsole');
-                }}
-                className="rounded-xl bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
-              >
-                ← Vendor Console
-              </button>
-            )}
-            {!isOnline && (
-              <span className="hidden items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-800 sm:inline-flex">
-                <WifiOff className="h-3 w-3" /> Offline
-              </span>
-            )}
-            <button
-              onClick={() => setShowAlerts(true)}
-              className="relative rounded-xl border border-slate-200 bg-slate-50 p-2 text-slate-700 hover:bg-slate-100"
-              title="Smart Operational Alerts Center"
-              aria-label="Operational Alerts"
-            >
-              <Bell className="h-4 w-4 text-indigo-600" />
-              {operationalAlerts.length > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
-                  {operationalAlerts.length}
-                </span>
-              )}
-            </button>
-
-          {/* Compact Profile Popover Trigger */}
-          <div className="relative">
-            <button
-              onClick={() => setProfileMenuOpen((v) => !v)}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-              aria-label="User Profile & Preferences"
-            >
-              <UserCircle2 className="h-4 w-4 text-indigo-600" />
-              <span className="hidden max-w-[90px] truncate sm:inline">{user.displayName}</span>
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  syncStatus === 'CLOUD_LIVE'
-                    ? 'bg-emerald-500'
-                    : syncStatus === 'SYNC_ERROR'
-                      ? 'bg-rose-500'
-                      : syncStatus === 'CLOUD_SYNCING'
-                        ? 'bg-amber-500'
-                        : 'bg-slate-400'
-                }`}
-              />
-            </button>
-
-            {profileMenuOpen && (
-              <div className="absolute right-0 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl space-y-3 text-xs z-50">
-                <div className="border-b border-slate-100 pb-2.5">
-                  <p className="font-bold text-slate-900">{user.displayName}</p>
-                  <p className="truncate text-[11px] text-slate-500">{user.email}</p>
-                  <div className="mt-2 flex items-center justify-between">
-                    <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
-                      {ROLE_LABELS[user.role]}
-                    </span>
-                    <span className="flex items-center gap-1 text-[11px] font-medium text-slate-600">
-                      {syncStatus === 'DEMO_LOCAL' ? (
-                        <><HardDrive className="h-3 w-3" /> Local</>
-                      ) : (
-                        <><Cloud className="h-3 w-3 text-emerald-600" /> {syncStatus === 'CLOUD_LIVE' ? 'Live Sync' : syncStatus === 'SYNC_ERROR' ? 'Sync Error' : 'Syncing'}</>
-                      )}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Demo Role Preview — STRICTLY customer roles only; NEVER shows Vendor button to distributors! */}
-                {demoMode && !demoVendorMode && (
-                  <div className="space-y-2 border-b border-slate-100 pb-2.5">
-                    <div>
-                      <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                        Distributor Role Preview (Customer View)
-                      </label>
-                      <select
-                        aria-label="Switch Demo Role"
-                        value={user.role}
-                        onChange={(e) => switchDemoRole(e.target.value as UserRole)}
-                        className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium"
-                      >
-                        {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
-                          <option key={r} value={r}>{ROLE_LABELS[r]}</option>
-                        ))}
-                      </select>
-                    </div>
-                    {vendorOriginSession && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          returnToVendorConsole();
-                          setActiveTab('ownerConsole');
-                          setProfileMenuOpen(false);
-                        }}
-                        className="w-full rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800"
-                      >
-                        ← Return to Vendor Console
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                <div className="space-y-1.5">
-                  <span className="block font-medium text-slate-600">{t(lang, 'languageLabel')}</span>
-                  <div className="grid grid-cols-4 gap-1 rounded-lg bg-slate-100 p-0.5">
-                    {([
-                      ['en', 'EN'],
-                      ['hi', 'हिन्दी'],
-                      ['kn', 'ಕನ್ನಡ'],
-                      ['ta', 'தமிழ்']
-                    ] as const).map(([code, label]) => (
-                      <button
-                        key={code}
-                        onClick={() => handleChangeLang(code)}
-                        className={`rounded-md py-1 text-[11px] font-semibold ${lang === code ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-1.5 border-t border-slate-100 pt-2.5">
-                  <button
-                    onClick={() => { setActiveTab('help'); setProfileMenuOpen(false); }}
-                    className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-100"
-                  >
-                    <HelpCircle className="h-4 w-4 text-indigo-600" /> Indexed Help Center
-                  </button>
-                  <button
-                    onClick={() => { setProfileMenuOpen(false); void logout(); }}
-                    className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-rose-600 hover:bg-rose-50"
-                  >
-                    <LogOut className="h-4 w-4" /> {t(lang, 'signOut')}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-          </div>
-        </header>
-
-        {/* Mobile Slide-Out Drawer (Grouped 16 Modules) */}
-        {mobileMenuOpen && (
-          <div
-            className="fixed inset-0 z-50 flex bg-slate-950/60 md:hidden print:hidden"
-            onClick={() => setMobileMenuOpen(false)}
-          >
-            <div
-              className="flex h-full w-72 flex-col bg-white p-4 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
-                <div>
-                  <p className="font-bold text-slate-900">DistributionFlow-ERP</p>
-                  <p className="text-[11px] text-slate-500">{ROLE_LABELS[user.role]} • {user.email}</p>
-                </div>
-                <button onClick={() => setMobileMenuOpen(false)} className="rounded-lg p-1 text-slate-500">
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              <div className="flex-1 space-y-4 overflow-y-auto">
-                {displayedSidebarGroups.map((group) => (
-                  <div key={group.title} className="space-y-1">
-                    <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      {group.title}
-                    </p>
-                    {group.items.map(([id, label, Icon]) => (
-                      <button
-                        key={id}
-                        onClick={() => { setActiveTab(id); setMobileMenuOpen(false); }}
-                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-xs font-medium ${
-                          activeTab === id ? 'bg-indigo-600 text-white' : 'text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        <Icon className="h-4 w-4" />
-                        <span>{label}</span>
-                      </button>
-                    ))}
-                  </div>
-                ))}
-                {advancedHiddenCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleToggleAdvancedNav}
-                    className="w-full rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-left text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-                  >
-                    {showAdvancedNav
-                      ? `▾ ${t(lang, 'hideAdvanced')}`
-                      : `▸ ${t(lang, 'showAdvanced')} (+${advancedHiddenCount})`}
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
+        <AppTopHeader
+          user={user}
+          lang={lang}
+          activeCompanyTitle={activeCompanyTitle}
+          stateCode={companySettings.stateCode || '29'}
+          demoMode={demoMode}
+          demoVendorMode={demoVendorMode}
+          vendorOriginSession={vendorOriginSession}
+          isSuperAdmin={isSuperAdmin}
+          isOnline={isOnline}
+          syncStatus={syncStatus}
+          dailyReads={dailyReads}
+          alertsCount={operationalAlerts.length}
+          profileMenuOpen={profileMenuOpen}
+          setProfileMenuOpen={setProfileMenuOpen}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onOpenGlobalSearch={() => setShowGlobalSearch(true)}
+          onOpenAlerts={() => setShowAlerts(true)}
+          onReturnToVendor={() => {
+            returnToVendorConsole();
+            setActiveTab('ownerConsole');
+          }}
+          onSwitchDemoRole={switchDemoRole}
+          onChangeLang={handleChangeLang}
+          onOpenHelp={() => setActiveTab('help')}
+          onRequestLogout={() => {
+            setProfileMenuOpen(false);
+            if (pendingSyncs.length > 0) {
+              setShowLogoutGuard(true);
+            } else {
+              void logout();
+            }
+          }}
+        />
 
         {/* Main Workspace Container */}
         <main className="mx-auto w-full max-w-6xl flex-1 p-4">
-          {/* Global Platform Maintenance or Announcement Banner */}
           {(platformConfig.maintenanceMode || platformConfig.globalAnnouncement) && (
             <div
               className={`mb-4 flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium print:hidden ${
@@ -1860,343 +1553,86 @@ export default function App() {
                   : 'border-indigo-200 bg-indigo-50 text-indigo-900'
               }`}
             >
-              {platformConfig.maintenanceMode ? (
-                <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
-              ) : (
-                <Megaphone className="h-4 w-4 shrink-0 text-indigo-600" />
-              )}
+              <Megaphone className="h-4 w-4 shrink-0" />
               <span>
                 {platformConfig.maintenanceMode
-                  ? 'Scheduled Platform Maintenance Mode is active. '
-                  : ''}
-                {platformConfig.globalAnnouncement}
+                  ? `Scheduled Maintenance: ${platformConfig.globalAnnouncement || 'Platform maintenance is currently active.'}`
+                  : platformConfig.globalAnnouncement}
               </span>
             </div>
           )}
-          {/* Visible Cloud Sync Error Banner + Retry */}
+
           {(syncError || pendingSyncs.length > 0) && (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 print:hidden">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900 print:hidden">
+              <span>
+                {syncError || `${pendingSyncs.length} local write(s) queued offline waiting to sync to Cloud Firestore.`}
+              </span>
               <div className="flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
-                <span>
-                  {syncError || `${pendingSyncs.length} pending change(s) waiting to sync to Firestore.`}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                {pendingSyncs.length > 0 && (
+                {pendingSyncs.length > 0 && isOnline && (
                   <button
                     onClick={() =>
-                      void retryPendingSyncs().then((n) =>
-                        setStatusBanner(n > 0 ? `Retried and synced ${n} pending record(s).` : 'Cloud retry failed — check network or Firestore rules.')
-                      )
+                      void retryPendingSyncs().then((count) => {
+                        if (count > 0) setStatusBanner(`Synced ${count} queued offline record(s) to Cloud Firestore.`);
+                      })
                     }
-                    className="flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1 font-semibold text-white hover:bg-rose-700"
+                    className="rounded-lg bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-700"
                   >
-                    <RefreshCw className="h-3.5 w-3.5" /> Retry Sync ({pendingSyncs.length})
+                    Retry Sync ({pendingSyncs.length})
                   </button>
                 )}
-                <button onClick={() => setSyncError(null)} className="font-semibold text-rose-700">
-                  Dismiss
-                </button>
+                {syncError && (
+                  <button onClick={() => setSyncError(null)} className="text-amber-700 underline">
+                    Dismiss
+                  </button>
+                )}
               </div>
             </div>
           )}
 
           {statusBanner && (
-            <div className="mb-4 flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-medium text-indigo-900 print:hidden">
+            <div className="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800 print:hidden">
               <span>{statusBanner}</span>
-              <button onClick={() => setStatusBanner(null)} className="ml-3 font-semibold text-indigo-700">Dismiss</button>
+              <button onClick={() => setStatusBanner(null)} className="text-emerald-600 hover:underline">
+                Dismiss
+              </button>
             </div>
           )}
 
-          {workspaceLocked ? (
+          {!tenantAccess.allowed && !isSuperAdmin ? (
             <SubscriptionLicenseWidget
+              fullPageGate
               org={currentTenantOrg}
               companyName={activeCompanyTitle}
               tenantId={user.tenantId}
               usage={liveTenantUsage}
               access={tenantAccess}
               platformConfig={platformConfig}
-              lockoutMode
               onRedeemKey={handleRedeemLicenseKey}
               onLogout={() => void logout()}
             />
           ) : (
-          <>
-          {activeTab === 'ownerConsole' && (
-            <OwnerConsolePanel
-              user={user}
-              isSuperAdmin={isSuperAdmin}
-              vendorRole={vendorRole}
-              demoMode={demoMode}
-              organisations={organisations}
-              licenseKeys={licenseKeys}
-              saasBillingInvoices={saasBillingInvoices}
-              platformConfig={platformConfig}
-              vendorLeads={vendorLeads}
-              vendorTickets={vendorTickets}
-              vendorTeam={vendorTeam}
-              onSwitchDemoVendorRole={switchDemoVendorRole}
-              onLaunchCustomerDemo={() => {
-                launchCustomerDemoFromVendor();
-                setActiveTab('dashboard');
-              }}
-              onUpdateTenant={handleOwnerUpdateTenant}
-              onCreateLicenseKey={handleOwnerCreateLicenseKey}
-              onRevokeLicenseKey={handleOwnerRevokeLicenseKey}
-              onRecordSaasBilling={handleOwnerRecordSaasBilling}
-              onSavePlatformConfig={handleOwnerSavePlatformConfig}
-              onSaveVendorLead={handleSaveVendorLead}
-              onSaveVendorTicket={handleSaveVendorTicket}
-              onSaveVendorMember={handleSaveVendorMember}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
-          )}
-
-          {activeTab === 'dashboard' && (
-            <DashboardPanel
+            <AppWorkspaceViews
+              activeTab={activeTab}
+              setActiveTab={setActiveTab}
               user={user}
               lang={lang}
               demoMode={demoMode}
-              companySettings={companySettings}
-              branches={branches}
-              retailers={retailers}
-              products={products}
-              batches={batches}
-              purchaseOrders={purchaseOrders}
-              invoices={invoices}
-              creditNotes={creditNotes}
-              visits={visits}
-              targets={targets}
-              nearExpiry={nearExpiry}
-              reorderList={reorderList}
-              ageing={ageing}
-              gstr3b={gstr3b}
-              totalBilled={totalBilled}
-              totalCollected={totalCollected}
-              onGoToTab={(tab) => setActiveTab(tab)}
-              onLoadSampleData={loadSampleStarterData}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
-          )}
-
-          {activeTab === 'orders' && (
-            <SalesOrderPortalPanel
-              user={user}
+              liveCloud={liveCloud}
+              isSuperAdmin={isSuperAdmin}
+              vendorRole={vendorRole}
+              activeCompanyTitle={activeCompanyTitle}
               companySettings={companySettings}
               sellerBranch={sellerBranch}
-              retailers={retailers}
-              products={products}
-              batches={batches}
-              schemes={schemes}
-              salesOrders={salesOrders}
-              invoices={invoices}
-              onSaveOrder={handleSaveSalesOrder}
-              onConvertToInvoice={handleConvertOrderToInvoice}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
-          )}
-
-          {activeTab === 'payables' && (
-            <SupplierPayablesPanel
-              user={user}
-              principals={principals}
-              salesInvoices={invoices}
-              creditNotes={creditNotes}
-              purchaseInvoices={purchaseInvoices}
-              debitNotes={debitNotes}
-              supplierPayments={supplierPayments}
-              onCreateDebitNote={handleCreateDebitNote}
-              onRecordSupplierPayment={handleRecordSupplierPayment}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
-          )}
-
-          {activeTab === 'schemes' && (
-            <SchemesAndTransferPanel
-              user={user}
               branches={branches}
+              principals={principals}
+              retailers={retailers}
               products={products}
               batches={batches}
               schemes={schemes}
               stockMovements={stockMovements}
-              onSaveScheme={handleSaveScheme}
-              onExecuteTransfer={handleExecuteTransfer}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
-          )}
-
-          {activeTab === 'billing' && (
-            <GstBillingPanel
-              user={user}
-              lang={lang}
-              companySettings={companySettings}
-              sellerBranch={sellerBranch}
-              retailers={retailers}
-              products={products}
-              batches={batches}
-              schemes={schemes}
-              invoices={invoices}
-              creditNotes={creditNotes}
-              onCreateInvoice={handleCreateInvoice}
-              onCreateCreditNote={handleCreateCreditNote}
-              onCancelInvoice={handleCancelInvoice}
-              onQuickCollect={handleQuickCollect}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
-          )}
-
-          {activeTab === 'team' && (
-            <TeamManagementPanel
-              user={user}
-              companyName={activeCompanyTitle}
-              branches={branches}
-              teamMembers={teamMembers}
-              invites={invites}
-              maxUsersAllowed={tenantAccess.limits.maxUsers}
-              onCreateInvite={handleCreateInvite}
-              onRevokeInvite={handleRevokeInvite}
-              onUpdateMember={handleUpdateTeamMember}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
-          )}
-
-          {activeTab === 'settings' && (
-            <div className="space-y-6">
-              <SubscriptionLicenseWidget
-                org={currentTenantOrg}
-                companyName={activeCompanyTitle}
-                tenantId={user.tenantId}
-                usage={liveTenantUsage}
-                access={tenantAccess}
-                platformConfig={platformConfig}
-                onRedeemKey={handleRedeemLicenseKey}
-              />
-              <CompanySettingsPanel
-                user={user}
-                settings={companySettings}
-                onSaveSettings={handleSaveCompanySettings}
-                onNotify={(msg) => setStatusBanner(msg)}
-              />
-            </div>
-          )}
-
-          {(activeTab === 'principal' || activeTab === 'analytics') && (
-            <PrincipalBiPanel
-              mode={activeTab}
-              user={user}
-              principals={principals}
-              snapshots={livePrincipalSnapshots}
-              claims={claims}
-              setClaims={setClaims}
-              authRequests={principalAuthRequests}
-              onSubmitAuthRequest={handleSubmitPrincipalAuthRequest}
-              onReviewAuthRequest={handleReviewPrincipalAuthRequest}
-              onSyncClaim={(c) => syncDoc('principal_claims', c)}
-              products={products}
-              batches={batches}
-              invoices={invoices}
-              onAudit={pushAudit}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
-          )}
-
-          {activeTab === 'saas' && (
-            <TenantBackupPanel
-              user={user}
-              companyName={activeCompanyTitle}
-              currentTenantOrg={currentTenantOrg}
-              usage={liveTenantUsage}
-              access={tenantAccess}
-              platformConfig={platformConfig}
-              backupCollections={{
-                companySettings: [companySettings],
-                branches,
-                principals,
-                retailers,
-                products,
-                batches,
-                schemes,
-                stockMovements,
-                purchaseOrders,
-                salesOrders,
-                invoices,
-                creditNotes,
-                payments,
-                purchaseInvoices,
-                debitNotes,
-                supplierPayments,
-                expenses,
-                journalEntries: manualJournals,
-                bankReconciliations,
-                stockAdjustments,
-                targets,
-                visits,
-                deliveries,
-                claims,
-                auditLogs
-              }}
-              onRedeemKey={handleRedeemLicenseKey}
-              onRestoreBackup={restoreFromBackupData}
-              onAudit={pushAudit}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
-          )}
-
-          {activeTab === 'erp' && (
-            <ErpIntegrationPanel
-              user={user}
-              companySettings={companySettings}
-              invoices={invoices}
-              creditNotes={creditNotes}
-              payments={payments}
-              retailers={retailers}
-              products={products}
-              onAudit={pushAudit}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
-          )}
-
-          {(activeTab === 'sfa' || activeTab === 'delivery') && (
-            <SfaDeliveryPanel
-              mode={activeTab}
-              user={user}
-              retailers={retailers}
-              products={products}
-              visits={visits}
-              setVisits={setVisits}
-              targets={targets}
-              onSaveTarget={handleSaveTarget}
-              teamMembers={teamMembers}
-              invoices={invoices}
-              deliveries={deliveries}
-              setDeliveries={setDeliveries}
-              onSyncVisit={(v) => syncDoc('visits', v)}
-              onSyncDelivery={(d) => syncDoc('deliveries', d)}
-              onDeliveryCashCollected={handleDeliveryCashCollected}
-              onAudit={pushAudit}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
-          )}
-
-          {activeTab === 'procurement' && (
-            <ProcurementPanel
-              user={user}
-              lang={lang}
-              principals={principals}
-              products={products}
+              stockAdjustments={stockAdjustments}
               purchaseOrders={purchaseOrders}
-              onOpenCreatePO={() => setCrudModal('po')}
-              onConfirmGrn={handleConfirmGrn}
-            />
-          )}
-
-          {activeTab === 'accounting' && (
-            <AccountingPanel
-              user={user}
-              principals={principals}
-              retailers={retailers}
-              products={products}
+              salesOrders={salesOrders}
               invoices={invoices}
               creditNotes={creditNotes}
               payments={payments}
@@ -2206,63 +1642,43 @@ export default function App() {
               expenses={expenses}
               manualJournals={manualJournals}
               bankReconciliations={bankReconciliations}
-              onAddManualJournal={handleAddManualJournal}
-              onToggleBankCleared={handleToggleBankCleared}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
-          )}
-
-          {activeTab === 'cashbook' && (
-            <CashbookPnlPanel
-              user={user}
-              companySettings={companySettings}
-              retailers={retailers}
-              products={products}
-              invoices={invoices}
-              creditNotes={creditNotes}
-              payments={payments}
-              supplierPayments={supplierPayments}
-              expenses={expenses}
-              onRecordExpense={handleRecordExpense}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
-          )}
-
-          {activeTab === 'stockAudit' && (
-            <StockAuditPanel
-              user={user}
-              branches={branches}
-              products={products}
-              batches={batches}
-              stockAdjustments={stockAdjustments}
-              onSubmitAdjustmentRequest={handleSubmitStockAdjustmentRequest}
-              onReviewAdjustmentRequest={handleReviewStockAdjustmentRequest}
-              onApplyAuditAdjustments={handleApplyAuditAdjustments}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
-          )}
-
-          {activeTab === 'ledger' && (
-            <PartyLedgerPanel
-              user={user}
-              lang={lang}
-              companySettings={companySettings}
-              retailers={retailers}
-              invoices={invoices}
-              payments={payments}
-              creditNotes={creditNotes}
-              onNotify={(msg) => setStatusBanner(msg)}
-            />
-          )}
-
-          {activeTab === 'collections' && (
-            <CollectionsPanel
-              user={user}
-              lang={lang}
-              companySettings={companySettings}
-              retailers={retailers}
-              payments={payments}
+              targets={targets}
+              visits={visits}
+              setVisits={setVisits}
+              deliveries={deliveries}
+              setDeliveries={setDeliveries}
+              claims={claims}
+              setClaims={setClaims}
+              principalAuthRequests={principalAuthRequests}
+              livePrincipalSnapshots={livePrincipalSnapshots}
+              auditLogs={auditLogs}
+              organisations={organisations}
+              currentTenantOrg={currentTenantOrg}
+              licenseKeys={licenseKeys}
+              saasBillingInvoices={saasBillingInvoices}
+              vendorLeads={vendorLeads}
+              vendorTickets={vendorTickets}
+              vendorTeam={vendorTeam}
+              mySupportTickets={mySupportTickets}
+              platformConfig={platformConfig}
+              teamMembers={teamMembers}
+              invites={invites}
+              nearExpiry={nearExpiry}
+              reorderList={reorderList}
               ageing={ageing}
+              gstr3b={gstr3b}
+              totalBilled={totalBilled}
+              totalCollected={totalCollected}
+              liveTenantUsage={liveTenantUsage}
+              tenantAccess={tenantAccess}
+              allowedTabsSet={allowedTabsSet}
+              activeHelpId={activeHelpId}
+              recordLimit={recordLimit}
+              historyWindowDays={historyWindowDays}
+              onLoadMoreRecords={loadMoreRecords}
+              onLoadOlderHistory={loadOlderHistory}
+              searchQuery={searchQuery}
+              setSearchQuery={setSearchQuery}
               payRetailerId={payRetailerId}
               setPayRetailerId={setPayRetailerId}
               payAmount={payAmount}
@@ -2271,37 +1687,58 @@ export default function App() {
               setPayMode={setPayMode}
               payRef={payRef}
               setPayRef={setPayRef}
+              onSwitchDemoVendorRole={switchDemoVendorRole}
+              onLaunchCustomerDemo={() => {
+                launchCustomerDemoFromVendor();
+                setActiveTab('dashboard');
+              }}
+              onOwnerUpdateTenant={handleOwnerUpdateTenant}
+              onOwnerCreateLicenseKey={handleOwnerCreateLicenseKey}
+              onOwnerRevokeLicenseKey={handleOwnerRevokeLicenseKey}
+              onOwnerRecordSaasBilling={handleOwnerRecordSaasBilling}
+              onOwnerSavePlatformConfig={handleOwnerSavePlatformConfig}
+              onSaveVendorLead={handleSaveVendorLead}
+              onSaveVendorTicket={handleSaveVendorTicket}
+              onSaveVendorMember={handleSaveVendorMember}
+              onCustomerRaiseSupportTicket={handleCustomerRaiseSupportTicket}
+              onLoadSampleData={loadSampleStarterData}
+              onSaveSalesOrder={handleSaveSalesOrder}
+              onConvertOrderToInvoice={handleConvertOrderToInvoice}
+              onCreateDebitNote={handleCreateDebitNote}
+              onRecordSupplierPayment={handleRecordSupplierPayment}
+              onSaveScheme={handleSaveScheme}
+              onExecuteTransfer={handleExecuteTransfer}
+              onCreateInvoice={handleCreateInvoice}
+              onCreateCreditNote={handleCreateCreditNote}
+              onCancelInvoice={handleCancelInvoice}
+              onQuickCollect={handleQuickCollect}
+              onCreateInvite={handleCreateInvite}
+              onRevokeInvite={handleRevokeInvite}
+              onUpdateTeamMember={handleUpdateTeamMember}
+              onRedeemLicenseKey={handleRedeemLicenseKey}
+              onSaveCompanySettings={handleSaveCompanySettings}
+              onSubmitPrincipalAuthRequest={handleSubmitPrincipalAuthRequest}
+              onReviewPrincipalAuthRequest={handleReviewPrincipalAuthRequest}
+              onSyncClaim={(c) => syncDoc('principal_claims', c)}
+              onRestoreBackup={restoreFromBackupData}
+              onSaveTarget={handleSaveTarget}
+              onSyncVisit={(v) => syncDoc('visits', v)}
+              onSyncDelivery={(d) => syncDoc('deliveries', d)}
+              onDeliveryCashCollected={handleDeliveryCashCollected}
+              onOpenCrudModal={(type) => setCrudModal(type)}
+              onConfirmGrn={handleConfirmGrn}
+              onAddManualJournal={handleAddManualJournal}
+              onToggleBankCleared={handleToggleBankCleared}
+              onRecordExpense={handleRecordExpense}
+              onSubmitStockAdjustmentRequest={handleSubmitStockAdjustmentRequest}
+              onReviewStockAdjustmentRequest={handleReviewStockAdjustmentRequest}
+              onApplyAuditAdjustments={handleApplyAuditAdjustments}
               onRecordPayment={handleRecordPayment}
               onReconcilePendingReceipt={handleReconcilePendingReceipt}
               onReversePayment={handleReversePayment}
-            />
-          )}
-
-          {activeTab === 'inventory' && (
-            <InventoryPanel
-              user={user}
-              lang={lang}
-              branches={branches}
-              products={products}
-              batches={batches}
-              searchQuery={searchQuery}
-              setSearchQuery={setSearchQuery}
               onOpenScanner={() => setShowScanner(true)}
-              onOpenAddSku={() => { setEditingProduct(null); setCrudModal('product'); }}
-              onOpenBulkImportBatches={() => setBulkImportKind('batches')}
-              onStockAdjustment={handleStockAdjustment}
-            />
-          )}
-
-          {activeTab === 'masters' && (
-            <MastersPanel
-              user={user}
-              lang={lang}
-              branches={branches}
-              retailers={retailers}
-              principals={principals}
-              products={products}
               onOpenBulkImport={(kind) => setBulkImportKind(kind)}
+              onStockAdjustment={handleStockAdjustment}
               onAddBranch={() => { setEditingBranch(null); setCrudModal('branch'); }}
               onEditBranch={(b) => { setEditingBranch(b); setCrudModal('branch'); }}
               onAddRetailer={() => { setEditingRetailer(null); setCrudModal('retailer'); }}
@@ -2310,202 +1747,71 @@ export default function App() {
               onEditPrincipal={(pr) => { setEditingPrincipal(pr); setCrudModal('principal'); }}
               onAddProduct={() => { setEditingProduct(null); setCrudModal('product'); }}
               onEditProduct={(p) => { setEditingProduct(p); setCrudModal('product'); }}
+              onAudit={pushAudit}
+              onNotify={(msg) => setStatusBanner(msg)}
             />
-          )}
-
-          {activeTab === 'help' && (
-            <HelpCenterPanel
-              initialArticleId={activeHelpId}
-              isSuperAdmin={isSuperAdmin}
-              allowedTabs={allowedTabsSet}
-              mySupportTickets={mySupportTickets}
-              onSubmitSupportTicket={handleCustomerRaiseSupportTicket}
-              onGoToTab={(tab) => setActiveTab(tab)}
-            />
-          )}
-
-          {activeTab === 'audit' && (
-            <div className="rounded-2xl bg-white p-5 shadow-sm space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-semibold text-slate-900">Append-Only Audit Trail ({auditLogs.length})</h2>
-                  <p className="mt-0.5 text-[11px] text-slate-500">{t(lang, 'auditHonestyBanner')}</p>
-                </div>
-                {liveCloud && auditLogs.length >= recordLimit && (
-                  <button
-                    onClick={loadMoreRecords}
-                    className="rounded-lg bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-                  >
-                    Load More (+250)
-                  </button>
-                )}
-              </div>
-              {!hasPermission(user, 'view_audit_logs') ? (
-                <p className="text-sm text-rose-600">Access Denied: Only Distributor Owners &amp; Accountants can view audit logs.</p>
-              ) : (
-                auditLogs.map((log) => (
-                  <div key={log.id} className="rounded-xl border border-slate-100 p-3 text-sm">
-                    <div className="flex justify-between">
-                      <span className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-800">
-                        {log.action}
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500">
-                          {log.verificationSource === 'SERVER_VERIFIED' ? 'Server Verified' : 'Client Session + Server Time'}
-                        </span>
-                      </span>
-                      <span className="text-xs text-slate-400">{new Date(log.createdAt).toLocaleString('en-IN')}</span>
-                    </div>
-                    <p className="text-slate-600">{log.summary}</p>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-          </>
           )}
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 flex justify-around border-t border-slate-200 bg-white py-2 md:hidden print:hidden">
-        {([
-          ['dashboard', 'Home', LayoutDashboard],
-          ['orders', 'Orders', ClipboardCheck],
-          ['billing', 'GST Bill', FileText],
-          ['sfa', 'SFA', MapPin],
-          ['delivery', 'POD', Truck],
-          ['principal', 'Principal', Building],
-          ['inventory', 'Stock', Package]
-        ] as const).filter(([id]) => allowedTabsSet.has(id)).slice(0, 5).map(([id, label, Icon]) => (
-          <button
-            key={id}
-            onClick={() => setActiveTab(id)}
-            className={`flex flex-col items-center gap-1 px-2 py-1 text-xs ${
-              activeTab === id ? 'font-semibold text-indigo-600' : 'text-slate-500'
-            }`}
-          >
-            <Icon className="h-5 w-5" />
-            {label}
-          </button>
-        ))}
-      </nav>
-
-      {/* Global Search & Go-To Command Palette (Keyboard ↑/↓/Enter on ALL screens) */}
-      <GlobalSearchModal
-        isOpen={showGlobalSearch}
-        onClose={() => setShowGlobalSearch(false)}
-        data={{
-          retailers,
-          products,
-          invoices,
-          purchaseOrders
-        }}
-        allowedTabs={allowedTabsSet}
+      <AppModalsHost
+        lang={lang}
+        showGlobalSearch={showGlobalSearch}
+        setShowGlobalSearch={setShowGlobalSearch}
+        retailers={retailers}
+        products={products}
+        invoices={invoices}
+        purchaseOrders={purchaseOrders}
+        principals={principals}
+        branches={branches}
+        allowedTabsSet={allowedTabsSet}
         onNavigate={(tab, helpId) => {
           setActiveTab(tab);
           if (helpId) setActiveHelpId(helpId);
         }}
-      />
-
-      {/* Master CRUD Modal */}
-      {crudModal && (
-        <MasterCrudModals
-          type={crudModal}
-          editingRetailer={editingRetailer}
-          editingProduct={editingProduct}
-          editingBranch={editingBranch}
-          editingPrincipal={editingPrincipal}
-          principals={principals}
-          branches={branches}
-          products={products}
-          onClose={() => {
-            setCrudModal(null);
-            setEditingRetailer(null);
-            setEditingProduct(null);
-            setEditingBranch(null);
-            setEditingPrincipal(null);
-          }}
-          onSaveRetailer={handleSaveRetailer}
-          onSaveProduct={handleSaveProduct}
-          onSaveBranch={handleSaveBranch}
-          onSavePrincipal={handleSavePrincipal}
-          onSavePO={handleSavePO}
-        />
-      )}
-
-      {bulkImportKind && (
-        <BulkImportModal
-          initialKind={bulkImportKind}
-          principals={principals}
-          branches={branches}
-          products={products}
-          onClose={() => setBulkImportKind(null)}
-          onImportRetailers={handleBulkImportRetailers}
-          onImportProducts={handleBulkImportProducts}
-          onImportBatches={handleBulkImportBatches}
-        />
-      )}
-
-      <SmartAlertsModal
-        isOpen={showAlerts}
-        alerts={operationalAlerts}
-        onClose={() => setShowAlerts(false)}
+        crudModal={crudModal}
+        editingRetailer={editingRetailer}
+        editingProduct={editingProduct}
+        editingBranch={editingBranch}
+        editingPrincipal={editingPrincipal}
+        onCloseCrud={() => {
+          setCrudModal(null);
+          setEditingRetailer(null);
+          setEditingProduct(null);
+          setEditingBranch(null);
+          setEditingPrincipal(null);
+        }}
+        onSaveRetailer={handleSaveRetailer}
+        onSaveProduct={handleSaveProduct}
+        onSaveBranch={handleSaveBranch}
+        onSavePrincipal={handleSavePrincipal}
+        onSavePO={handleSavePO}
+        bulkImportKind={bulkImportKind}
+        setBulkImportKind={setBulkImportKind}
+        onImportRetailers={handleBulkImportRetailers}
+        onImportProducts={handleBulkImportProducts}
+        onImportBatches={handleBulkImportBatches}
+        showAlerts={showAlerts}
+        setShowAlerts={setShowAlerts}
+        operationalAlerts={operationalAlerts}
         onJumpToTab={(tab) => setActiveTab(tab)}
+        showLogoutGuard={showLogoutGuard}
+        setShowLogoutGuard={setShowLogoutGuard}
+        pendingSyncsCount={pendingSyncs.length}
+        onSyncNowAndClose={() => {
+          void retryPendingSyncs().then((count) => {
+            if (count > 0) setStatusBanner(`Synced ${count} pending record(s) cleanly.`);
+            setShowLogoutGuard(false);
+          });
+        }}
+        onConfirmLogoutAnyway={() => {
+          setShowLogoutGuard(false);
+          void logout();
+        }}
+        showScanner={showScanner}
+        setShowScanner={setShowScanner}
+        onBarcodeDetected={(code) => setSearchQuery(code)}
       />
-
-      {showLogoutGuard && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
-          onClick={() => setShowLogoutGuard(false)}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4 text-xs"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-base font-bold text-rose-700">{t(lang, 'logoutPendingTitle')}</h3>
-            <p className="text-slate-600">
-              {t(lang, 'logoutPendingDesc')} (<strong>{pendingSyncs.length}</strong> record(s) queued locally).
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  void retryPendingSyncs().then((count) => {
-                    if (count > 0) setStatusBanner(`Synced ${count} pending record(s) cleanly.`);
-                    setShowLogoutGuard(false);
-                  });
-                }}
-                className="flex-1 rounded-xl bg-indigo-600 px-3.5 py-2.5 font-semibold text-white hover:bg-indigo-700"
-              >
-                {t(lang, 'syncNowBtn')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowLogoutGuard(false);
-                  void logout();
-                }}
-                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 font-semibold text-rose-700 hover:bg-rose-100"
-              >
-                {t(lang, 'logoutAnywayBtn')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowLogoutGuard(false)}
-                className="rounded-xl bg-slate-100 px-3.5 py-2.5 font-semibold text-slate-700"
-              >
-                {t(lang, 'cancelBtn')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showScanner && (
-        <BarcodeScannerModal
-          onDetected={(code) => setSearchQuery(code)}
-          onClose={() => setShowScanner(false)}
-        />
-      )}
     </div>
   );
 }

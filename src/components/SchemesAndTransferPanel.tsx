@@ -26,6 +26,8 @@ interface Props {
     changedBatches: InventoryBatch[],
     movements: StockMovement[]
   ) => void;
+  historyWindowDays?: number | null;
+  onLoadOlderHistory?: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -38,6 +40,8 @@ export const SchemesAndTransferPanel: React.FC<Props> = ({
   stockMovements,
   onSaveScheme,
   onExecuteTransfer,
+  historyWindowDays = 90,
+  onLoadOlderHistory,
   onNotify
 }) => {
   // Trade Scheme Form State
@@ -325,9 +329,20 @@ export const SchemesAndTransferPanel: React.FC<Props> = ({
 
           {/* Recent Stock Movements Ledger */}
           <div className="border-t border-slate-100 pt-3 space-y-2">
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-              <History className="h-3.5 w-3.5 text-slate-500" /> Recent Transfer Movements ({stockMovements.length})
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                <History className="h-3.5 w-3.5 text-slate-500" /> Recent Stock Movements ({stockMovements.length}) • {formatHistoryWindowLabel(historyWindowDays)}
+              </h3>
+              {onLoadOlderHistory && formatLoadOlderButtonLabel(historyWindowDays) && (
+                <button
+                  type="button"
+                  onClick={onLoadOlderHistory}
+                  className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                >
+                  {formatLoadOlderButtonLabel(historyWindowDays)}
+                </button>
+              )}
+            </div>
             {stockMovements.length === 0 ? (
               <p className="text-xs text-slate-400">No inter-warehouse transfers recorded yet.</p>
             ) : (

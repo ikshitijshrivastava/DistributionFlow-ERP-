@@ -59,6 +59,7 @@ import {
   RecordPaymentTxParams
 } from './transactionEngine';
 import { createCleanTenantBootstrap, validateInviteCode } from './teamCompanyEngine';
+import { recordFirestoreReads } from './sparkQuotaEngine';
 import {
   computeExtendedExpiry,
   DEFAULT_PLATFORM_CONFIG,
@@ -645,9 +646,15 @@ export function subscribeFirestoreCollection<T>(
   onError?: (msg: string) => void
 ): Unsubscribe {
   if (!isFirebaseConfigured || !db) return () => {};
+  let initialLoaded = false;
   return onSnapshot(
     collection(db, 'tenants', tenantId, collectionName),
     (snap) => {
+      if (!snap.metadata.fromCache) {
+        const readCount = initialLoaded ? snap.docChanges().length : Math.max(1, snap.size);
+        recordFirestoreReads(tenantId, readCount);
+        initialLoaded = true;
+      }
       const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
       onData(items);
     },
@@ -668,6 +675,9 @@ export function subscribeFirestoreDoc<T>(
   return onSnapshot(
     doc(db, 'tenants', tenantId, collectionName, docId),
     (snap) => {
+      if (!snap.metadata.fromCache) {
+        recordFirestoreReads(tenantId, 1);
+      }
       if (snap.exists()) {
         onData({ id: snap.id, ...(snap.data() as Record<string, unknown>) } as T);
       } else {
@@ -814,6 +824,7 @@ export function subscribeFirestoreCollectionLimited<T>(
   onError?: (msg: string) => void
 ): Unsubscribe {
   if (!isFirebaseConfigured || !db) return () => {};
+  let initialLoaded = false;
   const q = query(
     collection(db, 'tenants', tenantId, collectionName),
     orderBy(orderField, 'desc'),
@@ -822,11 +833,53 @@ export function subscribeFirestoreCollectionLimited<T>(
   return onSnapshot(
     q,
     (snap) => {
+      if (!snap.metadata.fromCache) {
+        const readCount = initialLoaded ? snap.docChanges().length : Math.max(1, snap.size);
+        recordFirestoreReads(tenantId, readCount);
+        initialLoaded = true;
+      }
       const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
       onData(items);
     },
     (err) => {
       onError?.(`Real-time paginated sync error (${collectionName}): ${err.message}`);
+    }
+  );
+}
+
+/**
+ * Spark Free-Tier Date-Limited Listener: queries only records on or after cutoffValue (e.g. last 90 days)
+ * using Firestore's built-in automatic single-field index (zero composite index needed).
+ */
+export function subscribeFirestoreCollectionSince<T>(
+  tenantId: string,
+  collectionName: string,
+  dateField: string,
+  cutoffValue: string | null,
+  maxDocs: number,
+  onData: (items: T[]) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  let initialLoaded = false;
+  const colRef = collection(db, 'tenants', tenantId, collectionName);
+  const q = cutoffValue
+    ? query(colRef, where(dateField, '>=', cutoffValue), orderBy(dateField, 'desc'), limit(Math.max(25, maxDocs)))
+    : query(colRef, orderBy(dateField, 'desc'), limit(Math.max(25, maxDocs)));
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      if (!snap.metadata.fromCache) {
+        const readCount = initialLoaded ? snap.docChanges().length : Math.max(1, snap.size);
+        recordFirestoreReads(tenantId, readCount);
+        initialLoaded = true;
+      }
+      const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
+      onData(items);
+    },
+    (err) => {
+      onError?.(`Date-scoped sync error (${collectionName}): ${err.message}`);
     }
   );
 }
@@ -1044,9 +1097,15 @@ export function subscribeFirestoreCollectionWhere<T>(
     collection(db, 'tenants', tenantId, collectionName),
     where(field, '==', value)
   );
+  let initialLoaded = false;
   return onSnapshot(
     q,
     (snap) => {
+      if (!snap.metadata.fromCache) {
+        const readCount = initialLoaded ? snap.docChanges().length : Math.max(1, snap.size);
+        recordFirestoreReads(tenantId, readCount);
+        initialLoaded = true;
+      }
       const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
       onData(items);
     },
@@ -1071,6 +1130,7 @@ export function buildFirestoreTxAdapter(
   return {
     getCounterSeq: async () => {
       const snap = await tx.get(doc(firestore, 'tenants', tenantId, 'settings', 'counters'));
+      recordFirestoreReads(tenantId, 1);
       const seq = snap.exists()
         ? Number((snap.data() as { lastInvoiceSeq?: number }).lastInvoiceSeq ?? 0)
         : 0;
@@ -1086,6 +1146,7 @@ export function buildFirestoreTxAdapter(
 
     getRetailer: async (retailerId) => {
       const snap = await tx.get(doc(firestore, 'tenants', tenantId, 'retailers', retailerId));
+      recordFirestoreReads(tenantId, 1);
       return snap.exists() ? ({ id: snap.id, ...(snap.data() as Record<string, unknown>) } as Retailer) : null;
     },
     updateRetailerBalance: (retailerId, nextOutstandingBalance) => {
@@ -1096,6 +1157,7 @@ export function buildFirestoreTxAdapter(
 
     getBatch: async (batchId) => {
       const snap = await tx.get(doc(firestore, 'tenants', tenantId, 'inventory_batches', batchId));
+      recordFirestoreReads(tenantId, 1);
       return snap.exists()
         ? ({ id: snap.id, ...(snap.data() as Record<string, unknown>) } as InventoryBatch)
         : null;
@@ -1120,6 +1182,7 @@ export function buildFirestoreTxAdapter(
 
     getInvoice: async (invoiceId) => {
       const snap = await tx.get(doc(firestore, 'tenants', tenantId, 'invoices', invoiceId));
+      recordFirestoreReads(tenantId, 1);
       return snap.exists() ? ({ id: snap.id, ...(snap.data() as Record<string, unknown>) } as GSTInvoice) : null;
     },
     createInvoice: (invoice) => {
