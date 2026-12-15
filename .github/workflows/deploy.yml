@@ -1,4 +1,4 @@
-name: DistributionFlow-ERP CI/CD (Auto-Unzip, Test & Deploy)
+name: DistributionFlow-ERP v20 CI/CD (Backup, Unit QA, Firestore Emulator & Deploy)
 
 on:
   push:
@@ -18,21 +18,24 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Auto-backup & Extract Latest ZIP if uploaded
+      - name: Auto-backup & Extract ZIP if uploaded
         run: |
+          set -euo pipefail
           ZIP_FILE=$(ls -t distributionflow-erp-phase*.zip 2>/dev/null | head -n 1 || true)
           if [ -n "$ZIP_FILE" ]; then
-            echo "Found latest uploaded package: $ZIP_FILE"
+            echo "Found uploaded package: $ZIP_FILE"
             BACKUP_BRANCH="backup/pre-$(date +%Y%m%d-%H%M%S)"
             git config user.name "DistributionFlow-ERP Bot"
             git config user.email "bot@distributionflow-erp.local"
-            git branch "$BACKUP_BRANCH" || true
-            git push origin "$BACKUP_BRANCH" || true
+            git branch "$BACKUP_BRANCH"
+            git push origin "$BACKUP_BRANCH"
             unzip -o "$ZIP_FILE" -x ".github/workflows/*" -d .
             rm -f distributionflow-erp-phase*.zip
             git add -A
-            git commit -m "chore: auto-extract $ZIP_FILE (backup: $BACKUP_BRANCH)" || true
-            git push origin main || true
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: auto-extract $ZIP_FILE (backup: $BACKUP_BRANCH)"
+              git push origin main
+            fi
           else
             echo "No new ZIP archive found; building current repository files."
           fi
@@ -42,23 +45,49 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install dependencies
-        run: |
-          rm -rf node_modules package-lock.json
-          npm install --no-audit --no-fund --include=optional
+      - name: Setup Java 17 (Required for Firebase Firestore Emulator)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
 
-      - name: TypeScript Type Check
+      - name: Install Dependencies (Lockfile-Safe)
+        run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund --include=optional
+          else
+            npm install --no-audit --no-fund --include=optional
+          fi
+
+      - name: TypeScript Strict Type Check
         run: npm run typecheck
 
-      - name: Run Automated Test Suite (Vitest)
-        run: npx vitest run --reporter=verbose --reporter=json --outputFile=test-report.json
+      - name: Run 28 Unit, UI, E2E, Financial, i18n & A11y Test Suites (Excludes Emulator)
+        run: npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json
 
-      - name: Upload Test Execution Report
+      - name: Run Real Firebase Firestore Emulator Security Rules Suite (15 Live Allow/Deny Tests)
+        run: |
+          set -euo pipefail
+          npx --yes firebase-tools@13.29.1 emulators:exec --project distributionflow-erp-test --only firestore \
+            "npx vitest run --config vitest.emulator.config.ts --reporter=verbose --reporter=json --outputFile=emulator-test-report.json"
+
+      - name: Generate Unified QA & Security Release Report
+        if: always()
+        run: |
+          if [ -f test-report.json ]; then
+            node scripts/generate-qa-report.mjs
+          fi
+
+      - name: Upload QA & Emulator Security Reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phase3-test-report
-          path: test-report.json
+          name: phase20-qa-and-security-reports
+          path: |
+            test-report.json
+            emulator-test-report.json
+            qa-release-report.md
           if-no-files-found: ignore
 
       - name: Build Production PWA
@@ -71,14 +100,34 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
         run: npm run build
 
-      - name: Deploy to Cloudflare Pages
+      - name: Deploy to Cloudflare Pages (Pinned Wrangler 3.99.0)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          set -euo pipefail
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "Cloudflare secrets not configured yet. Skipping live deployment."
-            exit 0
+            echo "::error::Cloudflare secrets (CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID) are missing."
+            exit 1
           fi
-          npx --yes wrangler@latest pages project create distributionflow-erp --production-branch=main || true
-          npx --yes wrangler@latest pages deploy dist --project-name=distributionflow-erp
+          npx --yes wrangler@3.99.0 pages deploy dist --project-name=distributionflow-erp
+
+      - name: Verify Live Deployed Application & PWA Manifest
+        run: |
+          set -euo pipefail
+          sleep 5
+          BODY=$(curl -sS -w "\n%{http_code}" https://distributionflow-erp.pages.dev)
+          STATUS=$(echo "$BODY" | tail -n1)
+          echo "Live HTTP status: $STATUS"
+          if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 400 ]; then
+            echo "::error::Live site verification failed with HTTP $STATUS"
+            exit 1
+          fi
+          echo "$BODY" | grep -q '<div id="root">' || { echo "::error::Root mount element missing in live HTML"; exit 1; }
+          MANIFEST_STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://distributionflow-erp.pages.dev/manifest.webmanifest)
+          echo "PWA Manifest HTTP status: $MANIFEST_STATUS"
+          if [ "$MANIFEST_STATUS" -ne 200 ]; then
+            echo "::error::PWA manifest not served (HTTP $MANIFEST_STATUS)"
+            exit 1
+          fi
+          
