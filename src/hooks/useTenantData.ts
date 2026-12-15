@@ -18,7 +18,9 @@ import {
   PrincipalAuthRequest,
   PrincipalClaim,
   PrincipalCompany,
+  ProductCatalogItem,
   ProductSKU,
+  StockAvailabilityItem,
   PurchaseInvoice,
   PurchaseOrder,
   Retailer,
@@ -89,6 +91,7 @@ import {
 } from '../lib/teamCompanyEngine';
 import { isFirebaseConfigured } from '../lib/firebase';
 import { DEFAULT_PLATFORM_CONFIG } from '../lib/ownerConsoleEngine';
+import { toProductCatalogItem, toStockAvailabilityItem } from '../lib/phase16Engine';
 import { DEMO_VENDOR_LEADS, DEMO_VENDOR_TEAM, DEMO_VENDOR_TICKETS } from '../lib/vendorConsoleEngine';
 
 export function useTenantData(
@@ -275,8 +278,6 @@ export function useTenantData(
         setBranches(items);
         setSyncStatus('CLOUD_LIVE');
       }, onErr),
-      subscribeFirestoreCollection<ProductSKU>(tenantId, 'products', setProducts, onErr),
-      subscribeFirestoreCollection<InventoryBatch>(tenantId, 'inventory_batches', setBatches, onErr),
       subscribeFirestoreCollection<TradeScheme>(tenantId, 'schemes', setSchemes, onErr),
 
       subscribeFirestoreCollection<UserProfile>(tenantId, 'users', setTeamMembers, onErr),
@@ -370,7 +371,20 @@ export function useTenantData(
     }
 
     if (canReadPrincipals) {
-      unsubs.push(subscribeFirestoreCollection<PrincipalCompany>(tenantId, 'principals', setPrincipals, onErr));
+      unsubs.push(
+        subscribeFirestoreCollection<PrincipalCompany>(tenantId, 'principals', setPrincipals, onErr),
+        subscribeFirestoreCollection<ProductSKU>(tenantId, 'products', setProducts, onErr),
+        subscribeFirestoreCollection<InventoryBatch>(tenantId, 'inventory_batches', setBatches, onErr)
+      );
+    } else {
+      unsubs.push(
+        subscribeFirestoreCollection<ProductCatalogItem>(tenantId, 'product_catalog', (items) => {
+          setProducts(items.map((c) => ({ ...c, purchasePrice: 0 })));
+        }, onErr),
+        subscribeFirestoreCollection<StockAvailabilityItem>(tenantId, 'stock_availability', (items) => {
+          setBatches(items.map((s) => ({ ...s, purchasePrice: 0 })));
+        }, onErr)
+      );
     }
 
     if (canReadClaims) {
@@ -591,7 +605,9 @@ export function useTenantData(
         upsertFirestoreBatch(tenantId, 'principal_claims', DEMO_PRINCIPAL_CLAIMS),
         upsertFirestoreBatch(tenantId, 'retailers', DEMO_RETAILERS),
         upsertFirestoreBatch(tenantId, 'products', DEMO_PRODUCTS),
+        upsertFirestoreBatch(tenantId, 'product_catalog', DEMO_PRODUCTS.map(toProductCatalogItem)),
         upsertFirestoreBatch(tenantId, 'inventory_batches', DEMO_BATCHES),
+        upsertFirestoreBatch(tenantId, 'stock_availability', DEMO_BATCHES.map(toStockAvailabilityItem)),
         upsertFirestoreBatch(tenantId, 'schemes', DEMO_SCHEMES),
         upsertFirestoreBatch(tenantId, 'purchase_orders', DEMO_PURCHASE_ORDERS),
         upsertFirestoreBatch(tenantId, 'sales_orders', DEMO_SALES_ORDERS),

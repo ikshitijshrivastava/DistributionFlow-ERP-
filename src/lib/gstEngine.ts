@@ -1,7 +1,8 @@
 import { GSTLineItem, ProductSKU, TradeScheme } from '../types/domain';
+import { addMoney, mulMoney, pctMoney, roundMoney, subMoney, sumMoney } from './moneyMath';
 
 export function round2(val: number): number {
-  return Math.round((val + Number.EPSILON) * 100) / 100;
+  return roundMoney(val);
 }
 
 export interface SchemeEvaluation {
@@ -67,23 +68,23 @@ export function calculateGSTInvoice(
     const rate = unitPrice ?? sku.sellingPrice;
     const scheme = evaluateTradeSchemes(sku.id, qty, schemes);
     const discountPercent = Math.max(manualDiscountPercent ?? 0, scheme.discountPercent);
-    const grossAmount = round2(rate * qty);
-    const discountAmount = round2((grossAmount * discountPercent) / 100);
-    const taxableValue = round2(grossAmount - discountAmount);
+    const grossAmount = mulMoney(rate, qty);
+    const discountAmount = pctMoney(grossAmount, discountPercent);
+    const taxableValue = subMoney(grossAmount, discountAmount);
 
     let cgstAmount = 0;
     let sgstAmount = 0;
     let igstAmount = 0;
 
     if (isIntraState) {
-      cgstAmount = round2((taxableValue * (sku.gstRate / 2)) / 100);
-      sgstAmount = round2((taxableValue * (sku.gstRate / 2)) / 100);
+      cgstAmount = pctMoney(taxableValue, sku.gstRate / 2);
+      sgstAmount = pctMoney(taxableValue, sku.gstRate / 2);
     } else {
-      igstAmount = round2((taxableValue * sku.gstRate) / 100);
+      igstAmount = pctMoney(taxableValue, sku.gstRate);
     }
 
-    const cessAmount = round2((taxableValue * sku.cessRate) / 100);
-    const lineTotal = round2(taxableValue + cgstAmount + sgstAmount + igstAmount + cessAmount);
+    const cessAmount = pctMoney(taxableValue, sku.cessRate);
+    const lineTotal = sumMoney([taxableValue, cgstAmount, sgstAmount, igstAmount, cessAmount]);
 
     return {
       skuId: sku.id,
@@ -105,14 +106,14 @@ export function calculateGSTInvoice(
     };
   });
 
-  const totalTaxableValue = round2(lines.reduce((s, l) => s + l.taxableValue, 0));
-  const totalCgst = round2(lines.reduce((s, l) => s + l.cgstAmount, 0));
-  const totalSgst = round2(lines.reduce((s, l) => s + l.sgstAmount, 0));
-  const totalIgst = round2(lines.reduce((s, l) => s + l.igstAmount, 0));
-  const totalCess = round2(lines.reduce((s, l) => s + l.cessAmount, 0));
-  const exactTotal = round2(totalTaxableValue + totalCgst + totalSgst + totalIgst + totalCess);
+  const totalTaxableValue = sumMoney(lines.map((l) => l.taxableValue));
+  const totalCgst = sumMoney(lines.map((l) => l.cgstAmount));
+  const totalSgst = sumMoney(lines.map((l) => l.sgstAmount));
+  const totalIgst = sumMoney(lines.map((l) => l.igstAmount));
+  const totalCess = sumMoney(lines.map((l) => l.cessAmount));
+  const exactTotal = sumMoney([totalTaxableValue, totalCgst, totalSgst, totalIgst, totalCess]);
   const grandTotal = Math.round(exactTotal);
-  const roundOff = round2(grandTotal - exactTotal);
+  const roundOff = subMoney(grandTotal, exactTotal);
 
   return {
     supplyType,
@@ -139,24 +140,21 @@ export interface HSNSummaryRow {
   totalTax: number;
 }
 
-/**
- * Groups multi-line GST invoice items by HSN code and GST rate for Indian Tax Invoice HSN Summary.
- */
 export function summarizeHSN(lines: GSTLineItem[]): HSNSummaryRow[] {
   const map = new Map<string, HSNSummaryRow>();
 
   for (const line of lines) {
     const key = `${line.hsnCode}__${line.gstRate}`;
     const existing = map.get(key);
-    const lineTax = round2(line.cgstAmount + line.sgstAmount + line.igstAmount + line.cessAmount);
+    const lineTax = sumMoney([line.cgstAmount, line.sgstAmount, line.igstAmount, line.cessAmount]);
 
     if (existing) {
-      existing.taxableValue = round2(existing.taxableValue + line.taxableValue);
-      existing.cgstAmount = round2(existing.cgstAmount + line.cgstAmount);
-      existing.sgstAmount = round2(existing.sgstAmount + line.sgstAmount);
-      existing.igstAmount = round2(existing.igstAmount + line.igstAmount);
-      existing.cessAmount = round2(existing.cessAmount + line.cessAmount);
-      existing.totalTax = round2(existing.totalTax + lineTax);
+      existing.taxableValue = addMoney(existing.taxableValue, line.taxableValue);
+      existing.cgstAmount = addMoney(existing.cgstAmount, line.cgstAmount);
+      existing.sgstAmount = addMoney(existing.sgstAmount, line.sgstAmount);
+      existing.igstAmount = addMoney(existing.igstAmount, line.igstAmount);
+      existing.cessAmount = addMoney(existing.cessAmount, line.cessAmount);
+      existing.totalTax = addMoney(existing.totalTax, lineTax);
     } else {
       map.set(key, {
         hsnCode: line.hsnCode,

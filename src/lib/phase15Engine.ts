@@ -12,7 +12,8 @@ import {
   StockMovement,
   UserProfile
 } from '../types/domain';
-import { applyPaymentToInvoices } from './orderToCashEngine';
+import { applyPaymentToInvoices, buildPaymentIdempotencyKey } from './orderToCashEngine';
+import { subMoney } from './moneyMath';
 import { round2 } from './gstEngine';
 
 // ===== 1. INVOICE CANCELLATION FEFO RESTOCKING =====
@@ -111,6 +112,8 @@ export function canDirectlyReconcileCollections(user: UserProfile): boolean {
 export function buildFieldCollectionReceipt(input: {
   receiptNumber: string;
   retailerId: string;
+  invoiceId?: string;
+  allocatedInvoiceIds?: string[];
   amount: number;
   mode: PaymentMode;
   referenceNo: string;
@@ -120,16 +123,21 @@ export function buildFieldCollectionReceipt(input: {
   date?: string;
 }): PaymentReceipt {
   const nowIso = new Date().toISOString();
+  const dateStr = input.date ?? nowIso.slice(0, 10);
+  const cleanAmt = round2(Math.max(0, input.amount));
   return {
     id: `rcpt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     receiptNumber: input.receiptNumber,
     retailerId: input.retailerId,
-    amount: round2(Math.max(0, input.amount)),
+    invoiceId: input.invoiceId,
+    allocatedInvoiceIds: input.allocatedInvoiceIds,
+    amount: cleanAmt,
     mode: input.mode,
     referenceNo: input.referenceNo.trim(),
-    date: input.date ?? nowIso.slice(0, 10),
+    date: dateStr,
     collectedBy: input.collectedBy,
     collectedByUid: input.collectedByUid,
+    idempotencyKey: buildPaymentIdempotencyKey(input.retailerId, cleanAmt, input.referenceNo, dateStr),
     reconciliationStatus: input.directReconcile ? 'RECONCILED' : 'PENDING_RECONCILIATION',
     reconciledBy: input.directReconcile ? input.collectedBy : undefined,
     reconciledAt: input.directReconcile ? nowIso : undefined
@@ -146,18 +154,20 @@ export function reconcilePendingFieldReceipt(
   updatedInvoices: GSTInvoice[];
   updatedRetailer: Retailer | null;
 } {
+  const { updatedInvoices, allocatedInvoiceIds } = applyPaymentToInvoices(
+    invoices.filter((i) => i.status !== 'CANCELLED'),
+    receipt.retailerId,
+    receipt.amount,
+    receipt.invoiceId
+  );
+
   const reconciledReceipt: PaymentReceipt = {
     ...receipt,
+    allocatedInvoiceIds,
     reconciliationStatus: 'RECONCILED',
     reconciledBy,
     reconciledAt: new Date().toISOString()
   };
-
-  const { updatedInvoices } = applyPaymentToInvoices(
-    invoices.filter((i) => i.status !== 'CANCELLED'),
-    receipt.retailerId,
-    receipt.amount
-  );
 
   // Merge cancelled invoices back untouched
   const cancelledMap = new Map(
@@ -172,7 +182,7 @@ export function reconcilePendingFieldReceipt(
   const updatedRetailer = targetRetailer
     ? {
         ...targetRetailer,
-        outstandingBalance: Math.max(0, round2(targetRetailer.outstandingBalance - receipt.amount))
+        outstandingBalance: Math.max(0, subMoney(targetRetailer.outstandingBalance, receipt.amount))
       }
     : null;
 

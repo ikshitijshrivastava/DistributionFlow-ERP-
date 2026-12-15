@@ -57,7 +57,6 @@ service cloud.firestore {
       return memberData(tenantId).role;
     }
 
-    // Explicit tenant status & trial/license expiry validation at the database security layer
     function isTenantSubscriptionActive(tenantId) {
       return exists(tenantDocPath(tenantId))
         && tenantData(tenantId).status in ['TRIAL', 'ACTIVE']
@@ -71,7 +70,6 @@ service cloud.firestore {
       return isTenantMember(tenantId) && userRole(tenantId) in roles;
     }
 
-    // All ordinary business writes require BOTH authorized role AND active, non-expired tenant subscription
     function hasActiveRole(tenantId, roles) {
       return hasRole(tenantId, roles) && isTenantSubscriptionActive(tenantId);
     }
@@ -113,7 +111,6 @@ service cloud.firestore {
         && targetPlanId in ['STARTER', 'GROWTH', 'ENTERPRISE'];
     }
 
-    // Explicit field allowlist for distributor_owner safe profile/counter updates (locks all subscription entitlements)
     function onlySafeTenantProfileFieldsChanged() {
       return request.resource.data.diff(resource.data).affectedKeys()
         .hasOnly(['activeUsersCount', 'warehousesCount', 'monthlyInvoicesCount', 'companyName', 'gstin', 'stateCode', 'ownerPhone']);
@@ -133,7 +130,16 @@ service cloud.firestore {
         ];
     }
 
-    // ===== PHASE 19: INDIVIDUAL DOUBLE-ENTRY JOURNAL LINE VALIDATION =====
+    // ===== PHASE 19 & 20: FINANCIAL MATH, JOURNAL LINES & STATE-MACHINE HELPERS =====
+
+    function isMoneyBalanced(grandTotal, amountPaid, balanceDue) {
+      return amountPaid is number
+        && balanceDue is number
+        && amountPaid >= 0
+        && amountPaid <= grandTotal
+        && balanceDue >= 0
+        && math.abs((grandTotal - amountPaid) - balanceDue) <= 0.01;
+    }
 
     function validAccountCode(code) {
       return code in ['1000', '1010', '1100', '1200', '1300', '2000', '2100', '3000', '4000', '4100', '5000', '5100'];
@@ -161,7 +167,6 @@ service cloud.firestore {
       return idx >= lines.size() || validJournalLine(lines[idx]);
     }
 
-    // Verifies EVERY individual line (2 to 6 lines) AND exact sum parity against declared totalDebit & totalCredit
     function validJournalEntryPayload(data) {
       return data.totalDebit is number
         && data.totalCredit is number
@@ -176,26 +181,41 @@ service cloud.firestore {
         && validJournalLineAt(data.lines, 3)
         && validJournalLineAt(data.lines, 4)
         && validJournalLineAt(data.lines, 5)
-        && (
+        && math.abs((
           lineDebitAt(data.lines, 0) + lineDebitAt(data.lines, 1) + lineDebitAt(data.lines, 2) +
           lineDebitAt(data.lines, 3) + lineDebitAt(data.lines, 4) + lineDebitAt(data.lines, 5)
-        ) == data.totalDebit
-        && (
+        ) - data.totalDebit) <= 0.01
+        && math.abs((
           lineCreditAt(data.lines, 0) + lineCreditAt(data.lines, 1) + lineCreditAt(data.lines, 2) +
           lineCreditAt(data.lines, 3) + lineCreditAt(data.lines, 4) + lineCreditAt(data.lines, 5)
-        ) == data.totalCredit;
+        ) - data.totalCredit) <= 0.01;
     }
 
-    // Strict Principal Claim finite-state transition validation
     function validClaimStateTransition(oldStatus, newStatus) {
       return (oldStatus == 'SUBMITTED' && newStatus in ['VERIFIED', 'REJECTED'])
         || (oldStatus == 'VERIFIED' && newStatus in ['APPROVED', 'REJECTED'])
         || (oldStatus == 'APPROVED' && newStatus in ['SETTLED', 'REJECTED']);
     }
 
+    function validSalesOrderTransition(oldStatus, newStatus) {
+      return (oldStatus == 'DRAFT' && newStatus in ['APPROVED', 'INVOICED', 'CANCELLED'])
+        || (oldStatus == 'APPROVED' && newStatus in ['INVOICED', 'CANCELLED']);
+    }
+
+    function validAuditEntityType(t) {
+      return t in [
+        'tenant', 'user', 'invite', 'branch', 'principal', 'principal_claim',
+        'principal_auth', 'retailer', 'product', 'inventory_batch', 'stock_movement',
+        'stock_adjustment', 'scheme', 'purchase_order', 'purchase_invoice',
+        'debit_note', 'supplier_payment', 'sales_order', 'invoice', 'credit_note',
+        'payment', 'expense', 'journal_entry', 'bank_reconciliation', 'visit',
+        'target', 'delivery', 'integration', 'license_key', 'subscription_invoice',
+        'saas_config', 'support_ticket', 'company_settings'
+      ];
+    }
+
     // ===== TOP-LEVEL PLATFORM COLLECTIONS =====
 
-    // Per-user tenant mapping directory (immutable tenantId/role once mapped; readable only by self or Super-Admin)
     match /user_directory/{uid} {
       allow read: if (isSignedIn() && request.auth.uid == uid) || isSaasSuperAdmin();
       allow create: if isSignedIn()
@@ -212,7 +232,6 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Staff Invite Codes: Owner creates & can ONLY revoke (active: true -> false); staff redeems strictly once
     match /tenant_invites/{inviteCode} {
       allow get: if isSignedIn();
       allow list: if isSignedIn() && (hasRole(resource.data.tenantId, ['distributor_owner']) || isSaasSuperAdmin());
@@ -224,7 +243,6 @@ service cloud.firestore {
         && request.resource.data.role in ['sales_manager', 'accountant', 'warehouse_manager', 'sales_rep', 'delivery_exec'];
       allow update: if isSignedIn() && (
         isSaasSuperAdmin()
-        // Owner may ONLY revoke an unused active invite — role, tenantId, code, and usedByUid are strictly immutable
         || (
           hasRole(resource.data.tenantId, ['distributor_owner'])
           && resource.data.active == true
@@ -232,7 +250,6 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
           && request.resource.data.active == false
         )
-        // New staff member single-use atomic redemption
         || (
           resource.data.active == true
           && !('usedByUid' in resource.data)
@@ -244,7 +261,6 @@ service cloud.firestore {
       allow delete: if isSaasSuperAdmin();
     }
 
-    // Commercial License Activation Keys (Software Owner mints/revokes; Distributor Owner redeems strictly once)
     match /license_keys/{keyCode} {
       allow get: if isSignedIn();
       allow list: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_finance']);
@@ -261,18 +277,14 @@ service cloud.firestore {
       );
     }
 
-    // SaaS Commercial Billing Ledger (Parent Company Super-Admin, Commercial & Finance only)
     match /subscription_invoices/{subInvId} {
-      allow read: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_finance']);
-      allow write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_finance']);
+      allow read, write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_finance']);
     }
 
-    // Parent Company Vendor Sales CRM & Lead Pipeline (Strictly isolated from customer tenants)
     match /vendor_leads/{leadId} {
       allow read, write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_sales']);
     }
 
-    // Parent Company Customer Support & Onboarding Tickets (Customers submit OPEN & read own tenant only; Vendor resolves)
     match /vendor_tickets/{ticketId} {
       allow read: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_sales', 'vendor_support'])
         || (isSignedIn() && resource.data.tenantId is string && isTenantMember(resource.data.tenantId));
@@ -288,19 +300,16 @@ service cloud.firestore {
       allow update, delete: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_sales', 'vendor_support']);
     }
 
-    // Parent Company Vendor Organization Roster (Readable by active vendor staff; managed by Vendor Super-Admin)
     match /vendor_team/{memberId} {
       allow read: if isSaasSuperAdmin();
       allow write: if hasVendorRole(['vendor_super_admin']);
     }
 
-    // Platform Global Commercial Settings (Public read for signup gate & banner; Super-Admin / Commercial write)
     match /saas_config/{docId} {
       allow read: if true;
       allow write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial']);
     }
 
-    // Software Owner Super-Admin registry (Firebase Console managed only — zero client writes)
     match /saas_admins/{uid} {
       allow read: if isSignedIn() && request.auth.uid == uid;
       allow write: if false;
@@ -309,7 +318,6 @@ service cloud.firestore {
     // ===== MULTI-TENANT DISTRIBUTOR WORKSPACE =====
 
     match /tenants/{tenantId} {
-      // Explicit new owner registration: TRIAL only, no self-granted paid plans, custom quotas, or feature overrides
       allow create: if isSaasSuperAdmin() || (
         isSignedIn()
         && !exists(tenantDocPath(tenantId))
@@ -326,7 +334,6 @@ service cloud.firestore {
 
       allow read: if isTenantMember(tenantId) || isTenantOwnerDoc(tenantId) || isSaasSuperAdmin();
 
-      // Super-Admin/Commercial have full control; Distributor Owner can ONLY update safe profile/counters OR redeem a verified active License Key
       allow update: if hasVendorRole(['vendor_super_admin', 'vendor_commercial']) || (
         hasRole(tenantId, ['distributor_owner']) && (
           (isTenantSubscriptionActive(tenantId) && onlySafeTenantProfileFieldsChanged())
@@ -373,7 +380,6 @@ service cloud.firestore {
 
         allow read: if isTenantMember(tenantId) || (isSignedIn() && request.auth.uid == userId) || isSaasSuperAdmin();
 
-        // Staff cannot modify their own role, tenantId, or active status; owner cannot elevate another user to distributor_owner directly
         allow update: if isSaasSuperAdmin() || (
           hasActiveRole(tenantId, ['distributor_owner'])
           && validUserSchema(userId, tenantId)
@@ -397,7 +403,6 @@ service cloud.firestore {
         allow write: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']);
       }
 
-      // Strict Principal Claim Finite-State Machine: SUBMITTED -> VERIFIED -> APPROVED -> SETTLED (or REJECTED); terminal states immutable
       match /principal_claims/{claimId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'principal_admin']) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
@@ -423,7 +428,6 @@ service cloud.firestore {
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'sales_rep']);
         allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
           || (
-            // Sales rep may update retailer contact/address fields only (cannot alter creditLimit or outstandingBalance)
             hasActiveRole(tenantId, ['sales_rep'])
             && request.resource.data.creditLimit == resource.data.creditLimit
             && request.resource.data.outstandingBalance == resource.data.outstandingBalance
@@ -432,14 +436,20 @@ service cloud.firestore {
       }
 
       match /products/{skuId} {
-        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager', 'sales_manager', 'principal_admin']) || isSaasSuperAdmin();
         allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager']);
         allow delete: if hasActiveRole(tenantId, ['distributor_owner']);
       }
 
-      // Inventory Batches: strictly prevent negative stock at DB layer
-      match /inventory_batches/{batchId} {
+      match /product_catalog/{skuId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager'])
+          && !('purchasePrice' in request.resource.data);
+        allow delete: if hasActiveRole(tenantId, ['distributor_owner']);
+      }
+
+      match /inventory_batches/{batchId} {
+        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager', 'sales_manager', 'principal_admin']) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'accountant'])
           && request.resource.data.qtyAvailable is number
           && request.resource.data.qtyAvailable >= 0;
@@ -450,7 +460,15 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Immutable Stock Movement History
+      match /stock_availability/{batchId} {
+        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
+        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant'])
+          && !('purchasePrice' in request.resource.data)
+          && request.resource.data.qtyAvailable is number
+          && request.resource.data.qtyAvailable >= 0;
+        allow delete: if false;
+      }
+
       match /stock_movements/{movementId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant']) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant'])
@@ -458,7 +476,6 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // Approval-based Stock Adjustment Workflow (Warehouse requests PENDING; Owner/Accountant approves/rejects)
       match /stock_adjustments/{adjId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager', 'accountant']) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager'])
@@ -486,14 +503,19 @@ service cloud.firestore {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager', 'sales_manager']) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager'])
           && request.resource.data.grandTotal is number
-          && request.resource.data.grandTotal >= 0;
+          && request.resource.data.grandTotal >= 0
+          && isMoneyBalanced(request.resource.data.grandTotal, request.resource.data.amountPaid, request.resource.data.balanceDue);
         allow update: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
           && request.resource.data.grandTotal == resource.data.grandTotal
           && request.resource.data.taxableValue == resource.data.taxableValue
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['amountPaid', 'balanceDue', 'status'])
-          && request.resource.data.amountPaid >= 0
-          && request.resource.data.balanceDue >= 0
-          && request.resource.data.amountPaid <= resource.data.grandTotal;
+          && request.resource.data.amountPaid <= resource.data.grandTotal
+          && isMoneyBalanced(resource.data.grandTotal, request.resource.data.amountPaid, request.resource.data.balanceDue)
+          && (
+            (request.resource.data.status == 'PAID' && request.resource.data.balanceDue == 0)
+            || (request.resource.data.status == 'PARTIAL' && request.resource.data.balanceDue > 0 && request.resource.data.amountPaid > 0)
+            || (request.resource.data.status == 'UNPAID' && request.resource.data.amountPaid == 0)
+          );
         allow delete: if false;
       }
 
@@ -517,15 +539,23 @@ service cloud.firestore {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep'])
           || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId);
-        allow create: if request.resource.data.status == 'DRAFT' && (
-          hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep'])
-          || (hasActiveRole(tenantId, ['retailer']) && request.resource.data.retailerId == memberData(tenantId).retailerId)
-        );
-        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']);
+        allow create: if request.resource.data.status == 'DRAFT'
+          && request.resource.data.estimatedTotal is number
+          && request.resource.data.estimatedTotal >= 0
+          && (
+            hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep'])
+            || (hasActiveRole(tenantId, ['retailer']) && request.resource.data.retailerId == memberData(tenantId).retailerId)
+          );
+        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
+          && resource.data.status in ['DRAFT', 'APPROVED']
+          && request.resource.data.retailerId == resource.data.retailerId
+          && request.resource.data.estimatedTotal == resource.data.estimatedTotal
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'approvedBy', 'approvedAt', 'convertedInvoiceNumber', 'notes'])
+          && validSalesOrderTransition(resource.data.status, request.resource.data.status);
         allow delete: if false;
       }
 
-      // Posted GST Invoices: tax/line/total IMMUTABLE; strict numeric settlement bounds & unpaid-only cancellation
       match /invoices/{invoiceId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep'])
@@ -546,12 +576,20 @@ service cloud.firestore {
             (
               hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['amountPaid', 'balanceDue', 'status'])
-              && request.resource.data.amountPaid is number
-              && request.resource.data.balanceDue is number
-              && request.resource.data.amountPaid >= resource.data.amountPaid
               && request.resource.data.amountPaid <= resource.data.grandTotal
-              && request.resource.data.balanceDue >= 0
+              && isMoneyBalanced(resource.data.grandTotal, request.resource.data.amountPaid, request.resource.data.balanceDue)
+              && request.resource.data.amountPaid >= resource.data.amountPaid
               && request.resource.data.balanceDue <= resource.data.balanceDue
+              && (
+                (request.resource.data.status == 'PAID' && request.resource.data.balanceDue == 0)
+                || (request.resource.data.status == 'PARTIAL' && request.resource.data.balanceDue > 0 && request.resource.data.amountPaid > 0)
+                || (request.resource.data.status == 'UNPAID' && request.resource.data.amountPaid == 0)
+              )
+            )
+            || (
+              hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['amountPaid', 'balanceDue', 'status'])
+              && isMoneyBalanced(resource.data.grandTotal, request.resource.data.amountPaid, request.resource.data.balanceDue)
               && (
                 (request.resource.data.status == 'PAID' && request.resource.data.balanceDue == 0)
                 || (request.resource.data.status == 'PARTIAL' && request.resource.data.balanceDue > 0 && request.resource.data.amountPaid > 0)
@@ -574,7 +612,6 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Credit Notes: restricted to management/accounting OR the linked retailer
       match /credit_notes/{noteId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
@@ -585,7 +622,6 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // Posted Retailer Payments: role-scoped reads; field staff MUST create PENDING_RECONCILIATION only
       match /payments/{paymentId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
@@ -602,17 +638,31 @@ service cloud.firestore {
               && request.resource.data.reconciliationStatus == 'PENDING_RECONCILIATION'
             )
           );
-        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
-          && resource.data.reconciliationStatus == 'PENDING_RECONCILIATION'
-          && request.resource.data.reconciliationStatus == 'RECONCILED'
-          && request.resource.data.amount == resource.data.amount
-          && request.resource.data.retailerId == resource.data.retailerId
-          && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['reconciliationStatus', 'reconciledBy', 'reconciledAt']);
+        allow update: if (
+          (
+            hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
+            && resource.data.reconciliationStatus == 'PENDING_RECONCILIATION'
+            && request.resource.data.reconciliationStatus == 'RECONCILED'
+            && request.resource.data.amount == resource.data.amount
+            && request.resource.data.retailerId == resource.data.retailerId
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['reconciliationStatus', 'reconciledBy', 'reconciledAt', 'allocatedInvoiceIds'])
+          )
+          || (
+            hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
+            && resource.data.reconciliationStatus == 'RECONCILED'
+            && request.resource.data.reconciliationStatus == 'REVERSED'
+            && request.resource.data.amount == resource.data.amount
+            && request.resource.data.retailerId == resource.data.retailerId
+            && request.resource.data.reversalReason is string
+            && request.resource.data.reversalReason.size() >= 3
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['reconciliationStatus', 'reversedBy', 'reversedAt', 'reversalReason'])
+          )
+        );
         allow delete: if false;
       }
 
-      // Cross-Device Simultaneous Screen Sessions (lightweight heartbeat lease per active device)
       match /active_sessions/{sessionId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
         allow create, update: if isTenantMember(tenantId)
@@ -631,7 +681,6 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // Double-Entry Journal Entries: validates EVERY individual line & exact Dr == Cr sum at DB layer; immutable
       match /journal_entries/{entryId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
@@ -640,7 +689,6 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // Bank Reconciliation: explicit field types & immutable voucher identity on update
       match /bank_reconciliations/{reconId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
@@ -671,24 +719,52 @@ service cloud.firestore {
         allow write: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager']);
       }
 
-      // Deliveries: Delivery Exec can ONLY read/update POD fields on assigned deliveries
       match /deliveries/{deliveryId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep'])
           || (
             hasRole(tenantId, ['delivery_exec'])
-            && (!('assignedUid' in resource.data) || resource.data.assignedUid == '' || resource.data.assignedUid == request.auth.uid)
+            && resource.data.assignedUid is string
+            && resource.data.assignedUid == request.auth.uid
           );
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'warehouse_manager']);
-        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'warehouse_manager'])
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'warehouse_manager'])
+          && request.resource.data.assignedUid is string
+          && request.resource.data.assignedUid.size() > 0
+          && request.resource.data.status in ['ASSIGNED', 'DISPATCHED']
+          && request.resource.data.cashCollected == 0;
+        allow update: if (
+          (
+            hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'warehouse_manager'])
+            && resource.data.status in ['ASSIGNED', 'DISPATCHED']
+            && request.resource.data.invoiceAmount == resource.data.invoiceAmount
+            && request.resource.data.invoiceNumber == resource.data.invoiceNumber
+          )
           || (
             hasActiveRole(tenantId, ['delivery_exec'])
-            && (!('assignedUid' in resource.data) || resource.data.assignedUid == '' || resource.data.assignedUid == request.auth.uid)
+            && resource.data.assignedUid is string
+            && resource.data.assignedUid == request.auth.uid
+            && resource.data.status == 'DISPATCHED'
             && request.resource.data.invoiceAmount == resource.data.invoiceAmount
             && request.resource.data.invoiceNumber == resource.data.invoiceNumber
             && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['status', 'podReceiverName', 'podSignatureDataUrl', 'failureReason', 'cashCollected', 'updatedAt'])
-          );
+            && request.resource.data.cashCollected is number
+            && request.resource.data.cashCollected >= 0
+            && request.resource.data.cashCollected <= resource.data.invoiceAmount
+            && (
+              (
+                request.resource.data.status == 'DELIVERED'
+                && request.resource.data.podReceiverName is string
+                && request.resource.data.podReceiverName.size() >= 2
+              )
+              || (
+                request.resource.data.status == 'FAILED'
+                && request.resource.data.failureReason is string
+                && request.resource.data.failureReason.size() >= 3
+              )
+            )
+          )
+        );
         allow delete: if false;
       }
 
@@ -698,14 +774,16 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // Tamper-resistant append-only Audit Logs: MANDATORY serverTimestamp == request.time & verified caller identity on EVERY path
       match /audit_logs/{logId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']) || isSaasSuperAdmin();
         allow create: if request.resource.data.serverTimestamp == request.time
           && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.tenantId == tenantId
           && request.resource.data.action is string
-          && request.resource.data.entityType is string
+          && request.resource.data.action.size() >= 3
+          && validAuditEntityType(request.resource.data.entityType)
           && request.resource.data.entityId is string
+          && (!('verificationSource' in request.resource.data) || request.resource.data.verificationSource == 'CLIENT_VERIFIED_SESSION')
           && (
             (isTenantMember(tenantId) && request.resource.data.actorRole == userRole(tenantId))
             || (isTenantOwnerDoc(tenantId) && request.resource.data.actorRole == 'distributor_owner')
@@ -715,12 +793,9 @@ service cloud.firestore {
       }
     }
 
-    // ===== PRINCIPAL COMPANY PORTAL (SEPARATED AUTHORIZATION & APPROVAL WORKFLOW) =====
-
     match /principals/{principalId} {
       allow read: if isPrincipalAdmin(principalId) || isSaasSuperAdmin();
 
-      // Distributor owners submit PENDING authorization requests; ONLY Principal Admin approves/rejects
       match /authorization_requests/{tenantId} {
         allow read: if isPrincipalAdmin(principalId) || hasRole(tenantId, ['distributor_owner']) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner'])
@@ -728,11 +803,17 @@ service cloud.firestore {
           && request.resource.data.principalId == principalId
           && request.resource.data.status == 'PENDING'
           && request.resource.data.requestedByUid == request.auth.uid;
-        allow update: if isPrincipalAdmin(principalId) || isSaasSuperAdmin();
+        allow update: if (isPrincipalAdmin(principalId) || isSaasSuperAdmin())
+          && resource.data.status == 'PENDING'
+          && request.resource.data.status in ['APPROVED', 'REJECTED']
+          && request.resource.data.tenantId == resource.data.tenantId
+          && request.resource.data.principalId == resource.data.principalId
+          && request.resource.data.requestedByUid == resource.data.requestedByUid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'reviewedBy', 'reviewedAt', 'approvalHistory']);
         allow delete: if false;
       }
 
-      // Approved Distributor Authorization Records: STRICTLY controlled by Principal Admin (or Super-Admin)
       match /authorized_distributors/{tenantId} {
         allow read: if isPrincipalAdmin(principalId) || isTenantMember(tenantId) || isSaasSuperAdmin();
         allow write: if isPrincipalAdmin(principalId) || isSaasSuperAdmin();
@@ -743,7 +824,6 @@ service cloud.firestore {
       }
     }
 
-    // Default Deny-All Guard
     match /{document=**} {
       allow read, write: if false;
     }

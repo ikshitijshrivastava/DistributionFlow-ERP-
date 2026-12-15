@@ -4,7 +4,10 @@ import {
   InventoryBatch,
   PrincipalClaim,
   PrincipalCompany,
+  ProductCatalogItem,
+  ProductSKU,
   PurchaseInvoice,
+  StockAvailabilityItem,
   Retailer,
   SalesOrder,
   UserProfile
@@ -135,4 +138,38 @@ export function buildLiveDistributorSnapshots(input: {
       pendingClaimsAmount: pendingClaims
     };
   });
+}
+
+export function toProductCatalogItem(sku: ProductSKU): ProductCatalogItem {
+  return {
+    id: sku.id,
+    skuCode: sku.skuCode,
+    barcode: sku.barcode,
+    name: sku.name,
+    brand: sku.brand,
+    category: sku.category,
+    principalId: sku.principalId,
+    hsnCode: sku.hsnCode,
+    gstRate: sku.gstRate,
+    cessRate: sku.cessRate,
+    uom: sku.uom,
+    mrp: sku.mrp,
+    sellingPrice: sku.sellingPrice,
+    reorderLevel: sku.reorderLevel,
+    active: sku.active
+  };
+}
+
+export function toStockAvailabilityItem(batch: InventoryBatch): StockAvailabilityItem {
+  return {
+    id: batch.id,
+    skuId: batch.skuId,
+    warehouseId: batch.warehouseId,
+    batchNumber: batch.batchNumber,
+    mfgDate: batch.mfgDate,
+    expiryDate: batch.expiryDate,
+    qtyAvailable: batch.qtyAvailable,
+    mrp: batch.mrp,
+    sellingPrice: batch.sellingPrice
+  };
 }

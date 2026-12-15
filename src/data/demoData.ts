@@ -134,6 +134,7 @@ export const DEMO_DELIVERIES: DeliveryAssignment[] = [
     retailerName: 'Sri Venkateshwara Super Mart',
     routeName: 'Indiranagar Morning Van',
     assignedTo: 'Ramesh (Delivery Exec)',
+    assignedUid: 'demo-delivery_exec',
     invoiceAmount: 14800,
     status: 'DISPATCHED',
     cashCollected: 0,

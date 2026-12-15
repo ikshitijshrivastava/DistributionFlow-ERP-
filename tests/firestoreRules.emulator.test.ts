@@ -7,7 +7,7 @@ import {
   initializeTestEnvironment,
   RulesTestEnvironment
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 
 let testEnv: RulesTestEnvironment;
 
@@ -38,52 +38,42 @@ beforeEach(async () => {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
 
-    // Seed Tenant A (Active) & Tenant B (Active)
     await setDoc(doc(db, 'tenants', TENANT_A), {
-      tenantId: TENANT_A,
-      companyName: 'Alpha Distributors',
-      ownerUid: 'owner-a',
-      planId: 'GROWTH',
-      status: 'ACTIVE',
-      accessExpiresAtMs: futureMs
+      tenantId: TENANT_A, companyName: 'Alpha Distributors', ownerUid: 'owner-a',
+      planId: 'GROWTH', status: 'ACTIVE', accessExpiresAtMs: futureMs
     });
     await setDoc(doc(db, 'tenants', TENANT_B), {
-      tenantId: TENANT_B,
-      companyName: 'Beta Distributors',
-      ownerUid: 'owner-b',
-      planId: 'STARTER',
-      status: 'ACTIVE',
-      accessExpiresAtMs: futureMs
+      tenantId: TENANT_B, companyName: 'Beta Distributors', ownerUid: 'owner-b',
+      planId: 'STARTER', status: 'ACTIVE', accessExpiresAtMs: futureMs
     });
 
-    // Seed Tenant A Users across roles
     const users = [
       { uid: 'owner-a', role: 'distributor_owner', email: 'owner@a.in', displayName: 'Owner A' },
       { uid: 'acc-a', role: 'accountant', email: 'acc@a.in', displayName: 'Accountant A' },
       { uid: 'rep-a', role: 'sales_rep', email: 'rep@a.in', displayName: 'Sales Rep A' },
       { uid: 'del-a', role: 'delivery_exec', email: 'del@a.in', displayName: 'Delivery A' },
+      { uid: 'del-other', role: 'delivery_exec', email: 'del2@a.in', displayName: 'Delivery B' },
       { uid: 'ret-a1', role: 'retailer', email: 'r1@a.in', displayName: 'Retailer 1', retailerId: 'ret-01' },
       { uid: 'prin-a', role: 'principal_admin', email: 'prin@a.in', displayName: 'Principal Admin' }
     ];
     for (const u of users) {
-      await setDoc(doc(db, 'tenants', TENANT_A, 'users', u.uid), {
-        ...u,
-        tenantId: TENANT_A,
-        active: true
-      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', u.uid), { ...u, tenantId: TENANT_A, active: true });
     }
     await setDoc(doc(db, 'tenants', TENANT_B, 'users', 'owner-b'), {
-      uid: 'owner-b',
-      role: 'distributor_owner',
-      email: 'owner@b.in',
-      displayName: 'Owner B',
-      tenantId: TENANT_B,
-      active: true
+      uid: 'owner-b', role: 'distributor_owner', email: 'owner@b.in', displayName: 'Owner B', tenantId: TENANT_B, active: true
+    });
+    await setDoc(doc(db, 'principals', 'pr-01', 'admins', 'prin-a'), { active: true });
+    await setDoc(doc(db, 'principals', 'pr-01', 'authorization_requests', TENANT_A), {
+      tenantId: TENANT_A, principalId: 'pr-01', requestedByUid: 'owner-a', status: 'PENDING', approvalHistory: []
     });
 
-    // Seed Tenant A Business Records
     await setDoc(doc(db, 'tenants', TENANT_A, 'retailers', 'ret-01'), { id: 'ret-01', name: 'Mart 1', creditLimit: 50000, outstandingBalance: 10000 });
     await setDoc(doc(db, 'tenants', TENANT_A, 'retailers', 'ret-02'), { id: 'ret-02', name: 'Mart 2', creditLimit: 50000, outstandingBalance: 20000 });
+    await setDoc(doc(db, 'tenants', TENANT_A, 'products', 'sku-01'), { id: 'sku-01', name: 'Soap', purchasePrice: 118, sellingPrice: 134 });
+    await setDoc(doc(db, 'tenants', TENANT_A, 'product_catalog', 'sku-01'), { id: 'sku-01', name: 'Soap', sellingPrice: 134 });
+    await setDoc(doc(db, 'tenants', TENANT_A, 'inventory_batches', 'bat-01'), { id: 'bat-01', skuId: 'sku-01', qtyAvailable: 50, purchasePrice: 118 });
+    await setDoc(doc(db, 'tenants', TENANT_A, 'stock_availability', 'bat-01'), { id: 'bat-01', skuId: 'sku-01', qtyAvailable: 50 });
+    await setDoc(doc(db, 'tenants', TENANT_A, 'sales_orders', 'so-1'), { id: 'so-1', retailerId: 'ret-01', status: 'DRAFT', estimatedTotal: 5000, lines: [] });
     await setDoc(doc(db, 'tenants', TENANT_A, 'invoices', 'inv-1'), {
       id: 'inv-1', invoiceNumber: 'INV/001', retailerId: 'ret-01', grandTotal: 10000, totalTaxableValue: 8474.58,
       amountPaid: 0, balanceDue: 10000, status: 'UNPAID'
@@ -92,11 +82,20 @@ beforeEach(async () => {
       id: 'inv-2', invoiceNumber: 'INV/002', retailerId: 'ret-02', grandTotal: 5000, totalTaxableValue: 4237.29,
       amountPaid: 0, balanceDue: 5000, status: 'UNPAID'
     });
+    await setDoc(doc(db, 'tenants', TENANT_A, 'payments', 'pay-rec-1'), {
+      id: 'pay-rec-1', retailerId: 'ret-01', amount: 4000, mode: 'UPI', collectedByUid: 'acc-a', reconciliationStatus: 'RECONCILED'
+    });
     await setDoc(doc(db, 'tenants', TENANT_A, 'purchase_invoices', 'pinv-1'), {
       id: 'pinv-1', supplierInvoiceNo: 'SUP/01', grandTotal: 25000, taxableValue: 21186.44, amountPaid: 0, balanceDue: 25000, status: 'UNPAID'
     });
     await setDoc(doc(db, 'tenants', TENANT_A, 'principal_claims', 'clm-1'), {
       id: 'clm-1', claimNumber: 'CLM/001', principalId: 'pr-01', amount: 5000, status: 'SUBMITTED'
+    });
+    await setDoc(doc(db, 'tenants', TENANT_A, 'deliveries', 'del-assigned'), {
+      id: 'del-assigned', invoiceId: 'inv-1', invoiceNumber: 'INV/001', assignedUid: 'del-a', invoiceAmount: 10000, status: 'DISPATCHED', cashCollected: 0
+    });
+    await setDoc(doc(db, 'tenants', TENANT_A, 'deliveries', 'del-unassigned'), {
+      id: 'del-unassigned', invoiceId: 'inv-2', invoiceNumber: 'INV/002', assignedUid: '', invoiceAmount: 5000, status: 'DISPATCHED', cashCollected: 0
     });
     await setDoc(doc(db, 'tenant_invites', 'DF-TEST-1111'), {
       code: 'DF-TEST-1111', tenantId: TENANT_A, role: 'sales_rep', active: true
@@ -105,8 +104,8 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 19 Real Firebase Emulator Security Rules Suite', () => {
-  it('1. Enforces strict cross-tenant isolation (Owner A cannot read or write Tenant B)', async () => {
+describe('Phase 20 Real Firebase Emulator Security Rules Suite (15 Live Allow/Deny Tests)', () => {
+  it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
     await assertFails(getDoc(doc(ownerA, 'tenants', TENANT_B, 'retailers', 'ret-b1')));
@@ -120,31 +119,30 @@ describe('Phase 19 Real Firebase Emulator Security Rules Suite', () => {
     await assertSucceeds(updateDoc(doc(ownerA, 'tenants', TENANT_A), { companyName: 'Alpha Distributors LLP' }));
   });
 
-  it('3. Restricts Distributor Owner invite updates strictly to revocation (blocks role tampering)', async () => {
+  it('3. Restricts Distributor Owner invite updates strictly to revocation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertFails(updateDoc(doc(ownerA, 'tenant_invites', 'DF-TEST-1111'), { role: 'distributor_owner' }));
     await assertSucceeds(updateDoc(doc(ownerA, 'tenant_invites', 'DF-TEST-1111'), { active: false }));
   });
 
-  it('4. Enforces MANDATORY serverTimestamp and verified caller identity on audit_logs', async () => {
+  it('4. Enforces MANDATORY serverTimestamp, tenantId, valid entityType & verificationSource on audit_logs', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
-    // Missing serverTimestamp -> REJECTED
     await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'audit_logs', 'aud-bad-1'), {
-      id: 'aud-bad-1', actorUid: 'owner-a', actorRole: 'distributor_owner', action: 'TEST', entityType: 'invoice', entityId: 'inv-1'
+      id: 'aud-bad-1', tenantId: TENANT_A, actorUid: 'owner-a', actorRole: 'distributor_owner', action: 'TEST', entityType: 'invoice', entityId: 'inv-1'
     }));
-    // Spoofed actorUid -> REJECTED
     await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'audit_logs', 'aud-bad-2'), {
-      id: 'aud-bad-2', actorUid: 'acc-a', actorRole: 'accountant', action: 'TEST', entityType: 'invoice', entityId: 'inv-1', serverTimestamp: serverTimestamp()
+      id: 'aud-bad-2', tenantId: TENANT_A, actorUid: 'acc-a', actorRole: 'accountant', action: 'TEST', entityType: 'invoice', entityId: 'inv-1', serverTimestamp: serverTimestamp()
     }));
-    // Valid caller + serverTimestamp -> ALLOWED
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'audit_logs', 'aud-bad-3'), {
+      id: 'aud-bad-3', tenantId: TENANT_A, actorUid: 'owner-a', actorRole: 'distributor_owner', action: 'TEST', entityType: 'invoice', entityId: 'inv-1', verificationSource: 'SERVER_VERIFIED', serverTimestamp: serverTimestamp()
+    }));
     await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'audit_logs', 'aud-ok-1'), {
-      id: 'aud-ok-1', actorUid: 'owner-a', actorRole: 'distributor_owner', action: 'TEST', entityType: 'invoice', entityId: 'inv-1', serverTimestamp: serverTimestamp()
+      id: 'aud-ok-1', tenantId: TENANT_A, actorUid: 'owner-a', actorRole: 'distributor_owner', action: 'INVOICE_CHECK', entityType: 'invoice', entityId: 'inv-1', verificationSource: 'CLIENT_VERIFIED_SESSION', serverTimestamp: serverTimestamp()
     }));
   });
 
   it('5. Validates individual accounting journal lines & exact sum parity against declared totals', async () => {
     const accA = testEnv.authenticatedContext('acc-a').firestore();
-    // Fake declared totals (lines sum to 50, declared 100) -> REJECTED
     await assertFails(setDoc(doc(accA, 'tenants', TENANT_A, 'journal_entries', 'je-bad'), {
       id: 'je-bad', totalDebit: 100, totalCredit: 100,
       lines: [
@@ -152,7 +150,6 @@ describe('Phase 19 Real Firebase Emulator Security Rules Suite', () => {
         { accountCode: '3000', debit: 0, credit: 50 }
       ]
     }));
-    // Invalid account code -> REJECTED
     await assertFails(setDoc(doc(accA, 'tenants', TENANT_A, 'journal_entries', 'je-bad-acc'), {
       id: 'je-bad-acc', totalDebit: 100, totalCredit: 100,
       lines: [
@@ -160,7 +157,6 @@ describe('Phase 19 Real Firebase Emulator Security Rules Suite', () => {
         { accountCode: '3000', debit: 0, credit: 100 }
       ]
     }));
-    // Valid balanced 2-line journal -> ALLOWED
     await assertSucceeds(setDoc(doc(accA, 'tenants', TENANT_A, 'journal_entries', 'je-ok'), {
       id: 'je-ok', totalDebit: 1000, totalCredit: 1000,
       lines: [
@@ -170,36 +166,24 @@ describe('Phase 19 Real Firebase Emulator Security Rules Suite', () => {
     }));
   });
 
-  it('6. Enforces invoice payment bounds & status parity (blocks overpayment or PAID with balanceDue > 0)', async () => {
+  it('6. Enforces exact balanceDue == grandTotal - amountPaid & status parity on invoices', async () => {
     const accA = testEnv.authenticatedContext('acc-a').firestore();
-    // Marking PAID while balanceDue > 0 -> REJECTED
+    await assertFails(updateDoc(doc(accA, 'tenants', TENANT_A, 'invoices', 'inv-1'), {
+      amountPaid: 4000, balanceDue: 5000, status: 'PARTIAL'
+    }));
     await assertFails(updateDoc(doc(accA, 'tenants', TENANT_A, 'invoices', 'inv-1'), {
       amountPaid: 5000, balanceDue: 5000, status: 'PAID'
     }));
-    // Overpaying grandTotal -> REJECTED
-    await assertFails(updateDoc(doc(accA, 'tenants', TENANT_A, 'invoices', 'inv-1'), {
-      amountPaid: 12000, balanceDue: 0, status: 'PAID'
-    }));
-    // Valid partial payment -> ALLOWED
     await assertSucceeds(updateDoc(doc(accA, 'tenants', TENANT_A, 'invoices', 'inv-1'), {
       amountPaid: 4000, balanceDue: 6000, status: 'PARTIAL'
     }));
   });
 
-  it('7. Enforces strict Principal Claim state transitions (SUBMITTED -> VERIFIED -> APPROVED -> SETTLED)', async () => {
+  it('7. Enforces strict Principal Claim finite-state transitions', async () => {
     const prinA = testEnv.authenticatedContext('prin-a').firestore();
-    // Skipping VERIFIED directly to SETTLED -> REJECTED
-    await assertFails(updateDoc(doc(prinA, 'tenants', TENANT_A, 'principal_claims', 'clm-1'), {
-      status: 'SETTLED'
-    }));
-    // Valid SUBMITTED -> VERIFIED -> ALLOWED
-    await assertSucceeds(updateDoc(doc(prinA, 'tenants', TENANT_A, 'principal_claims', 'clm-1'), {
-      status: 'VERIFIED', reviewedBy: 'Principal Admin'
-    }));
-    // Valid VERIFIED -> APPROVED -> ALLOWED
-    await assertSucceeds(updateDoc(doc(prinA, 'tenants', TENANT_A, 'principal_claims', 'clm-1'), {
-      status: 'APPROVED', approvedBy: 'Principal Admin'
-    }));
+    await assertFails(updateDoc(doc(prinA, 'tenants', TENANT_A, 'principal_claims', 'clm-1'), { status: 'SETTLED' }));
+    await assertSucceeds(updateDoc(doc(prinA, 'tenants', TENANT_A, 'principal_claims', 'clm-1'), { status: 'VERIFIED', reviewedBy: 'Principal Admin' }));
+    await assertSucceeds(updateDoc(doc(prinA, 'tenants', TENANT_A, 'principal_claims', 'clm-1'), { status: 'APPROVED', approvedBy: 'Principal Admin' }));
   });
 
   it('8. Strictly isolates B2B Retailer accounts to own retailerId only', async () => {
@@ -210,14 +194,12 @@ describe('Phase 19 Real Firebase Emulator Security Rules Suite', () => {
     await assertFails(getDoc(doc(ret1, 'tenants', TENANT_A, 'invoices', 'inv-2')));
   });
 
-  it('9. Blocks Sales Rep & Delivery Exec from supplier bills and forces PENDING_RECONCILIATION on field payments', async () => {
+  it('9. Blocks Sales Rep from supplier bills and forces PENDING_RECONCILIATION on field payments', async () => {
     const repA = testEnv.authenticatedContext('rep-a').firestore();
     await assertFails(getDoc(doc(repA, 'tenants', TENANT_A, 'purchase_invoices', 'pinv-1')));
-    // Trying to submit RECONCILED payment as sales_rep -> REJECTED
     await assertFails(setDoc(doc(repA, 'tenants', TENANT_A, 'payments', 'pay-bad'), {
       id: 'pay-bad', retailerId: 'ret-01', amount: 1000, mode: 'UPI', collectedByUid: 'rep-a', reconciliationStatus: 'RECONCILED'
     }));
-    // Submitting PENDING_RECONCILIATION payment -> ALLOWED
     await assertSucceeds(setDoc(doc(repA, 'tenants', TENANT_A, 'payments', 'pay-ok'), {
       id: 'pay-ok', retailerId: 'ret-01', amount: 1000, mode: 'UPI', collectedByUid: 'rep-a', reconciliationStatus: 'PENDING_RECONCILIATION'
     }));
@@ -230,6 +212,66 @@ describe('Phase 19 Real Firebase Emulator Security Rules Suite', () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-new'), {
       id: 'ret-new', name: 'Blocked Mart', creditLimit: 1000, outstandingBalance: 0
+    }));
+  });
+
+  it('11. Enforces STRICT Delivery Exec assignment isolation (NO empty assignedUid!) and POD validation', async () => {
+    const delA = testEnv.authenticatedContext('del-a').firestore();
+    const delOther = testEnv.authenticatedContext('del-other').firestore();
+    await assertFails(getDoc(doc(delA, 'tenants', TENANT_A, 'deliveries', 'del-unassigned')));
+    await assertFails(getDoc(doc(delOther, 'tenants', TENANT_A, 'deliveries', 'del-assigned')));
+    await assertSucceeds(getDoc(doc(delA, 'tenants', TENANT_A, 'deliveries', 'del-assigned')));
+    await assertFails(updateDoc(doc(delA, 'tenants', TENANT_A, 'deliveries', 'del-assigned'), {
+      status: 'DELIVERED', podReceiverName: 'Raju', cashCollected: 15000, updatedAt: '2026-12-15T10:00:00Z'
+    }));
+    await assertSucceeds(updateDoc(doc(delA, 'tenants', TENANT_A, 'deliveries', 'del-assigned'), {
+      status: 'DELIVERED', podReceiverName: 'Raju', cashCollected: 5000, updatedAt: '2026-12-15T10:00:00Z'
+    }));
+  });
+
+  it('12. Protects Product purchasePrice & supplier margins from Retailer & Sales Rep reads', async () => {
+    const ret1 = testEnv.authenticatedContext('ret-a1').firestore();
+    const repA = testEnv.authenticatedContext('rep-a').firestore();
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertFails(getDoc(doc(ret1, 'tenants', TENANT_A, 'products', 'sku-01')));
+    await assertFails(getDoc(doc(repA, 'tenants', TENANT_A, 'products', 'sku-01')));
+    await assertFails(getDoc(doc(repA, 'tenants', TENANT_A, 'inventory_batches', 'bat-01')));
+    await assertSucceeds(getDoc(doc(ret1, 'tenants', TENANT_A, 'product_catalog', 'sku-01')));
+    await assertSucceeds(getDoc(doc(repA, 'tenants', TENANT_A, 'stock_availability', 'bat-01')));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'product_catalog', 'sku-leak'), {
+      id: 'sku-leak', name: 'Leak', purchasePrice: 99, sellingPrice: 120
+    }));
+  });
+
+  it('13. Restricts Sales Order updates to valid state transitions & immutable totals', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertFails(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'sales_orders', 'so-1'), {
+      status: 'APPROVED', estimatedTotal: 1
+    }));
+    await assertSucceeds(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'sales_orders', 'so-1'), {
+      status: 'APPROVED', approvedBy: 'Owner A'
+    }));
+  });
+
+  it('14. Restricts Principal Authorization Request updates to explicit PENDING -> APPROVED/REJECTED transitions', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const prinA = testEnv.authenticatedContext('prin-a').firestore();
+    await assertFails(updateDoc(doc(ownerA, 'principals', 'pr-01', 'authorization_requests', TENANT_A), { status: 'APPROVED' }));
+    await assertSucceeds(updateDoc(doc(prinA, 'principals', 'pr-01', 'authorization_requests', TENANT_A), {
+      status: 'APPROVED', reviewedBy: 'Principal Admin', reviewedAt: '2026-12-15T10:00:00Z'
+    }));
+    await assertFails(updateDoc(doc(prinA, 'principals', 'pr-01', 'authorization_requests', TENANT_A), { status: 'REJECTED' }));
+  });
+
+  it('15. Enforces audited Payment Reversal (blocks delete & sales_rep reversal)', async () => {
+    const accA = testEnv.authenticatedContext('acc-a').firestore();
+    const repA = testEnv.authenticatedContext('rep-a').firestore();
+    await assertFails(deleteDoc(doc(accA, 'tenants', TENANT_A, 'payments', 'pay-rec-1')));
+    await assertFails(updateDoc(doc(repA, 'tenants', TENANT_A, 'payments', 'pay-rec-1'), {
+      reconciliationStatus: 'REVERSED', reversedBy: 'Rep', reversedAt: '2026-12-15T10:00:00Z', reversalReason: 'Oops'
+    }));
+    await assertSucceeds(updateDoc(doc(accA, 'tenants', TENANT_A, 'payments', 'pay-rec-1'), {
+      reconciliationStatus: 'REVERSED', reversedBy: 'Accountant A', reversedAt: '2026-12-15T10:00:00Z', reversalReason: 'Cheque bounced'
     }));
   });
 });

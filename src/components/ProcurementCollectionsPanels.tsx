@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Plus, CheckCircle2, MessageCircle, Clock } from 'lucide-react';
+import { Plus, CheckCircle2, MessageCircle, Clock, RotateCcw } from 'lucide-react';
 import {
+  AppLanguage,
   CompanySettings,
   GrnLineInput,
   PaymentMode,
@@ -16,11 +17,13 @@ import { canDirectlyReconcileCollections } from '../lib/phase15Engine';
 import { buildWhatsAppPaymentReminderUrl } from '../lib/enterpriseOpsEngine';
 import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
+import { t } from '../lib/i18n';
 import { NumericInput } from './NumericInput';
 import { ReceiveGrnModal } from './ReceiveGrnModal';
 
 interface ProcurementProps {
   user: UserProfile;
+  lang?: AppLanguage;
   principals: PrincipalCompany[];
   products: ProductSKU[];
   purchaseOrders: PurchaseOrder[];
@@ -30,6 +33,7 @@ interface ProcurementProps {
 
 export const ProcurementPanel: React.FC<ProcurementProps> = ({
   user,
+  lang = 'en',
   principals,
   products,
   purchaseOrders,
@@ -41,19 +45,32 @@ export const ProcurementPanel: React.FC<ProcurementProps> = ({
   return (
     <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-semibold text-slate-900">Purchase Orders &amp; Goods Receipt (GRN)</h2>
+        <div>
+          <h2 className="font-semibold text-slate-900">{t(lang, 'procurementTitle')}</h2>
+          <p className="text-xs text-slate-500">{t(lang, 'procurementHint')}</p>
+        </div>
         {hasPermission(user, 'manage_purchases') && (
           <button
             onClick={onOpenCreatePO}
             className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
           >
-            <Plus className="h-4 w-4" /> Create Purchase Order
+            <Plus className="h-4 w-4" /> {t(lang, 'createPoBtn')}
           </button>
         )}
       </div>
 
       {purchaseOrders.length === 0 ? (
-        <p className="text-xs text-slate-500">No purchase orders created yet.</p>
+        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-500 space-y-2">
+          <p>{t(lang, 'noPoYet')}</p>
+          {hasPermission(user, 'manage_purchases') && (
+            <button
+              onClick={onOpenCreatePO}
+              className="rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
+            >
+              + {t(lang, 'createPoBtn')}
+            </button>
+          )}
+        </div>
       ) : (
         purchaseOrders.map((po) => {
           const principal = principals.find((p) => p.id === po.principalId);
@@ -64,7 +81,7 @@ export const ProcurementPanel: React.FC<ProcurementProps> = ({
                   {po.poNumber} — {principal?.name ?? po.principalId}
                 </p>
                 <p className="text-xs text-slate-500">
-                  Date: {po.orderDate} • Total: {formatINR(po.totalAmount)} • Status: <strong>{po.status}</strong>
+                  {po.orderDate} • {formatINR(po.totalAmount)} • <strong>{po.status}</strong>
                 </p>
               </div>
               {po.status !== 'RECEIVED' && hasPermission(user, 'manage_purchases') ? (
@@ -72,11 +89,11 @@ export const ProcurementPanel: React.FC<ProcurementProps> = ({
                   onClick={() => setGrnPo(po)}
                   className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
                 >
-                  <CheckCircle2 className="h-4 w-4" /> Receive GRN (Enter Batches)
+                  <CheckCircle2 className="h-4 w-4" /> {t(lang, 'receiveGrnBtn')}
                 </button>
               ) : (
                 <span className="rounded-lg bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-                  Stock Received
+                  {t(lang, 'stockReceivedBadge')}
                 </span>
               )}
             </div>
@@ -99,6 +116,7 @@ export const ProcurementPanel: React.FC<ProcurementProps> = ({
 
 interface CollectionsProps {
   user: UserProfile;
+  lang?: AppLanguage;
   companySettings: CompanySettings;
   retailers: Retailer[];
   payments: PaymentReceipt[];
@@ -113,10 +131,12 @@ interface CollectionsProps {
   setPayRef: (ref: string) => void;
   onRecordPayment: () => void;
   onReconcilePendingReceipt: (receipt: PaymentReceipt) => void;
+  onReversePayment?: (receipt: PaymentReceipt, reason: string) => void;
 }
 
 export const CollectionsPanel: React.FC<CollectionsProps> = ({
   user,
+  lang = 'en',
   companySettings,
   retailers,
   payments,
@@ -130,20 +150,38 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
   payRef,
   setPayRef,
   onRecordPayment,
-  onReconcilePendingReceipt
+  onReconcilePendingReceipt,
+  onReversePayment
 }) => {
   const canDirectReconcile = canDirectlyReconcileCollections(user);
+  const canReversePayment =
+    Boolean(onReversePayment) &&
+    (user.role === 'distributor_owner' || user.role === 'accountant');
   const pendingReceipts = payments.filter((p) => p.reconciliationStatus === 'PENDING_RECONCILIATION');
+  const reconciledOrReversed = payments.filter((p) => p.reconciliationStatus !== 'PENDING_RECONCILIATION');
+
+  const handleRequestReversal = (rcpt: PaymentReceipt) => {
+    if (!onReversePayment || rcpt.reconciliationStatus === 'REVERSED') return;
+    const reason =
+      typeof window !== 'undefined'
+        ? window.prompt(
+            `Reason for reversing ${rcpt.receiptNumber} (${formatINR(rcpt.amount)}) — payment history is preserved for audit:`,
+            'Wrong amount / Cheque bounced'
+          )
+        : 'Reversal';
+    if (!reason || reason.trim().length < 3) return;
+    onReversePayment(rcpt, reason.trim());
+  };
 
   return (
     <div className="space-y-6">
       <div className="grid gap-6 md:grid-cols-2">
         <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
           <div>
-            <h2 className="font-semibold text-slate-900">Record Retailer Collection</h2>
+            <h2 className="font-semibold text-slate-900">{t(lang, 'recordCollectionTitle')}</h2>
             {!canDirectReconcile && (
               <p className="mt-0.5 text-[11px] text-amber-700">
-                Field receipts are saved immediately as <strong>Pending Reconciliation</strong> for your Accountant/Owner to settle against invoices.
+                {t(lang, 'fieldReceiptPendingHint')}
               </p>
             )}
           </div>
@@ -165,7 +203,7 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
               value={payAmount}
               onChange={setPayAmount}
               className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold"
-              placeholder="Amount (INR)"
+              placeholder={t(lang, 'amountInrPlaceholder')}
               ariaLabel="Collection Amount"
             />
             <select
@@ -184,14 +222,14 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
             value={payRef}
             onChange={(e) => setPayRef(e.target.value)}
             className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
-            placeholder="UTR / UPI Ref / Cheque No"
+            placeholder={t(lang, 'utrPlaceholder')}
           />
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
               onClick={onRecordPayment}
               className="w-full rounded-xl bg-emerald-600 py-3 text-xs font-semibold text-white hover:bg-emerald-700"
             >
-              {canDirectReconcile ? 'Record & Reconcile Payment' : 'Submit Field Collection Receipt'}
+              {canDirectReconcile ? t(lang, 'reconcilePayBtn') : t(lang, 'submitFieldPayBtn')}
             </button>
             {(() => {
               const targetRet = retailers.find((r) => r.id === (payRetailerId || retailers[0]?.id));
@@ -208,7 +246,7 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
                   rel="noreferrer"
                   className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 py-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
                 >
-                  <MessageCircle className="h-4 w-4" /> WhatsApp Reminder
+                  <MessageCircle className="h-4 w-4" /> {t(lang, 'whatsappReminderBtn')}
                 </a>
               );
             })()}
@@ -217,7 +255,7 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
 
         {canDirectReconcile ? (
           <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
-            <h2 className="font-semibold text-slate-900">Receivables Ageing Report</h2>
+            <h2 className="font-semibold text-slate-900">{t(lang, 'ageingReportTitle')}</h2>
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="rounded-xl bg-slate-50 p-3">
                 <p className="text-slate-500">0–30 Days</p>
@@ -240,11 +278,11 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
         ) : (
           <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3 text-xs">
             <h2 className="text-sm font-semibold text-slate-900">My Submitted Field Collections</h2>
-            {payments.filter((p) => p.collectedBy === user.displayName).length === 0 ? (
+            {payments.filter((p) => p.collectedByUid === user.uid || p.collectedBy === user.displayName).length === 0 ? (
               <p className="text-slate-500">Receipts you collect on beat or delivery appear here with reconciliation status.</p>
             ) : (
               payments
-                .filter((p) => p.collectedBy === user.displayName)
+                .filter((p) => p.collectedByUid === user.uid || p.collectedBy === user.displayName)
                 .slice(0, 6)
                 .map((p) => (
                   <div key={p.id} className="flex justify-between rounded-xl border border-slate-100 p-3">
@@ -263,7 +301,6 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
         )}
       </div>
 
-      {/* Pending Field Collections Queue (Visible to all; 1-click Reconcile for Owner / Accountant / Sales Manager) */}
       {pendingReceipts.length > 0 && (
         <div className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm space-y-3 text-xs">
           <div className="flex items-center justify-between">
@@ -296,6 +333,50 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
                     Awaiting Accounts Confirmation
                   </span>
                 )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {canDirectReconcile && reconciledOrReversed.length > 0 && (
+        <div className="rounded-2xl bg-white p-5 shadow-sm space-y-2.5 text-xs">
+          <h2 className="text-sm font-semibold text-slate-900">
+            Posted Collection Receipts ({reconciledOrReversed.length})
+          </h2>
+          {reconciledOrReversed.slice(0, 12).map((rcpt) => {
+            const ret = retailers.find((r) => r.id === rcpt.retailerId);
+            const isReversed = rcpt.reconciliationStatus === 'REVERSED';
+            return (
+              <div key={rcpt.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 ${isReversed ? 'border-rose-200 bg-rose-50/40' : 'border-slate-100'}`}>
+                <div>
+                  <p className="font-semibold text-slate-900">
+                    <span className="font-mono">{rcpt.receiptNumber}</span> — {ret?.name ?? rcpt.retailerId}
+                    {isReversed && (
+                      <span className="ml-2 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                        REVERSED
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {rcpt.date} • {rcpt.mode} ({rcpt.referenceNo}) • By {rcpt.collectedBy}
+                    {rcpt.reversalReason ? ` • Reversal: ${rcpt.reversalReason}` : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`font-bold ${isReversed ? 'text-rose-600 line-through' : 'text-emerald-700'}`}>
+                    {formatINR(rcpt.amount)}
+                  </span>
+                  {canReversePayment && !isReversed && (
+                    <button
+                      type="button"
+                      onClick={() => handleRequestReversal(rcpt)}
+                      className="flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 font-semibold text-rose-700 hover:bg-rose-100"
+                    >
+                      <RotateCcw className="h-3 w-3" /> {t(lang, 'reverseBtn')}
+                    </button>
+                  )}
+                </div>
               </div>
             );
           })}

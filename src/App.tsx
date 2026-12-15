@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard, Building2, Package, ShieldCheck, LogOut, AlertTriangle, FileText, ShoppingCart, IndianRupee, MapPin, Truck, Building, BarChart3, Database, Crown, Search, HelpCircle, Menu, X, Phone, Cloud, HardDrive, Users, Settings, PanelLeftClose, PanelLeftOpen, UserCircle2, RefreshCw, Percent, BookText, ClipboardCheck, Wallet, Landmark, Bell, Scale, ShieldAlert, Megaphone, BookOpen, WifiOff
 } from 'lucide-react';
@@ -33,6 +33,7 @@ import {
   StockMovement,
   SupplierPayment,
   SupportTicketCategory,
+  DeliveryAssignment,
   SupportTicketPriority,
   TenantInvite,
   TenantOrganisation,
@@ -46,7 +47,7 @@ import {
 import { DEMO_DISTRIBUTOR_SNAPSHOTS } from './data/demoData';
 import { formatINR, getIndianFinancialYear } from './lib/indianFormat';
 import { getNearExpiryBatches, getReorderSuggestions } from './lib/fefoEngine';
-import { applyPaymentToInvoices, calculateAgeingBuckets } from './lib/orderToCashEngine';
+import { applyPaymentToInvoices, buildPaymentIdempotencyKey, calculateAgeingBuckets, reversePaymentReceipt } from './lib/orderToCashEngine';
 import {
   allocateNextInvoiceNumber,
   createLicenseKeyInFirestore,
@@ -107,7 +108,9 @@ import {
 } from './lib/phase15Engine';
 import {
   buildLiveDistributorSnapshots,
-  filterAlertsForUser
+  filterAlertsForUser,
+  toProductCatalogItem,
+  toStockAvailabilityItem
 } from './lib/phase16Engine';
 import {
   computeExtendedExpiry,
@@ -211,6 +214,8 @@ export default function App() {
   };
   const [showGlobalSearch, setShowGlobalSearch] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
+  const [showLogoutGuard, setShowLogoutGuard] = useState(false);
+  const inFlightPaymentRef = useRef<boolean>(false);
   const [activeHelpId, setActiveHelpId] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -300,6 +305,7 @@ export default function App() {
       summary,
       beforeSnapshot,
       afterSnapshot,
+      verificationSource: 'CLIENT_VERIFIED_SESSION',
       createdAt: new Date().toISOString()
     };
     setAuditLogs((prev) => [entry, ...prev]);
@@ -482,6 +488,11 @@ export default function App() {
         docId: b.id,
         record: b as unknown as Record<string, unknown>
       })),
+      ...updatedBatches.map((b) => ({
+        collectionName: 'stock_availability',
+        docId: b.id,
+        record: toStockAvailabilityItem(b) as unknown as Record<string, unknown>
+      })),
       ...(updatedRet ? [{ collectionName: 'retailers', docId: updatedRet.id, record: updatedRet as unknown as Record<string, unknown> }] : [])
     ]);
     pushAudit(
@@ -550,6 +561,11 @@ export default function App() {
         collectionName: 'inventory_batches',
         docId: b.id,
         record: b as unknown as Record<string, unknown>
+      })),
+      ...newBatches.map((b) => ({
+        collectionName: 'stock_availability',
+        docId: b.id,
+        record: toStockAvailabilityItem(b) as unknown as Record<string, unknown>
       }))
     ]);
     pushAudit(
@@ -562,76 +578,157 @@ export default function App() {
   };
 
   const handleRecordPayment = () => {
+    if (inFlightPaymentRef.current) return;
     const activeRetailerId = payRetailerId || retailers[0]?.id || '';
     if (payAmount <= 0 || !activeRetailerId) return;
     const todayIso = new Date().toISOString().slice(0, 10);
+    const idemKey = buildPaymentIdempotencyKey(activeRetailerId, payAmount, payRef, todayIso);
     const duplicate = payments.find(
       (p) =>
-        p.retailerId === activeRetailerId &&
-        p.amount === payAmount &&
-        p.referenceNo.trim().toUpperCase() === payRef.trim().toUpperCase() &&
-        p.date === todayIso
+        p.reconciliationStatus !== 'REVERSED' &&
+        (p.idempotencyKey === idemKey ||
+          (p.retailerId === activeRetailerId &&
+            p.amount === payAmount &&
+            p.referenceNo.trim().toUpperCase() === payRef.trim().toUpperCase() &&
+            p.date === todayIso))
     );
     if (duplicate) {
       setStatusBanner(`Duplicate payment blocked: Receipt ${duplicate.receiptNumber} already recorded today with reference ${payRef}.`);
       return;
     }
 
-    const directReconcile = canDirectlyReconcileCollections(user);
+    inFlightPaymentRef.current = true;
+    try {
+      const directReconcile = canDirectlyReconcileCollections(user);
+
+      if (!directReconcile) {
+        const receipt = buildFieldCollectionReceipt({
+          receiptNumber: `RCPT/26-27/${String(payments.length + 1).padStart(3, '0')}`,
+          retailerId: activeRetailerId,
+          amount: payAmount,
+          mode: payMode,
+          referenceNo: payRef,
+          collectedBy: user.displayName,
+          collectedByUid: user.uid,
+          directReconcile: false,
+          date: todayIso
+        });
+        setPayments((prev) => [receipt, ...prev]);
+        syncDoc('payments', receipt);
+        pushAudit(
+          'FIELD_PAYMENT_SUBMITTED',
+          'payment',
+          receipt.id,
+          `Field receipt ${receipt.receiptNumber} (${formatINR(payAmount)} via ${payMode}) submitted for Accounts reconciliation`
+        );
+        setStatusBanner(`Field receipt ${receipt.receiptNumber} (${formatINR(payAmount)}) saved as Pending Reconciliation.`);
+        return;
+      }
+
+      const { updatedInvoices, allocatedInvoiceIds } = applyPaymentToInvoices(
+        invoices.filter((i) => i.status !== 'CANCELLED'),
+        activeRetailerId,
+        payAmount
+      );
+      const receipt = buildFieldCollectionReceipt({
+        receiptNumber: `RCPT/26-27/${String(payments.length + 1).padStart(3, '0')}`,
+        retailerId: activeRetailerId,
+        invoiceId: allocatedInvoiceIds[0],
+        allocatedInvoiceIds,
+        amount: payAmount,
+        mode: payMode,
+        referenceNo: payRef,
+        collectedBy: user.displayName,
+        collectedByUid: user.uid,
+        directReconcile: true,
+        date: todayIso
+      });
+      setPayments((prev) => [receipt, ...prev]);
+      const mergedInvoices = invoices.map((orig) =>
+        orig.status === 'CANCELLED' ? orig : updatedInvoices.find((u) => u.id === orig.id) ?? orig
+      );
+      setInvoices(mergedInvoices);
+      const nextRetailers = retailers.map((r) =>
+        r.id === activeRetailerId ? { ...r, outstandingBalance: Math.max(0, Number((r.outstandingBalance - payAmount).toFixed(2))) } : r
+      );
+      setRetailers(nextRetailers);
+      const updatedRet = nextRetailers.find((r) => r.id === activeRetailerId);
+      commitAtomic([
+        { collectionName: 'payments', docId: receipt.id, record: receipt as unknown as Record<string, unknown> },
+        ...mergedInvoices
+          .filter((i) => allocatedInvoiceIds.includes(i.id))
+          .map((i) => ({
+            collectionName: 'invoices',
+            docId: i.id,
+            record: i as unknown as Record<string, unknown>
+          })),
+        ...(updatedRet ? [{ collectionName: 'retailers', docId: updatedRet.id, record: updatedRet as unknown as Record<string, unknown> }] : [])
+      ]);
+      pushAudit('PAYMENT_COLLECTED', 'payment', receipt.id, `Collected & reconciled ${formatINR(payAmount)} via ${payMode} (${payRef})`);
+      setStatusBanner(`Payment ${receipt.receiptNumber} of ${formatINR(payAmount)} reconciled against oldest open invoices.`);
+    } finally {
+      window.setTimeout(() => {
+        inFlightPaymentRef.current = false;
+      }, 400);
+    }
+  };
+
+  const handleReversePayment = (receipt: PaymentReceipt, reason: string) => {
+    if (receipt.reconciliationStatus === 'REVERSED') return;
+    if (user.role !== 'distributor_owner' && user.role !== 'accountant') return;
+    const { reversedReceipt, updatedInvoices, changedInvoices, updatedRetailer } = reversePaymentReceipt(
+      receipt,
+      invoices,
+      retailers,
+      user.displayName,
+      reason
+    );
+    setPayments((prev) => prev.map((p) => (p.id === reversedReceipt.id ? reversedReceipt : p)));
+    setInvoices(updatedInvoices);
+    if (updatedRetailer) {
+      setRetailers((prev) => prev.map((r) => (r.id === updatedRetailer.id ? updatedRetailer : r)));
+    }
+    commitAtomic([
+      { collectionName: 'payments', docId: reversedReceipt.id, record: reversedReceipt as unknown as Record<string, unknown> },
+      ...changedInvoices.map((i) => ({
+        collectionName: 'invoices',
+        docId: i.id,
+        record: i as unknown as Record<string, unknown>
+      })),
+      ...(updatedRetailer ? [{ collectionName: 'retailers', docId: updatedRetailer.id, record: updatedRetailer as unknown as Record<string, unknown> }] : [])
+    ]);
+    pushAudit(
+      'PAYMENT_REVERSED',
+      'payment',
+      reversedReceipt.id,
+      `Reversed ${reversedReceipt.receiptNumber} (${formatINR(reversedReceipt.amount)}). Reason: ${reason}`,
+      `status=RECONCILED`,
+      `status=REVERSED`
+    );
+    setStatusBanner(`Reversed receipt ${reversedReceipt.receiptNumber}. Invoice balances and retailer dues updated.`);
+  };
+
+  const handleDeliveryCashCollected = (delivery: DeliveryAssignment, amount: number) => {
+    if (amount <= 0) return;
     const receipt = buildFieldCollectionReceipt({
-      receiptNumber: `RCPT/26-27/${String(payments.length + 1).padStart(3, '0')}`,
-      retailerId: activeRetailerId,
-      amount: payAmount,
-      mode: payMode,
-      referenceNo: payRef,
+      receiptNumber: `RCPT/POD/${String(payments.length + 1).padStart(3, '0')}`,
+      retailerId: delivery.retailerId,
+      invoiceId: delivery.invoiceId,
+      amount,
+      mode: 'CASH',
+      referenceNo: `POD-${delivery.invoiceNumber}`,
       collectedBy: user.displayName,
       collectedByUid: user.uid,
-      directReconcile,
-      date: todayIso
+      directReconcile: false
     });
-
     setPayments((prev) => [receipt, ...prev]);
-
-    if (!directReconcile) {
-      // Field staff (sales_rep / delivery_exec): write ONLY to /payments (zero PERMISSION_DENIED on invoices/retailers!)
-      syncDoc('payments', receipt);
-      pushAudit(
-        'FIELD_PAYMENT_SUBMITTED',
-        'payment',
-        receipt.id,
-        `Field receipt ${receipt.receiptNumber} (${formatINR(payAmount)} via ${payMode}) submitted for Accounts reconciliation`
-      );
-      setStatusBanner(`Field receipt ${receipt.receiptNumber} (${formatINR(payAmount)}) saved as Pending Reconciliation.`);
-      return;
-    }
-
-    const { updatedInvoices } = applyPaymentToInvoices(
-      invoices.filter((i) => i.status !== 'CANCELLED'),
-      activeRetailerId,
-      payAmount
+    syncDoc('payments', receipt);
+    pushAudit(
+      'DELIVERY_CASH_PENDING',
+      'payment',
+      receipt.id,
+      `POD cash ${formatINR(amount)} on ${delivery.invoiceNumber} recorded as Pending Reconciliation`
     );
-    const mergedInvoices = invoices.map((orig) =>
-      orig.status === 'CANCELLED' ? orig : updatedInvoices.find((u) => u.id === orig.id) ?? orig
-    );
-    setInvoices(mergedInvoices);
-    const nextRetailers = retailers.map((r) =>
-      r.id === activeRetailerId ? { ...r, outstandingBalance: Math.max(0, r.outstandingBalance - payAmount) } : r
-    );
-    setRetailers(nextRetailers);
-    const updatedRet = nextRetailers.find((r) => r.id === activeRetailerId);
-    commitAtomic([
-      { collectionName: 'payments', docId: receipt.id, record: receipt as unknown as Record<string, unknown> },
-      ...mergedInvoices
-        .filter((i) => i.retailerId === activeRetailerId && i.status !== 'CANCELLED')
-        .map((i) => ({
-          collectionName: 'invoices',
-          docId: i.id,
-          record: i as unknown as Record<string, unknown>
-        })),
-      ...(updatedRet ? [{ collectionName: 'retailers', docId: updatedRet.id, record: updatedRet as unknown as Record<string, unknown> }] : [])
-    ]);
-    pushAudit('PAYMENT_COLLECTED', 'payment', receipt.id, `Collected & reconciled ${formatINR(payAmount)} via ${payMode} (${payRef})`);
-    setStatusBanner(`Payment ${receipt.receiptNumber} of ${formatINR(payAmount)} reconciled against oldest open invoices.`);
   };
 
   const handleReconcilePendingReceipt = (pending: PaymentReceipt) => {
@@ -695,7 +792,10 @@ export default function App() {
       const exists = prev.some((x) => x.id === p.id);
       return exists ? prev.map((x) => (x.id === p.id ? p : x)) : [p, ...prev];
     });
-    syncDoc('products', p);
+    commitAtomic([
+      { collectionName: 'products', docId: p.id, record: p as unknown as Record<string, unknown> },
+      { collectionName: 'product_catalog', docId: p.id, record: toProductCatalogItem(p) as unknown as Record<string, unknown> }
+    ]);
     pushAudit('PRODUCT_SAVED', 'product', p.id, `Saved SKU ${p.skuCode} — ${p.name}`);
     setStatusBanner(`Product SKU "${p.name}" saved.`);
   };
@@ -1004,6 +1104,7 @@ export default function App() {
   const handleBulkImportProducts = (items: ProductSKU[]) => {
     setProducts((prev) => [...items, ...prev]);
     syncMany('products', items);
+    syncMany('product_catalog', items.map(toProductCatalogItem));
     pushAudit('BULK_IMPORT_PRODUCTS', 'product', 'csv-import', `Bulk imported ${items.length} product SKU(s) via CSV`);
     setStatusBanner(`Imported ${items.length} product SKU(s) from CSV and synced.`);
   };
@@ -1011,6 +1112,7 @@ export default function App() {
   const handleBulkImportBatches = (items: InventoryBatch[]) => {
     setBatches((prev) => [...items, ...prev]);
     syncMany('inventory_batches', items);
+    syncMany('stock_availability', items.map(toStockAvailabilityItem));
     pushAudit('BULK_IMPORT_BATCHES', 'inventory_batch', 'csv-import', `Bulk imported ${items.length} opening stock batch(es) via CSV`);
     setStatusBanner(`Imported ${items.length} opening stock batch(es) from CSV and synced.`);
   };
@@ -1260,7 +1362,7 @@ export default function App() {
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v19.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v20.0</p>
             </div>
           )}
           <button
@@ -1880,6 +1982,7 @@ export default function App() {
               setDeliveries={setDeliveries}
               onSyncVisit={(v) => syncDoc('visits', v)}
               onSyncDelivery={(d) => syncDoc('deliveries', d)}
+              onDeliveryCashCollected={handleDeliveryCashCollected}
               onAudit={pushAudit}
               onNotify={(msg) => setStatusBanner(msg)}
             />
@@ -1888,6 +1991,7 @@ export default function App() {
           {activeTab === 'procurement' && (
             <ProcurementPanel
               user={user}
+              lang={lang}
               principals={principals}
               products={products}
               purchaseOrders={purchaseOrders}
@@ -1962,6 +2066,7 @@ export default function App() {
           {activeTab === 'collections' && (
             <CollectionsPanel
               user={user}
+              lang={lang}
               companySettings={companySettings}
               retailers={retailers}
               payments={payments}
@@ -1976,6 +2081,7 @@ export default function App() {
               setPayRef={setPayRef}
               onRecordPayment={handleRecordPayment}
               onReconcilePendingReceipt={handleReconcilePendingReceipt}
+              onReversePayment={handleReversePayment}
             />
           )}
 
@@ -2027,7 +2133,10 @@ export default function App() {
           {activeTab === 'audit' && (
             <div className="rounded-2xl bg-white p-5 shadow-sm space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-semibold text-slate-900">Immutable Audit Trail ({auditLogs.length})</h2>
+                <div>
+                  <h2 className="font-semibold text-slate-900">Append-Only Audit Trail ({auditLogs.length})</h2>
+                  <p className="mt-0.5 text-[11px] text-slate-500">{t(lang, 'auditHonestyBanner')}</p>
+                </div>
                 {liveCloud && auditLogs.length >= recordLimit && (
                   <button
                     onClick={loadMoreRecords}
@@ -2043,7 +2152,12 @@ export default function App() {
                 auditLogs.map((log) => (
                   <div key={log.id} className="rounded-xl border border-slate-100 p-3 text-sm">
                     <div className="flex justify-between">
-                      <span className="font-semibold text-slate-800">{log.action}</span>
+                      <span className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-800">
+                        {log.action}
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500">
+                          {log.verificationSource === 'SERVER_VERIFIED' ? 'Server Verified' : 'Client Session + Server Time'}
+                        </span>
+                      </span>
                       <span className="text-xs text-slate-400">{new Date(log.createdAt).toLocaleString('en-IN')}</span>
                     </div>
                     <p className="text-slate-600">{log.summary}</p>
@@ -2143,6 +2257,54 @@ export default function App() {
         onClose={() => setShowAlerts(false)}
         onJumpToTab={(tab) => setActiveTab(tab)}
       />
+
+      {showLogoutGuard && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
+          onClick={() => setShowLogoutGuard(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4 text-xs"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-rose-700">{t(lang, 'logoutPendingTitle')}</h3>
+            <p className="text-slate-600">
+              {t(lang, 'logoutPendingDesc')} (<strong>{pendingSyncs.length}</strong> record(s) queued locally).
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void retryPendingSyncs().then((count) => {
+                    if (count > 0) setStatusBanner(`Synced ${count} pending record(s) cleanly.`);
+                    setShowLogoutGuard(false);
+                  });
+                }}
+                className="flex-1 rounded-xl bg-indigo-600 px-3.5 py-2.5 font-semibold text-white hover:bg-indigo-700"
+              >
+                {t(lang, 'syncNowBtn')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLogoutGuard(false);
+                  void logout();
+                }}
+                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 font-semibold text-rose-700 hover:bg-rose-100"
+              >
+                {t(lang, 'logoutAnywayBtn')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLogoutGuard(false)}
+                className="rounded-xl bg-slate-100 px-3.5 py-2.5 font-semibold text-slate-700"
+              >
+                {t(lang, 'cancelBtn')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showScanner && (
         <BarcodeScannerModal

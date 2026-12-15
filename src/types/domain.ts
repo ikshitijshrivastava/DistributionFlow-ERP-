@@ -128,6 +128,7 @@ export interface AuditLog {
   summary: string;
   beforeSnapshot?: string;
   afterSnapshot?: string;
+  verificationSource?: 'CLIENT_VERIFIED_SESSION' | 'SERVER_VERIFIED';
   createdAt: string;
 }
 
@@ -271,9 +272,14 @@ export interface PaymentReceipt {
   date: string;
   collectedBy: string;
   collectedByUid?: string;
-  reconciliationStatus?: 'RECONCILED' | 'PENDING_RECONCILIATION';
+  allocatedInvoiceIds?: string[];
+  idempotencyKey?: string;
+  reconciliationStatus?: 'RECONCILED' | 'PENDING_RECONCILIATION' | 'REVERSED';
   reconciledBy?: string;
   reconciledAt?: string;
+  reversedBy?: string;
+  reversedAt?: string;
+  reversalReason?: string;
 }
 
 // ===== PHASE 3: SALES FORCE AUTOMATION (SFA) & DELIVERY =====
@@ -856,4 +862,36 @@ export interface VendorSupportTicket {
   assignedTo: string;
   createdAt: string;
   updatedAt: string;
+}
+
+// ===== PHASE 20: NON-COST PRODUCT CATALOG & STOCK AVAILABILITY PROJECTIONS =====
+
+export interface ProductCatalogItem {
+  id: string;
+  skuCode: string;
+  barcode: string;
+  name: string;
+  brand: string;
+  category: string;
+  principalId: string;
+  hsnCode: string;
+  gstRate: number;
+  cessRate: number;
+  uom: ProductSKU['uom'];
+  mrp: number;
+  sellingPrice: number;
+  reorderLevel: number;
+  active: boolean;
+}
+
+export interface StockAvailabilityItem {
+  id: string;
+  skuId: string;
+  warehouseId: string;
+  batchNumber: string;
+  mfgDate: string;
+  expiryDate: string;
+  qtyAvailable: number;
+  mrp: number;
+  sellingPrice: number;
 }

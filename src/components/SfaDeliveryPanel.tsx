@@ -34,6 +34,7 @@ interface Props {
   setDeliveries: React.Dispatch<React.SetStateAction<DeliveryAssignment[]>>;
   onSyncVisit?: (visit: FieldVisit) => void;
   onSyncDelivery?: (delivery: DeliveryAssignment) => void;
+  onDeliveryCashCollected?: (delivery: DeliveryAssignment, amount: number) => void;
   onAudit: (action: string, entityType: string, entityId: string, summary: string) => void;
   onNotify: (msg: string) => void;
 }
@@ -57,7 +58,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
   const [dispatchInvoiceId, setDispatchInvoiceId] = useState<string>('');
   const [dispatchRoute, setDispatchRoute] = useState<string>('Indiranagar Morning Van');
   const [dispatchExec, setDispatchExec] = useState<string>('Ramesh (Delivery Exec)');
-  const [dispatchExecUid, setDispatchExecUid] = useState<string>('');
+  const [dispatchExecUid, setDispatchExecUid] = useState<string>(teamMembers.find((m) => m.active && m.role === 'delivery_exec')?.uid ?? 'demo-delivery_exec');
   const [onlyMyTerritory, setOnlyMyTerritory] = useState<boolean>(user.role === 'sales_rep');
   const [onlyMyDeliveries, setOnlyMyDeliveries] = useState<boolean>(user.role === 'delivery_exec');
   const [newVisitRetailerId, setNewVisitRetailerId] = useState<string>(retailers[0]?.id ?? '');
@@ -191,25 +192,50 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
     status: 'DELIVERED' | 'PARTIAL' | 'FAILED',
     reason?: string
   ) => {
+    if (delivery.status !== 'DISPATCHED') {
+      onNotify('Only DISPATCHED deliveries can be updated with POD.');
+      return;
+    }
+    if (user.role === 'delivery_exec' && delivery.assignedUid !== user.uid) {
+      onNotify('Access Denied: You can only update deliveries explicitly assigned to your account.');
+      return;
+    }
+    if (status !== 'FAILED' && podName.trim().length < 2) {
+      onNotify('Enter Receiver Name (minimum 2 characters) before confirming POD delivery.');
+      return;
+    }
+    if (status === 'FAILED' && (!reason || reason.trim().length < 3)) {
+      onNotify('A failure reason (minimum 3 characters) is required.');
+      return;
+    }
     const collected = status === 'FAILED' ? 0 : Math.max(0, podCash);
+    if (collected > delivery.invoiceAmount) {
+      onNotify(`Cash collected (${formatINR(collected)}) cannot exceed invoice amount (${formatINR(delivery.invoiceAmount)}).`);
+      return;
+    }
     const updated: DeliveryAssignment = {
       ...delivery,
       status,
-      podReceiverName: status === 'FAILED' ? undefined : podName,
+      podReceiverName: status === 'FAILED' ? undefined : podName.trim(),
       podSignatureDataUrl: status === 'FAILED' ? undefined : podSignature,
-      failureReason: reason,
+      failureReason: status === 'FAILED' ? reason?.trim() : undefined,
       cashCollected: collected,
       updatedAt: new Date().toISOString()
     };
     setDeliveries((prev) => prev.map((d) => (d.id === delivery.id ? updated : d)));
     onSyncDelivery?.(updated);
+    if (collected > 0 && status !== 'FAILED') {
+      onDeliveryCashCollected?.(updated, collected);
+    }
     onAudit(
       `DELIVERY_${status}`,
       'delivery',
       delivery.id,
       `${delivery.invoiceNumber} (${delivery.retailerName}) marked ${status}. Collected: ${formatINR(collected)}`
     );
-    onNotify(`${delivery.invoiceNumber} marked ${status}${podSignature && status !== 'FAILED' ? ' with digital signature POD' : ''}.`);
+    onNotify(
+      `${delivery.invoiceNumber} marked ${status}${collected > 0 ? ` — ${formatINR(collected)} queued as Pending Reconciliation` : ''}.`
+    );
   };
 
   if (mode === 'sfa') {
@@ -459,6 +485,13 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
       onNotify('No unassigned GST invoices available to dispatch.');
       return;
     }
+    const deliveryStaff = teamMembers.filter((m) => m.active && m.role === 'delivery_exec');
+    const resolvedUid = dispatchExecUid || deliveryStaff[0]?.uid || 'demo-delivery_exec';
+    const resolvedName =
+      deliveryStaff.find((m) => m.uid === resolvedUid)?.displayName ||
+      dispatchExec.trim() ||
+      'Delivery Executive';
+
     const assignment: DeliveryAssignment = {
       id: `del-${Date.now()}`,
       invoiceId: inv.id,
@@ -466,8 +499,8 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
       retailerId: inv.retailerId,
       retailerName: inv.retailerName,
       routeName: dispatchRoute.trim() || 'Main Delivery Route',
-      assignedTo: dispatchExec.trim() || 'Delivery Executive',
-      assignedUid: dispatchExecUid || undefined,
+      assignedTo: resolvedName,
+      assignedUid: resolvedUid,
       invoiceAmount: inv.grandTotal,
       status: 'DISPATCHED',
       cashCollected: 0,
@@ -505,7 +538,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
       </div>
 
       {/* Dispatch Unassigned GST Invoices to Delivery Route */}
-      {hasPermission(user, 'manage_deliveries') && (
+      {hasPermission(user, 'manage_deliveries') && user.role !== 'delivery_exec' && (
         <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3 print:hidden">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 font-semibold text-slate-900">
@@ -713,7 +746,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
         </div>
         <SignaturePad onChange={setPodSignature} />
         <div className="space-y-3">
-          {deliveries.filter((d) => !onlyMyDeliveries || !d.assignedUid || d.assignedUid === user.uid).map((d) => (
+          {deliveries.filter((d) => (user.role === 'delivery_exec' ? d.assignedUid === user.uid : (!onlyMyDeliveries || d.assignedUid === user.uid))).map((d) => (
             <div key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-4">
               <div className="space-y-1">
                 <p className="font-semibold text-slate-900">{d.invoiceNumber} — {d.retailerName}</p>
@@ -733,7 +766,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
                   />
                 )}
               </div>
-              {hasPermission(user, 'manage_deliveries') && d.status === 'DISPATCHED' && (
+              {hasPermission(user, 'manage_deliveries') && d.status === 'DISPATCHED' && (user.role !== 'delivery_exec' || d.assignedUid === user.uid) && (
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => handleDeliveryUpdate(d, 'DELIVERED')}
