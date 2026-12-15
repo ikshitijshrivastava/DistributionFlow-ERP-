@@ -9,7 +9,7 @@ interface Props {
   principalName: string;
   products: ProductSKU[];
   onClose: () => void;
-  onConfirmGrn: (po: PurchaseOrder, supplierInvoiceNo: string, lines: GrnLineInput[]) => void;
+  onConfirmGrn: (po: PurchaseOrder, supplierInvoiceNo: string, lines: GrnLineInput[]) => Promise<boolean> | boolean | void;
 }
 
 export const ReceiveGrnModal: React.FC<Props> = ({
@@ -41,16 +41,26 @@ export const ReceiveGrnModal: React.FC<Props> = ({
     setEntries((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const check = validateGrnBatchEntries(entries);
     if (!check.valid) {
       setErrors(check.errors);
       return;
     }
     setErrors([]);
-    onConfirmGrn(po, supplierInvoiceNo.trim(), entries);
-    onClose();
+    setSubmitting(true);
+    try {
+      const ok = await onConfirmGrn(po, supplierInvoiceNo.trim(), entries);
+      if (ok !== false) {
+        onClose();
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -85,7 +95,7 @@ export const ReceiveGrnModal: React.FC<Props> = ({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           <div>
             <label className="mb-1 block font-semibold text-slate-700">Supplier Tax Invoice Number *</label>
             <input

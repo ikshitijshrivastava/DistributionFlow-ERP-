@@ -1,13 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, it, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import {
   assertFails,
   assertSucceeds,
   initializeTestEnvironment,
   RulesTestEnvironment
 } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, runTransaction, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { executeInvoiceTransactionCore } from '../src/lib/transactionEngine';
+import { buildFirestoreTxAdapter } from '../src/lib/storageService';
 
 let testEnv: RulesTestEnvironment;
 
@@ -71,7 +73,7 @@ beforeEach(async () => {
     await setDoc(doc(db, 'tenants', TENANT_A, 'retailers', 'ret-02'), { id: 'ret-02', name: 'Mart 2', creditLimit: 50000, outstandingBalance: 20000 });
     await setDoc(doc(db, 'tenants', TENANT_A, 'products', 'sku-01'), { id: 'sku-01', name: 'Soap', purchasePrice: 118, sellingPrice: 134 });
     await setDoc(doc(db, 'tenants', TENANT_A, 'product_catalog', 'sku-01'), { id: 'sku-01', name: 'Soap', sellingPrice: 134 });
-    await setDoc(doc(db, 'tenants', TENANT_A, 'inventory_batches', 'bat-01'), { id: 'bat-01', skuId: 'sku-01', qtyAvailable: 50, purchasePrice: 118 });
+    await setDoc(doc(db, 'tenants', TENANT_A, 'inventory_batches', 'bat-01'), { id: 'bat-01', skuId: 'sku-01', warehouseId: 'br-blr-01', batchNumber: 'B-EMU-1', mfgDate: '2026-01-01', expiryDate: '2028-01-01', qtyAvailable: 50, mrp: 160, purchasePrice: 118, sellingPrice: 134 });
     await setDoc(doc(db, 'tenants', TENANT_A, 'stock_availability', 'bat-01'), { id: 'bat-01', skuId: 'sku-01', qtyAvailable: 50 });
     await setDoc(doc(db, 'tenants', TENANT_A, 'sales_orders', 'so-1'), { id: 'so-1', retailerId: 'ret-01', status: 'DRAFT', estimatedTotal: 5000, lines: [] });
     await setDoc(doc(db, 'tenants', TENANT_A, 'invoices', 'inv-1'), {
@@ -104,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 20 Real Firebase Emulator Security Rules Suite (16 Live Allow/Deny Tests)', () => {
+describe('Phase 21 Real Firebase Emulator Security & Concurrency Suite (18 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -295,5 +297,107 @@ describe('Phase 20 Real Firebase Emulator Security Rules Suite (16 Live Allow/De
     await assertFails(updateDoc(doc(vSales, 'tenants', 'tenant-trial'), { planId: 'ENTERPRISE', status: 'ACTIVE' }));
     // Modifying paid ACTIVE tenant by vendor_sales -> DENIED!
     await assertFails(updateDoc(doc(vSales, 'tenants', TENANT_A), { status: 'SUSPENDED' }));
+  });
+
+  it('17. Live Firestore Emulator runTransaction prevents overselling when TWO users concurrently bill the same 50-unit batch for 30 units each', async () => {
+    const ownerDb = testEnv.authenticatedContext('owner-a').firestore();
+    const accDb = testEnv.authenticatedContext('acc-a').firestore();
+
+    const makeDraft = (id: string) => ({
+      id,
+      salesOrderId: `so-${id}`,
+      retailerId: 'ret-01',
+      retailerName: 'Mart 1',
+      sellerStateCode: '29',
+      buyerStateCode: '29',
+      supplyType: 'INTRA_STATE' as const,
+      invoiceDate: '2026-12-15',
+      dueDate: '2026-12-30',
+      lines: [
+        {
+          skuId: 'sku-01',
+          skuName: 'Soap',
+          hsnCode: '34011190',
+          qty: 30,
+          freeQty: 0,
+          unitPrice: 134,
+          discountPercent: 0,
+          discountAmount: 0,
+          taxableValue: 4020,
+          gstRate: 18,
+          cessRate: 0,
+          cgstAmount: 361.8,
+          sgstAmount: 361.8,
+          igstAmount: 0,
+          cessAmount: 0,
+          lineTotal: 4743.6
+        }
+      ],
+      totalTaxableValue: 4020,
+      totalCgst: 361.8,
+      totalSgst: 361.8,
+      totalIgst: 0,
+      totalCess: 0,
+      roundOff: 0.4,
+      grandTotal: 4744,
+      amountPaid: 0,
+      balanceDue: 4744,
+      status: 'UNPAID' as const
+    });
+
+    const results = await Promise.allSettled([
+      runTransaction(ownerDb, (tx) =>
+        executeInvoiceTransactionCore(
+          buildFirestoreTxAdapter(TENANT_A, tx, ownerDb as unknown as Parameters<typeof buildFirestoreTxAdapter>[2]),
+          {
+            invoiceDraft: makeDraft('inv-race-owner'),
+            invoicePrefix: 'INV/26-27/',
+            warehouseId: 'br-blr-01',
+            candidateBatchIds: ['bat-01'],
+            actorName: 'Owner A'
+          }
+        )
+      ),
+      runTransaction(accDb, (tx) =>
+        executeInvoiceTransactionCore(
+          buildFirestoreTxAdapter(TENANT_A, tx, accDb as unknown as Parameters<typeof buildFirestoreTxAdapter>[2]),
+          {
+            invoiceDraft: makeDraft('inv-race-acc'),
+            invoicePrefix: 'INV/26-27/',
+            warehouseId: 'br-blr-01',
+            candidateBatchIds: ['bat-01'],
+            actorName: 'Accountant A'
+          }
+        )
+      )
+    ]);
+
+    const fulfilled = results.filter((r) => r.status === 'fulfilled');
+    const rejected = results.filter((r) => r.status === 'rejected');
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+
+    const liveBatchSnap = await getDoc(doc(ownerDb, 'tenants', TENANT_A, 'inventory_batches', 'bat-01'));
+    expect(liveBatchSnap.data()?.qtyAvailable).toBe(20); // 50 - 30 = 20 (strictly non-negative!)
+
+    const counterSnap = await getDoc(doc(ownerDb, 'tenants', TENANT_A, 'settings', 'counters'));
+    expect(counterSnap.data()?.lastInvoiceSeq).toBe(1);
+
+    const retSnap = await getDoc(doc(ownerDb, 'tenants', TENANT_A, 'retailers', 'ret-01'));
+    expect(retSnap.data()?.outstandingBalance).toBe(14744); // 10000 + 4744
+  });
+
+  it('18. Enforces append-only payment_idempotency locks (allows first create; blocks duplicate, update & delete)', async () => {
+    const accDb = testEnv.authenticatedContext('acc-a').firestore();
+    const lockRef = doc(accDb, 'tenants', TENANT_A, 'payment_idempotency', 'ret-01__500000__UTR1__2026-12-15');
+    await assertSucceeds(setDoc(lockRef, {
+      id: 'ret-01__500000__UTR1__2026-12-15',
+      receiptId: 'rcpt-1',
+      receiptNumber: 'RCPT/001',
+      createdAt: '2026-12-15T10:00:00Z'
+    }));
+    // Overwriting/updating or deleting lock -> DENIED
+    await assertFails(updateDoc(lockRef, { receiptId: 'rcpt-2' }));
+    await assertFails(deleteDoc(lockRef));
   });
 });

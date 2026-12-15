@@ -13,6 +13,7 @@ import {
   setDoc,
   where,
   writeBatch,
+  type Transaction,
   type Unsubscribe
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebase';
@@ -28,11 +29,35 @@ import {
   TenantInvite,
   TenantOrganisation,
   UserProfile,
+  GSTInvoice,
+  InventoryBatch,
+  PaymentReceipt,
+  PrincipalCompany,
+  PurchaseOrder,
+  Retailer,
+  SalesOrder,
   VendorLead,
   VendorMember,
   VendorRole,
   VendorSupportTicket
 } from '../types/domain';
+import {
+  CreateCreditNoteTxOutput,
+  CreateCreditNoteTxParams,
+  CreateInvoiceTxOutput,
+  CreateInvoiceTxParams,
+  ErpTransactionContext,
+  executeCreditNoteTransactionCore,
+  executeGrnTransactionCore,
+  executeInvoiceTransactionCore,
+  executePaymentTransactionCore,
+  executeReconcilePendingReceiptCore,
+  ReceiveGrnTxOutput,
+  ReceiveGrnTxParams,
+  ReconcilePendingTxParams,
+  RecordPaymentTxOutput,
+  RecordPaymentTxParams
+} from './transactionEngine';
 import { createCleanTenantBootstrap, validateInviteCode } from './teamCompanyEngine';
 import {
   computeExtendedExpiry,
@@ -240,6 +265,7 @@ export async function provisionOwnerTenantInFirestore(
   await setDoc(doc(db, 'tenants', tenantId, 'users', uid), stripUndefined(profile));
   await setDoc(doc(db, 'user_directory', uid), { uid, tenantId, email, role: 'distributor_owner' }, { merge: true });
   await setDoc(doc(db, 'tenants', tenantId, 'settings', 'company'), stripUndefined(bootstrap.companySettings), { merge: true });
+  await setDoc(doc(db, 'tenants', tenantId, 'settings', 'counters'), { lastInvoiceSeq: 0, updatedAt: new Date().toISOString() }, { merge: true });
   await setDoc(doc(db, 'tenants', tenantId, 'branches', bootstrap.branches[0].id), stripUndefined(bootstrap.branches[0]), { merge: true });
   await setDoc(doc(db, 'tenants', tenantId, 'audit_logs', bootstrap.auditLogs[0].id), {
     ...stripUndefined(bootstrap.auditLogs[0]),
@@ -588,27 +614,22 @@ export async function createSaasBillingInvoiceInFirestore(
 export async function allocateNextInvoiceNumber(
   tenantId: string,
   prefix: string,
-  fallbackNextSeq: number,
   liveCloud: boolean
 ): Promise<string> {
   const cleanPrefix = prefix.trim() || 'INV/26-27/';
   if (!liveCloud || !isFirebaseConfigured || !db) {
-    return `${cleanPrefix}${String(fallbackNextSeq).padStart(3, '0')}`;
+    throw new Error('Cloud Firestore must be connected to allocate an official sequential invoice number.');
   }
 
-  try {
-    const counterRef = doc(db, 'tenants', tenantId, 'settings', 'counters');
-    const nextNumber = await runTransaction(db, async (tx) => {
-      const snap = await tx.get(counterRef);
-      const currentSeq = snap.exists() ? Number((snap.data() as { lastInvoiceSeq?: number }).lastInvoiceSeq ?? 0) : 0;
-      const nextSeq = Math.max(currentSeq + 1, fallbackNextSeq);
-      tx.set(counterRef, { lastInvoiceSeq: nextSeq, updatedAt: new Date().toISOString() }, { merge: true });
-      return nextSeq;
-    });
-    return `${cleanPrefix}${String(nextNumber).padStart(3, '0')}`;
-  } catch {
-    return `${cleanPrefix}${String(fallbackNextSeq).padStart(3, '0')}`;
-  }
+  const counterRef = doc(db, 'tenants', tenantId, 'settings', 'counters');
+  const nextNumber = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(counterRef);
+    const currentSeq = snap.exists() ? Number((snap.data() as { lastInvoiceSeq?: number }).lastInvoiceSeq ?? 0) : 0;
+    const nextSeq = currentSeq + 1;
+    tx.set(counterRef, { lastInvoiceSeq: nextSeq, updatedAt: new Date().toISOString() }, { merge: true });
+    return nextSeq;
+  });
+  return `${cleanPrefix}${String(nextNumber).padStart(3, '0')}`;
 }
 
 export function subscribeFirestoreCollection<T>(
@@ -1027,4 +1048,255 @@ export function subscribeFirestoreCollectionWhere<T>(
       onError?.(`Scoped sync error (${collectionName}): ${err.message}`);
     }
   );
+}
+
+// ===== PHASE 21: FIRESTORE RUNTRANSACTION ADAPTER & ATOMIC ERP TRANSACTIONS =====
+
+export function buildFirestoreTxAdapter(
+  tenantId: string,
+  tx: Transaction,
+  firestoreInstance?: typeof db
+): ErpTransactionContext {
+  const firestore = firestoreInstance ?? db;
+  if (!firestore) {
+    throw new Error('Firestore database is not initialized.');
+  }
+
+  return {
+    getCounterSeq: async () => {
+      const snap = await tx.get(doc(firestore, 'tenants', tenantId, 'settings', 'counters'));
+      const seq = snap.exists()
+        ? Number((snap.data() as { lastInvoiceSeq?: number }).lastInvoiceSeq ?? 0)
+        : 0;
+      return { seq };
+    },
+    setCounterSeq: (nextSeq, updatedAt) => {
+      tx.set(
+        doc(firestore, 'tenants', tenantId, 'settings', 'counters'),
+        { lastInvoiceSeq: nextSeq, updatedAt },
+        { merge: true }
+      );
+    },
+
+    getRetailer: async (retailerId) => {
+      const snap = await tx.get(doc(firestore, 'tenants', tenantId, 'retailers', retailerId));
+      return snap.exists() ? ({ id: snap.id, ...(snap.data() as Record<string, unknown>) } as Retailer) : null;
+    },
+    updateRetailerBalance: (retailerId, nextOutstandingBalance) => {
+      tx.update(doc(firestore, 'tenants', tenantId, 'retailers', retailerId), {
+        outstandingBalance: nextOutstandingBalance
+      });
+    },
+
+    getBatch: async (batchId) => {
+      const snap = await tx.get(doc(firestore, 'tenants', tenantId, 'inventory_batches', batchId));
+      return snap.exists()
+        ? ({ id: snap.id, ...(snap.data() as Record<string, unknown>) } as InventoryBatch)
+        : null;
+    },
+    updateBatchQty: (batch, nextQtyAvailable, availabilityProjection) => {
+      tx.update(doc(firestore, 'tenants', tenantId, 'inventory_batches', batch.id), {
+        qtyAvailable: nextQtyAvailable
+      });
+      tx.set(
+        doc(firestore, 'tenants', tenantId, 'stock_availability', batch.id),
+        stripUndefined(availabilityProjection),
+        { merge: true }
+      );
+    },
+    createBatch: (batch, availabilityProjection) => {
+      tx.set(doc(firestore, 'tenants', tenantId, 'inventory_batches', batch.id), stripUndefined(batch));
+      tx.set(
+        doc(firestore, 'tenants', tenantId, 'stock_availability', batch.id),
+        stripUndefined(availabilityProjection)
+      );
+    },
+
+    getInvoice: async (invoiceId) => {
+      const snap = await tx.get(doc(firestore, 'tenants', tenantId, 'invoices', invoiceId));
+      return snap.exists() ? ({ id: snap.id, ...(snap.data() as Record<string, unknown>) } as GSTInvoice) : null;
+    },
+    createInvoice: (invoice) => {
+      tx.set(doc(firestore, 'tenants', tenantId, 'invoices', invoice.id), stripUndefined(invoice));
+    },
+    updateInvoiceSettlement: (invoiceId, amountPaid, balanceDue, status) => {
+      tx.update(doc(firestore, 'tenants', tenantId, 'invoices', invoiceId), {
+        amountPaid,
+        balanceDue,
+        status
+      });
+    },
+
+    getSalesOrder: async (orderId) => {
+      const snap = await tx.get(doc(firestore, 'tenants', tenantId, 'sales_orders', orderId));
+      return snap.exists() ? ({ id: snap.id, ...(snap.data() as Record<string, unknown>) } as SalesOrder) : null;
+    },
+    updateSalesOrderInvoiced: (orderId, approvedBy, approvedAt, convertedInvoiceNumber) => {
+      tx.update(doc(firestore, 'tenants', tenantId, 'sales_orders', orderId), {
+        status: 'INVOICED',
+        approvedBy,
+        approvedAt,
+        convertedInvoiceNumber
+      });
+    },
+
+    getPurchaseOrder: async (poId) => {
+      const snap = await tx.get(doc(firestore, 'tenants', tenantId, 'purchase_orders', poId));
+      return snap.exists()
+        ? ({ id: snap.id, ...(snap.data() as Record<string, unknown>) } as PurchaseOrder)
+        : null;
+    },
+    getPrincipal: async (principalId) => {
+      const snap = await tx.get(doc(firestore, 'tenants', tenantId, 'principals', principalId));
+      return snap.exists()
+        ? ({ id: snap.id, ...(snap.data() as Record<string, unknown>) } as PrincipalCompany)
+        : null;
+    },
+    updatePurchaseOrderReceived: (poId) => {
+      tx.update(doc(firestore, 'tenants', tenantId, 'purchase_orders', poId), {
+        status: 'RECEIVED'
+      });
+    },
+    createPurchaseInvoice: (bill) => {
+      tx.set(doc(firestore, 'tenants', tenantId, 'purchase_invoices', bill.id), stripUndefined(bill));
+    },
+
+    createCreditNote: (note) => {
+      tx.set(doc(firestore, 'tenants', tenantId, 'credit_notes', note.id), stripUndefined(note));
+    },
+
+    hasPaymentIdempotencyKey: async (idemKey) => {
+      const snap = await tx.get(doc(firestore, 'tenants', tenantId, 'payment_idempotency', idemKey));
+      return snap.exists();
+    },
+    setPaymentIdempotencyKey: (idemKey, receiptId, receiptNumber, createdAt) => {
+      tx.set(doc(firestore, 'tenants', tenantId, 'payment_idempotency', idemKey), {
+        id: idemKey,
+        receiptId,
+        receiptNumber,
+        createdAt
+      });
+    },
+    getPayment: async (paymentId) => {
+      const snap = await tx.get(doc(firestore, 'tenants', tenantId, 'payments', paymentId));
+      return snap.exists()
+        ? ({ id: snap.id, ...(snap.data() as Record<string, unknown>) } as PaymentReceipt)
+        : null;
+    },
+    createPayment: (receipt) => {
+      tx.set(doc(firestore, 'tenants', tenantId, 'payments', receipt.id), stripUndefined(receipt));
+    },
+    updatePaymentReconciled: (paymentId, allocatedInvoiceIds, reconciledBy, reconciledAt) => {
+      tx.update(doc(firestore, 'tenants', tenantId, 'payments', paymentId), {
+        reconciliationStatus: 'RECONCILED',
+        reconciledBy,
+        reconciledAt,
+        allocatedInvoiceIds
+      });
+    },
+
+    createStockMovement: (movement) => {
+      tx.set(doc(firestore, 'tenants', tenantId, 'stock_movements', movement.id), stripUndefined(movement));
+    }
+  };
+}
+
+export async function createGstInvoiceAtomicInFirestore(
+  tenantId: string,
+  params: CreateInvoiceTxParams
+): Promise<{ ok: true; data: CreateInvoiceTxOutput } | { ok: false; error: string }> {
+  if (!isFirebaseConfigured || !db) {
+    return { ok: false, error: 'Cloud Firestore is not connected. Invoice number cannot be allocated and invoice was NOT created.' };
+  }
+  try {
+    const data = await runTransaction(db, (tx) =>
+      executeInvoiceTransactionCore(buildFirestoreTxAdapter(tenantId, tx), params)
+    );
+    return { ok: true, data };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Atomic GST invoice transaction failed.'
+    };
+  }
+}
+
+export async function receiveGrnAtomicInFirestore(
+  tenantId: string,
+  params: ReceiveGrnTxParams
+): Promise<{ ok: true; data: ReceiveGrnTxOutput } | { ok: false; error: string }> {
+  if (!isFirebaseConfigured || !db) {
+    return { ok: false, error: 'Cloud Firestore is not connected. GRN transaction aborted.' };
+  }
+  try {
+    const data = await runTransaction(db, (tx) =>
+      executeGrnTransactionCore(buildFirestoreTxAdapter(tenantId, tx), params)
+    );
+    return { ok: true, data };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Atomic GRN transaction failed.'
+    };
+  }
+}
+
+export async function createCreditNoteAtomicInFirestore(
+  tenantId: string,
+  params: CreateCreditNoteTxParams
+): Promise<{ ok: true; data: CreateCreditNoteTxOutput } | { ok: false; error: string }> {
+  if (!isFirebaseConfigured || !db) {
+    return { ok: false, error: 'Cloud Firestore is not connected. Credit Note transaction aborted.' };
+  }
+  try {
+    const data = await runTransaction(db, (tx) =>
+      executeCreditNoteTransactionCore(buildFirestoreTxAdapter(tenantId, tx), params)
+    );
+    return { ok: true, data };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Atomic Credit Note transaction failed.'
+    };
+  }
+}
+
+export async function recordPaymentAtomicInFirestore(
+  tenantId: string,
+  params: RecordPaymentTxParams
+): Promise<{ ok: true; data: RecordPaymentTxOutput } | { ok: false; error: string }> {
+  if (!isFirebaseConfigured || !db) {
+    return { ok: false, error: 'Cloud Firestore is not connected. Payment transaction aborted.' };
+  }
+  try {
+    const data = await runTransaction(db, (tx) =>
+      executePaymentTransactionCore(buildFirestoreTxAdapter(tenantId, tx), params)
+    );
+    return { ok: true, data };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Atomic Payment transaction failed.'
+    };
+  }
+}
+
+export async function reconcilePendingReceiptAtomicInFirestore(
+  tenantId: string,
+  params: ReconcilePendingTxParams
+): Promise<{ ok: true; data: RecordPaymentTxOutput } | { ok: false; error: string }> {
+  if (!isFirebaseConfigured || !db) {
+    return { ok: false, error: 'Cloud Firestore is not connected. Reconciliation transaction aborted.' };
+  }
+  try {
+    const data = await runTransaction(db, (tx) =>
+      executeReconcilePendingReceiptCore(buildFirestoreTxAdapter(tenantId, tx), params)
+    );
+    return { ok: true, data };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Atomic Receipt Reconciliation transaction failed.'
+    };
+  }
 }

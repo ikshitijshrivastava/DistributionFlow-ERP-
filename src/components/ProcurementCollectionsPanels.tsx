@@ -28,7 +28,7 @@ interface ProcurementProps {
   products: ProductSKU[];
   purchaseOrders: PurchaseOrder[];
   onOpenCreatePO: () => void;
-  onConfirmGrn: (po: PurchaseOrder, supplierInvoiceNo: string, lines: GrnLineInput[]) => void;
+  onConfirmGrn: (po: PurchaseOrder, supplierInvoiceNo: string, lines: GrnLineInput[]) => Promise<boolean> | boolean | void;
 }
 
 export const ProcurementPanel: React.FC<ProcurementProps> = ({
@@ -129,8 +129,8 @@ interface CollectionsProps {
   setPayMode: (mode: PaymentMode) => void;
   payRef: string;
   setPayRef: (ref: string) => void;
-  onRecordPayment: () => void;
-  onReconcilePendingReceipt: (receipt: PaymentReceipt) => void;
+  onRecordPayment: () => Promise<void> | void;
+  onReconcilePendingReceipt: (receipt: PaymentReceipt) => Promise<void> | void;
   onReversePayment?: (receipt: PaymentReceipt, reason: string) => void;
 }
 
@@ -226,7 +226,7 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
           />
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
-              onClick={onRecordPayment}
+              onClick={() => void onRecordPayment()}
               className="w-full rounded-xl bg-emerald-600 py-3 text-xs font-semibold text-white hover:bg-emerald-700"
             >
               {canDirectReconcile ? t(lang, 'reconcilePayBtn') : t(lang, 'submitFieldPayBtn')}
@@ -323,7 +323,7 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
                 </div>
                 {canDirectReconcile ? (
                   <button
-                    onClick={() => onReconcilePendingReceipt(rcpt)}
+                    onClick={() => void onReconcilePendingReceipt(rcpt)}
                     className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 font-semibold text-white hover:bg-emerald-700"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" /> Confirm &amp; Reconcile FIFO

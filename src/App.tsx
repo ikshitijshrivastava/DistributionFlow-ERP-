@@ -47,11 +47,24 @@ import {
 import { DEMO_DISTRIBUTOR_SNAPSHOTS } from './data/demoData';
 import { formatINR, getIndianFinancialYear } from './lib/indianFormat';
 import { getNearExpiryBatches, getReorderSuggestions } from './lib/fefoEngine';
-import { applyPaymentToInvoices, buildPaymentIdempotencyKey, calculateAgeingBuckets, reversePaymentReceipt } from './lib/orderToCashEngine';
-import { addMoney, reconcileBalanceDue, subMoney, sumMoney, toPaise } from './lib/moneyMath';
+import { buildPaymentIdempotencyKey, calculateAgeingBuckets, reversePaymentReceipt } from './lib/orderToCashEngine';
+import { subMoney, sumMoney } from './lib/moneyMath';
 import {
-  allocateNextInvoiceNumber,
+  executeCreditNoteTransactionCore,
+  executeGrnTransactionCore,
+  executeInvoiceTransactionCore,
+  executePaymentTransactionCore,
+  executeReconcilePendingReceiptCore,
+  runSimulatedTransaction,
+  SimulatedTenantStoreState
+} from './lib/transactionEngine';
+import {
+  createCreditNoteAtomicInFirestore,
+  createGstInvoiceAtomicInFirestore,
   createLicenseKeyInFirestore,
+  receiveGrnAtomicInFirestore,
+  reconcilePendingReceiptAtomicInFirestore,
+  recordPaymentAtomicInFirestore,
   createSaasBillingInvoiceInFirestore,
   createTenantInviteInFirestore,
   redeemLicenseKeyInFirestore,
@@ -91,7 +104,7 @@ import { PartyLedgerPanel } from './components/PartyLedgerPanel';
 import { BulkImportKind, BulkImportModal } from './components/BulkImportModal';
 import { SalesOrderPortalPanel } from './components/SalesOrderPortalPanel';
 import { SupplierPayablesPanel } from './components/SupplierPayablesPanel';
-import { computeGstr3bSummary, createPurchaseInvoiceFromPO } from './lib/phase11Engine';
+import { computeGstr3bSummary } from './lib/phase11Engine';
 import { buildOperationalAlerts } from './lib/phase12Engine';
 import { CashbookPnlPanel } from './components/CashbookPnlPanel';
 import { StockAuditPanel } from './components/StockAuditPanel';
@@ -101,10 +114,8 @@ import { SubscriptionLicenseWidget } from './components/SubscriptionLicenseWidge
 import { AccountingPanel } from './components/AccountingPanel';
 import { CollectionsPanel, ProcurementPanel } from './components/ProcurementCollectionsPanels';
 import {
-  buildBatchesFromGrn,
   buildFieldCollectionReceipt,
   canDirectlyReconcileCollections,
-  reconcilePendingFieldReceipt,
   restockCancelledInvoiceBatches
 } from './lib/phase15Engine';
 import {
@@ -217,6 +228,7 @@ export default function App() {
   const [showAlerts, setShowAlerts] = useState(false);
   const [showLogoutGuard, setShowLogoutGuard] = useState(false);
   const inFlightPaymentRef = useRef<boolean>(false);
+  const demoInvoiceSeqRef = useRef<number>(1);
   const [activeHelpId, setActiveHelpId] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -458,273 +470,327 @@ export default function App() {
         claims
       });
 
-  // Handlers
-  const handleAllocateInvoiceNumber = async () => {
-    return allocateNextInvoiceNumber(
-      user.tenantId,
-      companySettings.invoicePrefix,
-      invoices.length + 1,
-      liveCloud
+  // Helper to construct a simulated optimistic-concurrency store for Demo Mode
+  const buildDemoSimState = (): SimulatedTenantStoreState => {
+    const existingNums = invoices
+      .map((i) => {
+        const m = i.invoiceNumber.match(/(\d+)$/);
+        return m ? Number(m[1]) : 0;
+      })
+      .filter((n) => Number.isFinite(n));
+    const currentSeq = Math.max(demoInvoiceSeqRef.current, ...existingNums, 0);
+    demoInvoiceSeqRef.current = currentSeq;
+    const idemKeys = new Set<string>(
+      payments
+        .filter((p) => p.reconciliationStatus !== 'REVERSED')
+        .map((p) => p.idempotencyKey || buildPaymentIdempotencyKey(p.retailerId, p.amount, p.referenceNo, p.date))
     );
+    return {
+      lastInvoiceSeq: currentSeq,
+      retailers: retailers.map((r) => ({ ...r })),
+      batches: batches.map((b) => ({ ...b })),
+      invoices: invoices.map((i) => ({ ...i })),
+      salesOrders: salesOrders.map((o) => ({ ...o })),
+      purchaseOrders: purchaseOrders.map((p) => ({ ...p })),
+      principals: principals.map((pr) => ({ ...pr })),
+      purchaseInvoices: purchaseInvoices.map((pi) => ({ ...pi })),
+      creditNotes: creditNotes.map((cn) => ({ ...cn })),
+      payments: payments.map((p) => ({ ...p })),
+      paymentIdempotencyKeys: idemKeys,
+      stockMovements: stockMovements.map((m) => ({ ...m }))
+    };
   };
 
-  const handleCreateInvoice = (
-    newInv: GSTInvoice,
-    updatedBatches: InventoryBatch[],
+  // Handlers (Phase 21: Single-Transaction Atomic Integrity — ZERO fallback invoice numbers!)
+  const handleCreateInvoice = async (
+    invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>,
+    _previewBatches: InventoryBatch[],
     retailerId: string,
     linkedSalesOrder?: SalesOrder
-  ): boolean => {
+  ): Promise<GSTInvoice | null> => {
     if (!tenantAccess.canCreateInvoice && !isSuperAdmin) {
       setStatusBanner(
         `Monthly GST Invoice quota reached (${liveTenantUsage.monthlyInvoices}/${tenantAccess.limits.maxMonthlyInvoices}). Redeem a License Key under Company & GST to upgrade.`
       );
+      return null;
+    }
+
+    const warehouseId = linkedSalesOrder?.warehouseId || sellerBranch.id;
+    const neededSkuIds = new Set(invoiceDraft.lines.map((l) => l.skuId));
+    const candidateBatchIds = batches
+      .filter((b) => b.warehouseId === warehouseId && neededSkuIds.has(b.skuId))
+      .map((b) => b.id);
+
+    if (candidateBatchIds.length === 0) {
+      setStatusBanner('Error: No matching warehouse inventory batches found. Receive GRN before billing.');
+      return null;
+    }
+
+    const txParams = {
+      invoiceDraft: { ...invoiceDraft, retailerId },
+      invoicePrefix: companySettings.invoicePrefix,
+      warehouseId,
+      candidateBatchIds,
+      actorName: user.displayName,
+      linkedSalesOrder
+    };
+
+    if (liveCloud) {
+      if (!isOnline) {
+        setStatusBanner(
+          'Cannot create GST Invoice offline: live sequential invoice number & stock check require an active cloud connection. No fallback invoice was created.'
+        );
+        return null;
+      }
+      const res = await createGstInvoiceAtomicInFirestore(user.tenantId, txParams);
+      if (!res.ok) {
+        setStatusBanner(`Invoice creation blocked: ${res.error}`);
+        return null;
+      }
+      const { invoice, changedBatches, updatedRetailer, movements, updatedSalesOrder } = res.data;
+      const changedMap = new Map(changedBatches.map((b) => [b.id, b]));
+      setBatches((prev) => prev.map((b) => changedMap.get(b.id) ?? b));
+      setInvoices((prev) => [invoice, ...prev.filter((i) => i.id !== invoice.id)]);
+      setRetailers((prev) => prev.map((r) => (r.id === updatedRetailer.id ? updatedRetailer : r)));
+      if (movements.length > 0) {
+        setStockMovements((prev) => [...movements, ...prev]);
+      }
+      if (updatedSalesOrder) {
+        setSalesOrders((prev) => prev.map((o) => (o.id === updatedSalesOrder.id ? updatedSalesOrder : o)));
+      }
+      pushAudit(
+        'GST_INVOICE_CREATED',
+        'invoice',
+        invoice.id,
+        `Atomically billed ${invoice.invoiceNumber} (${invoice.lines.length} SKU) for ${invoice.retailerName} — ${formatINR(invoice.grandTotal)}`
+      );
+      return invoice;
+    }
+
+    // Demo Mode: same transactional core with optimistic concurrency
+    try {
+      const simState = buildDemoSimState();
+      const out = await runSimulatedTransaction(simState, (tx) =>
+        executeInvoiceTransactionCore(tx, txParams)
+      );
+      demoInvoiceSeqRef.current = out.nextSeq;
+      setBatches(simState.batches);
+      setInvoices(simState.invoices);
+      setRetailers(simState.retailers);
+      setStockMovements(simState.stockMovements);
+      if (out.updatedSalesOrder) {
+        setSalesOrders(simState.salesOrders);
+      }
+      pushAudit(
+        'GST_INVOICE_CREATED',
+        'invoice',
+        out.invoice.id,
+        `Generated ${out.invoice.invoiceNumber} (${out.invoice.lines.length} SKU) for ${out.invoice.retailerName} — ${formatINR(out.invoice.grandTotal)}`
+      );
+      return out.invoice;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Invoice transaction failed.';
+      setStatusBanner(`Invoice creation blocked: ${msg}`);
+      return null;
+    }
+  };
+
+  const handleCreateCreditNote = async (
+    note: CreditNote,
+    originalInvoice: GSTInvoice
+  ): Promise<boolean> => {
+    const txParams = { note, originalInvoiceId: originalInvoice.id };
+
+    if (liveCloud) {
+      if (!isOnline) {
+        setStatusBanner('Cannot issue Credit Note offline: live invoice balance verification requires an active connection.');
+        return false;
+      }
+      const res = await createCreditNoteAtomicInFirestore(user.tenantId, txParams);
+      if (!res.ok) {
+        setStatusBanner(`Credit Note blocked: ${res.error}`);
+        return false;
+      }
+      const { updatedInvoice, updatedRetailer } = res.data;
+      setCreditNotes((prev) => [note, ...prev.filter((c) => c.id !== note.id)]);
+      setInvoices((prev) => prev.map((i) => (i.id === updatedInvoice.id ? updatedInvoice : i)));
+      setRetailers((prev) => prev.map((r) => (r.id === updatedRetailer.id ? updatedRetailer : r)));
+      pushAudit(
+        'GST_CREDIT_NOTE_ISSUED',
+        'credit_note',
+        note.id,
+        `Atomically issued ${note.creditNoteNumber} (${formatINR(note.totalCredit)}, ${note.reason}) against ${originalInvoice.invoiceNumber}`
+      );
+      return true;
+    }
+
+    try {
+      const simState = buildDemoSimState();
+      await runSimulatedTransaction(simState, (tx) =>
+        executeCreditNoteTransactionCore(tx, txParams)
+      );
+      setCreditNotes(simState.creditNotes);
+      setInvoices(simState.invoices);
+      setRetailers(simState.retailers);
+      pushAudit(
+        'GST_CREDIT_NOTE_ISSUED',
+        'credit_note',
+        note.id,
+        `Issued ${note.creditNoteNumber} (${formatINR(note.totalCredit)}, ${note.reason}) against ${originalInvoice.invoiceNumber}`
+      );
+      return true;
+    } catch (err) {
+      setStatusBanner(`Credit Note blocked: ${err instanceof Error ? err.message : 'Transaction failed.'}`);
       return false;
     }
-    const prevQtyMap = new Map(batches.map((b) => [b.id, b.qtyAvailable]));
-    const changedBatches = updatedBatches.filter(
-      (b) => !prevQtyMap.has(b.id) || prevQtyMap.get(b.id) !== b.qtyAvailable
-    );
-    const nowIso = new Date().toISOString();
-    const saleTs = Date.now();
-    const saleMovements: StockMovement[] = changedBatches.map((b, idx) => ({
-      id: `mov-sale-${saleTs}-${idx}`,
-      skuId: b.skuId,
-      batchId: b.id,
-      warehouseId: b.warehouseId,
-      type: 'SALES_OUT',
-      quantityDelta: b.qtyAvailable - (prevQtyMap.get(b.id) ?? b.qtyAvailable),
-      reason: `Billed via ${newInv.invoiceNumber} (${newInv.retailerName})`,
-      createdBy: user.displayName,
-      createdAt: nowIso
-    }));
-
-    if (linkedSalesOrder) {
-      setSalesOrders((prev) => prev.map((o) => (o.id === linkedSalesOrder.id ? linkedSalesOrder : o)));
-    }
-    setBatches(updatedBatches);
-    if (saleMovements.length > 0) {
-      setStockMovements((prev) => [...saleMovements, ...prev]);
-    }
-    setInvoices((prev) => [newInv, ...prev]);
-    const nextRetailers = retailers.map((r) =>
-      r.id === retailerId ? { ...r, outstandingBalance: addMoney(r.outstandingBalance, newInv.grandTotal) } : r
-    );
-    setRetailers(nextRetailers);
-    const updatedRet = nextRetailers.find((r) => r.id === retailerId);
-    commitAtomic([
-      ...(linkedSalesOrder
-        ? [{ collectionName: 'sales_orders', docId: linkedSalesOrder.id, record: linkedSalesOrder as unknown as Record<string, unknown> }]
-        : []),
-      { collectionName: 'invoices', docId: newInv.id, record: newInv as unknown as Record<string, unknown> },
-      ...changedBatches.map((b) => ({
-        collectionName: 'inventory_batches',
-        docId: b.id,
-        record: b as unknown as Record<string, unknown>
-      })),
-      ...changedBatches.map((b) => ({
-        collectionName: 'stock_availability',
-        docId: b.id,
-        record: toStockAvailabilityItem(b) as unknown as Record<string, unknown>
-      })),
-      ...saleMovements.map((m) => ({
-        collectionName: 'stock_movements',
-        docId: m.id,
-        record: m as unknown as Record<string, unknown>
-      })),
-      ...(updatedRet ? [{ collectionName: 'retailers', docId: updatedRet.id, record: updatedRet as unknown as Record<string, unknown> }] : [])
-    ]);
-    pushAudit(
-      'GST_INVOICE_CREATED',
-      'invoice',
-      newInv.id,
-      `Generated ${newInv.invoiceNumber} (${newInv.lines.length} SKU) for ${newInv.retailerName} — ${formatINR(newInv.grandTotal)}`
-    );
-    return true;
   };
 
-  const handleCreateCreditNote = (note: CreditNote, originalInvoice: GSTInvoice) => {
-    setCreditNotes((prev) => [note, ...prev]);
-    const nextBalance = Math.max(0, subMoney(originalInvoice.balanceDue, note.totalCredit));
-    const nextPaid = reconcileBalanceDue(originalInvoice.grandTotal, nextBalance);
-    const updatedInv: GSTInvoice = {
-      ...originalInvoice,
-      balanceDue: nextBalance,
-      amountPaid: nextPaid,
-      status: toPaise(nextBalance) <= 0 ? 'PAID' : 'PARTIAL'
-    };
-    setInvoices((prev) => prev.map((i) => (i.id === updatedInv.id ? updatedInv : i)));
-    const nextRetailers = retailers.map((r) =>
-      r.id === originalInvoice.retailerId
-        ? { ...r, outstandingBalance: Math.max(0, subMoney(r.outstandingBalance, note.totalCredit)) }
-        : r
-    );
-    setRetailers(nextRetailers);
-    const updatedRet = nextRetailers.find((r) => r.id === originalInvoice.retailerId);
-    commitAtomic([
-      { collectionName: 'credit_notes', docId: note.id, record: note as unknown as Record<string, unknown> },
-      { collectionName: 'invoices', docId: updatedInv.id, record: updatedInv as unknown as Record<string, unknown> },
-      ...(updatedRet ? [{ collectionName: 'retailers', docId: updatedRet.id, record: updatedRet as unknown as Record<string, unknown> }] : [])
-    ]);
-    pushAudit(
-      'GST_CREDIT_NOTE_ISSUED',
-      'credit_note',
-      note.id,
-      `Issued ${note.creditNoteNumber} (${formatINR(note.totalCredit)}, ${note.reason}) against ${originalInvoice.invoiceNumber}`
-    );
-  };
-
-  const handleConfirmGrn = (po: PurchaseOrder, supplierInvoiceNo: string, grnLines: GrnLineInput[]) => {
-    if (po.status === 'RECEIVED') return;
-    const newBatches = buildBatchesFromGrn(po, grnLines, products);
-    const updatedPo: PurchaseOrder = { ...po, status: 'RECEIVED' };
-    setBatches((prev) => [...newBatches, ...prev]);
-    setPurchaseOrders((prev) => prev.map((p) => (p.id === po.id ? updatedPo : p)));
+  const handleConfirmGrn = async (
+    po: PurchaseOrder,
+    supplierInvoiceNo: string,
+    grnLines: GrnLineInput[]
+  ): Promise<boolean> => {
     const principal = principals.find((p) => p.id === po.principalId);
-    const receivedPo: PurchaseOrder = {
-      ...po,
-      lines: po.lines.map((l, idx) => ({
-        ...l,
-        qtyOrdered: grnLines[idx]?.qtyReceived ?? l.qtyOrdered
-      }))
+    const txParams = {
+      po,
+      supplierInvoiceNo,
+      grnLines,
+      products,
+      fallbackPrincipal: principal,
+      buyerStateCode: companySettings.stateCode || sellerBranch.stateCode,
+      actorName: user.displayName
     };
-    const newBill = createPurchaseInvoiceFromPO(
-      receivedPo,
-      principal,
-      companySettings.stateCode || sellerBranch.stateCode,
-      supplierInvoiceNo
-    );
-    const grnIso = new Date().toISOString();
-    const grnTs = Date.now();
-    const grnMovements: StockMovement[] = newBatches.map((b, idx) => ({
-      id: `mov-grn-${grnTs}-${idx}`,
-      skuId: b.skuId,
-      batchId: b.id,
-      warehouseId: b.warehouseId,
-      type: 'PURCHASE_IN',
-      quantityDelta: b.qtyAvailable,
-      reason: `GRN received for ${po.poNumber} (Bill ${newBill.supplierInvoiceNo})`,
-      createdBy: user.displayName,
-      createdAt: grnIso
-    }));
-    setStockMovements((prev) => [...grnMovements, ...prev]);
-    setPurchaseInvoices((prev) => [newBill, ...prev]);
-    commitAtomic([
-      { collectionName: 'purchase_orders', docId: updatedPo.id, record: updatedPo as unknown as Record<string, unknown> },
-      { collectionName: 'purchase_invoices', docId: newBill.id, record: newBill as unknown as Record<string, unknown> },
-      ...newBatches.map((b) => ({
-        collectionName: 'inventory_batches',
-        docId: b.id,
-        record: b as unknown as Record<string, unknown>
-      })),
-      ...newBatches.map((b) => ({
-        collectionName: 'stock_availability',
-        docId: b.id,
-        record: toStockAvailabilityItem(b) as unknown as Record<string, unknown>
-      })),
-      ...grnMovements.map((m) => ({
-        collectionName: 'stock_movements',
-        docId: m.id,
-        record: m as unknown as Record<string, unknown>
-      }))
-    ]);
-    pushAudit(
-      'GRN_RECEIVED',
-      'purchase_order',
-      po.id,
-      `Received GRN for ${po.poNumber} (${newBatches.length} batch(es), Bill ${newBill.supplierInvoiceNo})`
-    );
-    setStatusBanner(`GRN received for ${po.poNumber}. Tracked FEFO batches & Supplier ITC Bill ${newBill.supplierInvoiceNo} saved.`);
+
+    if (liveCloud) {
+      if (!isOnline) {
+        setStatusBanner('Cannot receive GRN offline: live Purchase Order verification requires an active connection.');
+        return false;
+      }
+      const res = await receiveGrnAtomicInFirestore(user.tenantId, txParams);
+      if (!res.ok) {
+        setStatusBanner(`GRN blocked: ${res.error}`);
+        return false;
+      }
+      const { updatedPo, newBill, newBatches, movements } = res.data;
+      setBatches((prev) => [...newBatches, ...prev]);
+      setPurchaseOrders((prev) => prev.map((p) => (p.id === updatedPo.id ? updatedPo : p)));
+      setPurchaseInvoices((prev) => [newBill, ...prev]);
+      setStockMovements((prev) => [...movements, ...prev]);
+      pushAudit(
+        'GRN_RECEIVED',
+        'purchase_order',
+        po.id,
+        `Atomically received GRN for ${po.poNumber} (${newBatches.length} batch(es), Bill ${newBill.supplierInvoiceNo})`
+      );
+      setStatusBanner(`GRN received for ${po.poNumber}. Tracked FEFO batches & Supplier ITC Bill ${newBill.supplierInvoiceNo} saved.`);
+      return true;
+    }
+
+    try {
+      const simState = buildDemoSimState();
+      const out = await runSimulatedTransaction(simState, (tx) =>
+        executeGrnTransactionCore(tx, txParams)
+      );
+      setBatches(simState.batches);
+      setPurchaseOrders(simState.purchaseOrders);
+      setPurchaseInvoices(simState.purchaseInvoices);
+      setStockMovements(simState.stockMovements);
+      pushAudit(
+        'GRN_RECEIVED',
+        'purchase_order',
+        po.id,
+        `Received GRN for ${po.poNumber} (${out.newBatches.length} batch(es), Bill ${out.newBill.supplierInvoiceNo})`
+      );
+      setStatusBanner(`GRN received for ${po.poNumber}. Tracked FEFO batches & Supplier ITC Bill ${out.newBill.supplierInvoiceNo} saved.`);
+      return true;
+    } catch (err) {
+      setStatusBanner(`GRN blocked: ${err instanceof Error ? err.message : 'Transaction failed.'}`);
+      return false;
+    }
   };
 
-  const handleRecordPayment = () => {
+  const handleRecordPayment = async () => {
     if (inFlightPaymentRef.current) return;
     const activeRetailerId = payRetailerId || retailers[0]?.id || '';
     if (payAmount <= 0 || !activeRetailerId) return;
     const todayIso = new Date().toISOString().slice(0, 10);
-    const idemKey = buildPaymentIdempotencyKey(activeRetailerId, payAmount, payRef, todayIso);
-    const duplicate = payments.find(
-      (p) =>
-        p.reconciliationStatus !== 'REVERSED' &&
-        (p.idempotencyKey === idemKey ||
-          (p.retailerId === activeRetailerId &&
-            p.amount === payAmount &&
-            p.referenceNo.trim().toUpperCase() === payRef.trim().toUpperCase() &&
-            p.date === todayIso))
-    );
-    if (duplicate) {
-      setStatusBanner(`Duplicate payment blocked: Receipt ${duplicate.receiptNumber} already recorded today with reference ${payRef}.`);
-      return;
-    }
+    const directReconcile = canDirectlyReconcileCollections(user);
+    const candidateOpenInvoiceIds = invoices
+      .filter((i) => i.retailerId === activeRetailerId && i.status !== 'CANCELLED' && i.balanceDue > 0)
+      .map((i) => i.id);
+
+    const txParams = {
+      receiptNumber: `RCPT/26-27/${String(payments.length + 1).padStart(3, '0')}`,
+      retailerId: activeRetailerId,
+      candidateOpenInvoiceIds,
+      amount: payAmount,
+      mode: payMode,
+      referenceNo: payRef,
+      date: todayIso,
+      collectedBy: user.displayName,
+      collectedByUid: user.uid,
+      directReconcile
+    };
 
     inFlightPaymentRef.current = true;
     try {
-      const directReconcile = canDirectlyReconcileCollections(user);
-
-      if (!directReconcile) {
-        const receipt = buildFieldCollectionReceipt({
-          receiptNumber: `RCPT/26-27/${String(payments.length + 1).padStart(3, '0')}`,
-          retailerId: activeRetailerId,
-          amount: payAmount,
-          mode: payMode,
-          referenceNo: payRef,
-          collectedBy: user.displayName,
-          collectedByUid: user.uid,
-          directReconcile: false,
-          date: todayIso
-        });
-        setPayments((prev) => [receipt, ...prev]);
-        syncDoc('payments', receipt);
+      if (liveCloud) {
+        if (!isOnline) {
+          setStatusBanner('Cannot record verified payment offline: live duplicate & invoice-balance check requires an active connection.');
+          return;
+        }
+        const res = await recordPaymentAtomicInFirestore(user.tenantId, txParams);
+        if (!res.ok) {
+          setStatusBanner(`Payment blocked: ${res.error}`);
+          return;
+        }
+        const { receipt, allocatedInvoices, updatedRetailer } = res.data;
+        setPayments((prev) => [receipt, ...prev.filter((p) => p.id !== receipt.id)]);
+        if (allocatedInvoices.length > 0) {
+          const allocMap = new Map(allocatedInvoices.map((i) => [i.id, i]));
+          setInvoices((prev) => prev.map((i) => allocMap.get(i.id) ?? i));
+        }
+        if (updatedRetailer) {
+          setRetailers((prev) => prev.map((r) => (r.id === updatedRetailer.id ? updatedRetailer : r)));
+        }
         pushAudit(
-          'FIELD_PAYMENT_SUBMITTED',
+          directReconcile ? 'PAYMENT_COLLECTED' : 'FIELD_PAYMENT_SUBMITTED',
           'payment',
           receipt.id,
-          `Field receipt ${receipt.receiptNumber} (${formatINR(payAmount)} via ${payMode}) submitted for Accounts reconciliation`
+          directReconcile
+            ? `Atomically collected & reconciled ${formatINR(payAmount)} via ${payMode} (${payRef})`
+            : `Field receipt ${receipt.receiptNumber} (${formatINR(payAmount)} via ${payMode}) submitted for Accounts reconciliation`
         );
-        setStatusBanner(`Field receipt ${receipt.receiptNumber} (${formatINR(payAmount)}) saved as Pending Reconciliation.`);
+        setStatusBanner(
+          directReconcile
+            ? `Payment ${receipt.receiptNumber} of ${formatINR(payAmount)} reconciled against live open invoices.`
+            : `Field receipt ${receipt.receiptNumber} (${formatINR(payAmount)}) saved as Pending Reconciliation.`
+        );
         return;
       }
 
-      const { updatedInvoices, allocatedInvoiceIds } = applyPaymentToInvoices(
-        invoices.filter((i) => i.status !== 'CANCELLED'),
-        activeRetailerId,
-        payAmount
+      const simState = buildDemoSimState();
+      const out = await runSimulatedTransaction(simState, (tx) =>
+        executePaymentTransactionCore(tx, txParams)
       );
-      const receipt = buildFieldCollectionReceipt({
-        receiptNumber: `RCPT/26-27/${String(payments.length + 1).padStart(3, '0')}`,
-        retailerId: activeRetailerId,
-        invoiceId: allocatedInvoiceIds[0],
-        allocatedInvoiceIds,
-        amount: payAmount,
-        mode: payMode,
-        referenceNo: payRef,
-        collectedBy: user.displayName,
-        collectedByUid: user.uid,
-        directReconcile: true,
-        date: todayIso
-      });
-      setPayments((prev) => [receipt, ...prev]);
-      const mergedInvoices = invoices.map((orig) =>
-        orig.status === 'CANCELLED' ? orig : updatedInvoices.find((u) => u.id === orig.id) ?? orig
+      setPayments(simState.payments);
+      setInvoices(simState.invoices);
+      setRetailers(simState.retailers);
+      pushAudit(
+        directReconcile ? 'PAYMENT_COLLECTED' : 'FIELD_PAYMENT_SUBMITTED',
+        'payment',
+        out.receipt.id,
+        directReconcile
+          ? `Collected & reconciled ${formatINR(payAmount)} via ${payMode} (${payRef})`
+          : `Field receipt ${out.receipt.receiptNumber} (${formatINR(payAmount)} via ${payMode}) submitted`
       );
-      setInvoices(mergedInvoices);
-      const nextRetailers = retailers.map((r) =>
-        r.id === activeRetailerId ? { ...r, outstandingBalance: Math.max(0, subMoney(r.outstandingBalance, payAmount)) } : r
+      setStatusBanner(
+        directReconcile
+          ? `Payment ${out.receipt.receiptNumber} of ${formatINR(payAmount)} reconciled against oldest open invoices.`
+          : `Field receipt ${out.receipt.receiptNumber} (${formatINR(payAmount)}) saved as Pending Reconciliation.`
       );
-      setRetailers(nextRetailers);
-      const updatedRet = nextRetailers.find((r) => r.id === activeRetailerId);
-      commitAtomic([
-        { collectionName: 'payments', docId: receipt.id, record: receipt as unknown as Record<string, unknown> },
-        ...mergedInvoices
-          .filter((i) => allocatedInvoiceIds.includes(i.id))
-          .map((i) => ({
-            collectionName: 'invoices',
-            docId: i.id,
-            record: i as unknown as Record<string, unknown>
-          })),
-        ...(updatedRet ? [{ collectionName: 'retailers', docId: updatedRet.id, record: updatedRet as unknown as Record<string, unknown> }] : [])
-      ]);
-      pushAudit('PAYMENT_COLLECTED', 'payment', receipt.id, `Collected & reconciled ${formatINR(payAmount)} via ${payMode} (${payRef})`);
-      setStatusBanner(`Payment ${receipt.receiptNumber} of ${formatINR(payAmount)} reconciled against oldest open invoices.`);
+    } catch (err) {
+      setStatusBanner(`Payment blocked: ${err instanceof Error ? err.message : 'Transaction failed.'}`);
     } finally {
       window.setTimeout(() => {
         inFlightPaymentRef.current = false;
@@ -790,37 +856,64 @@ export default function App() {
     );
   };
 
-  const handleReconcilePendingReceipt = (pending: PaymentReceipt) => {
+  const handleReconcilePendingReceipt = async (pending: PaymentReceipt) => {
     if (!canDirectlyReconcileCollections(user)) return;
-    const { reconciledReceipt, updatedInvoices, updatedRetailer } = reconcilePendingFieldReceipt(
-      pending,
-      invoices,
-      retailers,
-      user.displayName
-    );
-    setPayments((prev) => prev.map((p) => (p.id === reconciledReceipt.id ? reconciledReceipt : p)));
-    setInvoices(updatedInvoices);
-    if (updatedRetailer) {
-      setRetailers((prev) => prev.map((r) => (r.id === updatedRetailer.id ? updatedRetailer : r)));
+    const candidateOpenInvoiceIds = invoices
+      .filter((i) => i.retailerId === pending.retailerId && i.status !== 'CANCELLED' && i.balanceDue > 0)
+      .map((i) => i.id);
+    const txParams = {
+      pendingReceiptId: pending.id,
+      candidateOpenInvoiceIds,
+      reconciledBy: user.displayName
+    };
+
+    if (liveCloud) {
+      if (!isOnline) {
+        setStatusBanner('Cannot reconcile field receipt offline: live invoice balance check requires an active connection.');
+        return;
+      }
+      const res = await reconcilePendingReceiptAtomicInFirestore(user.tenantId, txParams);
+      if (!res.ok) {
+        setStatusBanner(`Reconciliation blocked: ${res.error}`);
+        return;
+      }
+      const { receipt, allocatedInvoices, updatedRetailer } = res.data;
+      setPayments((prev) => prev.map((p) => (p.id === receipt.id ? receipt : p)));
+      if (allocatedInvoices.length > 0) {
+        const allocMap = new Map(allocatedInvoices.map((i) => [i.id, i]));
+        setInvoices((prev) => prev.map((i) => allocMap.get(i.id) ?? i));
+      }
+      if (updatedRetailer) {
+        setRetailers((prev) => prev.map((r) => (r.id === updatedRetailer.id ? updatedRetailer : r)));
+      }
+      pushAudit(
+        'FIELD_PAYMENT_RECONCILED',
+        'payment',
+        receipt.id,
+        `Atomically reconciled field receipt ${receipt.receiptNumber} (${formatINR(receipt.amount)})`
+      );
+      setStatusBanner(`Reconciled field collection ${receipt.receiptNumber} (${formatINR(receipt.amount)}) against live open invoices.`);
+      return;
     }
-    commitAtomic([
-      { collectionName: 'payments', docId: reconciledReceipt.id, record: reconciledReceipt as unknown as Record<string, unknown> },
-      ...updatedInvoices
-        .filter((i) => (reconciledReceipt.allocatedInvoiceIds ?? []).includes(i.id))
-        .map((i) => ({
-          collectionName: 'invoices',
-          docId: i.id,
-          record: i as unknown as Record<string, unknown>
-        })),
-      ...(updatedRetailer ? [{ collectionName: 'retailers', docId: updatedRetailer.id, record: updatedRetailer as unknown as Record<string, unknown> }] : [])
-    ]);
-    pushAudit(
-      'FIELD_PAYMENT_RECONCILED',
-      'payment',
-      reconciledReceipt.id,
-      `Reconciled field receipt ${reconciledReceipt.receiptNumber} (${formatINR(reconciledReceipt.amount)})`
-    );
-    setStatusBanner(`Reconciled field collection ${reconciledReceipt.receiptNumber} (${formatINR(reconciledReceipt.amount)}) against open invoices.`);
+
+    try {
+      const simState = buildDemoSimState();
+      const out = await runSimulatedTransaction(simState, (tx) =>
+        executeReconcilePendingReceiptCore(tx, txParams)
+      );
+      setPayments(simState.payments);
+      setInvoices(simState.invoices);
+      setRetailers(simState.retailers);
+      pushAudit(
+        'FIELD_PAYMENT_RECONCILED',
+        'payment',
+        out.receipt.id,
+        `Reconciled field receipt ${out.receipt.receiptNumber} (${formatINR(out.receipt.amount)})`
+      );
+      setStatusBanner(`Reconciled field collection ${out.receipt.receiptNumber} (${formatINR(out.receipt.amount)}) against open invoices.`);
+    } catch (err) {
+      setStatusBanner(`Reconciliation blocked: ${err instanceof Error ? err.message : 'Transaction failed.'}`);
+    }
   };
 
   const handleStockAdjustment = (batchId: string, delta: number, reason: string) => {
@@ -949,13 +1042,13 @@ export default function App() {
   };
 
   const handleConvertOrderToInvoice = (
-    invoicedOrder: SalesOrder,
-    newInv: GSTInvoice,
+    order: SalesOrder,
+    invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>,
     updatedBatches: InventoryBatch[],
     retailerId: string
-  ): boolean => {
-    // Quota check + single atomic batch (sales_orders + invoices + changedBatches + stock_availability + movements + retailer)
-    return handleCreateInvoice(newInv, updatedBatches, retailerId, invoicedOrder);
+  ): Promise<GSTInvoice | null> => {
+    // Single Firestore runTransaction: live stock check + invoice number allocation + SO -> INVOICED + retailer balance
+    return handleCreateInvoice(invoiceDraft, updatedBatches, retailerId, order);
   };
 
   const handleCreateDebitNote = (dn: DebitNote, updatedBill: PurchaseInvoice) => {
@@ -1461,7 +1554,7 @@ export default function App() {
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v20.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v21.0</p>
             </div>
           )}
           <button
@@ -1899,7 +1992,6 @@ export default function App() {
               salesOrders={salesOrders}
               invoices={invoices}
               onSaveOrder={handleSaveSalesOrder}
-              onAllocateInvoiceNumber={handleAllocateInvoiceNumber}
               onConvertToInvoice={handleConvertOrderToInvoice}
               onNotify={(msg) => setStatusBanner(msg)}
             />
@@ -1946,7 +2038,6 @@ export default function App() {
               schemes={schemes}
               invoices={invoices}
               creditNotes={creditNotes}
-              onAllocateInvoiceNumber={handleAllocateInvoiceNumber}
               onCreateInvoice={handleCreateInvoice}
               onCreateCreditNote={handleCreateCreditNote}
               onCancelInvoice={handleCancelInvoice}

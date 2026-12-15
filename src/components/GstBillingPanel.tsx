@@ -40,13 +40,12 @@ interface Props {
   schemes: TradeScheme[];
   invoices: GSTInvoice[];
   creditNotes: CreditNote[];
-  onAllocateInvoiceNumber: () => Promise<string>;
   onCreateInvoice: (
-    invoice: GSTInvoice,
+    invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>,
     updatedBatches: InventoryBatch[],
     retailerId: string
-  ) => void;
-  onCreateCreditNote: (note: CreditNote, invoice: GSTInvoice) => void;
+  ) => Promise<GSTInvoice | null> | GSTInvoice | null | void;
+  onCreateCreditNote: (note: CreditNote, invoice: GSTInvoice) => Promise<boolean> | boolean | void;
   onCancelInvoice?: (invoice: GSTInvoice, reason: string) => void;
   onQuickCollect?: (retailerId: string, balanceDue: number) => void;
   onNotify: (msg: string) => void;
@@ -63,7 +62,6 @@ export const GstBillingPanel: React.FC<Props> = ({
   schemes,
   invoices,
   creditNotes,
-  onAllocateInvoiceNumber,
   onCreateInvoice,
   onCreateCreditNote,
   onCancelInvoice,
@@ -163,13 +161,11 @@ export const GstBillingPanel: React.FC<Props> = ({
         );
       }
 
-      const invNum = await onAllocateInvoiceNumber();
       const today = new Date().toISOString().slice(0, 10);
       const due = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-      const newInv: GSTInvoice = {
-        id: `inv-${Date.now()}`,
-        invoiceNumber: invNum,
+      const draftInv: Omit<GSTInvoice, 'invoiceNumber'> = {
+        id: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         salesOrderId: `so-${Date.now()}`,
         retailerId: selectedRetailer.id,
         retailerName: selectedRetailer.name,
@@ -194,10 +190,13 @@ export const GstBillingPanel: React.FC<Props> = ({
         status: 'UNPAID'
       };
 
-      onCreateInvoice(newInv, workingBatches, selectedRetailer.id);
-      setPrintInvoice(newInv);
+      const created = await onCreateInvoice(draftInv, workingBatches, selectedRetailer.id);
+      if (!created) {
+        return;
+      }
+      setPrintInvoice(created);
       setCart([]);
-      onNotify(`Multi-line GST Invoice ${invNum} (${gstPreview.lines.length} SKU(s), ${formatINR(newInv.grandTotal)}) created.`);
+      onNotify(`Multi-line GST Invoice ${created.invoiceNumber} (${gstPreview.lines.length} SKU(s), ${formatINR(created.grandTotal)}) created.`);
     } finally {
       setIsGenerating(false);
     }
@@ -238,9 +237,10 @@ export const GstBillingPanel: React.FC<Props> = ({
     onCancelInvoice(inv, reason.trim());
   };
 
-  const handleConfirmCreditNote = () => {
+  const handleConfirmCreditNote = async () => {
     if (!cnTargetInvoice || !cnPreview || cnPreview.totalCredit <= 0) return;
-    onCreateCreditNote(cnPreview, cnTargetInvoice);
+    const ok = await onCreateCreditNote(cnPreview, cnTargetInvoice);
+    if (ok === false) return;
     setCnTargetInvoice(null);
     onNotify(`GST Credit Note ${cnPreview.creditNoteNumber} (${formatINR(cnPreview.totalCredit)}) issued against ${cnTargetInvoice.invoiceNumber}.`);
   };
@@ -590,7 +590,7 @@ export const GstBillingPanel: React.FC<Props> = ({
               </div>
             </div>
             <button
-              onClick={handleConfirmCreditNote}
+              onClick={() => void handleConfirmCreditNote()}
               className="w-full rounded-xl bg-amber-600 py-2.5 text-sm font-semibold text-white hover:bg-amber-700"
             >
               Confirm &amp; Issue Credit Note ({cnPreview.creditNoteNumber})

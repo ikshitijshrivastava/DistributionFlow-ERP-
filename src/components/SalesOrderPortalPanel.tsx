@@ -37,13 +37,13 @@ interface Props {
   salesOrders: SalesOrder[];
   invoices?: GSTInvoice[];
   onSaveOrder: (order: SalesOrder) => void;
-  onAllocateInvoiceNumber: () => Promise<string>;
+  onAllocateInvoiceNumber?: () => Promise<string>;
   onConvertToInvoice: (
     order: SalesOrder,
-    invoice: GSTInvoice,
+    invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>,
     updatedBatches: InventoryBatch[],
     retailerId: string
-  ) => boolean | void;
+  ) => Promise<GSTInvoice | null> | boolean | void;
   onNotify: (msg: string) => void;
 }
 
@@ -187,13 +187,11 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
         );
       }
 
-      const invNum = await onAllocateInvoiceNumber();
       const today = new Date().toISOString().slice(0, 10);
       const due = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-      const newInv: GSTInvoice = {
-        id: `inv-${Date.now()}`,
-        invoiceNumber: invNum,
+      const draftInv: Omit<GSTInvoice, 'invoiceNumber'> = {
+        id: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         salesOrderId: order.id,
         retailerId: ret.id,
         retailerName: ret.name,
@@ -218,17 +216,11 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
         status: 'UNPAID'
       };
 
-      const invoicedOrder: SalesOrder = {
-        ...order,
-        status: 'INVOICED',
-        approvedBy: order.approvedBy ?? user.displayName,
-        approvedAt: order.approvedAt ?? new Date().toISOString(),
-        convertedInvoiceNumber: invNum
-      };
-
-      const ok = onConvertToInvoice(invoicedOrder, newInv, workingBatches, ret.id);
-      if (ok !== false) {
-        onNotify(`Converted ${order.orderNumber} into GST Tax Invoice ${invNum} (${formatINR(newInv.grandTotal)}) & deducted FEFO stock.`);
+      const res = await onConvertToInvoice(order, draftInv, workingBatches, ret.id);
+      if (res && typeof res === 'object' && 'invoiceNumber' in res) {
+        onNotify(`Converted ${order.orderNumber} into GST Tax Invoice ${res.invoiceNumber} (${formatINR(res.grandTotal)}) & deducted FEFO stock.`);
+      } else if (res === true) {
+        onNotify(`Converted ${order.orderNumber} into GST Tax Invoice & deducted FEFO stock.`);
       }
     } finally {
       setConvertingId(null);

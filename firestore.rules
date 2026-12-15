@@ -683,6 +683,16 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // Payment Idempotency Locks (prevents concurrent duplicate payment submissions across devices)
+      match /payment_idempotency/{idemKey} {
+        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager', 'sales_rep', 'delivery_exec']) || isSaasSuperAdmin();
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager', 'sales_rep', 'delivery_exec'])
+          && !exists(/databases/$(database)/documents/tenants/$(tenantId)/payment_idempotency/$(idemKey))
+          && request.resource.data.id == idemKey
+          && request.resource.data.receiptId is string;
+        allow update, delete: if false;
+      }
+
       match /active_sessions/{sessionId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
         allow create, update: if isTenantMember(tenantId)
