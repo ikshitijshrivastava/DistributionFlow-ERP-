@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "21.2.1-spark-pdf",
+  "version": "21.2.2-spark-pdf",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -24,7 +24,7 @@
   "devDependencies": {
     "@types/react": "^18.3.11",
     "@types/react-dom": "^18.3.0",
-    "@vitejs/plugin-react": "^4.3.2",
+    "@vitejs/plugin-react": "4.3.4",
     "autoprefixer": "^10.4.20",
     "jsdom": "^25.0.1",
     "postcss": "^8.4.47",
@@ -39,5 +39,17 @@
   },
   "optionalDependencies": {
     "@rollup/rollup-linux-x64-gnu": "*"
+  },
+  "overrides": {
+    "@babel/core": ">=7.26.10 <7.29.0",
+    "@babel/helpers": ">=7.26.10 <7.29.0",
+    "@babel/traverse": ">=7.26.10 <7.29.0",
+    "@babel/parser": ">=7.26.10 <7.29.0",
+    "@babel/generator": ">=7.26.10 <7.29.0",
+    "@babel/template": ">=7.26.10 <7.29.0",
+    "@babel/types": ">=7.26.10 <7.29.0",
+    "@babel/runtime": ">=7.26.10 <7.29.0",
+    "@babel/preset-env": ">=7.26.10 <7.29.0",
+    "@babel/compat-data": ">=7.26.10 <7.29.0"
   }
 }
