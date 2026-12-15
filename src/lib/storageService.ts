@@ -288,43 +288,46 @@ export async function joinTenantWithInviteCode(
   if (!isFirebaseConfigured || !db) {
     throw new Error('Cloud Firestore is required to redeem team invite codes.');
   }
+  const firestore = db;
   const code = rawCode.trim().toUpperCase();
-  const inviteRef = doc(db, 'tenant_invites', code);
-  const inviteSnap = await getDoc(inviteRef);
-  const invite = inviteSnap.exists() ? (inviteSnap.data() as TenantInvite) : null;
+  const inviteRef = doc(firestore, 'tenant_invites', code);
 
-  const check = validateInviteCode(invite);
-  if (!check.valid || !invite) {
-    throw new Error(check.reason || 'Invalid invite code.');
-  }
+  return runTransaction(firestore, async (tx) => {
+    const inviteSnap = await tx.get(inviteRef);
+    const invite = inviteSnap.exists() ? (inviteSnap.data() as TenantInvite) : null;
 
-  const profile: UserProfile & { inviteCode: string } = {
-    uid,
-    email,
-    displayName,
-    role: invite.role,
-    tenantId: invite.tenantId,
-    branchIds: invite.branchIds.length > 0 ? invite.branchIds : ['br-hq-01'],
-    territoryIds: [],
-    active: true,
-    inviteCode: code
-  };
+    const check = validateInviteCode(invite);
+    if (!check.valid || !invite) {
+      throw new Error(check.reason || 'Invalid invite code.');
+    }
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'tenants', invite.tenantId, 'users', uid), stripUndefined(profile));
-  batch.set(
-    inviteRef,
-    { active: false, usedByUid: uid, usedByEmail: email, usedAt: new Date().toISOString() },
-    { merge: true }
-  );
-  batch.set(
-    doc(db, 'user_directory', uid),
-    { uid, tenantId: invite.tenantId, email, role: invite.role },
-    { merge: true }
-  );
-  await batch.commit();
+    const profile: UserProfile & { inviteCode: string } = {
+      uid,
+      email,
+      displayName,
+      role: invite.role,
+      tenantId: invite.tenantId,
+      branchIds: invite.branchIds.length > 0 ? invite.branchIds : ['br-hq-01'],
+      territoryIds: [],
+      active: true,
+      inviteCode: code
+    };
 
-  return { profile, companyName: invite.companyName };
+    tx.set(doc(firestore, 'tenants', invite.tenantId, 'users', uid), stripUndefined(profile));
+    tx.update(inviteRef, {
+      active: false,
+      usedByUid: uid,
+      usedByEmail: email,
+      usedAt: new Date().toISOString()
+    });
+    tx.set(
+      doc(firestore, 'user_directory', uid),
+      { uid, tenantId: invite.tenantId, email, role: invite.role },
+      { merge: true }
+    );
+
+    return { profile, companyName: invite.companyName };
+  });
 }
 
 export async function createTenantInviteInFirestore(invite: TenantInvite): Promise<{ ok: boolean; error?: string }> {
@@ -537,44 +540,47 @@ export async function redeemLicenseKeyInFirestore(
   if (!isFirebaseConfigured || !db) {
     return { ok: false, error: 'Live Firestore is required for cloud key redemption.' };
   }
+  const firestore = db;
   const code = rawKeyCode.trim().toUpperCase();
   try {
-    const keyRef = doc(db, 'license_keys', code);
-    const snap = await getDoc(keyRef);
-    const key = snap.exists() ? (snap.data() as LicenseKey) : null;
-    const check = validateLicenseKey(key);
-    if (!check.valid || !key) {
-      return { ok: false, error: check.reason || 'Invalid license key.' };
-    }
+    const keyRef = doc(firestore, 'license_keys', code);
+    const tenantRef = doc(firestore, 'tenants', tenantId);
 
-    const newExpiry = computeExtendedExpiry(currentExpiry, key.durationDays);
-    const accessExpiresAtMs = new Date(`${newExpiry}T23:59:59Z`).getTime();
-    const batch = writeBatch(db);
-    batch.set(
-      doc(db, 'tenants', tenantId),
-      {
+    const out = await runTransaction(firestore, async (tx) => {
+      const [keySnap, tenantSnap] = await Promise.all([tx.get(keyRef), tx.get(tenantRef)]);
+      const key = keySnap.exists() ? (keySnap.data() as LicenseKey) : null;
+      const check = validateLicenseKey(key);
+      if (!check.valid || !key) {
+        throw new Error(check.reason || 'Invalid license key.');
+      }
+      if (!tenantSnap.exists()) {
+        throw new Error('Tenant workspace not found.');
+      }
+
+      const liveTenant = tenantSnap.data() as TenantOrganisation;
+      const liveExpiry = liveTenant.licenseExpiresAt || liveTenant.trialEndsAt || currentExpiry;
+      const newExpiry = computeExtendedExpiry(liveExpiry, key.durationDays);
+      const accessExpiresAtMs = new Date(`${newExpiry}T23:59:59Z`).getTime();
+
+      tx.update(tenantRef, {
         planId: key.planId,
         status: 'ACTIVE',
         licenseExpiresAt: newExpiry,
         accessExpiresAtMs,
         activeLicenseKey: code,
         suspendedReason: ''
-      },
-      { merge: true }
-    );
-    batch.set(
-      keyRef,
-      {
+      });
+      tx.update(keyRef, {
         active: false,
         redeemedByTenantId: tenantId,
         redeemedByEmail: ownerEmail,
         redeemedAt: new Date().toISOString()
-      },
-      { merge: true }
-    );
-    await batch.commit();
+      });
 
-    return { ok: true, planId: key.planId, newExpiry };
+      return { planId: key.planId, newExpiry };
+    });
+
+    return { ok: true, planId: out.planId, newExpiry: out.newExpiry };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : 'License key redemption failed.' };
   }

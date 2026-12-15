@@ -102,6 +102,26 @@ service cloud.firestore {
         );
     }
 
+    function saasConfigPath() {
+      return /databases/$(database)/documents/saas_config/global;
+    }
+
+    function isPublicSignupEnabled() {
+      return !exists(saasConfigPath())
+        || !('allowPublicSignups' in get(saasConfigPath()).data)
+        || get(saasConfigPath()).data.allowPublicSignups == true;
+    }
+
+    function validTrialExpiryMs(expiryMs) {
+      return expiryMs is int
+        && expiryMs >= request.time.toMillis()
+        && expiryMs <= request.time.toMillis() + (
+          exists(saasConfigPath()) && ('defaultTrialDays' in get(saasConfigPath()).data)
+            ? (get(saasConfigPath()).data.defaultTrialDays + 2) * 86400000
+            : 32 * 86400000
+        );
+    }
+
     function hasValidLicenseKey(keyCode, targetPlanId) {
       return keyCode is string
         && exists(licensePath(keyCode))
@@ -109,6 +129,28 @@ service cloud.firestore {
         && !('redeemedByTenantId' in get(licensePath(keyCode)).data)
         && get(licensePath(keyCode)).data.planId == targetPlanId
         && targetPlanId in ['STARTER', 'GROWTH', 'ENTERPRISE'];
+    }
+
+    function validLicenseExpiryExtension(keyCode, existingData, nextExpiryMs) {
+      return nextExpiryMs is int
+        && get(licensePath(keyCode)).data.durationDays is int
+        && get(licensePath(keyCode)).data.durationDays >= 1
+        && nextExpiryMs <= (
+          (('accessExpiresAtMs' in existingData) && existingData.accessExpiresAtMs > request.time.toMillis()
+            ? existingData.accessExpiresAtMs
+            : request.time.toMillis())
+          + (get(licensePath(keyCode)).data.durationDays + 2) * 86400000
+        );
+    }
+
+    function validPodSignature(data) {
+      return !('podSignatureDataUrl' in data)
+        || data.podSignatureDataUrl == ''
+        || (
+          data.podSignatureDataUrl is string
+          && data.podSignatureDataUrl.size() <= 250000
+          && data.podSignatureDataUrl.matches('^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$')
+        );
     }
 
     function onlySafeTenantProfileFieldsChanged() {
@@ -253,6 +295,7 @@ service cloud.firestore {
         || (
           resource.data.active == true
           && !('usedByUid' in resource.data)
+          && (!('expiresAtMs' in resource.data) || request.time.toMillis() <= resource.data.expiresAtMs)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'usedByUid', 'usedByEmail', 'usedAt'])
           && request.resource.data.active == false
           && request.resource.data.usedByUid == request.auth.uid
@@ -320,11 +363,13 @@ service cloud.firestore {
     match /tenants/{tenantId} {
       allow create: if isSaasSuperAdmin() || (
         isSignedIn()
+        && isPublicSignupEnabled()
         && !exists(tenantDocPath(tenantId))
         && request.resource.data.tenantId == tenantId
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.planId == 'TRIAL'
         && request.resource.data.status == 'TRIAL'
+        && validTrialExpiryMs(request.resource.data.accessExpiresAtMs)
         && !('customMaxUsers' in request.resource.data)
         && !('customMaxConcurrentScreens' in request.resource.data)
         && !('customMaxWarehouses' in request.resource.data)
@@ -350,6 +395,11 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['planId', 'status', 'licenseExpiresAt', 'accessExpiresAtMs', 'activeLicenseKey', 'suspendedReason'])
             && hasValidLicenseKey(request.resource.data.activeLicenseKey, request.resource.data.planId)
+            && validLicenseExpiryExtension(
+              request.resource.data.activeLicenseKey,
+              resource.data,
+              request.resource.data.accessExpiresAtMs
+            )
           )
         )
       );
@@ -358,10 +408,30 @@ service cloud.firestore {
 
       match /settings/{docId} {
         allow read: if isTenantMember(tenantId) || isTenantOwnerDoc(tenantId) || isSaasSuperAdmin();
-        allow write: if isSaasSuperAdmin()
+        allow create: if isSaasSuperAdmin()
           || (docId == 'company' && isTenantOwnerDoc(tenantId) && isTenantSubscriptionActive(tenantId))
           || (docId == 'company' && hasActiveRole(tenantId, ['distributor_owner', 'accountant']))
-          || (docId == 'counters' && hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']));
+          || (
+            docId == 'counters'
+            && (isTenantOwnerDoc(tenantId) || hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']))
+            && request.resource.data.lastInvoiceSeq is int
+            && request.resource.data.lastInvoiceSeq >= 0
+            && request.resource.data.lastInvoiceSeq <= 1
+          );
+        allow update: if isSaasSuperAdmin()
+          || (docId == 'company' && isTenantOwnerDoc(tenantId) && isTenantSubscriptionActive(tenantId))
+          || (docId == 'company' && hasActiveRole(tenantId, ['distributor_owner', 'accountant']))
+          || (
+            // Monotonic sequential GST invoice counter: strictly +1 per transaction (blocks rollback or number skipping!)
+            docId == 'counters'
+            && hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
+            && request.resource.data.lastInvoiceSeq is int
+            && (
+              (!('lastInvoiceSeq' in resource.data) && request.resource.data.lastInvoiceSeq == 1)
+              || request.resource.data.lastInvoiceSeq == resource.data.lastInvoiceSeq + 1
+            )
+          );
+        allow delete: if false;
       }
 
       match /users/{userId} {
@@ -432,7 +502,15 @@ service cloud.firestore {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep', 'delivery_exec'])
           || (hasRole(tenantId, ['retailer']) && memberData(tenantId).retailerId == retailerId);
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'sales_rep']);
+        allow create: if (
+          hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
+          || (
+            hasActiveRole(tenantId, ['sales_rep'])
+            && request.resource.data.creditLimit is number
+            && request.resource.data.creditLimit >= 0
+            && request.resource.data.outstandingBalance == 0
+          )
+        );
         allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
           || (
             hasActiveRole(tenantId, ['sales_rep'])
@@ -502,7 +580,10 @@ service cloud.firestore {
 
       match /purchase_orders/{poId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager', 'sales_manager']) || isSaasSuperAdmin();
-        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'accountant']);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'accountant'])
+          && request.resource.data.status in ['DRAFT', 'ORDERED'];
+        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'accountant'])
+          && resource.data.status != 'RECEIVED';
         allow delete: if false;
       }
 
@@ -740,7 +821,14 @@ service cloud.firestore {
 
       match /visits/{visitId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep']) || isSaasSuperAdmin();
-        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep']);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager'])
+          || (hasActiveRole(tenantId, ['sales_rep']) && request.resource.data.salespersonUid == request.auth.uid);
+        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager'])
+          || (
+            hasActiveRole(tenantId, ['sales_rep'])
+            && resource.data.salespersonUid == request.auth.uid
+            && request.resource.data.salespersonUid == resource.data.salespersonUid
+          );
         allow delete: if false;
       }
 
@@ -781,6 +869,7 @@ service cloud.firestore {
             && request.resource.data.cashCollected is number
             && request.resource.data.cashCollected >= 0
             && request.resource.data.cashCollected <= resource.data.invoiceAmount
+            && validPodSignature(request.resource.data)
             && (
               (
                 request.resource.data.status == 'DELIVERED'

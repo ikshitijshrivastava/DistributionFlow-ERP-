@@ -279,7 +279,7 @@ export const VendorSalesCrmView: React.FC<SalesCrmProps> = ({
                       <a
                         href={`https://wa.me/${waPhone}?text=${waMsg}`}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 font-semibold text-emerald-700 hover:bg-emerald-100"
                       >
                         <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
@@ -506,7 +506,7 @@ export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
                   <a
                     href={`https://wa.me/${normalizeIndianPhoneForLinks(t.reporterPhone)}`}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 font-semibold text-slate-700"
                   >
                     <MessageCircle className="h-3.5 w-3.5" /> WhatsApp

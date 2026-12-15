@@ -665,7 +665,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                             plan.monthlyPriceINR
                           )}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 font-semibold text-emerald-700 hover:bg-emerald-100"
                         >
                           <MessageCircle className="h-3.5 w-3.5" /> Nudge
@@ -1198,7 +1198,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                           platformConfig.platformBrandName
                         )}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 font-semibold text-emerald-700 hover:bg-emerald-100"
                       >
                         <MessageCircle className="h-3.5 w-3.5" /> Send via WhatsApp

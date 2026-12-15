@@ -96,7 +96,7 @@ export const PartyLedgerPanel: React.FC<Props> = ({
             <a
               href={buildWhatsAppStatementUrl(retailer, ledger, companySettings)}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
             >
               <MessageCircle className="h-3.5 w-3.5" /> WhatsApp Statement

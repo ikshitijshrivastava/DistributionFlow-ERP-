@@ -218,7 +218,7 @@ export const SubscriptionLicenseWidget: React.FC<Props> = ({
                   desiredPlan
                 )}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 font-semibold text-white hover:bg-emerald-700"
               >
                 <MessageCircle className="h-4 w-4" /> WhatsApp UTR for Key

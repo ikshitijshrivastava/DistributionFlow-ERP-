@@ -90,3 +90,17 @@ export function reconcileDeliveryRun(assignments: DeliveryAssignment[]): Deliver
 
   return summary;
 }
+
+export const MAX_POD_SIGNATURE_BYTES = 250000;
+
+/**
+ * Validates that a POD signature is either empty/undefined OR a genuine base64 PNG/JPEG data URI
+ * within safe size bounds (blocks remote tracking URLs, SVG/JS URIs, and oversized payloads).
+ */
+export function isValidPodSignatureDataUrl(url: string | undefined | null): boolean {
+  if (!url || url.trim() === '') return true;
+  return (
+    url.length <= MAX_POD_SIGNATURE_BYTES &&
+    /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(url)
+  );
+}

@@ -105,10 +105,25 @@ export function analyzeProductProfitability(
 /**
  * Generates an Excel-compatible CSV string (with UTF-8 BOM) for client-side download.
  */
+/**
+ * Neutralizes CSV/Excel formula injection (OWASP: leading =, +, -, @, tab, CR on strings)
+ * while preserving genuine numeric cells (e.g. -500) and standalone '-' placeholders.
+ */
+export function sanitizeCsvCell(val: string | number): string {
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? String(val) : '0';
+  }
+  const str = String(val);
+  if (str.length > 0 && str !== '-' && /^[=+\-@\t\r]/.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}
+
 export function buildCsvReport(headers: string[], rows: Array<Array<string | number>>): string {
   const escapeCell = (val: string | number): string => {
-    const str = String(val);
-    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+    const str = sanitizeCsvCell(val);
+    if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
       return `"${str.replace(/"/g, '""')}"`;
     }
     return str;

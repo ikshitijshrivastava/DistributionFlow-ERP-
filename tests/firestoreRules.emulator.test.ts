@@ -106,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 21 Real Firebase Emulator Security & Concurrency Suite (18 Live Tests)', () => {
+describe('Phase 21 Real Firebase Emulator Security & Concurrency Suite (24 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -399,5 +399,118 @@ describe('Phase 21 Real Firebase Emulator Security & Concurrency Suite (18 Live 
     // Overwriting/updating or deleting lock -> DENIED
     await assertFails(updateDoc(lockRef, { receiptId: 'rcpt-2' }));
     await assertFails(deleteDoc(lockRef));
+  });
+
+  it('19. Blocks 100-year Trial expiry forgery and enforces Invite-Only signup gate at DB layer', async () => {
+    const newOwnerDb = testEnv.authenticatedContext('brand-new-owner').firestore();
+    const hundredYearsMs = Date.now() + 100 * 365 * 86400000;
+    const valid14DaysMs = Date.now() + 14 * 86400000;
+
+    // 100-year trial forgery -> DENIED!
+    await assertFails(setDoc(doc(newOwnerDb, 'tenants', 'tenant-forged'), {
+      tenantId: 'tenant-forged', ownerUid: 'brand-new-owner', planId: 'TRIAL', status: 'TRIAL', accessExpiresAtMs: hundredYearsMs
+    }));
+
+    // Valid 14-day trial when public signups enabled -> ALLOWED
+    await assertSucceeds(setDoc(doc(newOwnerDb, 'tenants', 'tenant-legit'), {
+      tenantId: 'tenant-legit', ownerUid: 'brand-new-owner', planId: 'TRIAL', status: 'TRIAL', accessExpiresAtMs: valid14DaysMs
+    }));
+
+    // Disable public signups in saas_config/global -> new signup DENIED at DB layer!
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'saas_config', 'global'), { allowPublicSignups: false, defaultTrialDays: 14 });
+    });
+    const blockedOwnerDb = testEnv.authenticatedContext('blocked-owner').firestore();
+    await assertFails(setDoc(doc(blockedOwnerDb, 'tenants', 'tenant-blocked'), {
+      tenantId: 'tenant-blocked', ownerUid: 'blocked-owner', planId: 'TRIAL', status: 'TRIAL', accessExpiresAtMs: valid14DaysMs
+    }));
+  });
+
+  it('20. Blocks License Key expiry forgery (30-day key cannot set 10-year expiry) while allowing honest extension', async () => {
+    const baseMs = Date.now() + 30 * 86400000;
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'license_keys', 'DF-STR-3030-9999'), {
+        keyCode: 'DF-STR-3030-9999', planId: 'STARTER', durationDays: 30, active: true
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    // Forging +10 years on a 30-day key -> DENIED!
+    await assertFails(updateDoc(doc(ownerA, 'tenants', TENANT_A), {
+      planId: 'STARTER', status: 'ACTIVE', activeLicenseKey: 'DF-STR-3030-9999',
+      licenseExpiresAt: '2036-12-31', accessExpiresAtMs: baseMs + 3650 * 86400000, suspendedReason: ''
+    }));
+
+    // Honest +30 day extension -> ALLOWED
+    await assertSucceeds(updateDoc(doc(ownerA, 'tenants', TENANT_A), {
+      planId: 'STARTER', status: 'ACTIVE', activeLicenseKey: 'DF-STR-3030-9999',
+      licenseExpiresAt: '2027-02-15', accessExpiresAtMs: baseMs + 30 * 86400000, suspendedReason: ''
+    }));
+  });
+
+  it('21. Enforces strictly monotonic (+1) GST invoice counter (blocks rollback to 0 or arbitrary skipping)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'tenants', TENANT_A, 'settings', 'counters'), { lastInvoiceSeq: 5 });
+    });
+    const accA = testEnv.authenticatedContext('acc-a').firestore();
+    // Rolling back counter to 0 -> DENIED!
+    await assertFails(updateDoc(doc(accA, 'tenants', TENANT_A, 'settings', 'counters'), { lastInvoiceSeq: 0 }));
+    // Jumping from 5 -> 99 -> DENIED!
+    await assertFails(updateDoc(doc(accA, 'tenants', TENANT_A, 'settings', 'counters'), { lastInvoiceSeq: 99 }));
+    // Exact +1 increment (5 -> 6) -> ALLOWED
+    await assertSucceeds(updateDoc(doc(accA, 'tenants', TENANT_A, 'settings', 'counters'), { lastInvoiceSeq: 6 }));
+  });
+
+  it('22. Locks RECEIVED Purchase Orders against reversion back to ORDERED (prevents double-GRN)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'tenants', TENANT_A, 'purchase_orders', 'po-recv'), {
+        id: 'po-recv', poNumber: 'PO/01', status: 'RECEIVED', totalAmount: 24528
+      });
+    });
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertFails(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'purchase_orders', 'po-recv'), { status: 'ORDERED' }));
+  });
+
+  it('23. Blocks redemption of expired staff invites and blocks non-data-URI POD signature tracking links', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'tenant_invites', 'DF-EXP-0001'), {
+        code: 'DF-EXP-0001', tenantId: TENANT_A, role: 'sales_rep', active: true, expiresAtMs: Date.now() - 60000
+      });
+    });
+    const joinerDb = testEnv.authenticatedContext('late-staff').firestore();
+    await assertFails(updateDoc(doc(joinerDb, 'tenant_invites', 'DF-EXP-0001'), {
+      active: false, usedByUid: 'late-staff', usedByEmail: 'late@a.in', usedAt: '2026-12-15T10:00:00Z'
+    }));
+
+    const delA = testEnv.authenticatedContext('del-a').firestore();
+    // Remote tracking URL in podSignatureDataUrl -> DENIED!
+    await assertFails(updateDoc(doc(delA, 'tenants', TENANT_A, 'deliveries', 'del-assigned'), {
+      status: 'DELIVERED', podReceiverName: 'Raju', cashCollected: 0,
+      podSignatureDataUrl: 'https://evil.example/pixel.png', updatedAt: '2026-12-15T10:00:00Z'
+    }));
+    // Valid base64 PNG data URI -> ALLOWED
+    await assertSucceeds(updateDoc(doc(delA, 'tenants', TENANT_A, 'deliveries', 'del-assigned'), {
+      status: 'DELIVERED', podReceiverName: 'Raju', cashCollected: 0,
+      podSignatureDataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB', updatedAt: '2026-12-15T10:00:00Z'
+    }));
+  });
+
+  it('24. Enforces Sales Rep retailer balance bounds on create and restricts Sales Rep visit updates to own visits', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'tenants', TENANT_A, 'visits', 'vis-other'), {
+        id: 'vis-other', retailerId: 'ret-01', salespersonUid: 'other-rep', status: 'PLANNED'
+      });
+    });
+    const repA = testEnv.authenticatedContext('rep-a').firestore();
+    // Sales rep creating retailer with non-zero opening balance -> DENIED!
+    await assertFails(setDoc(doc(repA, 'tenants', TENANT_A, 'retailers', 'ret-bad-bal'), {
+      id: 'ret-bad-bal', name: 'Bad Mart', creditLimit: 10000, outstandingBalance: -5000
+    }));
+    // Sales rep creating retailer with 0 opening balance -> ALLOWED
+    await assertSucceeds(setDoc(doc(repA, 'tenants', TENANT_A, 'retailers', 'ret-ok-rep'), {
+      id: 'ret-ok-rep', name: 'Good Mart', creditLimit: 10000, outstandingBalance: 0
+    }));
+    // Sales rep updating another rep's visit -> DENIED!
+    await assertFails(updateDoc(doc(repA, 'tenants', TENANT_A, 'visits', 'vis-other'), { status: 'CHECKED_IN' }));
   });
 });

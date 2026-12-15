@@ -152,7 +152,7 @@ export const MastersPanel: React.FC<Props> = ({
                       <a href={`tel:+${waPhone}`} className="rounded-lg bg-slate-100 p-1.5 text-slate-700 hover:bg-slate-200" title="Call Retailer">
                         <Phone className="h-3.5 w-3.5" />
                       </a>
-                      <a href={`https://wa.me/${waPhone}`} target="_blank" rel="noreferrer" className="rounded-lg bg-emerald-50 p-1.5 text-emerald-700 hover:bg-emerald-100" title="WhatsApp Retailer">
+                      <a href={`https://wa.me/${waPhone}`} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-emerald-50 p-1.5 text-emerald-700 hover:bg-emerald-100" title="WhatsApp Retailer">
                         <MessageCircle className="h-3.5 w-3.5" />
                       </a>
                       {hasPermission(user, 'manage_retailers') && (

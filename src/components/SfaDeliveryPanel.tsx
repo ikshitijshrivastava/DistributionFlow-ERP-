@@ -10,6 +10,7 @@ import { formatINR, normalizeIndianPhoneForLinks } from '../lib/indianFormat';
 import {
   calculateSalesIncentive,
   enqueueOfflineOrder,
+  isValidPodSignatureDataUrl,
   markOfflineOrdersSynced,
   reconcileDeliveryRun
 } from '../lib/sfaDeliveryEngine';
@@ -208,6 +209,10 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
       onNotify('A failure reason (minimum 3 characters) is required.');
       return;
     }
+    if (status !== 'FAILED' && !isValidPodSignatureDataUrl(podSignature)) {
+      onNotify('Invalid POD signature image format or size. Clear and capture a fresh signature.');
+      return;
+    }
     const collected = status === 'FAILED' ? 0 : Math.max(0, podCash);
     if (collected > delivery.invoiceAmount) {
       onNotify(`Cash collected (${formatINR(collected)}) cannot exceed invoice amount (${formatINR(delivery.invoiceAmount)}).`);
@@ -338,7 +343,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
                         <a
                           href={`https://wa.me/${waPhone}`}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="rounded-lg bg-emerald-50 p-2 text-emerald-700 hover:bg-emerald-100"
                           title={`WhatsApp ${ret.name}`}
                         >
