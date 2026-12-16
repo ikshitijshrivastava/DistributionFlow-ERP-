@@ -382,7 +382,7 @@ export const StockAuditPanel: React.FC<Props> = ({
         </div>
         <div className="rounded-2xl bg-indigo-50 p-4 shadow-sm">
           <p className="text-indigo-700">Cost Valuation</p>
-          <p className="mt-1 text-xl font-bold text-indigo-900">{formatINR(valuation.totalCostValue)}</p>
+          <p className="mt-1 text-xl font-bold text-indigo-900">{formatINR(valuation.purchaseCostValue)}</p>
         </div>
         <div className="rounded-2xl bg-emerald-50 p-4 shadow-sm">
           <p className="text-emerald-700">Active Racks</p>

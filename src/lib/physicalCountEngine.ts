@@ -117,6 +117,7 @@ export function computeSingleBatchPhysicalAdjustment(input: {
   const auditVariance: StockAuditVariance = {
     batchId: input.batch.id,
     skuId: input.batch.skuId,
+    skuCode: input.product?.skuCode ?? input.batch.skuId,
     skuName: input.product?.name ?? input.batch.skuId,
     batchNumber: input.batch.batchNumber,
     warehouseId: input.batch.warehouseId,

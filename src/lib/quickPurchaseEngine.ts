@@ -74,7 +74,11 @@ export function createInlineProduct(input: InlineProductInput): {
 } {
   const name = input.name.trim();
   const hsnCode = input.hsnCode.trim();
-  const uom = input.uom.trim().toUpperCase() || 'PCS';
+  const rawUom = input.uom.trim().toUpperCase();
+  const VALID_UOMS: ReadonlyArray<ProductSKU['uom']> = ['PCS', 'BOX', 'CASE', 'KG', 'LTR'];
+  const uom: ProductSKU['uom'] = VALID_UOMS.includes(rawUom as ProductSKU['uom'])
+    ? (rawUom as ProductSKU['uom'])
+    : 'PCS';
   const purchasePrice = roundMoney(Number(input.price));
   const gstRate = Number(input.gstRate);
 
@@ -102,7 +106,7 @@ export function createInlineProduct(input: InlineProductInput): {
   const product: ProductSKU = {
     id: `sku-q-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     skuCode,
-    barcode: input.barcode?.trim() || undefined,
+    barcode: input.barcode?.trim() || '',
     name,
     brand: 'General',
     category: 'General',

@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "23.0.0-quick-ops",
+  "version": "23.0.1-quick-ops",
   "type": "module",
   "scripts": {
     "dev": "vite",

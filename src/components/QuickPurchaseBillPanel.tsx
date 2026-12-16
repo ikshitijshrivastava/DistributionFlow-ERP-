@@ -570,14 +570,16 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
                   <option key={r} value={r}>GST {r}%</option>
                 ))}
               </select>
-              <input
-                type="text"
+              <select
                 aria-label="New Item Unit"
                 value={newItemUom}
                 onChange={(e) => setNewItemUom(e.target.value)}
-                placeholder="Unit (BOX/PCS)"
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
-              />
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold"
+              >
+                {(['PCS', 'BOX', 'CASE', 'KG', 'LTR'] as const).map((u) => (
+                  <option key={u} value={u}>{u}</option>
+                ))}
+              </select>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="w-40">
