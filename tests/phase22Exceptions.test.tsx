@@ -412,13 +412,13 @@ describe('Phase 22: Universal Proceed-with-Exception Engine, Register, Owner Pol
     expect(approvedId).toBe('exc-1');
 
     // Owner Exception Policies Card
-    let savedPolicies: ExceptionPolicyMap | null = null;
+    const capturedPolicies: ExceptionPolicyMap[] = [];
     act(() => {
       root.render(
         <ExceptionPoliciesCard
           user={owner}
           policies={DEFAULT_EXCEPTION_POLICIES}
-          onSavePolicies={(next) => { savedPolicies = next; }}
+          onSavePolicies={(next) => { capturedPolicies.push(next); }}
           onNotify={() => {}}
         />
       );
@@ -432,7 +432,8 @@ describe('Phase 22: Universal Proceed-with-Exception Engine, Register, Owner Pol
     await act(async () => {
       saveBtn?.click();
     });
-    expect(savedPolicies?.NEGATIVE_STOCK).toBe('ALLOWED');
+    expect(capturedPolicies).toHaveLength(1);
+    expect(capturedPolicies[0].NEGATIVE_STOCK).toBe('ALLOWED');
 
     // Verify firestore.rules enforces reason on exception flags & /exceptions collection
     const rulesText = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf-8');
