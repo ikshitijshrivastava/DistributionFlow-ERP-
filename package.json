@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "21.3.0-offline-ux",
+  "version": "21.3.1-offline-ux",
   "type": "module",
   "scripts": {
     "dev": "vite",

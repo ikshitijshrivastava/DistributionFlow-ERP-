@@ -2,7 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import {
   AppLanguage, AuditLog, BankReconciliationRecord, BranchWarehouse, CompanySettings,
   CreditNote, DebitNote, DeliveryAssignment, DistributorSnapshot, FieldVisit,
-  GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OperatingExpense,
+  GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OfflineOrderItem, OperatingExpense,
   PaymentMode, PaymentReceipt, PlatformCommercialConfig, PrincipalAuthRequest,
   PrincipalClaim, PrincipalCompany, ProductSKU, PurchaseInvoice, PurchaseOrder,
   Retailer, SaasBillingInvoice, SalesOrder, SalesTarget, StockAdjustmentRequest,

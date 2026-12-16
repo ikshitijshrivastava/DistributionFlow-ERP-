@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
-  AppLanguage, AuditLog, BankReconciliationRecord, BranchWarehouse, CompanySettings, CreditNote, DebitNote, GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OperatingExpense, PaymentMode, PaymentReceipt, PlatformCommercialConfig, PrincipalAuthRequest, PrincipalCompany, ProductSKU, PurchaseInvoice, PurchaseOrder, Retailer, SaasBillingInvoice, SalesOrder, SalesTarget, StockAdjustmentRequest, StockMovement, SupplierPayment, SupportTicketCategory, DeliveryAssignment, SupportTicketPriority, TenantInvite, TenantOrganisation, TradeScheme, UserProfile, VendorLead, VendorMember, VendorSupportTicket
+  AppLanguage, AuditLog, BankReconciliationRecord, BranchWarehouse, CompanySettings, CreditNote, DebitNote, GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OfflineOrderItem, OperatingExpense, PaymentMode, PaymentReceipt, PlatformCommercialConfig, PrincipalAuthRequest, PrincipalCompany, ProductSKU, PurchaseInvoice, PurchaseOrder, Retailer, SaasBillingInvoice, SalesOrder, SalesTarget, StockAdjustmentRequest, StockMovement, SupplierPayment, SupportTicketCategory, DeliveryAssignment, SupportTicketPriority, TenantInvite, TenantOrganisation, TradeScheme, UserProfile, VendorLead, VendorMember, VendorSupportTicket
 } from './types/domain';
 import { DEMO_DISTRIBUTOR_SNAPSHOTS } from './data/demoData';
 import {
@@ -254,9 +254,10 @@ export default function App() {
     }
   }, [user, demoMode, setupWizardProgress.isComplete]);
 
-  // Auto-sync pending offline orders as soon as connection returns (with live stock re-check!)
+  // Auto-sync pending offline orders as soon as connection returns (waits for cloud hydration so live stock & masters are loaded!)
   useEffect(() => {
     if (!user || !effectiveOnline) return;
+    if (liveCloud && (syncStatus === 'CLOUD_SYNCING' || (retailers.length === 0 && products.length === 0))) return;
     const hasPending = offlineQueue.some((q) => getEffectiveSyncStatus(q) === 'PENDING');
     if (!hasPending) return;
 
@@ -308,7 +309,7 @@ export default function App() {
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveOnline, offlineQueue, user]);
+  }, [effectiveOnline, offlineQueue, user, liveCloud, syncStatus, retailers.length, products.length, batches.length]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
