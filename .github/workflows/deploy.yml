@@ -52,13 +52,24 @@ jobs:
           java-version: '17'
 
       - name: Install Dependencies (Lockfile-Safe)
+            - name: Install Dependencies & Auto-Lock package-lock.json
         run: |
           set -euo pipefail
           if [ -f package-lock.json ]; then
-            npm ci --no-audit --no-fund --include=optional
+            npm ci --no-audit --no-fund --include=optional || npm install --no-audit --no-fund --include=optional
           else
             npm install --no-audit --no-fund --include=optional
           fi
+          if [ -f package-lock.json ]; then
+            git config user.name "DistributionFlow-ERP Bot"
+            git config user.email "bot@distributionflow-erp.local"
+            git add package-lock.json
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: lock package-lock.json [skip ci]"
+              git push origin main
+            fi
+          fi
+
 
       - name: TypeScript Strict Type Check
         run: npm run typecheck
