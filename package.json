@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "21.2.2-spark-pdf",
+  "version": "21.3.0-offline-ux",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -48,6 +48,7 @@ interface Props {
   totalBilled: number;
   totalCollected: number;
   onGoToTab: (tab: AppTabId) => void;
+  onOpenSetupWizard?: () => void;
   onLoadSampleData: () => Promise<void>;
   onNotify: (msg: string) => void;
 }
@@ -81,6 +82,7 @@ export const DashboardPanel: React.FC<Props> = ({
   totalBilled,
   totalCollected,
   onGoToTab,
+  onOpenSetupWizard,
   onLoadSampleData,
   onNotify
 }) => {
@@ -293,9 +295,20 @@ export const DashboardPanel: React.FC<Props> = ({
                 {onboarding.completedCount} / {onboarding.totalCount} ({onboarding.percentComplete}%)
               </p>
             </div>
-            <span className="rounded-full bg-indigo-50 px-3 py-1 font-bold text-indigo-700">
-              {onboarding.percentComplete}% {t(lang, 'goLiveReady')}
-            </span>
+            <div className="flex items-center gap-2">
+              {onOpenSetupWizard && (
+                <button
+                  type="button"
+                  onClick={onOpenSetupWizard}
+                  className="rounded-xl bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700"
+                >
+                  Open Setup Wizard
+                </button>
+              )}
+              <span className="rounded-full bg-indigo-50 px-3 py-1 font-bold text-indigo-700">
+                {onboarding.percentComplete}% {t(lang, 'goLiveReady')}
+              </span>
+            </div>
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
             <div className="h-full bg-indigo-600 transition-all" style={{ width: `${onboarding.percentComplete}%` }} />

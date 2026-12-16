@@ -31,7 +31,9 @@ import {
   recordPaymentAtomicInFirestore,
   createSaasBillingInvoiceInFirestore,
   createTenantInviteInFirestore,
+  loadOfflineOrderQueue,
   redeemLicenseKeyInFirestore,
+  saveOfflineOrderQueue,
   revokeLicenseKeyInFirestore,
   revokeTenantInviteInFirestore,
   reviewPrincipalAuthRequestInFirestore,
@@ -71,6 +73,26 @@ import {
   toProductCatalogItem,
   toStockAvailabilityItem
 } from './lib/phase16Engine';
+import {
+  adjustConflictOrderQty,
+  countOfflineOrderQueue,
+  enqueueOfflineOrderIdempotent,
+  getEffectiveSyncStatus,
+  getOfflineOrderIdempotencyId,
+  removeOfflineOrderItem,
+  syncOfflineOrdersWithStockCheck
+} from './lib/offlineOrderSyncEngine';
+import {
+  computeFirstLoginWizardProgress,
+  isSetupWizardDismissed,
+  setSetupWizardDismissed,
+  SetupWizardStepId
+} from './lib/setupWizardEngine';
+import {
+  filterSidebarGroupsForMode,
+  loadSimpleModePreference,
+  saveSimpleModePreference
+} from './lib/simpleModeConfig';
 import {
   computeExtendedExpiry,
   evaluateTenantAccess,
@@ -148,25 +170,30 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [lang, setLang] = useState<AppLanguage>(() => loadSavedLanguage());
-  const [showAdvancedNav, setShowAdvancedNav] = useState<boolean>(() => {
+  const [simpleMode, setSimpleMode] = useState<boolean>(() => loadSimpleModePreference());
+  const [hiddenTestOfflineUnlocked, setHiddenTestOfflineUnlocked] = useState<boolean>(() => {
     try {
-      return typeof window !== 'undefined' && window.localStorage?.getItem('distflow_nav_advanced') === '1';
+      if (typeof window === 'undefined') return false;
+      return new URLSearchParams(window.location.search).get('testOffline') === '1';
     } catch {
       return false;
     }
   });
+  const [testOfflineOverride, setTestOfflineOverride] = useState<boolean>(false);
+  const [offlineQueue, setOfflineQueue] = useState<OfflineOrderItem[]>([]);
+  const [showSetupWizard, setShowSetupWizard] = useState<boolean>(false);
+  const setupWizardAutoCheckedRef = useRef<string | null>(null);
+
+  const effectiveOnline = isOnline && !testOfflineOverride;
+
   const handleChangeLang = (next: AppLanguage) => {
     setLang(next);
     saveLanguage(next);
   };
-  const handleToggleAdvancedNav = () => {
-    setShowAdvancedNav((prev) => {
+  const handleToggleSimpleMode = () => {
+    setSimpleMode((prev) => {
       const next = !prev;
-      try {
-        window.localStorage?.setItem('distflow_nav_advanced', next ? '1' : '0');
-      } catch {
-        // Ignore
-      }
+      saveSimpleModePreference(next);
       return next;
     });
   };
@@ -197,6 +224,91 @@ export default function App() {
       setPayRetailerId(retailers[0].id);
     }
   }, [payRetailerId, retailers]);
+
+  // Load persisted offline order queue whenever the active tenant changes
+  useEffect(() => {
+    if (!user) return;
+    setOfflineQueue(loadOfflineOrderQueue(user.tenantId));
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    saveOfflineOrderQueue(user.tenantId, offlineQueue);
+  }, [user, offlineQueue]);
+
+  // First-Login Setup Wizard progress & auto-open for newly signed-up distributors
+  const setupWizardProgress = computeFirstLoginWizardProgress({
+    companySettings,
+    branches,
+    products,
+    retailers,
+    invoices
+  });
+
+  useEffect(() => {
+    if (!user || demoMode || user.role !== 'distributor_owner') return;
+    if (setupWizardAutoCheckedRef.current === user.tenantId) return;
+    setupWizardAutoCheckedRef.current = user.tenantId;
+    if (!setupWizardProgress.isComplete && !isSetupWizardDismissed(user.tenantId)) {
+      setShowSetupWizard(true);
+    }
+  }, [user, demoMode, setupWizardProgress.isComplete]);
+
+  // Auto-sync pending offline orders as soon as connection returns (with live stock re-check!)
+  useEffect(() => {
+    if (!user || !effectiveOnline) return;
+    const hasPending = offlineQueue.some((q) => getEffectiveSyncStatus(q) === 'PENDING');
+    if (!hasPending) return;
+
+    const defaultWh = branches[0]?.id ?? 'br-blr-01';
+    const res = syncOfflineOrdersWithStockCheck({
+      queue: offlineQueue,
+      batches,
+      products,
+      retailers,
+      existingSalesOrders: salesOrders,
+      defaultWarehouseId: defaultWh,
+      actorName: user.displayName,
+      includeConflicts: false
+    });
+
+    const changed =
+      res.syncedCount > 0 ||
+      res.conflictCount > 0 ||
+      res.skippedDuplicateCount > 0;
+    if (!changed) return;
+
+    setOfflineQueue(res.updatedQueue);
+    if (res.createdSalesOrders.length > 0) {
+      setSalesOrders((prev) => {
+        const existingIds = new Set(prev.map((o) => o.id));
+        const fresh = res.createdSalesOrders.filter((o) => !existingIds.has(o.id));
+        return [...fresh, ...prev];
+      });
+      commitAtomic(
+        res.createdSalesOrders.map((o) => ({
+          collectionName: 'sales_orders',
+          docId: o.id,
+          record: o as unknown as Record<string, unknown>
+        }))
+      );
+    }
+
+    if (res.conflictCount > 0 && res.syncedCount > 0) {
+      setStatusBanner(
+        `Auto-synced ${res.syncedCount} offline order(s). ${res.conflictCount} order(s) need attention due to stock conflicts.`
+      );
+    } else if (res.conflictCount > 0) {
+      setStatusBanner(
+        `${res.conflictCount} offline order(s) need attention due to insufficient live stock at sync time.`
+      );
+    } else if (res.syncedCount > 0) {
+      setStatusBanner(
+        `Auto-synced ${res.syncedCount} offline order(s) to Sales Orders after verifying live stock.`
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveOnline, offlineQueue, user]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -380,22 +492,15 @@ export default function App() {
     sidebarGroups.flatMap((g) => g.items.map(([id]) => id))
   );
 
-  // Progressive Disclosure: Simple Mode highlights Daily Essentials first; 1-tap unlocks all Advanced modules
-  const ESSENTIAL_TABS = new Set<AppTabId>([
-    'dashboard', 'orders', 'billing', 'procurement', 'collections',
-    'ledger', 'inventory', 'sfa', 'delivery', 'masters', 'settings', 'ownerConsole', 'help'
-  ]);
-  const advancedHiddenCount = sidebarGroups
-    .flatMap((g) => g.items)
-    .filter(([id]) => !ESSENTIAL_TABS.has(id)).length;
-  const displayedSidebarGroups: SidebarGroup[] = showAdvancedNav
-    ? sidebarGroups
-    : sidebarGroups
-        .map((group) => ({
-          ...group,
-          items: group.items.filter(([id]) => ESSENTIAL_TABS.has(id) || id === activeTab)
-        }))
-        .filter((group) => group.items.length > 0);
+  // Simple Mode shows ONLY Dashboard, Billing, Stock, Collections & Reports with 1-tap option for Advanced Mode
+  const {
+    displayedGroups: displayedSidebarGroups,
+    advancedHiddenCount,
+    canToggleSimpleMode
+  } = filterSidebarGroupsForMode(sidebarGroups, simpleMode, user.role, isSuperAdmin);
+
+  const offlineQueueCounts = countOfflineOrderQueue(offlineQueue);
+  const totalHeaderPendingCount = pendingSyncs.length + offlineQueueCounts.pendingCount;
 
   // Zero-leak Smart Alerts: every role sees ONLY alerts for their authorized screens
   const operationalAlerts = filterAlertsForUser(rawOperationalAlerts, allowedTabsSet);
@@ -1488,6 +1593,103 @@ export default function App() {
     setStatusBanner(`Invite code ${code} revoked.`);
   };
 
+  const handleSyncOfflineOrders = (includeConflicts: boolean = true) => {
+    if (!effectiveOnline) {
+      setStatusBanner('Currently offline. Orders are saved safely and will auto-sync when connection returns.');
+      return;
+    }
+    const res = syncOfflineOrdersWithStockCheck({
+      queue: offlineQueue,
+      batches,
+      products,
+      retailers,
+      existingSalesOrders: salesOrders,
+      defaultWarehouseId: sellerBranch.id,
+      actorName: user.displayName,
+      includeConflicts
+    });
+    setOfflineQueue(res.updatedQueue);
+    if (res.createdSalesOrders.length > 0) {
+      setSalesOrders((prev) => {
+        const existingIds = new Set(prev.map((o) => o.id));
+        const fresh = res.createdSalesOrders.filter((o) => !existingIds.has(o.id));
+        return [...fresh, ...prev];
+      });
+      commitAtomic(
+        res.createdSalesOrders.map((o) => ({
+          collectionName: 'sales_orders',
+          docId: o.id,
+          record: o as unknown as Record<string, unknown>
+        }))
+      );
+      pushAudit(
+        'OFFLINE_ORDERS_SYNCED',
+        'sales_order',
+        res.createdSalesOrders[0].id,
+        `Synced ${res.syncedCount} offline field order(s) after live stock re-check`
+      );
+    }
+
+    if (res.conflictCount > 0) {
+      setStatusBanner(
+        `Synced ${res.syncedCount} order(s). ${res.conflictCount} order(s) need attention due to live stock conflicts.`
+      );
+    } else if (res.syncedCount > 0) {
+      setStatusBanner(`Synced ${res.syncedCount} offline order(s) cleanly after verifying live stock.`);
+    } else if (res.skippedDuplicateCount > 0) {
+      setStatusBanner(`Verified ${res.skippedDuplicateCount} already-synced order(s) — duplicate submission prevented.`);
+    } else {
+      setStatusBanner('All field orders are already synced.');
+    }
+  };
+
+  const handleCaptureOfflineOrder = (item: OfflineOrderItem) => {
+    const { queue: nextQueue, added } = enqueueOfflineOrderIdempotent(offlineQueue, item);
+    if (!added) {
+      setStatusBanner(`Duplicate offline order blocked (ID: ${getOfflineOrderIdempotencyId(item)}).`);
+      return;
+    }
+    setOfflineQueue(nextQueue);
+    if (!effectiveOnline) {
+      pushAudit(
+        'OFFLINE_ORDER_QUEUED',
+        'sales_order',
+        item.id,
+        `Queued offline order for ${item.retailerName}: ${item.qty} x ${item.skuName} [${getOfflineOrderIdempotencyId(item)}]`
+      );
+      setStatusBanner(
+        `Saved offline order for ${item.retailerName} (ID: ${getOfflineOrderIdempotencyId(item)}). Will auto-sync when online.`
+      );
+    }
+  };
+
+  const handleAdjustConflictQty = (itemId: string, newQty: number, unitPrice: number) => {
+    setOfflineQueue((prev) => adjustConflictOrderQty(prev, itemId, newQty, unitPrice));
+    setStatusBanner(`Adjusted conflicted order quantity to ${newQty} unit(s) — syncing now.`);
+  };
+
+  const handleDismissConflictOrder = (itemId: string) => {
+    setOfflineQueue((prev) => removeOfflineOrderItem(prev, itemId));
+    setStatusBanner('Removed conflicted offline order from the Needs Attention list.');
+  };
+
+  const handleSetupWizardStepAction = (stepId: SetupWizardStepId) => {
+    setShowSetupWizard(false);
+    if (stepId === 'company_gstin') {
+      setActiveTab('settings');
+    } else if (stepId === 'first_warehouse') {
+      setEditingBranch(null);
+      setCrudModal('branch');
+    } else if (stepId === 'first_products') {
+      setBulkImportKind('products');
+    } else if (stepId === 'first_retailer') {
+      setEditingRetailer(null);
+      setCrudModal('retailer');
+    } else if (stepId === 'first_invoice') {
+      setActiveTab('billing');
+    }
+  };
+
   return (
     <div className="flex min-h-screen bg-slate-50">
       <AppSidebar
@@ -1502,8 +1704,9 @@ export default function App() {
         displayedSidebarGroups={displayedSidebarGroups}
         allowedTabsSet={allowedTabsSet}
         advancedHiddenCount={advancedHiddenCount}
-        showAdvancedNav={showAdvancedNav}
-        onToggleAdvancedNav={handleToggleAdvancedNav}
+        simpleMode={simpleMode}
+        canToggleSimpleMode={canToggleSimpleMode}
+        onToggleSimpleMode={handleToggleSimpleMode}
       />
 
       {/* Main Column */}
@@ -1517,9 +1720,22 @@ export default function App() {
           demoVendorMode={demoVendorMode}
           vendorOriginSession={vendorOriginSession}
           isSuperAdmin={isSuperAdmin}
-          isOnline={isOnline}
+          isOnline={effectiveOnline}
           syncStatus={syncStatus}
           dailyReads={dailyReads}
+          pendingCount={totalHeaderPendingCount}
+          offlineConflictCount={offlineQueueCounts.conflictCount}
+          hiddenTestOfflineUnlocked={hiddenTestOfflineUnlocked}
+          testOfflineOverride={testOfflineOverride}
+          onUnlockHiddenOfflineTest={() => {
+            setHiddenTestOfflineUnlocked(true);
+            setStatusBanner('Hidden QA Offline Test control unlocked in top bar.');
+          }}
+          onToggleTestOffline={setTestOfflineOverride}
+          onOpenOfflineOrders={() => setActiveTab('sfa')}
+          simpleMode={simpleMode}
+          canToggleSimpleMode={canToggleSimpleMode}
+          onToggleSimpleMode={handleToggleSimpleMode}
           alertsCount={operationalAlerts.length}
           profileMenuOpen={profileMenuOpen}
           setProfileMenuOpen={setProfileMenuOpen}
@@ -1535,7 +1751,7 @@ export default function App() {
           onOpenHelp={() => setActiveTab('help')}
           onRequestLogout={() => {
             setProfileMenuOpen(false);
-            if (pendingSyncs.length > 0) {
+            if (totalHeaderPendingCount > 0) {
               setShowLogoutGuard(true);
             } else {
               void logout();
@@ -1618,6 +1834,16 @@ export default function App() {
               lang={lang}
               demoMode={demoMode}
               liveCloud={liveCloud}
+              isOnline={effectiveOnline}
+              hiddenTestOfflineUnlocked={hiddenTestOfflineUnlocked}
+              testOfflineOverride={testOfflineOverride}
+              onToggleTestOffline={setTestOfflineOverride}
+              offlineQueue={offlineQueue}
+              onCaptureOfflineOrder={handleCaptureOfflineOrder}
+              onSyncOfflineOrders={handleSyncOfflineOrders}
+              onAdjustConflictQty={handleAdjustConflictQty}
+              onDismissConflictOrder={handleDismissConflictOrder}
+              onOpenSetupWizard={user.role === 'distributor_owner' ? () => setShowSetupWizard(true) : undefined}
               isSuperAdmin={isSuperAdmin}
               vendorRole={vendorRole}
               activeCompanyTitle={activeCompanyTitle}
@@ -1797,7 +2023,7 @@ export default function App() {
         onJumpToTab={(tab) => setActiveTab(tab)}
         showLogoutGuard={showLogoutGuard}
         setShowLogoutGuard={setShowLogoutGuard}
-        pendingSyncsCount={pendingSyncs.length}
+        pendingSyncsCount={totalHeaderPendingCount}
         onSyncNowAndClose={() => {
           void retryPendingSyncs().then((count) => {
             if (count > 0) setStatusBanner(`Synced ${count} pending record(s) cleanly.`);
@@ -1811,6 +2037,14 @@ export default function App() {
         showScanner={showScanner}
         setShowScanner={setShowScanner}
         onBarcodeDetected={(code) => setSearchQuery(code)}
+        showSetupWizard={showSetupWizard}
+        setupWizardCompanyName={activeCompanyTitle}
+        setupWizardProgress={setupWizardProgress}
+        onSetupWizardStepAction={handleSetupWizardStepAction}
+        onCloseSetupWizard={() => {
+          setShowSetupWizard(false);
+          setSetupWizardDismissed(user.tenantId, true);
+        }}
       />
     </div>
   );

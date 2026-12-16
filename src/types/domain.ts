@@ -190,6 +190,7 @@ export type SalesOrderStatus = 'DRAFT' | 'APPROVED' | 'INVOICED' | 'CANCELLED';
 
 export interface SalesOrder {
   id: string;
+  idempotencyId?: string;
   orderNumber: string;
   retailerId: string;
   retailerName?: string;
@@ -312,16 +313,26 @@ export interface SalesTarget {
   baseIncentivePercent: number;
 }
 
+export type OfflineOrderSyncStatus = 'PENDING' | 'SYNCED' | 'CONFLICT';
+
 export interface OfflineOrderItem {
   id: string;
+  idempotencyId?: string;
   retailerId: string;
   retailerName: string;
   skuId: string;
   skuName: string;
+  warehouseId?: string;
   qty: number;
   estimatedTotal: number;
   createdAt: string;
   synced: boolean;
+  syncStatus?: OfflineOrderSyncStatus;
+  conflictReason?: string;
+  availableQtyAtSync?: number;
+  syncedSalesOrderId?: string;
+  syncedAt?: string;
+  lastAttemptAt?: string;
 }
 
 export type DeliveryStatus = 'DISPATCHED' | 'DELIVERED' | 'PARTIAL' | 'FAILED';

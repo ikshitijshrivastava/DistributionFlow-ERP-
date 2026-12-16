@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
-  Activity, Bell, Cloud, HardDrive, HelpCircle, LogOut, Menu, Search, UserCircle2, WifiOff
+  Activity, AlertTriangle, Bell, Cloud, HardDrive, HelpCircle, LogOut, Menu,
+  Search, Sliders, UserCircle2, Wifi, WifiOff
 } from 'lucide-react';
 import { AppLanguage, UserProfile, UserRole } from '../types/domain';
 import { ROLE_LABELS } from '../lib/rbac';
@@ -19,6 +20,16 @@ interface TopHeaderProps {
   isOnline: boolean;
   syncStatus: 'DEMO_LOCAL' | 'CLOUD_SYNCING' | 'CLOUD_LIVE' | 'OFFLINE_QUEUED' | 'SYNC_ERROR';
   dailyReads: DailyReadsSnapshot;
+  pendingCount?: number;
+  offlineConflictCount?: number;
+  hiddenTestOfflineUnlocked?: boolean;
+  testOfflineOverride?: boolean;
+  onUnlockHiddenOfflineTest?: () => void;
+  onToggleTestOffline?: (val: boolean) => void;
+  onOpenOfflineOrders?: () => void;
+  simpleMode?: boolean;
+  canToggleSimpleMode?: boolean;
+  onToggleSimpleMode?: () => void;
   alertsCount: number;
   profileMenuOpen: boolean;
   setProfileMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -44,6 +55,16 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
   isOnline,
   syncStatus,
   dailyReads,
+  pendingCount = 0,
+  offlineConflictCount = 0,
+  hiddenTestOfflineUnlocked = false,
+  testOfflineOverride = false,
+  onUnlockHiddenOfflineTest,
+  onToggleTestOffline,
+  onOpenOfflineOrders,
+  simpleMode = true,
+  canToggleSimpleMode = false,
+  onToggleSimpleMode,
   alertsCount,
   profileMenuOpen,
   setProfileMenuOpen,
@@ -56,6 +77,17 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
   onOpenHelp,
   onRequestLogout
 }) => {
+  const secretTapsRef = useRef<number[]>([]);
+
+  const handleStatusBadgeTap = () => {
+    const now = Date.now();
+    secretTapsRef.current = [...secretTapsRef.current.filter((ts) => now - ts < 3000), now];
+    if (secretTapsRef.current.length >= 5) {
+      secretTapsRef.current = [];
+      onUnlockHiddenOfflineTest?.();
+    }
+  };
+
   const showReadsBadge = user.role === 'distributor_owner' || isSuperAdmin;
   const readsTone =
     dailyReads.status === 'HIGH'
@@ -100,12 +132,66 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
 
       {/* Right Status Pills + Alerts + Profile Popover */}
       <div className="flex items-center gap-1.5">
+        {/* Live Online / Offline Status Badge + Pending Items Count (5 rapid taps unlocks hidden offline test control) */}
+        <button
+          type="button"
+          data-testid="network-status-badge"
+          onClick={handleStatusBadgeTap}
+          title={isOnline ? 'Connected — orders auto-sync when online' : 'Offline — orders saved safely on this device'}
+          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold transition ${
+            isOnline
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+              : 'border-amber-300 bg-amber-100 text-amber-900'
+          }`}
+        >
+          {isOnline ? <Wifi className="h-3 w-3 shrink-0" /> : <WifiOff className="h-3 w-3 shrink-0" />}
+          <span>{isOnline ? 'Online' : 'Offline'}</span>
+          {pendingCount > 0 && (
+            <span
+              data-testid="pending-items-badge"
+              className="ml-0.5 rounded-full bg-amber-600 px-1.5 py-0.5 text-[9px] font-bold text-white"
+            >
+              {pendingCount} pending
+            </span>
+          )}
+        </button>
+
+        {/* Conflict Indicator Pill ("Needs Attention") */}
+        {offlineConflictCount > 0 && (
+          <button
+            type="button"
+            data-testid="header-needs-attention-badge"
+            onClick={() => onOpenOfflineOrders?.()}
+            className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[10px] font-bold text-rose-700 hover:bg-rose-100"
+            title="Offline orders need attention due to stock conflict"
+          >
+            <AlertTriangle className="h-3 w-3 shrink-0" />
+            <span>{offlineConflictCount} needs attention</span>
+          </button>
+        )}
+
+        {/* Hidden QA Test Control (only visible when ?testOffline=1 or unlocked via 5 rapid taps on status badge) */}
+        {hiddenTestOfflineUnlocked && (
+          <button
+            type="button"
+            data-testid="hidden-test-offline-toggle"
+            onClick={() => onToggleTestOffline?.(!testOfflineOverride)}
+            className={`rounded-lg border px-2 py-1 text-[10px] font-bold ${
+              testOfflineOverride
+                ? 'border-rose-300 bg-rose-600 text-white'
+                : 'border-slate-300 bg-slate-100 text-slate-700'
+            }`}
+          >
+            {testOfflineOverride ? 'QA: Forced Offline' : 'QA: Force Offline'}
+          </button>
+        )}
+
         {/* Owner-Only Spark Free-Tier Daily Reads Indicator */}
         {showReadsBadge && (
           <span
             data-testid="spark-daily-reads-badge"
             title={`Estimated Firestore reads today (${dailyReads.date}): ${dailyReads.reads.toLocaleString('en-IN')} of ${dailyReads.limit.toLocaleString('en-IN')} Spark free daily quota (${dailyReads.percentUsed}%)`}
-            className={`hidden items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold sm:inline-flex ${readsTone}`}
+            className={`hidden items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold lg:inline-flex ${readsTone}`}
           >
             <Activity className="h-3 w-3 shrink-0" />
             <span>Reads: {dailyReads.reads.toLocaleString('en-IN')} / 50k</span>
@@ -120,12 +206,6 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
           >
             ← Vendor Console
           </button>
-        )}
-
-        {!isOnline && (
-          <span className="hidden items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-800 sm:inline-flex">
-            <WifiOff className="h-3 w-3" /> Offline
-          </span>
         )}
 
         <button
@@ -187,6 +267,24 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
                   </div>
                 )}
               </div>
+
+              {canToggleSimpleMode && (
+                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                  <div className="flex items-center gap-1.5">
+                    <Sliders className="h-3.5 w-3.5 text-indigo-600" />
+                    <span className="font-semibold text-slate-700">
+                      {simpleMode ? 'Simple Mode' : 'Advanced Mode'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onToggleSimpleMode?.()}
+                    className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-indigo-700"
+                  >
+                    {simpleMode ? 'Advanced' : 'Simple'}
+                  </button>
+                </div>
+              )}
 
               {demoMode && !demoVendorMode && (
                 <div className="space-y-2 border-b border-slate-100 pb-2.5">

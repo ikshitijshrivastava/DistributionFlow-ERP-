@@ -55,6 +55,16 @@ interface WorkspaceViewsProps {
   lang: AppLanguage;
   demoMode: boolean;
   liveCloud: boolean;
+  isOnline: boolean;
+  hiddenTestOfflineUnlocked: boolean;
+  testOfflineOverride: boolean;
+  onToggleTestOffline: (val: boolean) => void;
+  offlineQueue: OfflineOrderItem[];
+  onCaptureOfflineOrder: (item: OfflineOrderItem) => void;
+  onSyncOfflineOrders: (includeConflicts?: boolean) => void;
+  onAdjustConflictQty: (itemId: string, newQty: number, unitPrice: number) => void;
+  onDismissConflictOrder: (itemId: string) => void;
+  onOpenSetupWizard?: () => void;
   isSuperAdmin: boolean;
   vendorRole: VendorRole | null;
   activeCompanyTitle: string;
@@ -221,6 +231,16 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   lang,
   demoMode,
   liveCloud,
+  isOnline,
+  hiddenTestOfflineUnlocked,
+  testOfflineOverride,
+  onToggleTestOffline,
+  offlineQueue,
+  onCaptureOfflineOrder,
+  onSyncOfflineOrders,
+  onAdjustConflictQty,
+  onDismissConflictOrder,
+  onOpenSetupWizard,
   isSuperAdmin,
   vendorRole,
   activeCompanyTitle,
@@ -401,6 +421,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           totalBilled={totalBilled}
           totalCollected={totalCollected}
           onGoToTab={setActiveTab}
+          onOpenSetupWizard={onOpenSetupWizard}
           onLoadSampleData={onLoadSampleData}
           onNotify={onNotify}
         />
@@ -593,6 +614,17 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           user={user}
           retailers={retailers}
           products={products}
+          batches={batches}
+          sellerBranchId={sellerBranch.id}
+          isOnline={isOnline}
+          hiddenTestOfflineUnlocked={hiddenTestOfflineUnlocked}
+          testOfflineOverride={testOfflineOverride}
+          onToggleTestOffline={onToggleTestOffline}
+          offlineQueue={offlineQueue}
+          onCaptureOfflineOrder={onCaptureOfflineOrder}
+          onSyncOfflineOrders={onSyncOfflineOrders}
+          onAdjustConflictQty={onAdjustConflictQty}
+          onDismissConflictOrder={onDismissConflictOrder}
           visits={visits}
           setVisits={setVisits}
           targets={targets}

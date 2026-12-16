@@ -1,13 +1,12 @@
 import React from 'react';
 import {
-  Building, ClipboardCheck, FileText, LayoutDashboard, MapPin, Package,
-  PanelLeftClose, PanelLeftOpen, Truck, X
+  BarChart3, Building, ClipboardCheck, FileText, IndianRupee, LayoutDashboard,
+  MapPin, Package, PanelLeftClose, PanelLeftOpen, Sliders, Truck, X
 } from 'lucide-react';
 import { AppLanguage, UserProfile } from '../types/domain';
 import { AppTabId } from '../lib/helpIndex';
 import { ROLE_LABELS } from '../lib/rbac';
 import { getIndianFinancialYear } from '../lib/indianFormat';
-import { t } from '../lib/i18n';
 
 export interface SidebarGroup {
   title: string;
@@ -26,13 +25,14 @@ interface SidebarProps {
   displayedSidebarGroups: SidebarGroup[];
   allowedTabsSet: Set<AppTabId>;
   advancedHiddenCount: number;
-  showAdvancedNav: boolean;
-  onToggleAdvancedNav: () => void;
+  simpleMode: boolean;
+  canToggleSimpleMode: boolean;
+  onToggleSimpleMode: () => void;
 }
 
 export const AppSidebar: React.FC<SidebarProps> = ({
   user,
-  lang,
+  lang: _lang,
   activeTab,
   setActiveTab,
   sidebarCollapsed,
@@ -42,9 +42,32 @@ export const AppSidebar: React.FC<SidebarProps> = ({
   displayedSidebarGroups,
   allowedTabsSet,
   advancedHiddenCount,
-  showAdvancedNav,
-  onToggleAdvancedNav
+  simpleMode,
+  canToggleSimpleMode,
+  onToggleSimpleMode
 }) => {
+  const bottomNavCandidates: Array<[AppTabId, string, React.ComponentType<{ className?: string }>]> = simpleMode
+    ? [
+        ['dashboard', 'Home', LayoutDashboard],
+        ['billing', 'Billing', FileText],
+        ['inventory', 'Stock', Package],
+        ['collections', 'Collect', IndianRupee],
+        ['analytics', 'Reports', BarChart3],
+        ['orders', 'Orders', ClipboardCheck],
+        ['sfa', 'SFA', MapPin],
+        ['delivery', 'POD', Truck],
+        ['principal', 'Principal', Building]
+      ]
+    : [
+        ['dashboard', 'Home', LayoutDashboard],
+        ['orders', 'Orders', ClipboardCheck],
+        ['billing', 'GST Bill', FileText],
+        ['sfa', 'SFA', MapPin],
+        ['delivery', 'POD', Truck],
+        ['principal', 'Principal', Building],
+        ['inventory', 'Stock', Package]
+      ];
+
   return (
     <>
       {/* Collapsible Grouped Left Sidebar (Tablet & Desktop md:+) */}
@@ -57,7 +80,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v21.2</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v21.3</p>
             </div>
           )}
           <button
@@ -68,6 +91,42 @@ export const AppSidebar: React.FC<SidebarProps> = ({
             {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
           </button>
         </div>
+
+        {/* Simple Mode / Advanced Mode Switch */}
+        {canToggleSimpleMode && (
+          <div className="border-b border-slate-100 p-2.5">
+            <button
+              type="button"
+              data-testid="sidebar-simple-mode-toggle"
+              onClick={onToggleSimpleMode}
+              title={simpleMode ? 'Turn on Advanced Mode to see all ERP modules' : 'Switch back to Simple Mode (5 core screens)'}
+              className={`flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-[11px] font-bold transition ${
+                simpleMode
+                  ? 'border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
+                  : 'border-slate-200 bg-slate-900 text-white hover:bg-slate-800'
+              } ${sidebarCollapsed ? 'justify-center' : ''}`}
+            >
+              <span className="flex items-center gap-1.5 truncate">
+                <Sliders className="h-3.5 w-3.5 shrink-0" />
+                {!sidebarCollapsed && (
+                  <span>{simpleMode ? 'Simple Mode' : 'Advanced Mode'}</span>
+                )}
+              </span>
+              {!sidebarCollapsed && (
+                <span className={`rounded-md px-1.5 py-0.5 text-[10px] ${simpleMode ? 'bg-white text-indigo-700' : 'bg-slate-700 text-slate-200'}`}>
+                  {simpleMode ? `+${advancedHiddenCount}` : 'All'}
+                </span>
+              )}
+            </button>
+            {!sidebarCollapsed && (
+              <p className="mt-1 px-1 text-[10px] text-slate-500">
+                {simpleMode
+                  ? 'Tap above to turn on Advanced Mode.'
+                  : 'All ERP modules visible. Tap to return to Simple Mode.'}
+              </p>
+            )}
+          </div>
+        )}
 
         <nav className="flex-1 space-y-4 overflow-y-auto p-2.5">
           {displayedSidebarGroups.map((group) => (
@@ -97,19 +156,6 @@ export const AppSidebar: React.FC<SidebarProps> = ({
               })}
             </div>
           ))}
-          {advancedHiddenCount > 0 && (
-            <button
-              type="button"
-              onClick={onToggleAdvancedNav}
-              className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-left text-[11px] font-semibold text-indigo-300 hover:bg-slate-800"
-            >
-              {sidebarCollapsed
-                ? (showAdvancedNav ? '−' : '+')
-                : showAdvancedNav
-                  ? `▾ ${t(lang, 'hideAdvanced')}`
-                  : `▸ ${t(lang, 'showAdvanced')} (+${advancedHiddenCount})`}
-            </button>
-          )}
         </nav>
       </aside>
 
@@ -132,6 +178,25 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                 <X className="h-5 w-5" />
               </button>
             </div>
+            {canToggleSimpleMode && (
+              <button
+                type="button"
+                onClick={onToggleSimpleMode}
+                className={`mb-3 flex w-full items-center justify-between rounded-xl border px-3 py-2 text-xs font-bold ${
+                  simpleMode
+                    ? 'border-indigo-200 bg-indigo-50 text-indigo-800'
+                    : 'border-slate-800 bg-slate-900 text-white'
+                }`}
+              >
+                <span className="flex items-center gap-1.5">
+                  <Sliders className="h-3.5 w-3.5" />
+                  {simpleMode ? 'Simple Mode (5 Screens)' : 'Advanced Mode (All)'}
+                </span>
+                <span className="text-[10px] underline">
+                  {simpleMode ? `Turn on Advanced (+${advancedHiddenCount})` : 'Simple Mode'}
+                </span>
+              </button>
+            )}
             <div className="flex-1 space-y-4 overflow-y-auto">
               {displayedSidebarGroups.map((group) => (
                 <div key={group.title} className="space-y-1">
@@ -152,17 +217,6 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                   ))}
                 </div>
               ))}
-              {advancedHiddenCount > 0 && (
-                <button
-                  type="button"
-                  onClick={onToggleAdvancedNav}
-                  className="w-full rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-left text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-                >
-                  {showAdvancedNav
-                    ? `▾ ${t(lang, 'hideAdvanced')}`
-                    : `▸ ${t(lang, 'showAdvanced')} (+${advancedHiddenCount})`}
-                </button>
-              )}
             </div>
           </div>
         </div>
@@ -170,15 +224,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
 
       {/* Mobile Bottom Navigation */}
       <nav className="fixed bottom-0 left-0 right-0 z-30 flex justify-around border-t border-slate-200 bg-white py-2 md:hidden print:hidden">
-        {([
-          ['dashboard', 'Home', LayoutDashboard],
-          ['orders', 'Orders', ClipboardCheck],
-          ['billing', 'GST Bill', FileText],
-          ['sfa', 'SFA', MapPin],
-          ['delivery', 'POD', Truck],
-          ['principal', 'Principal', Building],
-          ['inventory', 'Stock', Package]
-        ] as const).filter(([id]) => allowedTabsSet.has(id)).slice(0, 5).map(([id, label, Icon]) => (
+        {bottomNavCandidates.filter(([id]) => allowedTabsSet.has(id)).slice(0, 5).map(([id, label, Icon]) => (
           <button
             key={id}
             onClick={() => setActiveTab(id)}

@@ -6,6 +6,7 @@ import {
 import { AppTabId } from '../lib/helpIndex';
 import { OperationalAlert } from '../lib/phase12Engine';
 import { t } from '../lib/i18n';
+import { SetupWizardProgress, SetupWizardStepId } from '../lib/setupWizardEngine';
 import type { CrudModalType } from './MasterCrudModals';
 import type { BulkImportKind } from './BulkImportModal';
 
@@ -14,6 +15,7 @@ const MasterCrudModals = lazy(() => import('./MasterCrudModals').then((m) => ({ 
 const BulkImportModal = lazy(() => import('./BulkImportModal').then((m) => ({ default: m.BulkImportModal })));
 const SmartAlertsModal = lazy(() => import('./SmartAlertsModal').then((m) => ({ default: m.SmartAlertsModal })));
 const BarcodeScannerModal = lazy(() => import('./BarcodeScannerModal').then((m) => ({ default: m.BarcodeScannerModal })));
+const FirstLoginSetupWizard = lazy(() => import('./FirstLoginSetupWizard').then((m) => ({ default: m.FirstLoginSetupWizard })));
 
 interface ModalsHostProps {
   lang: AppLanguage;
@@ -55,6 +57,11 @@ interface ModalsHostProps {
   showScanner: boolean;
   setShowScanner: (v: boolean) => void;
   onBarcodeDetected: (code: string) => void;
+  showSetupWizard: boolean;
+  setupWizardCompanyName: string;
+  setupWizardProgress: SetupWizardProgress;
+  onSetupWizardStepAction: (stepId: SetupWizardStepId) => void;
+  onCloseSetupWizard: () => void;
 }
 
 export const AppModalsHost: React.FC<ModalsHostProps> = ({
@@ -96,7 +103,12 @@ export const AppModalsHost: React.FC<ModalsHostProps> = ({
   onConfirmLogoutAnyway,
   showScanner,
   setShowScanner,
-  onBarcodeDetected
+  onBarcodeDetected,
+  showSetupWizard,
+  setupWizardCompanyName,
+  setupWizardProgress,
+  onSetupWizardStepAction,
+  onCloseSetupWizard
 }) => {
   return (
     <Suspense fallback={null}>
@@ -189,6 +201,16 @@ export const AppModalsHost: React.FC<ModalsHostProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {showSetupWizard && (
+        <FirstLoginSetupWizard
+          isOpen={showSetupWizard}
+          companyName={setupWizardCompanyName}
+          progress={setupWizardProgress}
+          onActionStep={onSetupWizardStepAction}
+          onClose={onCloseSetupWizard}
+        />
       )}
 
       {showScanner && (
