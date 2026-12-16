@@ -4,6 +4,7 @@ import {
   MessageCircle, Plus, Printer, ScanBarcode, Search, Trash2, UserCheck, Zap
 } from 'lucide-react';
 import {
+  AppLanguage,
   BranchWarehouse,
   CompanySettings,
   EstimateChallan,
@@ -33,8 +34,16 @@ import {
   evaluateExceptionAccess,
   EXCEPTION_META
 } from '../lib/exceptionEngine';
-import { buildWhatsAppInvoiceUrl } from '../lib/enterpriseOpsEngine';
-import { downloadGstInvoicePdf } from '../lib/invoicePdfGenerator';
+import { downloadGstInvoicePdf, shareGstInvoicePdfOnWhatsApp } from '../lib/invoicePdfGenerator';
+import { t } from '../lib/i18n';
+import {
+  convertBasePriceToSelectedUomPrice,
+  convertToBaseUnits,
+  convertUnitPriceToBaseUnitPrice,
+  formatUnitConversionBadge,
+  getAvailableUnitsForSku,
+  hasUnitConversion
+} from '../lib/unitConversionEngine';
 import { formatINR } from '../lib/indianFormat';
 import { NumericInput } from './NumericInput';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
@@ -44,12 +53,14 @@ interface QuickCartLine {
   rowId: string;
   sku: ProductSKU;
   qty: number;
+  selectedUom: ProductSKU['uom'];
   customRate: number;
   discountPercent: number;
 }
 
 interface Props {
   user: UserProfile;
+  lang?: AppLanguage;
   companySettings: CompanySettings;
   sellerBranch: BranchWarehouse;
   retailers: Retailer[];
@@ -76,6 +87,7 @@ interface Props {
 
 export const QuickSalePanel: React.FC<Props> = ({
   user,
+  lang = 'en',
   companySettings,
   sellerBranch,
   retailers,
@@ -147,6 +159,7 @@ export const QuickSalePanel: React.FC<Props> = ({
           rowId: `qsc-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
           sku,
           qty: 1,
+          selectedUom: sku.uom,
           customRate: sku.sellingPrice,
           discountPercent: 0
         }
@@ -159,6 +172,7 @@ export const QuickSalePanel: React.FC<Props> = ({
     items: cart.map((c) => ({
       sku: c.sku,
       qty: c.qty,
+      selectedUom: c.selectedUom,
       customRate: c.customRate,
       discountPercent: c.discountPercent
     })),
@@ -368,6 +382,21 @@ export const QuickSalePanel: React.FC<Props> = ({
     }
   };
 
+  const handleSharePdfOnWhatsApp = async (inv: GSTInvoice) => {
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      const targetRet = retailers.find((r) => r.id === inv.retailerId) ?? {
+        ...activeRetailer,
+        phone: walkInPhone || activeRetailer.phone
+      };
+      const { filename } = await shareGstInvoicePdfOnWhatsApp(inv, companySettings, targetRet);
+      onNotify(`Downloaded ${filename} and opened WhatsApp with invoice summary & UPI pay link.`);
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
   const openEstimates = estimates.filter((e) => e.status === 'OPEN');
 
   return (
@@ -399,18 +428,15 @@ export const QuickSalePanel: React.FC<Props> = ({
             >
               <Download className="h-3.5 w-3.5" /> {downloadingPdf ? 'Building...' : 'Download PDF'}
             </button>
-            <a
-              href={buildWhatsAppInvoiceUrl(
-                retailers.find((r) => r.id === lastCreatedInvoice.retailerId)?.phone ?? walkInPhone,
-                lastCreatedInvoice,
-                companySettings
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 font-bold text-white hover:bg-emerald-700"
+            <button
+              type="button"
+              data-testid="qs-share-pdf-whatsapp-btn"
+              disabled={downloadingPdf}
+              onClick={() => void handleSharePdfOnWhatsApp(lastCreatedInvoice)}
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
             >
-              <MessageCircle className="h-3.5 w-3.5" /> Share WhatsApp
-            </a>
+              <MessageCircle className="h-4 w-4" /> {t(lang, 'qsSharePdfWhatsapp')}
+            </button>
             {onPreviewInvoice && (
               <button
                 type="button"
@@ -430,9 +456,9 @@ export const QuickSalePanel: React.FC<Props> = ({
           <div className="flex items-center gap-2">
             <Zap className="h-5 w-5 text-amber-500" />
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Quick Sale (1-Screen Counter Billing)</h2>
+              <h2 className="text-base font-bold text-slate-900">{t(lang, 'qsTitle')}</h2>
               <p className="text-[11px] text-slate-500">
-                Walk-in / cash party or retailer, search items, edit rates &amp; round-off, pick Cash/UPI/Credit, print or share PDF.
+                {t(lang, 'qsSubtitle')}
               </p>
             </div>
           </div>
@@ -440,9 +466,9 @@ export const QuickSalePanel: React.FC<Props> = ({
           {/* Document Type Switcher: Tax Invoice | Bill of Supply | Estimate / Challan */}
           <div className="flex flex-wrap rounded-xl bg-slate-100 p-1 gap-1">
             {([
-              ['TAX_INVOICE', 'Tax Invoice'],
-              ['BILL_OF_SUPPLY', 'Bill of Supply (0% GST)'],
-              ['ESTIMATE_CHALLAN', 'Estimate / Challan']
+              ['TAX_INVOICE', t(lang, 'qsTaxInvoice')],
+              ['BILL_OF_SUPPLY', t(lang, 'qsBillOfSupply')],
+              ['ESTIMATE_CHALLAN', t(lang, 'qsEstimateChallan')]
             ] as const).map(([val, label]) => (
               <button
                 key={val}
@@ -459,7 +485,7 @@ export const QuickSalePanel: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Customer Mode: Walk-in / Cash Party OR Existing Retailer + Date */}
+        {/* Customer Mode: Walk-in / Cash Party OR {t(lang, 'qsExistingRetailer')} + Date */}
         <div className="grid gap-3 md:grid-cols-12">
           <div className="md:col-span-5 space-y-2">
             <div className="flex items-center gap-2">
@@ -471,7 +497,7 @@ export const QuickSalePanel: React.FC<Props> = ({
                   useWalkIn ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
                 }`}
               >
-                <UserCheck className="h-3.5 w-3.5" /> Walk-in / Cash Party
+                <UserCheck className="h-4 w-4" /> {t(lang, 'qsWalkInParty')}
               </button>
               <button
                 type="button"
@@ -558,7 +584,7 @@ export const QuickSalePanel: React.FC<Props> = ({
                           : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                       }`}
                     >
-                      {pm === 'CASH' ? 'Cash' : pm === 'UPI' ? 'UPI' : 'Credit'}
+                      {pm === 'CASH' ? t(lang, 'qsCash') : pm === 'UPI' ? t(lang, 'qsUpi') : t(lang, 'qsCredit')}
                     </button>
                   ))}
                 </div>
@@ -653,9 +679,46 @@ export const QuickSalePanel: React.FC<Props> = ({
                       </button>
                     </div>
                   </div>
+                  {hasUnitConversion(row.sku) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-indigo-50/70 px-3 py-1.5 text-[11px]">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-indigo-900">Sell Unit ({formatUnitConversionBadge(row.sku)}):</span>
+                        {getAvailableUnitsForSku(row.sku).map((u) => (
+                          <button
+                            key={u}
+                            type="button"
+                            data-testid={`qs-unit-${row.sku.id}-${u}`}
+                            onClick={() => {
+                              const nextRate =
+                                u === row.selectedUom
+                                  ? row.customRate
+                                  : u === row.sku.purchaseUom
+                                    ? convertBasePriceToSelectedUomPrice(row.customRate, u, row.sku)
+                                    : convertUnitPriceToBaseUnitPrice(row.customRate, row.selectedUom, row.sku);
+                              setCart((prev) =>
+                                prev.map((x) =>
+                                  x.rowId === row.rowId ? { ...x, selectedUom: u, customRate: nextRate } : x
+                                )
+                              );
+                            }}
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                              row.selectedUom === u
+                                ? 'bg-indigo-600 text-white'
+                                : 'bg-white text-slate-700 hover:bg-indigo-100'
+                            }`}
+                          >
+                            {u}
+                          </button>
+                        ))}
+                      </div>
+                      <span className="font-semibold text-slate-700">
+                        Deducts {convertToBaseUnits(row.qty, row.selectedUom, row.sku)} {row.sku.uom}
+                      </span>
+                    </div>
+                  )}
                   <div className="grid gap-2 sm:grid-cols-3">
                     <div>
-                      <label className="mb-0.5 block text-[10px] font-medium text-slate-500">Qty</label>
+                      <label className="mb-0.5 block text-[10px] font-medium text-slate-500">Qty ({row.selectedUom})</label>
                       <NumericInput
                         min={1}
                         value={row.qty}
@@ -748,16 +811,16 @@ export const QuickSalePanel: React.FC<Props> = ({
                   data-testid="qs-complete-sale-btn"
                   disabled={isSaving}
                   onClick={() => void handlePrimarySubmit()}
-                  className="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-5 py-3 text-xs font-bold text-white hover:bg-emerald-400 disabled:opacity-50"
+                  className="flex min-h-[48px] items-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 text-sm font-bold text-white hover:bg-emerald-400 disabled:opacity-50"
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   {isSaving
                     ? 'Saving...'
                     : documentType === 'ESTIMATE_CHALLAN'
-                      ? `Save ${estimateSubLabel === 'ESTIMATE' ? 'Estimate' : 'Challan'}`
+                      ? t(lang, 'qsSaveEstimate')
                       : documentType === 'BILL_OF_SUPPLY'
-                        ? `Issue Bill of Supply (${paymentMode})`
-                        : `Complete Quick Sale (${paymentMode})`}
+                        ? `${t(lang, 'qsBillOfSupply')} (${paymentMode})`
+                        : `${t(lang, 'qsCompleteSale')} (${paymentMode})`}
                 </button>
               </div>
             </div>
@@ -794,7 +857,7 @@ export const QuickSalePanel: React.FC<Props> = ({
                   onClick={() => void handleConvertEstimate(est)}
                   className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-bold text-white hover:bg-indigo-700"
                 >
-                  <ArrowRightLeft className="h-3.5 w-3.5" /> Convert to Invoice
+                  <ArrowRightLeft className="h-4 w-4" /> {t(lang, 'qsConvertToInvoice')}
                 </button>
               </div>
             ))}

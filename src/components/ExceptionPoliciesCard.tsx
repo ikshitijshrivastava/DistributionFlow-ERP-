@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Save, ShieldAlert } from 'lucide-react';
 import {
+  AppLanguage,
   ExceptionPolicyMap,
   ExceptionPolicyMode,
   ExceptionType,
   UserProfile
 } from '../types/domain';
 import { ALL_EXCEPTION_TYPES, EXCEPTION_META } from '../lib/exceptionEngine';
+import { t } from '../lib/i18n';
 
 interface Props {
   user: UserProfile;
+  lang?: AppLanguage;
   policies: ExceptionPolicyMap;
   onSavePolicies: (next: ExceptionPolicyMap) => Promise<void> | void;
   onNotify: (msg: string) => void;
@@ -23,6 +26,7 @@ const MODES: Array<{ value: ExceptionPolicyMode; label: string; activeCls: strin
 
 export const ExceptionPoliciesCard: React.FC<Props> = ({
   user,
+  lang = 'en',
   policies,
   onSavePolicies,
   onNotify
@@ -60,7 +64,7 @@ export const ExceptionPoliciesCard: React.FC<Props> = ({
         <div className="flex items-center gap-2">
           <ShieldAlert className="h-5 w-5 text-amber-600" />
           <div>
-            <h2 className="text-sm font-bold text-slate-900">Proceed-with-Exception Rules (Owner Control)</h2>
+            <h2 className="text-sm font-bold text-slate-900">{t(lang, 'excRulesTitle')}</h2>
             <p className="text-[11px] text-slate-500">
               Switch each exception type between Allowed, Needs Approval (1-tap Owner approval), or Blocked. As Owner, you can always self-approve with a mandatory reason.
             </p>
@@ -100,7 +104,7 @@ export const ExceptionPoliciesCard: React.FC<Props> = ({
                         : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                     }`}
                   >
-                    {m.label}
+                    {m.value === 'ALLOWED' ? t(lang, 'excAllowed') : m.value === 'NEEDS_APPROVAL' ? t(lang, 'excNeedsApproval') : t(lang, 'excBlocked')}
                   </button>
                 ))}
               </div>

@@ -3,6 +3,7 @@ import {
   CreditNote,
   GSTInvoice,
   InventoryBatch,
+  Retailer,
   StockMovement
 } from '../types/domain';
 import { round2, summarizeHSN } from './gstEngine';
@@ -358,18 +359,129 @@ export function buildWhatsAppPaymentReminderUrl(
   phone: string,
   retailerName: string,
   outstandingINR: number,
-  company: CompanySettings
+  company: CompanySettings,
+  overdueDays?: number
 ): string {
   const cleanPhone = normalizeIndianPhoneForLinks(phone);
   const lines = [
     `Namaste ${retailerName},`,
     `Gentle payment reminder from *${company.legalName}*.`,
-    `Current outstanding balance: *${formatINR(outstandingINR)}*.`
+    overdueDays && overdueDays > 0
+      ? `Overdue balance (${overdueDays} day(s) past due): *${formatINR(outstandingINR)}*.`
+      : `Current outstanding balance: *${formatINR(outstandingINR)}*.`
   ];
   if (company.upiId) {
     lines.push(`You can pay conveniently via UPI ID: ${company.upiId}`);
+    if (outstandingINR > 0) {
+      const upiUrl = buildUpiPaymentLink(
+        company.upiId,
+        company.legalName,
+        outstandingINR,
+        `Balance ${retailerName.slice(0, 30)}`
+      );
+      if (upiUrl) {
+        lines.push(`UPI Pay Link: ${upiUrl}`);
+      }
+    }
   }
   lines.push('Please share the UTR/screenshot once paid. Thank you!');
   const text = encodeURIComponent(lines.join('\n'));
   return cleanPhone ? `https://wa.me/${cleanPhone}?text=${text}` : `https://wa.me/?text=${text}`;
+}
+
+export function buildWhatsAppInvoicePdfShareUrl(
+  phone: string,
+  invoice: GSTInvoice,
+  company: CompanySettings,
+  pdfFilename: string
+): string {
+  const cleanPhone = normalizeIndianPhoneForLinks(phone);
+  const docLabel = invoice.documentType === 'BILL_OF_SUPPLY' ? 'Bill of Supply' : 'Tax Invoice';
+  const lines = [
+    `*${docLabel}: ${invoice.invoiceNumber}*`,
+    `From: ${company.legalName}${company.gstin ? ` (GSTIN: ${company.gstin})` : ''}`,
+    `To: ${invoice.retailerName}`,
+    `Date: ${invoice.invoiceDate} | Due: ${invoice.dueDate}`,
+    `Total Amount: *${formatINR(invoice.grandTotal)}*`,
+    `Balance Due: *${formatINR(invoice.balanceDue)}*`,
+    `PDF File: ${pdfFilename} (attached)`
+  ];
+  if (company.upiId) {
+    lines.push(`Pay via UPI: ${company.upiId}`);
+    const payAmt = invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal;
+    if (payAmt > 0) {
+      const upiUrl = buildUpiPaymentLink(company.upiId, company.legalName, payAmt, `Invoice ${invoice.invoiceNumber}`);
+      if (upiUrl) {
+        lines.push(`UPI Pay Link: ${upiUrl}`);
+      }
+    }
+  }
+  lines.push('Thank you for your business!');
+  const text = encodeURIComponent(lines.join('\n'));
+  return cleanPhone ? `https://wa.me/${cleanPhone}?text=${text}` : `https://wa.me/?text=${text}`;
+}
+
+export interface OverduePartySummary {
+  retailer: Retailer;
+  overdueAmount: number;
+  totalOutstanding: number;
+  overdueInvoiceCount: number;
+  maxDaysOverdue: number;
+  oldestDueDate: string | null;
+}
+
+export function computeOverdueParties(
+  retailers: Retailer[],
+  invoices: GSTInvoice[],
+  todayIso: string = new Date().toISOString().slice(0, 10)
+): OverduePartySummary[] {
+  const todayMs = new Date(`${todayIso.slice(0, 10)}T00:00:00Z`).getTime();
+  const byRetailer = new Map<string, GSTInvoice[]>();
+
+  for (const inv of invoices) {
+    if (inv.status === 'CANCELLED' || inv.balanceDue <= 0) continue;
+    const list = byRetailer.get(inv.retailerId) ?? [];
+    list.push(inv);
+    byRetailer.set(inv.retailerId, list);
+  }
+
+  const results: OverduePartySummary[] = [];
+  for (const ret of retailers) {
+    const openInvs = byRetailer.get(ret.id) ?? [];
+    let overdueAmount = 0;
+    let overdueInvoiceCount = 0;
+    let maxDaysOverdue = 0;
+    let oldestDueDate: string | null = null;
+
+    for (const inv of openInvs) {
+      const dueStr = (inv.dueDate || inv.invoiceDate).slice(0, 10);
+      const dueMs = new Date(`${dueStr}T00:00:00Z`).getTime();
+      const daysPast = Number.isFinite(dueMs) ? Math.floor((todayMs - dueMs) / 86400000) : 0;
+      if (daysPast > 0) {
+        overdueAmount = round2(overdueAmount + inv.balanceDue);
+        overdueInvoiceCount += 1;
+        if (daysPast > maxDaysOverdue) {
+          maxDaysOverdue = daysPast;
+          oldestDueDate = dueStr;
+        }
+      }
+    }
+
+    const totalOutstanding = round2(Math.max(ret.outstandingBalance, overdueAmount));
+    if (overdueAmount > 0 || totalOutstanding > 0) {
+      results.push({
+        retailer: ret,
+        overdueAmount: overdueAmount > 0 ? overdueAmount : totalOutstanding,
+        totalOutstanding,
+        overdueInvoiceCount,
+        maxDaysOverdue,
+        oldestDueDate
+      });
+    }
+  }
+
+  return results.sort((a, b) => {
+    if (b.maxDaysOverdue !== a.maxDaysOverdue) return b.maxDaysOverdue - a.maxDaysOverdue;
+    return b.overdueAmount - a.overdueAmount;
+  });
 }

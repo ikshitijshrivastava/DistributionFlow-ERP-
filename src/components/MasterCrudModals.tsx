@@ -68,7 +68,9 @@ export const MasterCrudModals: React.FC<Props> = ({
   const [pPrincipal, setPPrincipal] = useState(editingProduct?.principalId ?? (principals[0]?.id ?? 'pr-01'));
   const [pHsn, setPHsn] = useState(editingProduct?.hsnCode ?? '34011190');
   const [pGst, setPGst] = useState(editingProduct?.gstRate ?? 18);
-  const [pUom, setPUom] = useState<ProductSKU['uom']>(editingProduct?.uom ?? 'BOX');
+  const [pUom, setPUom] = useState<ProductSKU['uom']>(editingProduct?.uom ?? 'PCS');
+  const [pPurchaseUom, setPPurchaseUom] = useState<ProductSKU['uom'] | ''>(editingProduct?.purchaseUom ?? '');
+  const [pConvFactor, setPConvFactor] = useState<number>(editingProduct?.conversionFactor ?? 12);
   const [pMrp, setPMrp] = useState(editingProduct?.mrp ?? 200);
   const [pPurchase, setPPurchase] = useState(editingProduct?.purchasePrice ?? 140);
   const [pSell, setPSell] = useState(editingProduct?.sellingPrice ?? 165);
@@ -145,6 +147,9 @@ export const MasterCrudModals: React.FC<Props> = ({
         gstRate: pGst,
         cessRate: 0,
         uom: pUom,
+        ...(pPurchaseUom && pPurchaseUom !== pUom && pConvFactor > 1
+          ? { purchaseUom: pPurchaseUom, conversionFactor: Math.floor(pConvFactor) }
+          : {}),
         mrp: Math.max(1, pMrp),
         purchasePrice: Math.max(1, pPurchase),
         sellingPrice: Math.max(1, pSell),
@@ -301,12 +306,44 @@ export const MasterCrudModals: React.FC<Props> = ({
                   <option value={28}>28% GST</option>
                 </select>
                 <select value={pUom} onChange={(e) => setPUom(e.target.value as ProductSKU['uom'])} className="rounded-xl border border-slate-200 px-3 py-2.5">
-                  <option value="PCS">PCS</option>
+                  <option value="PCS">PCS (Sell/Stock Unit)</option>
                   <option value="BOX">BOX</option>
                   <option value="CASE">CASE</option>
                   <option value="KG">KG</option>
                   <option value="LTR">LTR</option>
                 </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2 rounded-xl border border-indigo-100 bg-indigo-50/40 p-2.5 text-xs">
+                <div>
+                  <label className="mb-1 block text-[10px] font-semibold text-indigo-900">Buy Unit (Optional Conversion)</label>
+                  <select
+                    aria-label="Purchase Unit Conversion"
+                    value={pPurchaseUom}
+                    onChange={(e) => setPPurchaseUom(e.target.value as ProductSKU['uom'] | '')}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium"
+                  >
+                    <option value="">Same as Sell Unit ({pUom})</option>
+                    {(['BOX', 'CASE', 'KG', 'LTR', 'PCS'] as const)
+                      .filter((u) => u !== pUom)
+                      .map((u) => (
+                        <option key={u} value={u}>Buy in {u}</option>
+                      ))}
+                  </select>
+                </div>
+                {pPurchaseUom && pPurchaseUom !== pUom && (
+                  <div>
+                    <label className="mb-1 block text-[10px] font-semibold text-indigo-900">
+                      1 {pPurchaseUom} = ? {pUom}
+                    </label>
+                    <NumericInput
+                      min={2}
+                      value={pConvFactor}
+                      onChange={setPConvFactor}
+                      ariaLabel="Units per Buy Pack"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold"
+                    />
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-4 gap-2">
                 <div><label className="text-[10px] text-slate-500">MRP ₹</label><NumericInput min={1} allowDecimal value={pMrp} onChange={setPMrp} className="w-full rounded-lg border border-slate-200 px-2 py-2" /></div>

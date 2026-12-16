@@ -50,6 +50,9 @@ interface Props {
   totalCollected: number;
   onGoToTab: (tab: AppTabId) => void;
   onOpenSetupWizard?: () => void;
+  practiceMode?: boolean;
+  onStartPracticeMode?: () => void;
+  onWipePracticeMode?: () => void;
   onLoadSampleData: () => Promise<void>;
   onNotify: (msg: string) => void;
 }
@@ -84,6 +87,9 @@ export const DashboardPanel: React.FC<Props> = ({
   totalCollected,
   onGoToTab,
   onOpenSetupWizard,
+  practiceMode = false,
+  onStartPracticeMode,
+  onWipePracticeMode,
   onLoadSampleData,
   onNotify
 }) => {
@@ -100,7 +106,7 @@ export const DashboardPanel: React.FC<Props> = ({
         className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950 shadow-sm"
       >
         <div>
-          <p className="font-bold">Weekly Physical Stock Count Reminder</p>
+          <p className="font-bold">{t(lang, 'pscWeeklyReminder')}</p>
           <p className="text-[11px] text-amber-800">{weeklyCountReminder.message}</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -109,7 +115,7 @@ export const DashboardPanel: React.FC<Props> = ({
             onClick={() => onGoToTab('stockAudit')}
             className="rounded-xl bg-amber-600 px-3.5 py-2 font-bold text-white hover:bg-amber-700"
           >
-            Start Physical Count
+            {t(lang, 'pscStartCount')}
           </button>
           <button
             type="button"
@@ -120,7 +126,7 @@ export const DashboardPanel: React.FC<Props> = ({
             }}
             className="rounded-xl border border-amber-300 bg-white px-3 py-2 font-semibold text-amber-900 hover:bg-amber-100"
           >
-            Remind Next Week
+            {t(lang, 'pscRemindNextWeek')}
           </button>
         </div>
       </div>
@@ -291,6 +297,40 @@ export const DashboardPanel: React.FC<Props> = ({
       {/* Zero-Training Primary Quick Actions */}
       {QuickActionsStrip}
       {WeeklyCountBanner}
+
+      {user.role === 'distributor_owner' && !practiceMode && onStartPracticeMode && (
+        <div
+          data-testid="dashboard-practice-mode-card"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs shadow-sm"
+        >
+          <div>
+            <p className="text-sm font-bold text-indigo-950">{t(lang, 'startPracticeModeBtn')}</p>
+            <p className="text-[11px] text-indigo-800">
+              Try billing, unit conversions (BOX → PCS), WhatsApp reminders &amp; stock counts with sample data — wipes cleanly in 1 tap without touching your real books.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="start-practice-mode-btn"
+            onClick={onStartPracticeMode}
+            className="min-h-[44px] rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700"
+          >
+            {t(lang, 'startPracticeModeBtn')}
+          </button>
+        </div>
+      )}
+      {practiceMode && onWipePracticeMode && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-purple-300 bg-purple-50 p-4 text-xs shadow-sm">
+          <p className="font-bold text-purple-900">{t(lang, 'practiceModeActiveBanner')}</p>
+          <button
+            type="button"
+            onClick={onWipePracticeMode}
+            className="min-h-[44px] rounded-xl bg-rose-600 px-4 py-2 font-bold text-white hover:bg-rose-700"
+          >
+            {t(lang, 'wipePracticeDataBtn')}
+          </button>
+        </div>
+      )}
 
       {/* Clean New-Account Onboarding Banner (Load Sample Starter Data strictly locked to Distributor Owner) */}
       {!demoMode && user.role === 'distributor_owner' && retailers.length === 0 && products.length === 0 && (

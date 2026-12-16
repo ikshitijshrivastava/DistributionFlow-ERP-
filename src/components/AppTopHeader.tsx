@@ -27,6 +27,9 @@ interface TopHeaderProps {
   onUnlockHiddenOfflineTest?: () => void;
   onToggleTestOffline?: (val: boolean) => void;
   onOpenOfflineOrders?: () => void;
+  practiceMode?: boolean;
+  onStartPracticeMode?: () => void;
+  onWipePracticeMode?: () => void;
   simpleMode?: boolean;
   canToggleSimpleMode?: boolean;
   onToggleSimpleMode?: () => void;
@@ -62,6 +65,9 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
   onUnlockHiddenOfflineTest,
   onToggleTestOffline,
   onOpenOfflineOrders,
+  practiceMode = false,
+  onStartPracticeMode,
+  onWipePracticeMode,
   simpleMode = true,
   canToggleSimpleMode = false,
   onToggleSimpleMode,
@@ -339,6 +345,24 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
               </div>
 
               <div className="flex flex-col gap-1.5 border-t border-slate-100 pt-2.5">
+                {user.role === 'distributor_owner' && !practiceMode && onStartPracticeMode && (
+                  <button
+                    type="button"
+                    onClick={() => { onStartPracticeMode(); setProfileMenuOpen(false); }}
+                    className="flex items-center gap-2 rounded-lg bg-indigo-50 px-2.5 py-2 text-left font-semibold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    {t(lang, 'startPracticeModeBtn')}
+                  </button>
+                )}
+                {practiceMode && onWipePracticeMode && (
+                  <button
+                    type="button"
+                    onClick={() => { onWipePracticeMode(); setProfileMenuOpen(false); }}
+                    className="flex items-center gap-2 rounded-lg bg-rose-50 px-2.5 py-2 text-left font-bold text-rose-700 hover:bg-rose-100"
+                  >
+                    {t(lang, 'wipePracticeDataBtn')}
+                  </button>
+                )}
                 <button
                   onClick={() => { onOpenHelp(); setProfileMenuOpen(false); }}
                   className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-100"

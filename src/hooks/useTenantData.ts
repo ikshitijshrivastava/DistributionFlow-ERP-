@@ -99,6 +99,7 @@ import {
 import { isFirebaseConfigured } from '../lib/firebase';
 import { DEFAULT_PLATFORM_CONFIG } from '../lib/ownerConsoleEngine';
 import { DEFAULT_EXCEPTION_POLICIES, DEFAULT_EXCEPTION_POLICY_SETTINGS, normalizeExceptionPolicies } from '../lib/exceptionEngine';
+import { buildPracticeStarterBundle, getPracticeTenantId } from '../lib/practiceModeEngine';
 import {
   computeHistoryCutoffDate,
   computeHistoryCutoffIso,
@@ -115,10 +116,12 @@ export function useTenantData(
   user: UserProfile | null,
   demoMode: boolean,
   fallbackCompanyName: string,
-  isSuperAdmin: boolean = false
+  isSuperAdmin: boolean = false,
+  practiceMode: boolean = false
 ) {
-  const tenantId = user?.tenantId ?? 'guest';
-  const liveCloud = Boolean(user && !demoMode && isFirebaseConfigured);
+  const baseTenantId = user?.tenantId ?? 'guest';
+  const tenantId = practiceMode ? getPracticeTenantId(baseTenantId) : baseTenantId;
+  const liveCloud = Boolean(user && !demoMode && !practiceMode && isFirebaseConfigured);
 
   const [branches, setBranches] = useState<BranchWarehouse[]>(demoMode ? DEMO_BRANCHES : []);
   const [principals, setPrincipals] = useState<PrincipalCompany[]>(demoMode ? DEMO_PRINCIPALS : []);
@@ -205,12 +208,13 @@ export function useTenantData(
     setPendingSyncs(loadPendingSyncQueue(tenantId));
 
     if (!liveCloud) {
-      setBranches(loadLocalState(`${tenantId}_branches`, DEMO_BRANCHES));
-      setPrincipals(loadLocalState(`${tenantId}_principals`, DEMO_PRINCIPALS));
-      setRetailers(loadLocalState(`${tenantId}_retailers`, DEMO_RETAILERS));
-      setProducts(loadLocalState(`${tenantId}_products`, DEMO_PRODUCTS));
-      setBatches(loadLocalState(`${tenantId}_inventory_batches`, DEMO_BATCHES));
-      setSchemes(loadLocalState(`${tenantId}_schemes`, DEMO_SCHEMES));
+      const starter = practiceMode ? buildPracticeStarterBundle() : null;
+      setBranches(loadLocalState(`${tenantId}_branches`, starter ? starter.branches : DEMO_BRANCHES));
+      setPrincipals(loadLocalState(`${tenantId}_principals`, starter ? starter.principals : DEMO_PRINCIPALS));
+      setRetailers(loadLocalState(`${tenantId}_retailers`, starter ? starter.retailers : DEMO_RETAILERS));
+      setProducts(loadLocalState(`${tenantId}_products`, starter ? starter.products : DEMO_PRODUCTS));
+      setBatches(loadLocalState(`${tenantId}_inventory_batches`, starter ? starter.batches : DEMO_BATCHES));
+      setSchemes(loadLocalState(`${tenantId}_schemes`, starter ? starter.schemes : DEMO_SCHEMES));
       setStockMovements(loadLocalState(`${tenantId}_stock_movements`, []));
       setStockAdjustments(loadLocalState(`${tenantId}_stock_adjustments`, []));
       setPurchaseOrders(loadLocalState(`${tenantId}_purchase_orders`, DEMO_PURCHASE_ORDERS));
@@ -245,7 +249,7 @@ export function useTenantData(
       setPlatformConfig(loadLocalState('platform_commercial_config', DEFAULT_PLATFORM_CONFIG));
       setInvites(loadLocalState(`${tenantId}_invites`, []));
       setTeamMembers(loadLocalState(`${tenantId}_team`, [user]));
-      setCompanySettings(loadLocalState(`${tenantId}_company_settings`, DEFAULT_DEMO_COMPANY_SETTINGS));
+      setCompanySettings(loadLocalState(`${tenantId}_company_settings`, starter ? starter.companySettings : DEFAULT_DEMO_COMPANY_SETTINGS));
       setSyncStatus('DEMO_LOCAL');
       setSyncError(null);
       return;
@@ -509,7 +513,7 @@ export function useTenantData(
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [user, tenantId, liveCloud, fallbackCompanyName, isSuperAdmin, recordLimit, historyWindowDays]);
+  }, [user, tenantId, liveCloud, fallbackCompanyName, isSuperAdmin, recordLimit, historyWindowDays, practiceMode]);
 
   // Persist Demo Mode changes to localStorage
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_branches`, branches); }, [user, liveCloud, tenantId, branches]);
@@ -832,6 +836,29 @@ export function useTenantData(
     return res;
   };
 
+  const resetPracticeSampleData = () => {
+    const starter = buildPracticeStarterBundle();
+    setBranches(starter.branches);
+    setPrincipals(starter.principals);
+    setRetailers(starter.retailers);
+    setProducts(starter.products);
+    setBatches(starter.batches);
+    setSchemes(starter.schemes);
+    setPurchaseOrders(starter.purchaseOrders);
+    setSalesOrders(starter.salesOrders);
+    setEstimates([]);
+    setInvoices(starter.invoices);
+    setCreditNotes([]);
+    setPayments([]);
+    setPurchaseInvoices(starter.purchaseInvoices);
+    setDebitNotes([]);
+    setSupplierPayments([]);
+    setStockMovements([]);
+    setStockAdjustments([]);
+    setExceptions([]);
+    setCompanySettings(starter.companySettings);
+  };
+
   return {
     branches, setBranches,
     principals, setPrincipals,
@@ -892,6 +919,7 @@ export function useTenantData(
     dailyReads,
     retryPendingSyncs,
     loadSampleStarterData,
+    resetPracticeSampleData,
     restoreFromBackupData,
     liveCloud,
     commitAtomic,

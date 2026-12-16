@@ -1,7 +1,7 @@
 import { CompanySettings, GSTInvoice, Retailer } from '../types/domain';
 import { HSNSummaryRow, summarizeHSN } from './gstEngine';
 import { amountToIndianWords, formatINR, INDIAN_STATE_CODES } from './indianFormat';
-import { buildUpiPaymentLink } from './enterpriseOpsEngine';
+import { buildUpiPaymentLink, buildWhatsAppInvoicePdfShareUrl } from './enterpriseOpsEngine';
 
 export interface GstInvoicePdfModel {
   filename: string;
@@ -400,4 +400,17 @@ export async function downloadGstInvoicePdf(
   document.body.removeChild(link);
   window.setTimeout(() => URL.revokeObjectURL(url), 10000);
   return filename;
+}
+
+export async function shareGstInvoicePdfOnWhatsApp(
+  invoice: GSTInvoice,
+  company: CompanySettings,
+  retailer?: Retailer
+): Promise<{ filename: string; waUrl: string }> {
+  const filename = await downloadGstInvoicePdf(invoice, company, retailer);
+  const waUrl = buildWhatsAppInvoicePdfShareUrl(retailer?.phone ?? '', invoice, company, filename);
+  if (typeof window !== 'undefined') {
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+  }
+  return { filename, waUrl };
 }

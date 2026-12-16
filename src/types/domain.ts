@@ -78,6 +78,8 @@ export interface ProductSKU {
   reorderLevel: number;
   active: boolean;
   rackLocation?: string;
+  purchaseUom?: 'PCS' | 'BOX' | 'CASE' | 'KG' | 'LTR';
+  conversionFactor?: number;
 }
 
 export interface InventoryBatch {
@@ -189,6 +191,8 @@ export interface GSTLineItem {
   igstAmount: number;
   cessAmount: number;
   lineTotal: number;
+  soldUom?: 'PCS' | 'BOX' | 'CASE' | 'KG' | 'LTR';
+  soldQtyInUom?: number;
 }
 
 export type SalesOrderStatus = 'DRAFT' | 'APPROVED' | 'INVOICED' | 'CANCELLED';
@@ -924,6 +928,8 @@ export interface ProductCatalogItem {
   reorderLevel: number;
   active: boolean;
   rackLocation?: string;
+  purchaseUom?: 'PCS' | 'BOX' | 'CASE' | 'KG' | 'LTR';
+  conversionFactor?: number;
 }
 
 export interface StockAvailabilityItem {

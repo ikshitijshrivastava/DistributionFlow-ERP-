@@ -7,6 +7,7 @@ import {
   CompanySettings,
   ExceptionPolicyMap,
   ExceptionRecord,
+  GSTInvoice,
   InventoryBatch,
   GrnLineInput,
   PaymentMode,
@@ -23,7 +24,7 @@ import {
 } from '../types/domain';
 import { AgeingBuckets } from '../lib/orderToCashEngine';
 import { canDirectlyReconcileCollections } from '../lib/phase15Engine';
-import { buildWhatsAppPaymentReminderUrl } from '../lib/enterpriseOpsEngine';
+import { buildWhatsAppPaymentReminderUrl, computeOverdueParties } from '../lib/enterpriseOpsEngine';
 import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
 import { t } from '../lib/i18n';
@@ -131,6 +132,7 @@ export const ProcurementPanel: React.FC<ProcurementProps> = ({
       {procMode === 'QUICK_BILL' && onSaveQuickPurchaseBill && companySettings ? (
         <QuickPurchaseBillPanel
           user={user}
+          lang={lang}
           companySettings={companySettings}
           branches={branches}
           principals={principals}
@@ -221,6 +223,7 @@ interface CollectionsProps {
   lang?: AppLanguage;
   companySettings: CompanySettings;
   retailers: Retailer[];
+  invoices?: GSTInvoice[];
   payments: PaymentReceipt[];
   ageing: AgeingBuckets;
   payRetailerId: string;
@@ -263,6 +266,7 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
   lang = 'en',
   companySettings,
   retailers,
+  invoices = [],
   payments,
   ageing,
   payRetailerId,
@@ -416,6 +420,7 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
       (p.chequeStatus === 'POST_DATED' || p.chequeStatus === 'DEPOSITED')
   );
   const activeRetailerAdvance = getRetailerAdvanceCredit(payments, payRetailerId || retailers[0]?.id || '');
+  const overdueParties = computeOverdueParties(retailers, invoices, todayIso);
 
   return (
     <div className="space-y-6">
@@ -650,6 +655,70 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
           </div>
         )}
       </div>
+
+      {/* Overdue Parties — 1-Tap Payment Reminder on WhatsApp (Balance + Direct UPI Pay Link) */}
+      {canDirectReconcile && overdueParties.length > 0 && (
+        <div
+          data-testid="overdue-whatsapp-reminders-card"
+          className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm space-y-3 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <MessageCircle className="h-4 w-4 text-emerald-600" />
+                {t(lang, 'overdueRemindersTitle')} ({overdueParties.length})
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Each reminder pre-fills the party’s balance and direct UPI pay link ({companySettings.upiId || 'set UPI ID in Company Settings'}).
+              </p>
+            </div>
+          </div>
+          <div className="grid gap-2.5 md:grid-cols-2">
+            {overdueParties.map((ov) => (
+              <div
+                key={ov.retailer.id}
+                data-testid={`overdue-party-row-${ov.retailer.id}`}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-bold text-slate-900">{ov.retailer.name}</p>
+                  <p className="text-[11px] text-slate-600">
+                    Due: <strong className="text-rose-700">{formatINR(ov.overdueAmount)}</strong>
+                    {ov.maxDaysOverdue > 0 ? (
+                      <span className="ml-1.5 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                        {ov.maxDaysOverdue}d overdue
+                      </span>
+                    ) : (
+                      <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        Outstanding
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-[10px] text-slate-500">
+                    Ph: {ov.retailer.phone || 'No phone'}
+                    {ov.overdueInvoiceCount > 0 ? ` • ${ov.overdueInvoiceCount} overdue bill(s)` : ''}
+                  </p>
+                </div>
+                <a
+                  data-testid={`overdue-wa-link-${ov.retailer.id}`}
+                  href={buildWhatsAppPaymentReminderUrl(
+                    ov.retailer.phone,
+                    ov.retailer.name,
+                    ov.overdueAmount,
+                    companySettings,
+                    ov.maxDaysOverdue > 0 ? ov.maxDaysOverdue : undefined
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+                >
+                  <MessageCircle className="h-4 w-4 shrink-0" /> {t(lang, 'sendWhatsappReminderBtn')}
+                </a>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {pendingCheques.length > 0 && (
         <div

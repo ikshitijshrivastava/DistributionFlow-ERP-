@@ -21,7 +21,8 @@ import { allocateStockFEFO } from '../lib/fefoEngine';
 import { checkRetailerCreditLimit } from '../lib/orderToCashEngine';
 import { calculateGstCreditNote } from '../lib/teamCompanyEngine';
 import { buildUpiPaymentLink, buildWhatsAppInvoiceUrl } from '../lib/enterpriseOpsEngine';
-import { downloadGstInvoicePdf } from '../lib/invoicePdfGenerator';
+import { downloadGstInvoicePdf, shareGstInvoicePdfOnWhatsApp } from '../lib/invoicePdfGenerator';
+import { formatUnitConversionBadge } from '../lib/unitConversionEngine';
 import { formatHistoryWindowLabel, formatLoadOlderButtonLabel } from '../lib/sparkQuotaEngine';
 import {
   buildExceptionRecordAndFlag,
@@ -164,6 +165,20 @@ export const GstBillingPanel: React.FC<Props> = ({
 
   const selectedRetailer = retailers.find((r) => r.id === selectedRetailerId) ?? retailers[0];
   const sellerStateCode = companySettings.stateCode || sellerBranch.stateCode || '29';
+
+  const handleSharePdfWhatsApp = async (inv: GSTInvoice) => {
+    if (downloadingPdfId) return;
+    setDownloadingPdfId(inv.id);
+    try {
+      const targetRet = retailers.find((r) => r.id === inv.retailerId);
+      const { filename } = await shareGstInvoicePdfOnWhatsApp(inv, companySettings, targetRet);
+      onNotify(`Downloaded ${filename} and opened WhatsApp with invoice summary & UPI pay link.`);
+    } catch (err) {
+      onNotify(`Could not share PDF: ${err instanceof Error ? err.message : 'Please try again.'}`);
+    } finally {
+      setDownloadingPdfId(null);
+    }
+  };
 
   const handleDownloadPdf = async (inv: GSTInvoice) => {
     if (downloadingPdfId) return;
@@ -506,6 +521,7 @@ export const GstBillingPanel: React.FC<Props> = ({
       {billingViewMode === 'QUICK_SALE' && onCompleteQuickSale && onSaveEstimate && onConvertEstimateToInvoice ? (
         <QuickSalePanel
           user={user}
+          lang={lang}
           companySettings={companySettings}
           sellerBranch={sellerBranch}
           retailers={retailers}
@@ -769,7 +785,7 @@ export const GstBillingPanel: React.FC<Props> = ({
                 {products.length === 0 && <option value="">No items yet — create one inline above</option>}
                 {products.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} ({formatINR(p.sellingPrice)} • {p.gstRate}% GST)
+                    {p.name} ({formatINR(p.sellingPrice)}/{p.uom} • {p.gstRate}% GST{formatUnitConversionBadge(p) ? ` • ${formatUnitConversionBadge(p)}` : ''})
                   </option>
                 ))}
               </select>
@@ -956,6 +972,15 @@ export const GstBillingPanel: React.FC<Props> = ({
                       >
                         <Download className="h-3.5 w-3.5" /> {downloadingPdfId === inv.id ? 'Generating...' : 'Download PDF'}
                       </button>
+                      <button
+                        type="button"
+                        data-testid={`share-pdf-wa-${inv.id}`}
+                        disabled={downloadingPdfId === inv.id}
+                        onClick={() => void handleSharePdfWhatsApp(inv)}
+                        className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg bg-emerald-600 px-2 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" /> {t(lang, 'qsSharePdfWhatsapp')}
+                      </button>
                       <a
                         href={buildWhatsAppInvoiceUrl(
                           retailers.find((r) => r.id === inv.retailerId)?.phone ?? '',
@@ -964,9 +989,9 @@ export const GstBillingPanel: React.FC<Props> = ({
                         )}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex items-center justify-center gap-1 rounded-lg bg-emerald-50 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                        className="col-span-2 flex items-center justify-center gap-1 rounded-lg bg-emerald-50 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
                       >
-                        <MessageCircle className="h-3.5 w-3.5" /> Share on WhatsApp
+                        <MessageCircle className="h-3.5 w-3.5" /> Share on WhatsApp (Text + UPI Link)
                       </a>
                       <button
                         type="button"
@@ -1257,6 +1282,14 @@ export const GstBillingPanel: React.FC<Props> = ({
                 >
                   <MessageCircle className="h-3.5 w-3.5" /> Share on WhatsApp
                 </a>
+                <button
+                  type="button"
+                  disabled={downloadingPdfId === printInvoice.id}
+                  onClick={() => void handleSharePdfWhatsApp(printInvoice)}
+                  className="flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                >
+                  <MessageCircle className="h-4 w-4" /> {t(lang, 'qsSharePdfWhatsapp')}
+                </button>
                 <button
                   type="button"
                   disabled={downloadingPdfId === printInvoice.id}

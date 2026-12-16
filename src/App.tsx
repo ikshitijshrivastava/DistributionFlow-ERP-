@@ -95,6 +95,11 @@ import {
 } from './lib/simpleModeConfig';
 import { applySameDayInvoiceEdit } from './lib/quickSaleEngine';
 import {
+  isPracticeModeEnabled,
+  setPracticeModeEnabled,
+  wipePracticeModeData
+} from './lib/practiceModeEngine';
+import {
   applyAdvanceReceiptToOldestInvoices,
   buildEnhancedPaymentSettlement,
   markChequeAsBounced,
@@ -111,6 +116,15 @@ import {
 
 export default function App() {
   const { user, loading, demoMode, demoVendorMode, vendorOriginSession, vendorRole, isSuperAdmin, companyName, switchDemoRole, switchDemoVendorRole, launchCustomerDemoFromVendor, returnToVendorConsole, logout } = useAuth();
+  const [practiceMode, setPracticeMode] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!user) {
+      setPracticeMode(false);
+      return;
+    }
+    setPracticeMode(isPracticeModeEnabled(user.tenantId));
+  }, [user]);
   const {
     branches, setBranches,
     principals, setPrincipals,
@@ -166,13 +180,14 @@ export default function App() {
     dailyReads,
     retryPendingSyncs,
     loadSampleStarterData,
+    resetPracticeSampleData,
     restoreFromBackupData,
     liveCloud,
     commitAtomic,
     syncAudit,
     syncDoc,
     syncMany
-  } = useTenantData(user, demoMode, companyName, isSuperAdmin);
+  } = useTenantData(user, demoMode, companyName, isSuperAdmin, practiceMode);
 
   const { activeScreens: activeScreensCount } = useConcurrentScreens(user, liveCloud);
   const [activeTab, setActiveTab] = useState<AppTabId>('dashboard');
@@ -2159,6 +2174,23 @@ export default function App() {
     setStatusBanner(`Auto-adjusted ${formatINR(res.allocatedNow)} from ${receipt.receiptNumber} against ${res.changedInvoices.length} oldest invoice(s).`);
   };
 
+  const handleStartPracticeMode = () => {
+    setPracticeModeEnabled(user.tenantId, true);
+    setPracticeMode(true);
+    setStatusBanner('Practice Mode started with sample data (unit conversion BOX→PCS, overdue bills & racks). Your real data is 100% untouched.');
+  };
+
+  const handleWipePracticeMode = () => {
+    wipePracticeModeData(user.tenantId);
+    setPracticeMode(false);
+    setStatusBanner('All Practice Mode sample data wiped cleanly. Back in your real workspace.');
+  };
+
+  const handleResetPracticeData = () => {
+    resetPracticeSampleData();
+    setStatusBanner('Practice Mode sample data reset to fresh defaults.');
+  };
+
   return (
     <div className="flex min-h-screen bg-slate-50">
       <AppSidebar
@@ -2202,6 +2234,9 @@ export default function App() {
           }}
           onToggleTestOffline={setTestOfflineOverride}
           onOpenOfflineOrders={() => setActiveTab('sfa')}
+          practiceMode={practiceMode}
+          onStartPracticeMode={user.role === 'distributor_owner' ? handleStartPracticeMode : undefined}
+          onWipePracticeMode={handleWipePracticeMode}
           simpleMode={simpleMode}
           canToggleSimpleMode={canToggleSimpleMode}
           onToggleSimpleMode={handleToggleSimpleMode}
@@ -2230,6 +2265,31 @@ export default function App() {
 
         {/* Main Workspace Container */}
         <main className="mx-auto w-full max-w-6xl flex-1 p-4">
+          {practiceMode && (
+            <div
+              data-testid="practice-mode-top-banner"
+              className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-purple-300 bg-purple-50 px-4 py-3 text-xs font-bold text-purple-950 shadow-sm print:hidden"
+            >
+              <span>{t(lang, 'practiceModeActiveBanner')}</span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleResetPracticeData}
+                  className="min-h-[40px] rounded-xl border border-purple-300 bg-white px-3.5 py-2 text-xs font-bold text-purple-900 hover:bg-purple-100"
+                >
+                  {t(lang, 'resetPracticeDataBtn')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="wipe-practice-mode-btn"
+                  onClick={handleWipePracticeMode}
+                  className="min-h-[40px] rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
+                >
+                  {t(lang, 'wipePracticeDataBtn')}
+                </button>
+              </div>
+            </div>
+          )}
           {(platformConfig.maintenanceMode || platformConfig.globalAnnouncement) && (
             <div
               className={`mb-4 flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium print:hidden ${
@@ -2302,6 +2362,9 @@ export default function App() {
               user={user}
               lang={lang}
               demoMode={demoMode}
+              practiceMode={practiceMode}
+              onStartPracticeMode={user.role === 'distributor_owner' ? handleStartPracticeMode : undefined}
+              onWipePracticeMode={handleWipePracticeMode}
               liveCloud={liveCloud}
               isOnline={effectiveOnline}
               hiddenTestOfflineUnlocked={hiddenTestOfflineUnlocked}

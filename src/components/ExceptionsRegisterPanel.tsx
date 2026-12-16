@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import {
   AlertTriangle, CheckCircle2, Download, History, Settings, ShieldAlert, XCircle
 } from 'lucide-react';
-import { ExceptionRecord, ExceptionType, UserProfile } from '../types/domain';
+import { AppLanguage, ExceptionRecord, ExceptionType, UserProfile } from '../types/domain';
+import { t } from '../lib/i18n';
 import {
   ALL_EXCEPTION_TYPES,
   buildExceptionsCsv,
@@ -14,6 +15,7 @@ import { formatHistoryWindowLabel, formatLoadOlderButtonLabel } from '../lib/spa
 
 interface Props {
   user: UserProfile;
+  lang?: AppLanguage;
   exceptions: ExceptionRecord[];
   historyWindowDays?: number | null;
   onLoadOlderHistory?: () => void;
@@ -26,6 +28,7 @@ interface Props {
 
 export const ExceptionsRegisterPanel: React.FC<Props> = ({
   user,
+  lang = 'en',
   exceptions,
   historyWindowDays = 90,
   onLoadOlderHistory,
@@ -93,7 +96,7 @@ export const ExceptionsRegisterPanel: React.FC<Props> = ({
             <ShieldAlert className="h-5 w-5 text-amber-600" />
             <div>
               <h2 className="text-sm font-bold text-slate-900">
-                Exceptions Register ({filtered.length}) • {formatHistoryWindowLabel(historyWindowDays)}
+                {t(lang, 'excRegisterTitle')} ({filtered.length}) • {formatHistoryWindowLabel(historyWindowDays)}
               </h2>
               <p className="text-[11px] text-slate-500">
                 Every &ldquo;Proceed with Exception&rdquo; override and Owner approval request is tracked permanently here.
@@ -124,7 +127,7 @@ export const ExceptionsRegisterPanel: React.FC<Props> = ({
               onClick={handleExportMonthlyCsv}
               className="flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-2 font-semibold text-white hover:bg-indigo-700"
             >
-              <Download className="h-3.5 w-3.5" /> Export Monthly CSV
+              <Download className="h-4 w-4" /> {t(lang, 'excExportCsv')}
             </button>
           </div>
         </div>
@@ -254,14 +257,14 @@ export const ExceptionsRegisterPanel: React.FC<Props> = ({
                         onClick={() => onApproveException(rec)}
                         className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 font-bold text-white hover:bg-emerald-700"
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Approve (1-Tap)
+                        <CheckCircle2 className="h-4 w-4" /> {t(lang, 'excApprove1Tap')}
                       </button>
                       <button
                         type="button"
                         onClick={() => onRejectException(rec)}
                         className="flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-2 font-bold text-white hover:bg-rose-700"
                       >
-                        <XCircle className="h-3.5 w-3.5" /> Reject
+                        <XCircle className="h-4 w-4" /> {t(lang, 'excReject')}
                       </button>
                     </>
                   )}

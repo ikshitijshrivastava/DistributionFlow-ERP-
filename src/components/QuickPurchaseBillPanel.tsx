@@ -3,6 +3,7 @@ import {
   AlertTriangle, CheckCircle2, FileCheck2, Plus, QrCode, ScanBarcode, Search, Trash2, UserPlus, Zap
 } from 'lucide-react';
 import {
+  AppLanguage,
   BranchWarehouse,
   CompanySettings,
   ExceptionPolicyMap,
@@ -22,6 +23,15 @@ import {
   QuickPurchaseLineInput
 } from '../lib/quickPurchaseEngine';
 import { formatINR, validateOptionalGstinWithChecksum } from '../lib/indianFormat';
+import { t } from '../lib/i18n';
+import {
+  convertBasePriceToSelectedUomPrice,
+  convertToBaseUnits,
+  convertUnitPriceToBaseUnitPrice,
+  formatUnitConversionBadge,
+  getAvailableUnitsForSku,
+  hasUnitConversion
+} from '../lib/unitConversionEngine';
 import {
   buildExceptionRecordAndFlag,
   DEFAULT_EXCEPTION_POLICIES,
@@ -45,6 +55,7 @@ interface DraftQuickLine {
   sku: ProductSKU;
   qty: number;
   purchasePrice: number;
+  enteredUom: ProductSKU['uom'];
   batchNumber: string;
   expiryDate: string;
   rackLocation: string;
@@ -52,6 +63,7 @@ interface DraftQuickLine {
 
 interface Props {
   user: UserProfile;
+  lang?: AppLanguage;
   companySettings: CompanySettings;
   branches: BranchWarehouse[];
   principals: PrincipalCompany[];
@@ -72,6 +84,7 @@ interface Props {
 
 export const QuickPurchaseBillPanel: React.FC<Props> = ({
   user,
+  lang = 'en',
   companySettings,
   branches,
   principals,
@@ -101,7 +114,9 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
   const [newItemName, setNewItemName] = useState<string>('');
   const [newItemHsn, setNewItemHsn] = useState<string>('');
   const [newItemGst, setNewItemGst] = useState<number>(18);
-  const [newItemUom, setNewItemUom] = useState<string>('BOX');
+  const [newItemUom, setNewItemUom] = useState<string>('PCS');
+  const [newItemBuyUom, setNewItemBuyUom] = useState<ProductSKU['uom'] | ''>('');
+  const [newItemConvFactor, setNewItemConvFactor] = useState<number>(12);
   const [newItemPrice, setNewItemPrice] = useState<number>(100);
   const [newItemError, setNewItemError] = useState<string | null>(null);
   const [inlineProducts, setInlineProducts] = useState<ProductSKU[]>([]);
@@ -148,13 +163,17 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
       if (existing) {
         return prev.map((l) => (l.rowId === existing.rowId ? { ...l, qty: l.qty + 1 } : l));
       }
+      const defaultBuyUom: ProductSKU['uom'] = hasUnitConversion(sku) && sku.purchaseUom ? sku.purchaseUom : sku.uom;
+      const baseCost = sku.purchasePrice > 0 ? sku.purchasePrice : sku.sellingPrice || 100;
+      const defaultPrice = convertBasePriceToSelectedUomPrice(baseCost, defaultBuyUom, sku);
       return [
         ...prev,
         {
           rowId: `qrow-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
           sku,
-          qty: 10,
-          purchasePrice: sku.purchasePrice > 0 ? sku.purchasePrice : sku.sellingPrice || 100,
+          qty: hasUnitConversion(sku) ? 2 : 10,
+          enteredUom: defaultBuyUom,
+          purchasePrice: defaultPrice,
           batchNumber: '',
           expiryDate: '',
           rackLocation: sku.rackLocation || ''
@@ -171,7 +190,10 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
       gstRate: newItemGst,
       uom: newItemUom,
       price: newItemPrice,
-      principalId: activeSupplier?.id ?? 'pr-direct'
+      principalId: activeSupplier?.id ?? 'pr-direct',
+      ...(newItemBuyUom && newItemBuyUom !== newItemUom && newItemConvFactor > 1
+        ? { purchaseUom: newItemBuyUom, conversionFactor: newItemConvFactor }
+        : {})
     });
     if (!res.ok) {
       setNewItemError(res.error);
@@ -184,6 +206,8 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
     setNewItemName('');
     setNewItemHsn('');
     setNewItemPrice(100);
+    setNewItemBuyUom('');
+    setNewItemConvFactor(12);
     onNotify(`Created item "${res.product.name}" inline and added to bill.`);
   };
 
@@ -247,6 +271,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
           rowId: `qrow-einv-${Date.now()}`,
           sku: matchedSku,
           qty: 1,
+          enteredUom: matchedSku.uom,
           purchasePrice: unitPrice,
           batchNumber: '',
           expiryDate: '',
@@ -304,6 +329,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
     const cleanLines: QuickPurchaseLineInput[] = lines.map((l) => ({
       sku: l.sku,
       qty: Math.max(1, l.qty),
+      enteredUom: l.enteredUom,
       purchasePrice: l.purchasePrice,
       batchNumber: l.batchNumber.trim() || undefined,
       expiryDate: l.expiryDate.trim() || undefined,
@@ -429,7 +455,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
           <div className="flex items-center gap-2">
             <Zap className="h-5 w-5 text-amber-500" />
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Quick Purchase Bill (No Purchase Order Needed)</h2>
+              <h2 className="text-base font-bold text-slate-900">{t(lang, 'qpbTitle')}</h2>
               <p className="text-[11px] text-slate-500">
                 Scan a supplier GST e-Invoice QR or type items inline to auto-update both Stock and Supplier Payables.
               </p>
@@ -441,7 +467,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
             onClick={() => setShowEInvoiceModal(true)}
             className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-bold text-white shadow-sm hover:bg-indigo-700"
           >
-            <QrCode className="h-4 w-4" /> Scan / Upload e-Invoice QR
+            <QrCode className="h-4 w-4" /> {t(lang, 'qpbScanEInvoiceQr')}
           </button>
         </div>
 
@@ -509,7 +535,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
                 }}
                 className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
               >
-                <UserPlus className="h-3.5 w-3.5" /> {showNewSupplier ? 'Cancel New Supplier' : '+ New Supplier'}
+                <UserPlus className="h-3.5 w-3.5" /> {showNewSupplier ? t(lang, 'cancelBtn') : t(lang, 'qpbNewSupplier')}
               </button>
             </div>
             <select
@@ -643,7 +669,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
               }}
               className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 font-semibold text-white hover:bg-emerald-700"
             >
-              <Plus className="h-3.5 w-3.5" /> {showNewItem ? 'Close New Item' : '+ New Item Inline'}
+              <Plus className="h-3.5 w-3.5" /> {showNewItem ? t(lang, 'cancelBtn') : t(lang, 'qpbNewItem')}
             </button>
           </div>
         </div>
@@ -721,9 +747,39 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
                 ))}
               </select>
             </div>
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-end gap-2.5">
+              <div className="w-36">
+                <label className="mb-1 block text-[10px] font-semibold text-slate-600">{t(lang, 'qpbBuyUnit')} (Opt.)</label>
+                <select
+                  aria-label="New Item Buy Unit"
+                  value={newItemBuyUom}
+                  onChange={(e) => setNewItemBuyUom(e.target.value as ProductSKU['uom'] | '')}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold"
+                >
+                  <option value="">Same ({newItemUom})</option>
+                  {(['BOX', 'CASE', 'KG', 'LTR', 'PCS'] as const)
+                    .filter((u) => u !== newItemUom)
+                    .map((u) => (
+                      <option key={u} value={u}>{u}</option>
+                    ))}
+                </select>
+              </div>
+              {newItemBuyUom && newItemBuyUom !== newItemUom && (
+                <div className="w-36">
+                  <label className="mb-1 block text-[10px] font-semibold text-slate-600">
+                    1 {newItemBuyUom} = ? {newItemUom}
+                  </label>
+                  <NumericInput
+                    min={2}
+                    value={newItemConvFactor}
+                    onChange={setNewItemConvFactor}
+                    ariaLabel="New Item Conversion Factor"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
+                  />
+                </div>
+              )}
               <div className="w-40">
-                <label className="mb-1 block text-[10px] font-semibold text-slate-600">Purchase Price (INR) *</label>
+                <label className="mb-1 block text-[10px] font-semibold text-slate-600">Base Unit Cost (INR) *</label>
                 <NumericInput
                   min={0.01}
                   allowDecimal
@@ -759,7 +815,12 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
                     <div>
                       <p className="font-bold text-slate-900">{row.sku.name}</p>
                       <p className="text-[11px] text-slate-500">
-                        HSN {row.sku.hsnCode} • GST {row.sku.gstRate}% • {row.sku.uom}
+                        HSN {row.sku.hsnCode} • GST {row.sku.gstRate}% • Base: {row.sku.uom}
+                        {formatUnitConversionBadge(row.sku) && (
+                          <span className="ml-1.5 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                            {formatUnitConversionBadge(row.sku)}
+                          </span>
+                        )}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -774,9 +835,47 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
                       </button>
                     </div>
                   </div>
+                  {hasUnitConversion(row.sku) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-indigo-50/70 px-3 py-1.5 text-[11px]">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-indigo-900">Purchase Unit:</span>
+                        {getAvailableUnitsForSku(row.sku).map((u) => (
+                          <button
+                            key={u}
+                            type="button"
+                            data-testid={`qpb-unit-${row.sku.id}-${u}`}
+                            onClick={() => {
+                              const nextPrice =
+                                u === row.enteredUom
+                                  ? row.purchasePrice
+                                  : u === row.sku.purchaseUom
+                                    ? convertBasePriceToSelectedUomPrice(row.purchasePrice, u, row.sku)
+                                    : convertUnitPriceToBaseUnitPrice(row.purchasePrice, row.enteredUom, row.sku);
+                              setLines((prev) =>
+                                prev.map((x) =>
+                                  x.rowId === row.rowId ? { ...x, enteredUom: u, purchasePrice: nextPrice } : x
+                                )
+                              );
+                            }}
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                              row.enteredUom === u
+                                ? 'bg-indigo-600 text-white'
+                                : 'bg-white text-slate-700 hover:bg-indigo-100'
+                            }`}
+                          >
+                            {u}
+                          </button>
+                        ))}
+                      </div>
+                      <span className="font-semibold text-emerald-800">
+                        → Stock +{convertToBaseUnits(row.qty, row.enteredUom, row.sku)} {row.sku.uom} @{' '}
+                        {formatINR(convertUnitPriceToBaseUnitPrice(row.purchasePrice, row.enteredUom, row.sku))}/{row.sku.uom}
+                      </span>
+                    </div>
+                  )}
                   <div className="grid gap-2 sm:grid-cols-5">
                     <div>
-                      <label className="mb-0.5 block text-[10px] font-medium text-slate-500">Qty *</label>
+                      <label className="mb-0.5 block text-[10px] font-medium text-slate-500">Qty ({row.enteredUom}) *</label>
                       <NumericInput
                         min={1}
                         value={row.qty}
@@ -844,9 +943,9 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
                 type="button"
                 data-testid="save-quick-purchase-btn"
                 onClick={handleSaveClick}
-                className="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-400"
+                className="flex min-h-[46px] items-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 text-sm font-bold text-white hover:bg-emerald-400"
               >
-                <CheckCircle2 className="h-4 w-4" /> Save Quick Bill &amp; Update Stock
+                <CheckCircle2 className="h-4 w-4" /> {t(lang, 'qpbSaveBill')}
               </button>
             </div>
           </div>

@@ -9,6 +9,7 @@ import {
   TenantOrganisation
 } from '../types/domain';
 import { SAAS_PLANS } from './saasEngine';
+import { generateGroupedSecureCode } from './secureCodeGenerator';
 import { round2 } from './gstEngine';
 import { formatINR, normalizeIndianPhoneForLinks } from './indianFormat';
 import { buildCsvReport } from './principalBiEngine';
@@ -46,11 +47,8 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformCommercialConfig = {
 };
 
 export function generateLicenseKey(planId: Exclude<SubscriptionPlanId, 'TRIAL'>): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const block = (len: number) =>
-    Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
   const tag = planId === 'STARTER' ? 'STR' : planId === 'GROWTH' ? 'GRW' : 'ENT';
-  return `DF-${tag}-${block(4)}-${block(4)}`;
+  return generateGroupedSecureCode(`DF-${tag}`, 12, 4);
 }
 
 export function validateLicenseKey(

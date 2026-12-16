@@ -16,6 +16,11 @@ import { allocateStockFEFO } from './fefoEngine';
 import { evaluateTradeSchemes } from './gstEngine';
 import { addMoney, mulMoney, pctMoney, roundMoney, subMoney, sumMoney, toPaise } from './moneyMath';
 import { isValidGSTIN } from './indianFormat';
+import {
+  convertToBaseUnits,
+  convertUnitPriceToBaseUnitPrice,
+  hasUnitConversion
+} from './unitConversionEngine';
 
 export const WALKIN_RETAILER_ID = 'ret-walkin-cash';
 
@@ -38,6 +43,7 @@ export function createWalkInCashRetailer(defaultStateCode: string = '29'): Retai
 export interface QuickSaleLineInput {
   sku: ProductSKU;
   qty: number;
+  selectedUom?: ProductSKU['uom'];
   customRate?: number;
   discountPercent?: number;
 }
@@ -89,12 +95,18 @@ export function calculateQuickSaleTotals(input: {
   const schemes = input.schemes ?? [];
   const belowCostAlerts: BelowCostAlert[] = [];
 
-  const lines: GSTLineItem[] = input.items.map(({ sku, qty, customRate, discountPercent: manualDisc }) => {
-    const cleanQty = Math.max(1, Math.floor(qty));
-    const rate = roundMoney(Math.max(0, customRate !== undefined ? customRate : sku.sellingPrice));
+  const lines: GSTLineItem[] = input.items.map(({ sku, qty, selectedUom, customRate, discountPercent: manualDisc }) => {
+    const enteredQty = Math.max(1, Math.floor(qty));
+    const activeUom = selectedUom ?? sku.uom;
+    const isPackUnit = hasUnitConversion(sku) && activeUom === sku.purchaseUom;
+    const cleanQty = convertToBaseUnits(enteredQty, activeUom, sku);
+    const enteredRate = customRate !== undefined ? customRate : sku.sellingPrice;
+    const rate = isPackUnit
+      ? convertUnitPriceToBaseUnitPrice(enteredRate, activeUom, sku)
+      : roundMoney(Math.max(0, enteredRate));
     const scheme = evaluateTradeSchemes(sku.id, cleanQty, schemes);
     const discountPercent = Math.max(manualDisc ?? 0, scheme.discountPercent);
-    const gross = mulMoney(rate, cleanQty);
+    const gross = isPackUnit ? mulMoney(roundMoney(Math.max(0, enteredRate)), enteredQty) : mulMoney(rate, cleanQty);
     const discountAmount = pctMoney(gross, discountPercent);
     const taxableValue = subMoney(gross, discountAmount);
 
@@ -142,7 +154,8 @@ export function calculateQuickSaleTotals(input: {
       sgstAmount,
       igstAmount,
       cessAmount,
-      lineTotal
+      lineTotal,
+      ...(isPackUnit ? { soldUom: activeUom, soldQtyInUom: enteredQty } : {})
     };
   });
 

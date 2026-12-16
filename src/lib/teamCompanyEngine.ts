@@ -9,6 +9,7 @@ import {
 } from '../types/domain';
 import { round2 } from './gstEngine';
 import { INDIAN_STATE_CODES, isValidGSTIN } from './indianFormat';
+import { generateGroupedSecureCode } from './secureCodeGenerator';
 
 export const ALLOWED_STAFF_INVITE_ROLES: StaffInviteRole[] = [
   'sales_manager',
@@ -81,10 +82,7 @@ export function validateCompanySettings(settings: CompanySettings): {
 }
 
 export function generateInviteCode(prefix: string = 'DF'): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const block = (len: number) =>
-    Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-  return `${prefix.toUpperCase()}-${block(4)}-${block(4)}`;
+  return generateGroupedSecureCode(prefix, 12, 4);
 }
 
 export function validateInviteCode(

@@ -4,6 +4,7 @@ import {
   ScanBarcode, Search, XCircle
 } from 'lucide-react';
 import {
+  AppLanguage,
   BranchWarehouse,
   ExceptionPolicyMap,
   ExceptionRecord,
@@ -20,6 +21,8 @@ import {
   computeWarehouseValuation
 } from '../lib/phase12Engine';
 import { formatINR } from '../lib/indianFormat';
+import { t } from '../lib/i18n';
+import { formatStockWithConversion } from '../lib/unitConversionEngine';
 import { hasPermission } from '../lib/rbac';
 import {
   buildExceptionRecordAndFlag,
@@ -44,6 +47,7 @@ import { ExceptionOverrideDialog } from './ExceptionOverrideDialog';
 
 interface Props {
   user: UserProfile;
+  lang?: AppLanguage;
   branches: BranchWarehouse[];
   products: ProductSKU[];
   batches: InventoryBatch[];
@@ -79,6 +83,7 @@ interface PendingTabletAdjustment {
 
 export const StockAuditPanel: React.FC<Props> = ({
   user,
+  lang = 'en',
   branches,
   products,
   batches,
@@ -343,7 +348,7 @@ export const StockAuditPanel: React.FC<Props> = ({
         <div className="flex items-center gap-2.5">
           <Bell className={`h-4 w-4 shrink-0 ${weeklyReminder.isDue ? 'text-amber-600' : 'text-emerald-600'}`} />
           <div>
-            <p className="font-bold">Weekly Physical Stock Count</p>
+            <p className="font-bold">{t(lang, 'pscWeeklyReminder')}</p>
             <p className="text-[11px] opacity-90">{weeklyReminder.message}</p>
           </div>
         </div>
@@ -358,7 +363,7 @@ export const StockAuditPanel: React.FC<Props> = ({
               }}
               className="rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-semibold text-amber-900 hover:bg-amber-100"
             >
-              Remind Next Week
+              {t(lang, 'pscRemindNextWeek')}
             </button>
           )}
           <button
@@ -370,7 +375,7 @@ export const StockAuditPanel: React.FC<Props> = ({
             }}
             className="rounded-xl bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700"
           >
-            Mark Weekly Count Done
+            {t(lang, 'pscMarkDone')}
           </button>
         </div>
       </div>
@@ -442,7 +447,7 @@ export const StockAuditPanel: React.FC<Props> = ({
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
-              <ClipboardCheck className="h-4 w-4" /> Physical Stock Count (Tablet)
+              <ClipboardCheck className="h-4 w-4" /> {t(lang, 'pscTitle')}
             </button>
             <button
               type="button"
@@ -453,7 +458,7 @@ export const StockAuditPanel: React.FC<Props> = ({
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
-              <Package className="h-4 w-4" /> Bulk Cycle Sheet
+              <Package className="h-4 w-4" /> {t(lang, 'pscBulkSheet')}
             </button>
           </div>
 
@@ -486,7 +491,7 @@ export const StockAuditPanel: React.FC<Props> = ({
                     : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <Layers className="h-3.5 w-3.5" /> {countByRack ? 'Count by Rack: ON' : 'Count by Rack'}
+                <Layers className="h-3.5 w-3.5" /> {countByRack ? `${t(lang, 'pscCountByRack')}: ON` : t(lang, 'pscCountByRack')}
               </button>
             )}
           </div>
@@ -591,7 +596,7 @@ export const StockAuditPanel: React.FC<Props> = ({
                             </button>
                           )}
                           <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-bold text-slate-800">
-                            System: {b.qtyAvailable}
+                            System: {sku ? formatStockWithConversion(b.qtyAvailable, sku) : b.qtyAvailable}
                           </span>
                         </div>
                       </div>
@@ -682,9 +687,9 @@ export const StockAuditPanel: React.FC<Props> = ({
                           data-testid={`adjust-batch-btn-${b.id}`}
                           disabled={!hasDiff || (!canAuditStock && !canApproveAdjustment)}
                           onClick={() => handleTriggerSingleAdjust(b)}
-                          className="flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-40"
+                          className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-40"
                         >
-                          <AlertTriangle className="h-3.5 w-3.5" /> Adjust
+                          <AlertTriangle className="h-4 w-4" /> {t(lang, 'pscAdjustBtn')}
                         </button>
                       </div>
                     </div>

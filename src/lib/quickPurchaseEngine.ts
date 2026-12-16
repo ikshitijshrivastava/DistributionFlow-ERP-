@@ -12,6 +12,11 @@ import {
   validateOptionalGstinWithChecksum
 } from './indianFormat';
 import { addMoney, mulMoney, pctMoney, roundMoney, sumMoney } from './moneyMath';
+import {
+  convertToBaseUnits,
+  convertUnitPriceToBaseUnitPrice,
+  hasUnitConversion
+} from './unitConversionEngine';
 
 export interface InlineSupplierInput {
   name: string;
@@ -63,6 +68,8 @@ export interface InlineProductInput {
   principalId: string;
   barcode?: string;
   rackLocation?: string;
+  purchaseUom?: ProductSKU['uom'];
+  conversionFactor?: number;
 }
 
 export function createInlineProduct(input: InlineProductInput): {
@@ -120,7 +127,10 @@ export function createInlineProduct(input: InlineProductInput): {
     sellingPrice,
     reorderLevel: 10,
     active: true,
-    ...(input.rackLocation?.trim() ? { rackLocation: input.rackLocation.trim() } : {})
+    ...(input.rackLocation?.trim() ? { rackLocation: input.rackLocation.trim() } : {}),
+    ...(input.purchaseUom && input.purchaseUom !== uom && (input.conversionFactor ?? 1) > 1
+      ? { purchaseUom: input.purchaseUom, conversionFactor: Math.floor(input.conversionFactor!) }
+      : {})
   };
   return { ok: true, product };
 }
@@ -129,6 +139,7 @@ export interface QuickPurchaseLineInput {
   sku: ProductSKU;
   qty: number;
   purchasePrice: number;
+  enteredUom?: ProductSKU['uom'];
   batchNumber?: string;
   expiryDate?: string;
   rackLocation?: string;
@@ -181,8 +192,9 @@ export function buildQuickPurchaseBillPayload(input: {
 
   input.lines.forEach((line, idx) => {
     const cleanQty = Math.max(1, Math.floor(line.qty));
-    const unitCost = roundMoney(Math.max(0.01, line.purchasePrice));
-    const lineTaxable = mulMoney(unitCost, cleanQty);
+    const selectedUom = line.enteredUom ?? line.sku.uom;
+    const enteredUnitCost = roundMoney(Math.max(0.01, line.purchasePrice));
+    const lineTaxable = mulMoney(enteredUnitCost, cleanQty);
     taxableValue = addMoney(taxableValue, lineTaxable);
 
     if (isIntra) {
@@ -191,6 +203,13 @@ export function buildQuickPurchaseBillPayload(input: {
     } else {
       igstAmount = addMoney(igstAmount, pctMoney(lineTaxable, line.sku.gstRate));
     }
+
+    const baseQtyToAdd = convertToBaseUnits(cleanQty, selectedUom, line.sku);
+    const baseUnitCost = convertUnitPriceToBaseUnitPrice(enteredUnitCost, selectedUom, line.sku);
+    const convertedNote =
+      hasUnitConversion(line.sku) && selectedUom === line.sku.purchaseUom
+        ? ` [${cleanQty} ${selectedUom} = ${baseQtyToAdd} ${line.sku.uom}]`
+        : '';
 
     const batchId = `bat-qb-${ts}-${idx}-${Math.random().toString(36).slice(2, 5)}`;
     const batchNumber = line.batchNumber?.trim() || `QB-${dateCompact}-${String(idx + 1).padStart(2, '0')}`;
@@ -204,10 +223,10 @@ export function buildQuickPurchaseBillPayload(input: {
       batchNumber,
       mfgDate: billDate,
       expiryDate,
-      qtyAvailable: cleanQty,
-      mrp: Math.max(line.sku.mrp, roundMoney(unitCost * 1.2)),
-      purchasePrice: unitCost,
-      sellingPrice: line.sku.sellingPrice > 0 ? line.sku.sellingPrice : roundMoney(unitCost * 1.15),
+      qtyAvailable: baseQtyToAdd,
+      mrp: Math.max(line.sku.mrp, roundMoney(baseUnitCost * 1.2)),
+      purchasePrice: baseUnitCost,
+      sellingPrice: line.sku.sellingPrice > 0 ? line.sku.sellingPrice : roundMoney(baseUnitCost * 1.15),
       ...(rackLocation ? { rackLocation } : {})
     };
     newBatches.push(batch);
@@ -218,8 +237,8 @@ export function buildQuickPurchaseBillPayload(input: {
       batchId,
       warehouseId: input.warehouseId,
       type: 'PURCHASE_IN',
-      quantityDelta: cleanQty,
-      reason: `Quick Purchase Bill ${cleanBillNo} (${input.supplier.name})`,
+      quantityDelta: baseQtyToAdd,
+      reason: `Quick Purchase Bill ${cleanBillNo} (${input.supplier.name})${convertedNote}`,
       createdBy: input.actorName,
       createdAt: nowIso
     });

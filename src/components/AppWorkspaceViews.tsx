@@ -56,6 +56,9 @@ interface WorkspaceViewsProps {
   user: UserProfile;
   lang: AppLanguage;
   demoMode: boolean;
+  practiceMode: boolean;
+  onStartPracticeMode?: () => void;
+  onWipePracticeMode?: () => void;
   liveCloud: boolean;
   isOnline: boolean;
   hiddenTestOfflineUnlocked: boolean;
@@ -286,6 +289,9 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   user,
   lang,
   demoMode,
+  practiceMode,
+  onStartPracticeMode,
+  onWipePracticeMode,
   liveCloud,
   isOnline,
   hiddenTestOfflineUnlocked,
@@ -499,6 +505,9 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           totalCollected={totalCollected}
           onGoToTab={setActiveTab}
           onOpenSetupWizard={onOpenSetupWizard}
+          practiceMode={practiceMode}
+          onStartPracticeMode={onStartPracticeMode}
+          onWipePracticeMode={onWipePracticeMode}
           onLoadSampleData={onLoadSampleData}
           onNotify={onNotify}
         />
@@ -621,6 +630,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           />
           <ExceptionPoliciesCard
             user={user}
+            lang={lang}
             policies={exceptionPolicies}
             onSavePolicies={onSaveExceptionPolicies}
             onNotify={onNotify}
@@ -797,6 +807,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
       {activeTab === 'stockAudit' && (
         <StockAuditPanel
           user={user}
+          lang={lang}
           branches={branches}
           products={products}
           batches={batches}
@@ -830,6 +841,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           lang={lang}
           companySettings={companySettings}
           retailers={retailers}
+          invoices={invoices}
           payments={payments}
           ageing={ageing}
           payRetailerId={payRetailerId}
@@ -905,6 +917,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
       {activeTab === 'exceptions' && (
         <ExceptionsRegisterPanel
           user={user}
+          lang={lang}
           exceptions={exceptions}
           historyWindowDays={historyWindowDays}
           onLoadOlderHistory={onLoadOlderHistory}

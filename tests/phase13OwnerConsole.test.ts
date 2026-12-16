@@ -17,7 +17,7 @@ import { LicenseKey, TenantOrganisation } from '../src/types/domain';
 describe('Phase 13: Software Owner Console — Commercial Access, Licensing, Quotas & Revenue', () => {
   it('generates and validates commercial License Keys (active, revoked, redeemed)', () => {
     const keyCode = generateLicenseKey('GROWTH');
-    expect(keyCode).toMatch(/^DF-GRW-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    expect(keyCode).toMatch(/^DF-GRW-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
 
     const validKey: LicenseKey = {
       id: keyCode,

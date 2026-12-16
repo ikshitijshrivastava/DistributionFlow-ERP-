@@ -13,7 +13,7 @@ import { GSTInvoice, TenantInvite, UserProfile } from '../src/types/domain';
 describe('Phase 8: Commercial Security, Staff Invites, Credit Notes & Company Settings', () => {
   it('validates active, expired, redeemed, and revoked staff invite codes', () => {
     const code = generateInviteCode('DF');
-    expect(code).toMatch(/^DF-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    expect(code).toMatch(/^DF-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
 
     const baseInvite: TenantInvite = {
       id: code,
