@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  CheckCircle2, Plus, ScanBarcode, Search, Trash2, UserPlus, Zap
+  AlertTriangle, CheckCircle2, FileCheck2, Plus, QrCode, ScanBarcode, Search, Trash2, UserPlus, Zap
 } from 'lucide-react';
 import {
   BranchWarehouse,
@@ -32,6 +32,12 @@ import {
 import { addMoney, mulMoney, pctMoney, sumMoney } from '../lib/moneyMath';
 import { NumericInput } from './NumericInput';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { EInvoiceQrScannerModal } from './EInvoiceQrScannerModal';
+import {
+  findDuplicateEInvoiceBill,
+  ParsedEInvoiceQr,
+  suggestTaxableUnitPriceFromEInvoiceTotal
+} from '../lib/einvoiceQrEngine';
 import { ExceptionOverrideDialog } from './ExceptionOverrideDialog';
 
 interface DraftQuickLine {
@@ -52,6 +58,7 @@ interface Props {
   products: ProductSKU[];
   purchaseInvoices: PurchaseInvoice[];
   exceptionPolicies?: ExceptionPolicyMap;
+  initialOpenEInvoiceScanner?: boolean;
   onSaveQuickPurchaseBill: (payload: {
     purchaseInvoice: PurchaseInvoice;
     newBatches: InventoryBatch[];
@@ -71,6 +78,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
   products,
   purchaseInvoices,
   exceptionPolicies = DEFAULT_EXCEPTION_POLICIES,
+  initialOpenEInvoiceScanner = false,
   onSaveQuickPurchaseBill,
   onRecordException,
   onNotify
@@ -101,6 +109,8 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
   const [lines, setLines] = useState<DraftQuickLine[]>([]);
   const [pendingException, setPendingException] = useState<DetectedExceptionPrompt | null>(null);
   const [pendingBillId, setPendingBillId] = useState<string>('');
+  const [showEInvoiceModal, setShowEInvoiceModal] = useState<boolean>(initialOpenEInvoiceScanner);
+  const [linkedEInvoice, setLinkedEInvoice] = useState<ParsedEInvoiceQr | null>(null);
 
   const allSuppliers = createdInlineSupplier
     ? [createdInlineSupplier, ...principals.filter((p) => p.id !== createdInlineSupplier.id)]
@@ -193,6 +203,69 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
     }
   };
 
+  const handleApplyEInvoiceQr = (parsed: ParsedEInvoiceQr) => {
+    setLinkedEInvoice(parsed);
+    setBillNumber(parsed.docNo);
+    setBillDate(parsed.docDateIso);
+
+    const existingSup = allSuppliers.find(
+      (p) => p.gstin.trim().toUpperCase() === parsed.sellerGstin
+    );
+    if (existingSup) {
+      setSupplierId(existingSup.id);
+      setShowNewSupplier(false);
+    } else {
+      setShowNewSupplier(true);
+      setNewSupGstin(parsed.sellerGstin);
+      setNewSupName(`Supplier ${parsed.sellerGstin.slice(2, 12)}`);
+      setNewSupError(null);
+    }
+
+    onNotify(
+      existingSup
+        ? `Loaded e-Invoice ${parsed.docNo} (${formatINR(parsed.totalInvoiceValue)}) for ${existingSup.name}.`
+        : `Loaded e-Invoice ${parsed.docNo} (${formatINR(parsed.totalInvoiceValue)}). Confirm inline supplier name & tap Save & Select Supplier.`
+    );
+  };
+
+  const handleAutoAddLineFromEInvoice = () => {
+    if (!linkedEInvoice) return;
+    const hsn = linkedEInvoice.mainHsnCode;
+    const matchedSku = hsn
+      ? allProducts.find((p) => p.hsnCode === hsn)
+      : undefined;
+
+    if (matchedSku) {
+      const unitPrice = suggestTaxableUnitPriceFromEInvoiceTotal(
+        linkedEInvoice.totalInvoiceValue,
+        matchedSku.gstRate,
+        1
+      );
+      setLines((prev) => [
+        ...prev,
+        {
+          rowId: `qrow-einv-${Date.now()}`,
+          sku: matchedSku,
+          qty: 1,
+          purchasePrice: unitPrice,
+          batchNumber: '',
+          expiryDate: '',
+          rackLocation: matchedSku.rackLocation || ''
+        }
+      ]);
+      onNotify(`Added "${matchedSku.name}" matched by HSN ${hsn} to equal e-Invoice total ${formatINR(linkedEInvoice.totalInvoiceValue)}.`);
+      return;
+    }
+
+    // No existing SKU matches MainHsnCode -> pre-fill inline item form with HSN & exact pre-tax price
+    const suggestedPreTax = suggestTaxableUnitPriceFromEInvoiceTotal(linkedEInvoice.totalInvoiceValue, newItemGst, 1);
+    setNewItemName(hsn ? `e-Invoice Supply (HSN ${hsn})` : `e-Invoice Supply ${linkedEInvoice.docNo}`);
+    setNewItemHsn(hsn || '9999');
+    setNewItemPrice(suggestedPreTax);
+    setShowNewItem(true);
+    onNotify(`Pre-filled new item form with HSN ${hsn || '9999'} & pre-tax amount ${formatINR(suggestedPreTax)}. Tap Create & Add to Bill.`);
+  };
+
   const searchMatches = itemSearch.trim()
     ? allProducts
         .filter((p) => {
@@ -246,7 +319,16 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
       buyerStateCode: buyerState,
       lines: cleanLines,
       actorName: user.displayName,
-      exceptionOverride: exceptionFlag
+      exceptionOverride: exceptionFlag,
+      ...(linkedEInvoice
+        ? {
+            einvoiceMeta: {
+              irn: linkedEInvoice.irn || undefined,
+              mainHsnCode: linkedEInvoice.mainHsnCode || undefined,
+              buyerGstin: linkedEInvoice.buyerGstin || undefined
+            }
+          }
+        : {})
     });
 
     onSaveQuickPurchaseBill({
@@ -259,6 +341,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
     setBillNumber('');
     setCreatedInlineSupplier(null);
     setInlineProducts([]);
+    setLinkedEInvoice(null);
     onNotify(
       `Saved Quick Purchase Bill ${built.purchaseInvoice.supplierInvoiceNo} (${formatINR(built.purchaseInvoice.grandTotal)}). Stock (+${built.newBatches.reduce((s, b) => s + b.qtyAvailable, 0)} units) & Supplier Payable updated!`
     );
@@ -278,9 +361,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
     const cleanBillNo = billNumber.trim() || `QPB/${String(purchaseInvoices.length + 1).padStart(3, '0')}`;
     const todayIso = new Date().toISOString().slice(0, 10);
 
-    const dup = purchaseInvoices.find(
-      (b) => b.supplierInvoiceNo.trim().toUpperCase() === cleanBillNo.toUpperCase()
-    );
+    const dup = findDuplicateEInvoiceBill(purchaseInvoices, linkedEInvoice?.irn ?? '', cleanBillNo);
     if (dup) {
       setPendingBillId(billId);
       setPendingException({
@@ -350,11 +431,70 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
             <div>
               <h2 className="text-sm font-bold text-slate-900">Quick Purchase Bill (No Purchase Order Needed)</h2>
               <p className="text-[11px] text-slate-500">
-                Create supplier &amp; items inline, enter optional batch/expiry, and auto-update both Stock and Supplier Payables on save.
+                Scan a supplier GST e-Invoice QR or type items inline to auto-update both Stock and Supplier Payables.
               </p>
             </div>
           </div>
+          <button
+            type="button"
+            data-testid="open-einvoice-qr-scanner-btn"
+            onClick={() => setShowEInvoiceModal(true)}
+            className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-bold text-white shadow-sm hover:bg-indigo-700"
+          >
+            <QrCode className="h-4 w-4" /> Scan / Upload e-Invoice QR
+          </button>
         </div>
+
+        {linkedEInvoice && (
+          <div
+            data-testid="linked-einvoice-banner"
+            className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 font-bold text-emerald-900">
+                <FileCheck2 className="h-4 w-4 text-emerald-600" />
+                NIC e-Invoice QR Linked • {linkedEInvoice.docNo} • Target Total: {formatINR(linkedEInvoice.totalInvoiceValue)}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="auto-add-einvoice-line-btn"
+                  onClick={handleAutoAddLineFromEInvoice}
+                  className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                >
+                  + Auto-Fill Item (HSN {linkedEInvoice.mainHsnCode || 'Main'})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLinkedEInvoice(null)}
+                  className="rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Clear QR
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="text-slate-700">
+                Seller GSTIN: <strong className="font-mono">{linkedEInvoice.sellerGstin}</strong> • Items on e-Invoice: <strong>{linkedEInvoice.itemCount}</strong>
+              </span>
+              {Math.abs(previewGrandTotal - linkedEInvoice.totalInvoiceValue) <= 1 ? (
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-bold text-emerald-800">
+                  ✓ Matches e-Invoice Total
+                </span>
+              ) : (
+                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-bold text-amber-900">
+                  Diff vs e-Invoice: {formatINR(linkedEInvoice.totalInvoiceValue - previewGrandTotal)}
+                </span>
+              )}
+            </div>
+            {linkedEInvoice.buyerGstinMismatch && (
+              <p className="flex items-center gap-1 font-semibold text-amber-900 text-[11px]">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                Buyer GSTIN ({linkedEInvoice.buyerGstin}) differs from your Company GSTIN ({companySettings.gstin}).
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="grid gap-3 md:grid-cols-4">
           <div className="md:col-span-2 space-y-1.5">
@@ -721,6 +861,16 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
         onSubmitForApproval={handleSubmitExceptionForApproval}
         onClose={() => setPendingException(null)}
       />
+
+      {showEInvoiceModal && (
+        <EInvoiceQrScannerModal
+          companyGstin={companySettings.gstin}
+          principals={allSuppliers}
+          existingBills={purchaseInvoices}
+          onApplyEInvoice={handleApplyEInvoiceQr}
+          onClose={() => setShowEInvoiceModal(false)}
+        />
+      )}
 
       {showScanner && (
         <BarcodeScannerModal

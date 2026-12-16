@@ -156,6 +156,11 @@ export function buildQuickPurchaseBillPayload(input: {
   lines: QuickPurchaseLineInput[];
   actorName: string;
   exceptionOverride?: RecordExceptionFlag;
+  einvoiceMeta?: {
+    irn?: string;
+    mainHsnCode?: string;
+    buyerGstin?: string;
+  };
 }): QuickPurchaseBillPayload {
   const buyerState = input.buyerStateCode || '29';
   const supplierState = input.supplier.stateCode || buyerState;
@@ -246,7 +251,15 @@ export function buildQuickPurchaseBillPayload(input: {
     amountPaid: 0,
     balanceDue: grandTotal,
     status: 'UNPAID',
-    ...(input.exceptionOverride ? { exceptionOverride: input.exceptionOverride } : {})
+    ...(input.exceptionOverride ? { exceptionOverride: input.exceptionOverride } : {}),
+    ...(input.einvoiceMeta
+      ? {
+          einvoiceQrVerified: true,
+          ...(input.einvoiceMeta.irn ? { irn: input.einvoiceMeta.irn } : {}),
+          ...(input.einvoiceMeta.mainHsnCode ? { mainHsnCode: input.einvoiceMeta.mainHsnCode } : {}),
+          ...(input.einvoiceMeta.buyerGstin ? { buyerGstin: input.einvoiceMeta.buyerGstin } : {})
+        }
+      : {})
   };
 
   return { purchaseInvoice, newBatches, stockMovements };

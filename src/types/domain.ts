@@ -572,6 +572,10 @@ export interface PurchaseInvoice {
   balanceDue: number;
   status: 'UNPAID' | 'PARTIAL' | 'PAID';
   exceptionOverride?: RecordExceptionFlag;
+  irn?: string;
+  einvoiceQrVerified?: boolean;
+  mainHsnCode?: string;
+  buyerGstin?: string;
 }
 
 export interface DebitNote {

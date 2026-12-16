@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "23.0.1-quick-ops",
+  "version": "23.1.0-einvoice-qr",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,7 +19,8 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "jspdf": "^2.5.2",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "jsqr": "^1.4.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.11",

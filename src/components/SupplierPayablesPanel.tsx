@@ -340,7 +340,17 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
               purchaseInvoices.map((bill) => (
                 <div key={bill.id} className="rounded-xl border border-slate-100 p-3.5 text-xs space-y-1.5">
                   <div className="flex justify-between font-semibold text-slate-900">
-                    <span>{bill.supplierInvoiceNo} — {bill.principalName}</span>
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      {bill.supplierInvoiceNo} — {bill.principalName}
+                      {(bill.einvoiceQrVerified || bill.irn) && (
+                        <span
+                          title={bill.irn ? `IRN: ${bill.irn}` : 'Imported from GST e-Invoice QR'}
+                          className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-bold text-emerald-800"
+                        >
+                          e-Invoice QR
+                        </span>
+                      )}
+                    </span>
                     <span>{formatINR(bill.grandTotal)}</span>
                   </div>
                   <div className="flex flex-wrap justify-between gap-2 text-[11px] text-slate-500">

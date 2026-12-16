@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, CheckCircle2, MessageCircle, Clock, RotateCcw, History, Zap } from 'lucide-react';
+import { Plus, CheckCircle2, MessageCircle, Clock, RotateCcw, History, QrCode, Zap } from 'lucide-react';
 import {
   AppLanguage,
   BranchWarehouse,
@@ -70,6 +70,7 @@ export const ProcurementPanel: React.FC<ProcurementProps> = ({
 }) => {
   const [grnPo, setGrnPo] = useState<PurchaseOrder | null>(null);
   const [procMode, setProcMode] = useState<'PO_GRN' | 'QUICK_BILL'>('PO_GRN');
+  const [autoOpenEInvoice, setAutoOpenEInvoice] = useState<boolean>(false);
 
   return (
     <div className="space-y-4">
@@ -89,7 +90,10 @@ export const ProcurementPanel: React.FC<ProcurementProps> = ({
           <button
             type="button"
             data-testid="tab-quick-purchase-bill"
-            onClick={() => setProcMode('QUICK_BILL')}
+            onClick={() => {
+              setAutoOpenEInvoice(false);
+              setProcMode('QUICK_BILL');
+            }}
             className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
               procMode === 'QUICK_BILL'
                 ? 'bg-amber-600 text-white shadow-sm'
@@ -97,6 +101,17 @@ export const ProcurementPanel: React.FC<ProcurementProps> = ({
             }`}
           >
             <Zap className="h-3.5 w-3.5" /> Quick Purchase Bill (No PO)
+          </button>
+          <button
+            type="button"
+            data-testid="shortcut-scan-einvoice-qr"
+            onClick={() => {
+              setAutoOpenEInvoice(true);
+              setProcMode('QUICK_BILL');
+            }}
+            className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+          >
+            <QrCode className="h-3.5 w-3.5" /> Scan e-Invoice QR
           </button>
         </div>
       )}
@@ -110,6 +125,7 @@ export const ProcurementPanel: React.FC<ProcurementProps> = ({
           products={products}
           purchaseInvoices={purchaseInvoices}
           exceptionPolicies={exceptionPolicies}
+          initialOpenEInvoiceScanner={autoOpenEInvoice}
           onSaveQuickPurchaseBill={onSaveQuickPurchaseBill}
           onRecordException={onRecordException}
           onNotify={(msg) => onNotify?.(msg)}

@@ -117,6 +117,7 @@ interface WorkspaceViewsProps {
     inlineProducts?: ProductSKU[];
   }) => void;
   onQuickCreateRetailer: (retailer: Retailer) => void;
+  onQuickCreateProduct: (product: ProductSKU) => void;
   onUpdateBatchRack: (batchId: string, rackLocation: string) => void;
   organisations: TenantOrganisation[];
   currentTenantOrg: TenantOrganisation | null;
@@ -304,6 +305,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   onCreateDirectPurchaseBill,
   onSaveQuickPurchaseBill,
   onQuickCreateRetailer,
+  onQuickCreateProduct,
   onUpdateBatchRack,
   organisations,
   currentTenantOrg,
@@ -529,6 +531,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           exceptionPolicies={exceptionPolicies}
           onRecordException={onRecordException}
           onQuickCreateRetailer={onQuickCreateRetailer}
+          onQuickCreateProduct={onQuickCreateProduct}
           onEditRetailerDetails={onEditRetailer}
           onNotify={onNotify}
         />

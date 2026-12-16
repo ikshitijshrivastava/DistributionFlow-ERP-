@@ -31,7 +31,7 @@ import {
   EXCEPTION_META
 } from '../lib/exceptionEngine';
 import { ExceptionOverrideDialog } from './ExceptionOverrideDialog';
-import { createQuickInlineRetailer, getPendingDetailsRetailers } from '../lib/quickPurchaseEngine';
+import { createInlineProduct, createQuickInlineRetailer, getPendingDetailsRetailers } from '../lib/quickPurchaseEngine';
 import { amountToIndianWords, formatINR, INDIAN_STATE_CODES } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
 import { t } from '../lib/i18n';
@@ -68,6 +68,7 @@ interface Props {
   exceptionPolicies?: ExceptionPolicyMap;
   onRecordException?: (record: ExceptionRecord) => void;
   onQuickCreateRetailer?: (retailer: Retailer) => void;
+  onQuickCreateProduct?: (product: ProductSKU) => void;
   onEditRetailerDetails?: (retailer: Retailer) => void;
   onNotify: (msg: string) => void;
 }
@@ -92,6 +93,7 @@ export const GstBillingPanel: React.FC<Props> = ({
   exceptionPolicies = DEFAULT_EXCEPTION_POLICIES,
   onRecordException,
   onQuickCreateRetailer,
+  onQuickCreateProduct,
   onEditRetailerDetails,
   onNotify
 }) => {
@@ -105,12 +107,19 @@ export const GstBillingPanel: React.FC<Props> = ({
   const [invoiceDate, setInvoiceDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [pendingExceptionPrompt, setPendingExceptionPrompt] = useState<DetectedExceptionPrompt | null>(null);
   const [pendingDraftId, setPendingDraftId] = useState<string>('');
-  const [showQuickCust, setShowQuickCust] = useState<boolean>(false);
+  const [showQuickCust, setShowQuickCust] = useState<boolean>(retailers.length === 0);
   const [quickCustName, setQuickCustName] = useState<string>('');
   const [quickCustPhone, setQuickCustPhone] = useState<string>('');
   const [quickCustPendingLater, setQuickCustPendingLater] = useState<boolean>(true);
   const [quickCustError, setQuickCustError] = useState<string | null>(null);
   const [showPendingDetailsList, setShowPendingDetailsList] = useState<boolean>(false);
+  const [showQuickProd, setShowQuickProd] = useState<boolean>(products.length === 0);
+  const [quickProdName, setQuickProdName] = useState<string>('');
+  const [quickProdHsn, setQuickProdHsn] = useState<string>('');
+  const [quickProdGst, setQuickProdGst] = useState<number>(18);
+  const [quickProdUom, setQuickProdUom] = useState<ProductSKU['uom']>('PCS');
+  const [quickProdPrice, setQuickProdPrice] = useState<number>(100);
+  const [quickProdError, setQuickProdError] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
   const [printInvoice, setPrintInvoice] = useState<GSTInvoice | null>(null);
@@ -164,6 +173,34 @@ export const GstBillingPanel: React.FC<Props> = ({
         ? `Added customer "${res.retailer.name}" (marked Complete details later). Ready to bill!`
         : `Added customer "${res.retailer.name}". Ready to bill!`
     );
+  };
+
+  const handleQuickCreateItem = () => {
+    if (!onQuickCreateProduct) return;
+    const res = createInlineProduct({
+      name: quickProdName,
+      hsnCode: quickProdHsn,
+      gstRate: quickProdGst,
+      uom: quickProdUom,
+      price: quickProdPrice,
+      principalId: 'pr-direct'
+    });
+    if (!res.ok) {
+      setQuickProdError(res.error);
+      return;
+    }
+    setQuickProdError(null);
+    onQuickCreateProduct(res.product);
+    setAddSkuId(res.product.id);
+    setCart((prev) => [
+      ...prev,
+      { id: `row-${Date.now()}`, skuId: res.product.id, qty: 1, manualDiscountPercent: 0 }
+    ]);
+    setQuickProdName('');
+    setQuickProdHsn('');
+    setQuickProdPrice(100);
+    setShowQuickProd(false);
+    onNotify(`Created product "${res.product.name}" inline and added to invoice cart.`);
   };
 
   const handleAddToCart = () => {
@@ -397,55 +434,7 @@ export const GstBillingPanel: React.FC<Props> = ({
     onNotify(`GST Credit Note ${cnPreview.creditNoteNumber} (${formatINR(cnPreview.totalCredit)}) issued against ${cnTargetInvoice.invoiceNumber}.`);
   };
 
-  if (products.length === 0 || (!selectedRetailer && !onQuickCreateRetailer)) {
-    return (
-      <div className="rounded-2xl bg-white p-6 text-sm text-slate-600 shadow-sm">
-        Add at least one Retailer and one Product SKU in <strong>Masters</strong> (or load Sample Starter Data from the Dashboard) to create GST Invoices.
-      </div>
-    );
-  }
 
-  if (!selectedRetailer && onQuickCreateRetailer) {
-    return (
-      <div className="rounded-2xl bg-white p-6 shadow-sm space-y-4 text-xs">
-        <h2 className="text-sm font-bold text-slate-900">Create Your First Customer Inline to Start Billing</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <input
-            type="text"
-            aria-label="Quick Customer Name"
-            value={quickCustName}
-            onChange={(e) => { setQuickCustName(e.target.value); setQuickCustError(null); }}
-            placeholder="Customer / Shop Name *"
-            className="rounded-xl border border-slate-200 px-3 py-2.5"
-          />
-          <input
-            type="tel"
-            aria-label="Quick Customer Phone"
-            value={quickCustPhone}
-            onChange={(e) => { setQuickCustPhone(e.target.value); setQuickCustError(null); }}
-            placeholder="10-Digit Mobile *"
-            className="rounded-xl border border-slate-200 px-3 py-2.5"
-          />
-        </div>
-        <label className="flex items-center gap-2 font-medium text-slate-700">
-          <input
-            type="checkbox"
-            checked={quickCustPendingLater}
-            onChange={(e) => setQuickCustPendingLater(e.target.checked)}
-          />
-          Complete details later (GSTIN, address &amp; credit limit)
-        </label>
-        {quickCustError && <p className="font-semibold text-rose-600">{quickCustError}</p>}
-        <button
-          type="button"
-          onClick={handleQuickCreateCustomer}
-          className="rounded-xl bg-indigo-600 px-4 py-2.5 font-bold text-white hover:bg-indigo-700"
-        >
-          Save Customer &amp; Open Billing
-        </button>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-6">
@@ -480,10 +469,14 @@ export const GstBillingPanel: React.FC<Props> = ({
                 )}
               </div>
               <select
-                value={selectedRetailer.id}
+                aria-label="Select Retailer"
+                value={selectedRetailer?.id ?? ''}
                 onChange={(e) => setSelectedRetailerId(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
               >
+              {retailers.length === 0 && (
+                <option value="">No customers yet — create one inline below</option>
+              )}
               {retailers.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name} (State {r.stateCode} • {r.stateCode === sellerStateCode ? 'Intra-State CGST+SGST' : 'Inter-State IGST'})
@@ -503,7 +496,7 @@ export const GstBillingPanel: React.FC<Props> = ({
             </div>
           </div>
 
-          {showQuickCust && onQuickCreateRetailer && (
+          {(showQuickCust || retailers.length === 0) && onQuickCreateRetailer && (
             <div
               data-testid="inline-customer-form"
               className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 text-xs space-y-2.5"
@@ -595,13 +588,100 @@ export const GstBillingPanel: React.FC<Props> = ({
           )}
 
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
-            <p className="text-xs font-semibold text-slate-700">Add Product SKU to Invoice Cart</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-slate-700">Add Product SKU to Invoice Cart</p>
+              {onQuickCreateProduct && (
+                <button
+                  type="button"
+                  data-testid="toggle-billing-inline-item-btn"
+                  onClick={() => {
+                    setShowQuickProd((v) => !v);
+                    setQuickProdError(null);
+                  }}
+                  className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
+                >
+                  <Plus className="h-3 w-3" /> {showQuickProd ? 'Cancel' : '+ Quick Item'}
+                </button>
+              )}
+            </div>
+
+            {(showQuickProd || products.length === 0) && onQuickCreateProduct && (
+              <div
+                data-testid="billing-inline-item-form"
+                className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-xs space-y-2"
+              >
+                <p className="font-bold text-emerald-900">Quick New Item (Name, HSN, GST%, Unit, Price)</p>
+                <div className="grid gap-2 sm:grid-cols-5">
+                  <input
+                    type="text"
+                    aria-label="Billing Quick Item Name"
+                    value={quickProdName}
+                    onChange={(e) => { setQuickProdName(e.target.value); setQuickProdError(null); }}
+                    placeholder="Item Name *"
+                    className="sm:col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                  />
+                  <input
+                    type="text"
+                    aria-label="Billing Quick Item HSN"
+                    value={quickProdHsn}
+                    onChange={(e) => { setQuickProdHsn(e.target.value.replace(/\D/g, '').slice(0, 8)); setQuickProdError(null); }}
+                    placeholder="HSN (4-8 digits) *"
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                  />
+                  <select
+                    aria-label="Billing Quick Item GST"
+                    value={quickProdGst}
+                    onChange={(e) => setQuickProdGst(Number(e.target.value))}
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 font-semibold"
+                  >
+                    {[0, 5, 12, 18, 28].map((r) => (
+                      <option key={r} value={r}>GST {r}%</option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Billing Quick Item Unit"
+                    value={quickProdUom}
+                    onChange={(e) => setQuickProdUom(e.target.value as ProductSKU['uom'])}
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 font-semibold"
+                  >
+                    {(['PCS', 'BOX', 'CASE', 'KG', 'LTR'] as const).map((u) => (
+                      <option key={u} value={u}>{u}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="w-36">
+                    <NumericInput
+                      min={0.01}
+                      allowDecimal
+                      value={quickProdPrice}
+                      onChange={setQuickProdPrice}
+                      placeholder="Price (INR)"
+                      ariaLabel="Billing Quick Item Price"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-bold"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="save-billing-inline-item-btn"
+                    onClick={handleQuickCreateItem}
+                    className="rounded-lg bg-emerald-600 px-3.5 py-1.5 font-bold text-white hover:bg-emerald-700"
+                  >
+                    Create &amp; Add to Cart
+                  </button>
+                </div>
+                {quickProdError && <p className="font-semibold text-rose-600">{quickProdError}</p>}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
               <select
-                value={addSkuId || products[0]?.id}
+                value={addSkuId || products[0]?.id || ''}
                 onChange={(e) => setAddSkuId(e.target.value)}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs sm:col-span-6"
+                disabled={products.length === 0}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs sm:col-span-6 disabled:bg-slate-100"
               >
+                {products.length === 0 && <option value="">No items yet — create one inline above</option>}
                 {products.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} ({formatINR(p.sellingPrice)} • {p.gstRate}% GST)

@@ -2031,6 +2031,7 @@ export default function App() {
               onCreateDirectPurchaseBill={handleCreateDirectPurchaseBill}
               onSaveQuickPurchaseBill={handleSaveQuickPurchaseBill}
               onQuickCreateRetailer={handleSaveRetailer}
+              onQuickCreateProduct={handleSaveProduct}
               onUpdateBatchRack={handleUpdateBatchRack}
               organisations={organisations}
               currentTenantOrg={currentTenantOrg}
