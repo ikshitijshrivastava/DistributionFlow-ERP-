@@ -5,7 +5,10 @@ import {
   BranchWarehouse,
   CompanySettings,
   CreditNote,
+  ExceptionPolicyMap,
+  ExceptionRecord,
   GSTInvoice,
+  RecordExceptionFlag,
   InventoryBatch,
   ProductSKU,
   Retailer,
@@ -19,6 +22,15 @@ import { calculateGstCreditNote } from '../lib/teamCompanyEngine';
 import { buildUpiPaymentLink, buildWhatsAppInvoiceUrl } from '../lib/enterpriseOpsEngine';
 import { downloadGstInvoicePdf } from '../lib/invoicePdfGenerator';
 import { formatHistoryWindowLabel, formatLoadOlderButtonLabel } from '../lib/sparkQuotaEngine';
+import {
+  buildExceptionRecordAndFlag,
+  DEFAULT_EXCEPTION_POLICIES,
+  DetectedExceptionPrompt,
+  detectInvoiceExceptions,
+  evaluateExceptionAccess,
+  EXCEPTION_META
+} from '../lib/exceptionEngine';
+import { ExceptionOverrideDialog } from './ExceptionOverrideDialog';
 import { amountToIndianWords, formatINR, INDIAN_STATE_CODES } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
 import { t } from '../lib/i18n';
@@ -52,6 +64,8 @@ interface Props {
   onQuickCollect?: (retailerId: string, balanceDue: number) => void;
   historyWindowDays?: number | null;
   onLoadOlderHistory?: () => void;
+  exceptionPolicies?: ExceptionPolicyMap;
+  onRecordException?: (record: ExceptionRecord) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -72,6 +86,8 @@ export const GstBillingPanel: React.FC<Props> = ({
   onQuickCollect,
   historyWindowDays = 90,
   onLoadOlderHistory,
+  exceptionPolicies = DEFAULT_EXCEPTION_POLICIES,
+  onRecordException,
   onNotify
 }) => {
   const [selectedRetailerId, setSelectedRetailerId] = useState<string>(retailers[0]?.id ?? '');
@@ -81,6 +97,9 @@ export const GstBillingPanel: React.FC<Props> = ({
   const [cart, setCart] = useState<CartRow[]>(() =>
     products[0] ? [{ id: 'row-init', skuId: products[0].id, qty: 10, manualDiscountPercent: 0 }] : []
   );
+  const [invoiceDate, setInvoiceDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [pendingExceptionPrompt, setPendingExceptionPrompt] = useState<DetectedExceptionPrompt | null>(null);
+  const [pendingDraftId, setPendingDraftId] = useState<string>('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
   const [printInvoice, setPrintInvoice] = useState<GSTInvoice | null>(null);
@@ -161,18 +180,31 @@ export const GstBillingPanel: React.FC<Props> = ({
       ? checkRetailerCreditLimit(selectedRetailer, gstPreview.grandTotal)
       : null;
 
-  const handleGenerateInvoice = async () => {
+  const finalizeGenerateInvoice = async (
+    forcedInvoiceId?: string,
+    exceptionFlag?: RecordExceptionFlag
+  ) => {
     if (isGenerating || !selectedRetailer || !gstPreview || gstPreview.lines.length === 0) return;
     setIsGenerating(true);
 
     try {
+      const effectiveDate = invoiceDate || new Date().toISOString().slice(0, 10);
+      const allowNegative = exceptionFlag?.type === 'NEGATIVE_STOCK';
+      const allowExpired = exceptionFlag?.type === 'EXPIRED_BATCH' || allowNegative;
+
       let workingBatches = batches.map((b) => ({ ...b }));
       for (const line of gstPreview.lines) {
         const totalNeeded = line.qty + line.freeQty;
-        const fefo = allocateStockFEFO(workingBatches, line.skuId, sellerBranch.id, totalNeeded);
-        if (!fefo.fulfilled) {
+        const fefo = allocateStockFEFO(
+          workingBatches,
+          line.skuId,
+          sellerBranch.id,
+          totalNeeded,
+          allowExpired ? '1900-01-01' : effectiveDate
+        );
+        if (!fefo.fulfilled && !allowNegative) {
           onNotify(
-            `Insufficient non-expired stock for ${line.skuName}! Needed ${totalNeeded}, shortfall: ${fefo.shortfallQty}. Receive GRN first.`
+            `Insufficient non-expired stock for ${line.skuName}! Needed ${totalNeeded}, shortfall: ${fefo.shortfallQty}.`
           );
           return;
         }
@@ -182,11 +214,11 @@ export const GstBillingPanel: React.FC<Props> = ({
         );
       }
 
-      const today = new Date().toISOString().slice(0, 10);
-      const due = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const baseMs = new Date(`${effectiveDate}T00:00:00Z`).getTime();
+      const due = new Date(baseMs + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
       const draftInv: Omit<GSTInvoice, 'invoiceNumber'> = {
-        id: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        id: forcedInvoiceId || `inv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         salesOrderId: `so-${Date.now()}`,
         retailerId: selectedRetailer.id,
         retailerName: selectedRetailer.name,
@@ -196,7 +228,7 @@ export const GstBillingPanel: React.FC<Props> = ({
         sellerStateCode,
         buyerStateCode: selectedRetailer.stateCode,
         supplyType: gstPreview.supplyType,
-        invoiceDate: today,
+        invoiceDate: effectiveDate,
         dueDate: due,
         lines: gstPreview.lines,
         totalTaxableValue: gstPreview.totalTaxableValue,
@@ -208,7 +240,8 @@ export const GstBillingPanel: React.FC<Props> = ({
         grandTotal: gstPreview.grandTotal,
         amountPaid: 0,
         balanceDue: gstPreview.grandTotal,
-        status: 'UNPAID'
+        status: 'UNPAID',
+        ...(exceptionFlag ? { exceptionOverride: exceptionFlag } : {})
       };
 
       const created = await onCreateInvoice(draftInv, workingBatches, selectedRetailer.id);
@@ -217,10 +250,70 @@ export const GstBillingPanel: React.FC<Props> = ({
       }
       setPrintInvoice(created);
       setCart([]);
-      onNotify(`Multi-line GST Invoice ${created.invoiceNumber} (${gstPreview.lines.length} SKU(s), ${formatINR(created.grandTotal)}) created.`);
+      onNotify(
+        `Multi-line GST Invoice ${created.invoiceNumber} (${gstPreview.lines.length} SKU(s), ${formatINR(created.grandTotal)}) created${exceptionFlag ? ` [Exception: ${EXCEPTION_META[exceptionFlag.type].shortLabel}]` : ''}.`
+      );
     } finally {
       setIsGenerating(false);
     }
+  };
+
+  const handleGenerateInvoice = async () => {
+    if (isGenerating || !selectedRetailer || !gstPreview || gstPreview.lines.length === 0) return;
+    const effectiveDate = invoiceDate || new Date().toISOString().slice(0, 10);
+    const draftId = `inv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+
+    const detected = detectInvoiceExceptions({
+      invoiceId: draftId,
+      invoiceDate: effectiveDate,
+      retailer: selectedRetailer,
+      companySettings,
+      warehouseId: sellerBranch.id,
+      batches,
+      products,
+      lines: gstPreview.lines,
+      grandTotal: gstPreview.grandTotal,
+      existingInvoices: invoices
+    });
+
+    if (detected) {
+      setPendingDraftId(draftId);
+      setPendingExceptionPrompt(detected);
+      return;
+    }
+
+    await finalizeGenerateInvoice(draftId);
+  };
+
+  const handleConfirmInvoiceException = async (reason: string) => {
+    if (!pendingExceptionPrompt) return;
+    const decision = evaluateExceptionAccess(user.role, pendingExceptionPrompt.type, exceptionPolicies);
+    const { record, flag } = buildExceptionRecordAndFlag({
+      prompt: pendingExceptionPrompt,
+      reason,
+      user,
+      decision
+    });
+    const draftId = pendingDraftId;
+    setPendingExceptionPrompt(null);
+    onRecordException?.(record);
+    await finalizeGenerateInvoice(draftId, flag);
+  };
+
+  const handleSubmitInvoiceExceptionForApproval = (reason: string) => {
+    if (!pendingExceptionPrompt) return;
+    const decision = evaluateExceptionAccess(user.role, pendingExceptionPrompt.type, exceptionPolicies);
+    const { record } = buildExceptionRecordAndFlag({
+      prompt: pendingExceptionPrompt,
+      reason,
+      user,
+      decision
+    });
+    onRecordException?.(record);
+    setPendingExceptionPrompt(null);
+    onNotify(
+      `Sent "${EXCEPTION_META[record.type].shortLabel}" request to Distributor Owner for 1-tap approval in Exceptions Register.`
+    );
   };
 
   const openCreditNoteModal = (inv: GSTInvoice) => {
@@ -288,19 +381,31 @@ export const GstBillingPanel: React.FC<Props> = ({
             </span>
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">Retailer / Buyer</label>
-            <select
-              value={selectedRetailer.id}
-              onChange={(e) => setSelectedRetailerId(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
-            >
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-slate-600">Retailer / Buyer</label>
+              <select
+                value={selectedRetailer.id}
+                onChange={(e) => setSelectedRetailerId(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+              >
               {retailers.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name} (State {r.stateCode} • {r.stateCode === sellerStateCode ? 'Intra-State CGST+SGST' : 'Inter-State IGST'})
                 </option>
               ))}
-            </select>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">Invoice Date</label>
+              <input
+                type="date"
+                aria-label="Invoice Date"
+                value={invoiceDate}
+                onChange={(e) => setInvoiceDate(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+              />
+            </div>
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
@@ -466,7 +571,17 @@ export const GstBillingPanel: React.FC<Props> = ({
                 invoices.map((inv) => (
                   <div key={inv.id} className="rounded-xl border border-slate-100 p-3 text-xs space-y-1.5">
                     <div className="flex justify-between font-semibold text-slate-900">
-                      <span>{inv.invoiceNumber}</span>
+                      <span className="flex items-center gap-1.5">
+                        {inv.invoiceNumber}
+                        {inv.exceptionOverride && (
+                          <span
+                            title={`Exception (${EXCEPTION_META[inv.exceptionOverride.type].shortLabel}): ${inv.exceptionOverride.reason}`}
+                            className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-900"
+                          >
+                            Exception
+                          </span>
+                        )}
+                      </span>
                       <span>{formatINR(inv.grandTotal)}</span>
                     </div>
                     <p className="text-slate-600">{inv.retailerName}</p>
@@ -647,6 +762,15 @@ export const GstBillingPanel: React.FC<Props> = ({
       )}
 
       {/* Print-Ready Official Indian GST Tax Invoice Modal */}
+      <ExceptionOverrideDialog
+        prompt={pendingExceptionPrompt}
+        user={user}
+        policies={exceptionPolicies}
+        onConfirmProceed={handleConfirmInvoiceException}
+        onSubmitForApproval={handleSubmitInvoiceExceptionForApproval}
+        onClose={() => setPendingExceptionPrompt(null)}
+      />
+
       {printInvoice && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/70 p-4 print:static print:bg-white print:p-0">
           <div className={`print-only-container w-full rounded-2xl bg-white p-6 shadow-2xl ${printFormat === 'THERMAL' ? 'max-w-sm print-thermal-80mm' : 'max-w-3xl'}`}>

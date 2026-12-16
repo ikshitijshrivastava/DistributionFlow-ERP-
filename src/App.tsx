@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard, Building2, Package, ShieldCheck, FileText, ShoppingCart, IndianRupee, MapPin, Truck, Building, BarChart3, Database, Crown, HelpCircle, Cloud, Users, Settings, Percent, BookText, ClipboardCheck, Wallet, Landmark, Scale, Megaphone, BookOpen
+  LayoutDashboard, Building2, Package, ShieldAlert, ShieldCheck, FileText, ShoppingCart, IndianRupee, MapPin, Truck, Building, BarChart3, Database, Crown, HelpCircle, Cloud, Users, Settings, Percent, BookText, ClipboardCheck, Wallet, Landmark, Scale, Megaphone, BookOpen
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
-  AppLanguage, AuditLog, BankReconciliationRecord, BranchWarehouse, CompanySettings, CreditNote, DebitNote, GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OfflineOrderItem, OperatingExpense, PaymentMode, PaymentReceipt, PlatformCommercialConfig, PrincipalAuthRequest, PrincipalCompany, ProductSKU, PurchaseInvoice, PurchaseOrder, Retailer, SaasBillingInvoice, SalesOrder, SalesTarget, StockAdjustmentRequest, StockMovement, SupplierPayment, SupportTicketCategory, DeliveryAssignment, SupportTicketPriority, TenantInvite, TenantOrganisation, TradeScheme, UserProfile, VendorLead, VendorMember, VendorSupportTicket
+  AppLanguage, AuditLog, BankReconciliationRecord, BranchWarehouse, CompanySettings, CreditNote, DebitNote, ExceptionPolicyMap, ExceptionRecord, GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OfflineOrderItem, OperatingExpense, PaymentMode, PaymentReceipt, PlatformCommercialConfig, PrincipalAuthRequest, PrincipalCompany, ProductSKU, PurchaseInvoice, PurchaseOrder, Retailer, SaasBillingInvoice, SalesOrder, SalesTarget, StockAdjustmentRequest, StockMovement, SupplierPayment, SupportTicketCategory, DeliveryAssignment, SupportTicketPriority, TenantInvite, TenantOrganisation, TradeScheme, UserProfile, VendorLead, VendorMember, VendorSupportTicket
 } from './types/domain';
 import { DEMO_DISTRIBUTOR_SNAPSHOTS } from './data/demoData';
 import {
@@ -130,6 +130,10 @@ export default function App() {
     claims, setClaims,
     principalAuthRequests, setPrincipalAuthRequests,
     auditLogs, setAuditLogs,
+    exceptions,
+    exceptionPolicies,
+    saveExceptionPolicies,
+    saveExceptionRecord,
     organisations, setOrganisations,
     currentTenantOrg, setCurrentTenantOrg,
     licenseKeys, setLicenseKeys,
@@ -468,6 +472,7 @@ export default function App() {
         ['settings', t(lang, 'settings'), Settings],
         ...(isSuperAdmin ? [['ownerConsole', t(lang, 'ownerConsole'), Crown] as [AppTabId, string, React.ComponentType<{ className?: string }>]] : []),
         ['saas', t(lang, 'saas'), Database],
+        ['exceptions', t(lang, 'exceptions'), ShieldAlert],
         ['audit', t(lang, 'audit'), ShieldCheck],
         ['help', t(lang, 'help'), HelpCircle]
       ]
@@ -584,7 +589,8 @@ export default function App() {
       warehouseId,
       candidateBatchIds,
       actorName: user.displayName,
-      linkedSalesOrder
+      linkedSalesOrder,
+      exceptionOverride: invoiceDraft.exceptionOverride
     };
 
     if (liveCloud) {
@@ -1691,6 +1697,76 @@ export default function App() {
     }
   };
 
+  const handleSaveExceptionPolicies = async (next: ExceptionPolicyMap) => {
+    const res = await saveExceptionPolicies(next, user.displayName);
+    if (!res.ok) {
+      setStatusBanner(`Could not save exception policies: ${res.error || 'Permission denied'}`);
+      return;
+    }
+    pushAudit('EXCEPTION_POLICIES_UPDATED', 'company_settings', 'exceptions', 'Updated Proceed-with-Exception policy rules');
+  };
+
+  const handleRecordException = (record: ExceptionRecord) => {
+    void saveExceptionRecord(record);
+    pushAudit(
+      record.status === 'PENDING_APPROVAL' ? 'EXCEPTION_APPROVAL_REQUESTED' : 'EXCEPTION_OVERRIDDEN',
+      'exception',
+      record.id,
+      `[${record.type}] ${record.title} — Reason: ${record.reason}`
+    );
+  };
+
+  const handleApproveException = (record: ExceptionRecord) => {
+    if (user.role !== 'distributor_owner') return;
+    const updated: ExceptionRecord = {
+      ...record,
+      status: 'APPROVED',
+      approvedBy: user.displayName,
+      approvedByUid: user.uid,
+      reviewedAt: new Date().toISOString()
+    };
+    void saveExceptionRecord(updated);
+    pushAudit('EXCEPTION_APPROVED', 'exception', record.id, `Owner approved ${record.type} (${record.entityReference ?? record.entityId})`);
+    setStatusBanner(`Approved exception ${record.type} requested by ${record.requestedBy}.`);
+  };
+
+  const handleRejectException = (record: ExceptionRecord) => {
+    if (user.role !== 'distributor_owner') return;
+    const updated: ExceptionRecord = {
+      ...record,
+      status: 'REJECTED',
+      resolved: true,
+      approvedBy: user.displayName,
+      approvedByUid: user.uid,
+      reviewedAt: new Date().toISOString()
+    };
+    void saveExceptionRecord(updated);
+    pushAudit('EXCEPTION_REJECTED', 'exception', record.id, `Owner rejected ${record.type} (${record.entityReference ?? record.entityId})`);
+    setStatusBanner(`Rejected exception request from ${record.requestedBy}.`);
+  };
+
+  const handleToggleExceptionResolved = (record: ExceptionRecord) => {
+    if (user.role !== 'distributor_owner' && user.role !== 'accountant') return;
+    const updated: ExceptionRecord = {
+      ...record,
+      resolved: !record.resolved,
+      reviewedAt: new Date().toISOString()
+    };
+    void saveExceptionRecord(updated);
+    setStatusBanner(updated.resolved ? 'Marked exception as Resolved.' : 'Reopened exception in register.');
+  };
+
+  const handleCreateDirectPurchaseBill = (bill: PurchaseInvoice) => {
+    setPurchaseInvoices((prev) => [bill, ...prev]);
+    syncDoc('purchase_invoices', bill);
+    pushAudit(
+      'DIRECT_SUPPLIER_BILL_CREATED',
+      'purchase_invoice',
+      bill.id,
+      `Recorded direct supplier bill ${bill.supplierInvoiceNo} (${formatINR(bill.grandTotal)}) without PO`
+    );
+  };
+
   return (
     <div className="flex min-h-screen bg-slate-50">
       <AppSidebar
@@ -1879,6 +1955,14 @@ export default function App() {
               principalAuthRequests={principalAuthRequests}
               livePrincipalSnapshots={livePrincipalSnapshots}
               auditLogs={auditLogs}
+              exceptions={exceptions}
+              exceptionPolicies={exceptionPolicies}
+              onSaveExceptionPolicies={handleSaveExceptionPolicies}
+              onRecordException={handleRecordException}
+              onApproveException={handleApproveException}
+              onRejectException={handleRejectException}
+              onToggleExceptionResolved={handleToggleExceptionResolved}
+              onCreateDirectPurchaseBill={handleCreateDirectPurchaseBill}
               organisations={organisations}
               currentTenantOrg={currentTenantOrg}
               licenseKeys={licenseKeys}

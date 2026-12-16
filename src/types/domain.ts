@@ -89,6 +89,7 @@ export interface InventoryBatch {
   mrp: number;
   purchasePrice: number;
   sellingPrice: number;
+  exceptionOverride?: RecordExceptionFlag;
 }
 
 export type StockMovementType =
@@ -165,6 +166,7 @@ export interface PurchaseOrder {
   status: PurchaseOrderStatus;
   lines: PurchaseOrderLine[];
   totalAmount: number;
+  exceptionOverride?: RecordExceptionFlag;
 }
 
 export interface GSTLineItem {
@@ -210,6 +212,7 @@ export interface SalesOrder {
     discountPercent?: number;
   }>;
   estimatedTotal: number;
+  exceptionOverride?: RecordExceptionFlag;
 }
 
 export interface GSTInvoice {
@@ -240,6 +243,7 @@ export interface GSTInvoice {
   cancelledAt?: string;
   cancelledBy?: string;
   cancelReason?: string;
+  exceptionOverride?: RecordExceptionFlag;
 }
 
 export interface CreditNote {
@@ -281,6 +285,7 @@ export interface PaymentReceipt {
   reversedBy?: string;
   reversedAt?: string;
   reversalReason?: string;
+  exceptionOverride?: RecordExceptionFlag;
 }
 
 // ===== PHASE 3: SALES FORCE AUTOMATION (SFA) & DELIVERY =====
@@ -563,6 +568,7 @@ export interface PurchaseInvoice {
   amountPaid: number;
   balanceDue: number;
   status: 'UNPAID' | 'PARTIAL' | 'PAID';
+  exceptionOverride?: RecordExceptionFlag;
 }
 
 export interface DebitNote {
@@ -617,6 +623,7 @@ export interface OperatingExpense {
   referenceNo: string;
   date: string;
   recordedBy: string;
+  exceptionOverride?: RecordExceptionFlag;
 }
 
 export interface StockAuditVariance {
@@ -734,6 +741,7 @@ export interface JournalEntry {
   totalDebit: number;
   totalCredit: number;
   createdBy?: string;
+  exceptionOverride?: RecordExceptionFlag;
 }
 
 export interface BankReconciliationRecord {
@@ -905,4 +913,75 @@ export interface StockAvailabilityItem {
   qtyAvailable: number;
   mrp: number;
   sellingPrice: number;
+  exceptionOverride?: RecordExceptionFlag;
+}
+
+// ===== PHASE 22: UNIVERSAL "PROCEED WITH EXCEPTION" GOVERNANCE =====
+
+export type ExceptionType =
+  | 'NEGATIVE_STOCK'
+  | 'CREDIT_LIMIT_EXCEEDED'
+  | 'BELOW_COST_RATE'
+  | 'MISSING_GSTIN'
+  | 'NO_PO'
+  | 'BACKDATED_ENTRY'
+  | 'EXPIRED_BATCH'
+  | 'DUPLICATE_BILL_NUMBER';
+
+export type ExceptionPolicyMode = 'ALLOWED' | 'NEEDS_APPROVAL' | 'BLOCKED';
+
+export type ExceptionPolicyMap = Record<ExceptionType, ExceptionPolicyMode>;
+
+export interface ExceptionPolicySettings {
+  id: 'exceptions';
+  policies: ExceptionPolicyMap;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export type ExceptionStatus = 'APPROVED' | 'PENDING_APPROVAL' | 'REJECTED';
+
+export interface RecordExceptionFlag {
+  exceptionId: string;
+  type: ExceptionType;
+  reason: string;
+  status: ExceptionStatus;
+  requestedBy: string;
+  requestedByUid: string;
+  approvedBy?: string;
+  approvedByUid?: string;
+  createdAt: string;
+}
+
+export type ExceptionEntityType =
+  | 'invoice'
+  | 'purchase_invoice'
+  | 'purchase_order'
+  | 'sales_order'
+  | 'payment'
+  | 'inventory_batch'
+  | 'expense'
+  | 'journal_entry';
+
+export interface ExceptionRecord {
+  id: string;
+  type: ExceptionType;
+  title: string;
+  problemSummary: string;
+  reason: string;
+  entityType: ExceptionEntityType;
+  entityId: string;
+  entityReference?: string;
+  amountINR?: number;
+  status: ExceptionStatus;
+  resolved: boolean;
+  requestedBy: string;
+  requestedByUid: string;
+  requestedByRole: UserRole;
+  approvedBy?: string;
+  approvedByUid?: string;
+  reviewedAt?: string;
+  reviewNote?: string;
+  createdAt: string;
+  date: string;
 }

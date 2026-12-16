@@ -7,6 +7,9 @@ import {
   CreditNote,
   DebitNote,
   DeliveryAssignment,
+  ExceptionPolicyMap,
+  ExceptionPolicySettings,
+  ExceptionRecord,
   FieldVisit,
   GSTInvoice,
   InventoryBatch,
@@ -66,8 +69,10 @@ import {
   loadPendingSyncQueue,
   PendingSyncItem,
   saveLocalState,
+  saveExceptionPoliciesInFirestore,
   savePendingSyncQueue,
   subscribeAllTenants,
+  subscribeExceptionPolicies,
   subscribeCurrentTenantOrg,
   subscribeFirestoreCollection,
   subscribeFirestoreCollectionSince,
@@ -82,6 +87,7 @@ import {
   subscribeVendorTeam,
   subscribeVendorTickets,
   upsertFirestoreBatch,
+  upsertExceptionRecordInFirestore,
   upsertFirestoreDoc,
   writeServerStampedAuditLog
 } from '../lib/storageService';
@@ -91,6 +97,7 @@ import {
 } from '../lib/teamCompanyEngine';
 import { isFirebaseConfigured } from '../lib/firebase';
 import { DEFAULT_PLATFORM_CONFIG } from '../lib/ownerConsoleEngine';
+import { DEFAULT_EXCEPTION_POLICIES, DEFAULT_EXCEPTION_POLICY_SETTINGS, normalizeExceptionPolicies } from '../lib/exceptionEngine';
 import {
   computeHistoryCutoffDate,
   computeHistoryCutoffIso,
@@ -219,6 +226,8 @@ export function useTenantData(
       setClaims(loadLocalState(`${tenantId}_claims`, DEMO_PRINCIPAL_CLAIMS));
       setPrincipalAuthRequests(loadLocalState(`${tenantId}_principal_auth_requests`, []));
       setAuditLogs(loadLocalState(`${tenantId}_audit_logs`, DEMO_AUDIT_LOGS));
+      setExceptions(loadLocalState(`${tenantId}_exceptions`, []));
+      setExceptionPolicySettings(loadLocalState(`${tenantId}_exception_policies`, DEFAULT_EXCEPTION_POLICY_SETTINGS));
       const localOrgs = loadLocalState(`${tenantId}_organisations`, DEMO_ORGANISATIONS);
       setOrganisations(isSuperAdmin ? localOrgs : []);
       setCurrentTenantOrg(localOrgs.find((o) => o.tenantId === tenantId) ?? localOrgs[0] ?? null);
@@ -263,6 +272,7 @@ export function useTenantData(
     setClaims([]);
     setPrincipalAuthRequests([]);
     setAuditLogs([]);
+    setExceptions([]);
     setOrganisations([]);
     setLicenseKeys([]);
     setSaasBillingInvoices([]);
@@ -304,6 +314,14 @@ export function useTenantData(
       subscribeFirestoreCollection<UserProfile>(tenantId, 'users', setTeamMembers, onErr),
       subscribeFirestoreDoc<CompanySettings>(tenantId, 'settings', 'company', (docVal) => {
         if (docVal) setCompanySettings(docVal);
+      }, onErr),
+      subscribeExceptionPolicies(tenantId, (docVal) => {
+        if (docVal) {
+          setExceptionPolicySettings({
+            ...docVal,
+            policies: normalizeExceptionPolicies(docVal.policies)
+          });
+        }
       }, onErr),
       subscribePlatformConfig(setPlatformConfig, onErr),
       subscribeCurrentTenantOrg(tenantId, setCurrentTenantOrg, onErr),
@@ -442,6 +460,18 @@ export function useTenantData(
       );
     }
 
+    if (canReadProcurementAndPrincipals) {
+      unsubs.push(
+        subscribeFirestoreCollectionSince<ExceptionRecord>(tenantId, 'exceptions', 'createdAt', historyCutoffIso, recordLimit, setExceptions, onErr)
+      );
+    } else if (isFieldRole) {
+      unsubs.push(
+        subscribeFirestoreCollectionWhere<ExceptionRecord>(tenantId, 'exceptions', 'requestedByUid', user.uid, (items) => {
+          setExceptions([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+        }, onErr)
+      );
+    }
+
     if (canReadAuditAndBooks) {
       unsubs.push(
         subscribeFirestoreCollectionSince<AuditLog>(tenantId, 'audit_logs', 'createdAt', historyCutoffIso, recordLimit, setAuditLogs, onErr),
@@ -498,6 +528,8 @@ export function useTenantData(
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_claims`, claims); }, [user, liveCloud, tenantId, claims]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_principal_auth_requests`, principalAuthRequests); }, [user, liveCloud, tenantId, principalAuthRequests]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_audit_logs`, auditLogs); }, [user, liveCloud, tenantId, auditLogs]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_exceptions`, exceptions); }, [user, liveCloud, tenantId, exceptions]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_exception_policies`, exceptionPolicySettings); }, [user, liveCloud, tenantId, exceptionPolicySettings]);
   useEffect(() => { if (user && !liveCloud && isSuperAdmin && organisations.length > 0) saveLocalState(`${tenantId}_organisations`, organisations); }, [user, liveCloud, isSuperAdmin, tenantId, organisations]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_license_keys`, licenseKeys); }, [user, liveCloud, tenantId, licenseKeys]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_saas_invoices`, saasBillingInvoices); }, [user, liveCloud, tenantId, saasBillingInvoices]);
@@ -759,6 +791,34 @@ export function useTenantData(
     }
   };
 
+  const saveExceptionPolicies = async (nextPolicies: ExceptionPolicyMap, updatedBy: string): Promise<{ ok: boolean; error?: string }> => {
+    const nextSettings: ExceptionPolicySettings = {
+      id: 'exceptions',
+      policies: normalizeExceptionPolicies(nextPolicies),
+      updatedAt: new Date().toISOString(),
+      updatedBy
+    };
+    setExceptionPolicySettings(nextSettings);
+    if (!liveCloud) {
+      saveLocalState(`${tenantId}_exception_policies`, nextSettings);
+      return { ok: true };
+    }
+    return saveExceptionPoliciesInFirestore(tenantId, nextSettings);
+  };
+
+  const saveExceptionRecord = async (record: ExceptionRecord): Promise<{ ok: boolean; error?: string }> => {
+    setExceptions((prev) => {
+      const exists = prev.some((e) => e.id === record.id);
+      return exists ? prev.map((e) => (e.id === record.id ? record : e)) : [record, ...prev];
+    });
+    if (!liveCloud) return { ok: true };
+    const res = await upsertExceptionRecordInFirestore(tenantId, record);
+    if (!res.ok) {
+      setSyncError(`Exception record sync error: ${res.error || 'Permission denied'}`);
+    }
+    return res;
+  };
+
   return {
     branches, setBranches,
     principals, setPrincipals,
@@ -785,6 +845,11 @@ export function useTenantData(
     claims, setClaims,
     principalAuthRequests, setPrincipalAuthRequests,
     auditLogs, setAuditLogs,
+    exceptions, setExceptions,
+    exceptionPolicies: exceptionPolicySettings.policies ?? DEFAULT_EXCEPTION_POLICIES,
+    exceptionPolicySettings,
+    saveExceptionPolicies,
+    saveExceptionRecord,
     organisations, setOrganisations,
     currentTenantOrg, setCurrentTenantOrg,
     licenseKeys, setLicenseKeys,

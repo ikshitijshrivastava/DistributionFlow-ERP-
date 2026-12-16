@@ -106,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 21 Real Firebase Emulator Security & Concurrency Suite (24 Live Tests)', () => {
+describe('Phase 22 Real Firebase Emulator Security, Concurrency & Exceptions Suite (27 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -512,5 +512,83 @@ describe('Phase 21 Real Firebase Emulator Security & Concurrency Suite (24 Live 
     }));
     // Sales rep updating another rep's visit -> DENIED!
     await assertFails(updateDoc(doc(repA, 'tenants', TENANT_A, 'visits', 'vis-other'), { status: 'CHECKED_IN' }));
+  });
+
+  it('25. Rejects exception flags without a valid reason (>= 5 chars) and allows negative stock ONLY with NEGATIVE_STOCK exception + reason', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+
+    // Invoice with empty exception reason -> DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'invoices', 'inv-bad-exc'), {
+      id: 'inv-bad-exc', invoiceNumber: 'INV/EXC/1', retailerId: 'ret-01', grandTotal: 1000,
+      amountPaid: 0, balanceDue: 1000, status: 'UNPAID',
+      exceptionOverride: { exceptionId: 'exc-1', type: 'CREDIT_LIMIT_EXCEEDED', reason: 'no', requestedByUid: 'owner-a' }
+    }));
+
+    // Invoice with valid exception reason (>= 5 chars) -> ALLOWED
+    await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'invoices', 'inv-ok-exc'), {
+      id: 'inv-ok-exc', invoiceNumber: 'INV/EXC/2', retailerId: 'ret-01', grandTotal: 1000,
+      amountPaid: 0, balanceDue: 1000, status: 'UNPAID',
+      exceptionOverride: { exceptionId: 'exc-2', type: 'CREDIT_LIMIT_EXCEEDED', reason: 'Owner verbally approved', requestedByUid: 'owner-a' }
+    }));
+
+    // Negative batch stock WITHOUT exception -> DENIED!
+    await assertFails(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'inventory_batches', 'bat-01'), {
+      qtyAvailable: -5
+    }));
+
+    // Negative batch stock WITH NEGATIVE_STOCK exception + reason >= 5 chars -> ALLOWED!
+    await assertSucceeds(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'inventory_batches', 'bat-01'), {
+      qtyAvailable: -5,
+      exceptionOverride: { exceptionId: 'exc-neg-1', type: 'NEGATIVE_STOCK', reason: 'Stock not entered yet', requestedByUid: 'owner-a' }
+    }));
+  });
+
+  it('26. Enforces /exceptions Register rules (mandatory reason, Owner policy check for staff self-approval, Owner 1-tap approval)', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const accA = testEnv.authenticatedContext('acc-a').firestore();
+
+    // Short reason (< 5 chars) -> DENIED!
+    await assertFails(setDoc(doc(accA, 'tenants', TENANT_A, 'exceptions', 'exc-short'), {
+      id: 'exc-short', type: 'NEGATIVE_STOCK', reason: 'hey', entityId: 'inv-1', status: 'PENDING_APPROVAL', requestedByUid: 'acc-a'
+    }));
+
+    // Staff trying to self-approve NEGATIVE_STOCK when NOT allowed in Owner policy -> DENIED!
+    await assertFails(setDoc(doc(accA, 'tenants', TENANT_A, 'exceptions', 'exc-forged-ok'), {
+      id: 'exc-forged-ok', type: 'NEGATIVE_STOCK', reason: 'Stock not entered yet', entityId: 'inv-1', status: 'APPROVED', requestedByUid: 'acc-a'
+    }));
+
+    // Staff submitting PENDING_APPROVAL request -> ALLOWED
+    await assertSucceeds(setDoc(doc(accA, 'tenants', TENANT_A, 'exceptions', 'exc-pend-1'), {
+      id: 'exc-pend-1', type: 'NEGATIVE_STOCK', reason: 'Stock not entered yet', entityId: 'inv-1', status: 'PENDING_APPROVAL', requestedByUid: 'acc-a', resolved: false
+    }));
+
+    // Staff cannot approve their own pending exception -> DENIED!
+    await assertFails(updateDoc(doc(accA, 'tenants', TENANT_A, 'exceptions', 'exc-pend-1'), {
+      status: 'APPROVED', approvedBy: 'Accountant A', approvedByUid: 'acc-a'
+    }));
+
+    // Owner 1-tap approves pending exception -> ALLOWED
+    await assertSucceeds(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'exceptions', 'exc-pend-1'), {
+      status: 'APPROVED', approvedBy: 'Owner A', approvedByUid: 'owner-a', reviewedAt: '2026-12-16T10:00:00Z'
+    }));
+
+    // Owner sets NEGATIVE_STOCK = ALLOWED -> now Staff can create APPROVED exception directly!
+    await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'settings', 'exceptions'), {
+      id: 'exceptions', policies: { NEGATIVE_STOCK: 'ALLOWED' }, updatedAt: '2026-12-16T10:00:00Z'
+    }));
+    await assertSucceeds(setDoc(doc(accA, 'tenants', TENANT_A, 'exceptions', 'exc-policy-ok'), {
+      id: 'exc-policy-ok', type: 'NEGATIVE_STOCK', reason: 'Stock not entered yet', entityId: 'inv-2', status: 'APPROVED', requestedByUid: 'acc-a', resolved: false
+    }));
+  });
+
+  it('27. Restricts /settings/exceptions policy writes strictly to Distributor Owner', async () => {
+    const accA = testEnv.authenticatedContext('acc-a').firestore();
+    const repA = testEnv.authenticatedContext('rep-a').firestore();
+    await assertFails(setDoc(doc(accA, 'tenants', TENANT_A, 'settings', 'exceptions'), {
+      id: 'exceptions', policies: { EXPIRED_BATCH: 'ALLOWED' }, updatedAt: '2026-12-16T10:00:00Z'
+    }));
+    await assertFails(setDoc(doc(repA, 'tenants', TENANT_A, 'settings', 'exceptions'), {
+      id: 'exceptions', policies: { NEGATIVE_STOCK: 'ALLOWED' }, updatedAt: '2026-12-16T10:00:00Z'
+    }));
   });
 });

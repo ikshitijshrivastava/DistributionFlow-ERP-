@@ -252,8 +252,45 @@ service cloud.firestore {
         'debit_note', 'supplier_payment', 'sales_order', 'invoice', 'credit_note',
         'payment', 'expense', 'journal_entry', 'bank_reconciliation', 'visit',
         'target', 'delivery', 'integration', 'license_key', 'subscription_invoice',
-        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite'
+        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception'
       ];
+    }
+
+    // ===== PHASE 22: PROCEED-WITH-EXCEPTION VALIDATION HELPERS =====
+
+    function validExceptionType(t) {
+      return t in [
+        'NEGATIVE_STOCK', 'CREDIT_LIMIT_EXCEEDED', 'BELOW_COST_RATE',
+        'MISSING_GSTIN', 'NO_PO', 'BACKDATED_ENTRY',
+        'EXPIRED_BATCH', 'DUPLICATE_BILL_NUMBER'
+      ];
+    }
+
+    function hasValidExceptionFlag(data) {
+      return !('exceptionOverride' in data)
+        || (
+          data.exceptionOverride is map
+          && data.exceptionOverride.exceptionId is string
+          && validExceptionType(data.exceptionOverride.type)
+          && data.exceptionOverride.reason is string
+          && data.exceptionOverride.reason.size() >= 5
+          && data.exceptionOverride.requestedByUid is string
+        );
+    }
+
+    function hasExplicitExceptionReason(data, expectedType) {
+      return ('exceptionOverride' in data)
+        && data.exceptionOverride is map
+        && data.exceptionOverride.type == expectedType
+        && data.exceptionOverride.reason is string
+        && data.exceptionOverride.reason.size() >= 5;
+    }
+
+    function isExceptionAllowedByOwnerPolicy(tenantId, excType) {
+      return exists(/databases/$(database)/documents/tenants/$(tenantId)/settings/exceptions)
+        && ('policies' in get(/databases/$(database)/documents/tenants/$(tenantId)/settings/exceptions).data)
+        && (excType in get(/databases/$(database)/documents/tenants/$(tenantId)/settings/exceptions).data.policies)
+        && get(/databases/$(database)/documents/tenants/$(tenantId)/settings/exceptions).data.policies[excType] == 'ALLOWED';
     }
 
     // ===== TOP-LEVEL PLATFORM COLLECTIONS =====
@@ -411,6 +448,7 @@ service cloud.firestore {
         allow create: if isSaasSuperAdmin()
           || (docId == 'company' && isTenantOwnerDoc(tenantId) && isTenantSubscriptionActive(tenantId))
           || (docId == 'company' && hasActiveRole(tenantId, ['distributor_owner', 'accountant']))
+          || (docId == 'exceptions' && hasActiveRole(tenantId, ['distributor_owner']))
           || (
             docId == 'counters'
             && (isTenantOwnerDoc(tenantId) || hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']))
@@ -421,6 +459,7 @@ service cloud.firestore {
         allow update: if isSaasSuperAdmin()
           || (docId == 'company' && isTenantOwnerDoc(tenantId) && isTenantSubscriptionActive(tenantId))
           || (docId == 'company' && hasActiveRole(tenantId, ['distributor_owner', 'accountant']))
+          || (docId == 'exceptions' && hasActiveRole(tenantId, ['distributor_owner']))
           || (
             // Monotonic sequential GST invoice counter: strictly +1 per transaction (blocks rollback or number skipping!)
             docId == 'counters'
@@ -540,8 +579,12 @@ service cloud.firestore {
           && request.resource.data.qtyAvailable >= 0;
         allow update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant'])
           && request.resource.data.qtyAvailable is number
-          && request.resource.data.qtyAvailable >= 0
-          && request.resource.data.skuId == resource.data.skuId;
+          && request.resource.data.skuId == resource.data.skuId
+          && hasValidExceptionFlag(request.resource.data)
+          && (
+            request.resource.data.qtyAvailable >= 0
+            || hasExplicitExceptionReason(request.resource.data, 'NEGATIVE_STOCK')
+          );
         allow delete: if false;
       }
 
@@ -550,7 +593,11 @@ service cloud.firestore {
         allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant'])
           && !('purchasePrice' in request.resource.data)
           && request.resource.data.qtyAvailable is number
-          && request.resource.data.qtyAvailable >= 0;
+          && hasValidExceptionFlag(request.resource.data)
+          && (
+            request.resource.data.qtyAvailable >= 0
+            || hasExplicitExceptionReason(request.resource.data, 'NEGATIVE_STOCK')
+          );
         allow delete: if false;
       }
 
@@ -592,7 +639,8 @@ service cloud.firestore {
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager'])
           && request.resource.data.grandTotal is number
           && request.resource.data.grandTotal >= 0
-          && isMoneyBalanced(request.resource.data.grandTotal, request.resource.data.amountPaid, request.resource.data.balanceDue);
+          && isMoneyBalanced(request.resource.data.grandTotal, request.resource.data.amountPaid, request.resource.data.balanceDue)
+          && hasValidExceptionFlag(request.resource.data);
         allow update: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
           && request.resource.data.grandTotal == resource.data.grandTotal
           && request.resource.data.taxableValue == resource.data.taxableValue
@@ -628,6 +676,7 @@ service cloud.firestore {
           || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep'])
           || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId);
         allow create: if request.resource.data.status == 'DRAFT'
+          && hasValidExceptionFlag(request.resource.data)
           && request.resource.data.estimatedTotal is number
           && request.resource.data.estimatedTotal >= 0
           && (
@@ -651,6 +700,7 @@ service cloud.firestore {
         allow create: if request.resource.data.grandTotal is number
           && request.resource.data.grandTotal >= 0
           && request.resource.data.invoiceNumber is string
+          && hasValidExceptionFlag(request.resource.data)
           && isMoneyBalanced(request.resource.data.grandTotal, request.resource.data.amountPaid, request.resource.data.balanceDue)
           && (
             (
@@ -730,6 +780,7 @@ service cloud.firestore {
           || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId);
         allow create: if request.resource.data.amount is number
           && request.resource.data.amount > 0
+          && hasValidExceptionFlag(request.resource.data)
           && request.resource.data.mode in ['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE']
           && request.resource.data.collectedByUid == request.auth.uid
           && (
@@ -891,6 +942,41 @@ service cloud.firestore {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant']);
         allow update, delete: if false;
+      }
+
+      // Exceptions Register: every Proceed-with-Exception override MUST carry a valid reason (>= 5 chars)
+      match /exceptions/{exceptionId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager', 'warehouse_manager'])
+          || (isTenantMember(tenantId) && resource.data.requestedByUid == request.auth.uid);
+        allow create: if isTenantMember(tenantId)
+          && isTenantSubscriptionActive(tenantId)
+          && validExceptionType(request.resource.data.type)
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() >= 5
+          && request.resource.data.requestedByUid == request.auth.uid
+          && request.resource.data.entityId is string
+          && (
+            request.resource.data.status == 'PENDING_APPROVAL'
+            || (
+              request.resource.data.status == 'APPROVED'
+              && (
+                (hasActiveRole(tenantId, ['distributor_owner']) && request.resource.data.approvedByUid == request.auth.uid)
+                || isExceptionAllowedByOwnerPolicy(tenantId, request.resource.data.type)
+              )
+            )
+          );
+        allow update: if isSaasSuperAdmin() || (
+          hasActiveRole(tenantId, ['distributor_owner'])
+          && request.resource.data.type == resource.data.type
+          && request.resource.data.reason == resource.data.reason
+          && request.resource.data.requestedByUid == resource.data.requestedByUid
+          && request.resource.data.entityId == resource.data.entityId
+          && request.resource.data.status in ['APPROVED', 'REJECTED', 'PENDING_APPROVAL']
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'resolved', 'approvedBy', 'approvedByUid', 'reviewedAt', 'reviewNote'])
+        );
+        allow delete: if false;
       }
 
       match /audit_logs/{logId} {

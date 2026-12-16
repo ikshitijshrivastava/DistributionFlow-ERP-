@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
-import { Wallet, RotateCcw, IndianRupee, X, FileCheck2 } from 'lucide-react';
+import { Wallet, RotateCcw, IndianRupee, X, FileCheck2, Plus } from 'lucide-react';
 import {
   CreditNote,
   DebitNote,
+  ExceptionPolicyMap,
+  ExceptionRecord,
+  RecordExceptionFlag,
   GSTInvoice,
   PaymentMode,
   PrincipalCompany,
@@ -19,6 +22,15 @@ import { formatINR } from '../lib/indianFormat';
 import { reconcileBalanceDue, subMoney, toPaise } from '../lib/moneyMath';
 import { hasPermission } from '../lib/rbac';
 import { NumericInput } from './NumericInput';
+import {
+  buildExceptionRecordAndFlag,
+  DEFAULT_EXCEPTION_POLICIES,
+  DetectedExceptionPrompt,
+  detectDirectSupplierBillExceptions,
+  evaluateExceptionAccess,
+  EXCEPTION_META
+} from '../lib/exceptionEngine';
+import { ExceptionOverrideDialog } from './ExceptionOverrideDialog';
 
 interface Props {
   user: UserProfile;
@@ -30,6 +42,9 @@ interface Props {
   supplierPayments: SupplierPayment[];
   onCreateDebitNote: (dn: DebitNote, updatedBill: PurchaseInvoice) => void;
   onRecordSupplierPayment: (payment: SupplierPayment, updatedBills: PurchaseInvoice[]) => void;
+  onCreateDirectPurchaseBill?: (bill: PurchaseInvoice) => void;
+  exceptionPolicies?: ExceptionPolicyMap;
+  onRecordException?: (record: ExceptionRecord) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -43,6 +58,9 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
   supplierPayments,
   onCreateDebitNote,
   onRecordSupplierPayment,
+  onCreateDirectPurchaseBill,
+  exceptionPolicies = DEFAULT_EXCEPTION_POLICIES,
+  onRecordException,
   onNotify
 }) => {
   const [payPrincipalId, setPayPrincipalId] = useState<string>(principals[0]?.id ?? '');
@@ -55,6 +73,13 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
   const [dnReason, setDnReason] = useState<DebitNote['reason']>('PURCHASE_RETURN');
   const [dnTaxable, setDnTaxable] = useState<number>(0);
   const [dnNotes, setDnNotes] = useState<string>('');
+  const [showDirectBillForm, setShowDirectBillForm] = useState<boolean>(false);
+  const [dirBillNo, setDirBillNo] = useState<string>('');
+  const [dirPrincipalId, setDirPrincipalId] = useState<string>(principals[0]?.id ?? '');
+  const [dirBillDate, setDirBillDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [dirBillTotal, setDirBillTotal] = useState<number>(10000);
+  const [pendingBillException, setPendingBillException] = useState<DetectedExceptionPrompt | null>(null);
+  const [pendingBillId, setPendingBillId] = useState<string>('');
 
   const canManageAP = hasPermission(user, 'manage_purchases');
   const gstr3b = computeGstr3bSummary(salesInvoices, creditNotes, purchaseInvoices, debitNotes);
@@ -91,6 +116,93 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
     onCreateDebitNote(dnPreview, updatedBill);
     setDnTargetBill(null);
     onNotify(`GST Debit Note ${dnPreview.debitNoteNumber} (${formatINR(dnPreview.totalDebit)}) issued against ${dnTargetBill.supplierInvoiceNo}.`);
+  };
+
+  const finalizeDirectSupplierBill = (billId: string, exceptionFlag: RecordExceptionFlag) => {
+    if (!onCreateDirectPurchaseBill) return;
+    const pId = dirPrincipalId || principals[0]?.id || '';
+    const principal = principals.find((p) => p.id === pId);
+    if (!principal) return;
+    const taxable = Number((dirBillTotal / 1.18).toFixed(2));
+    const totalTax = Number((dirBillTotal - taxable).toFixed(2));
+    const halfTax = Number((totalTax / 2).toFixed(2));
+    const baseMs = new Date(`${dirBillDate}T00:00:00Z`).getTime();
+    const dueDate = new Date(baseMs + (principal.paymentTermsDays || 21) * 86400000).toISOString().slice(0, 10);
+
+    const newBill: PurchaseInvoice = {
+      id: billId,
+      supplierInvoiceNo: dirBillNo.trim(),
+      poId: 'DIRECT-NO-PO',
+      poNumber: 'DIRECT (NO PO)',
+      principalId: principal.id,
+      principalName: principal.name,
+      principalGstin: principal.gstin,
+      supplyType: 'INTRA_STATE',
+      invoiceDate: dirBillDate,
+      dueDate,
+      taxableValue: taxable,
+      cgstAmount: halfTax,
+      sgstAmount: Number((totalTax - halfTax).toFixed(2)),
+      igstAmount: 0,
+      grandTotal: dirBillTotal,
+      amountPaid: 0,
+      balanceDue: dirBillTotal,
+      status: 'UNPAID',
+      exceptionOverride: exceptionFlag
+    };
+    onCreateDirectPurchaseBill(newBill);
+    setDirBillNo('');
+    setShowDirectBillForm(false);
+    onNotify(`Recorded Direct Supplier Bill ${newBill.supplierInvoiceNo} (${formatINR(newBill.grandTotal)}) with Exception.`);
+  };
+
+  const handleRequestDirectSupplierBill = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onCreateDirectPurchaseBill || !dirBillNo.trim() || dirBillTotal <= 0) return;
+    const pId = dirPrincipalId || principals[0]?.id || '';
+    const principal = principals.find((p) => p.id === pId);
+    if (!principal) return;
+
+    const billId = `pinv-dir-${Date.now()}`;
+    const prompt = detectDirectSupplierBillExceptions({
+      billId,
+      supplierInvoiceNo: dirBillNo.trim(),
+      principalName: principal.name,
+      invoiceDate: dirBillDate,
+      grandTotal: dirBillTotal,
+      existingBills: purchaseInvoices
+    });
+    setPendingBillId(billId);
+    setPendingBillException(prompt);
+  };
+
+  const handleConfirmDirectBillException = (reason: string) => {
+    if (!pendingBillException) return;
+    const decision = evaluateExceptionAccess(user.role, pendingBillException.type, exceptionPolicies);
+    const { record, flag } = buildExceptionRecordAndFlag({
+      prompt: pendingBillException,
+      reason,
+      user,
+      decision
+    });
+    const billId = pendingBillId;
+    setPendingBillException(null);
+    onRecordException?.(record);
+    finalizeDirectSupplierBill(billId, flag);
+  };
+
+  const handleSubmitDirectBillExceptionForApproval = (reason: string) => {
+    if (!pendingBillException) return;
+    const decision = evaluateExceptionAccess(user.role, pendingBillException.type, exceptionPolicies);
+    const { record } = buildExceptionRecordAndFlag({
+      prompt: pendingBillException,
+      reason,
+      user,
+      decision
+    });
+    onRecordException?.(record);
+    setPendingBillException(null);
+    onNotify(`Sent "${EXCEPTION_META[record.type].shortLabel}" request to Owner for 1-tap approval in Exceptions Register.`);
   };
 
   const handlePaySupplier = () => {
@@ -167,9 +279,61 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
         {/* Left 3 cols: Supplier Purchase Bills & Debit Notes */}
         <div className="space-y-4 lg:col-span-3">
           <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
-            <h2 className="flex items-center gap-2 font-semibold text-slate-900">
-              <Wallet className="h-4 w-4 text-indigo-600" /> Principal Supplier Bills (ITC Ledger)
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+                <Wallet className="h-4 w-4 text-indigo-600" /> Principal Supplier Bills (ITC Ledger)
+              </h2>
+              {canManageAP && onCreateDirectPurchaseBill && (
+                <button
+                  type="button"
+                  onClick={() => setShowDirectBillForm((v) => !v)}
+                  className="flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Direct Bill (No PO)
+                </button>
+              )}
+            </div>
+            {showDirectBillForm && canManageAP && onCreateDirectPurchaseBill && (
+              <form onSubmit={handleRequestDirectSupplierBill} className="grid gap-2 rounded-xl border border-amber-200 bg-amber-50/40 p-3 text-xs sm:grid-cols-2">
+                <select
+                  value={dirPrincipalId || principals[0]?.id || ''}
+                  onChange={(e) => setDirPrincipalId(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-2"
+                >
+                  {principals.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+                <input
+                  required
+                  type="text"
+                  value={dirBillNo}
+                  onChange={(e) => setDirBillNo(e.target.value)}
+                  placeholder="Supplier Bill No *"
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-2"
+                />
+                <input
+                  type="date"
+                  value={dirBillDate}
+                  onChange={(e) => setDirBillDate(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-2"
+                />
+                <NumericInput
+                  min={1}
+                  allowDecimal
+                  value={dirBillTotal}
+                  onChange={setDirBillTotal}
+                  placeholder="Total Bill INR"
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-semibold"
+                />
+                <button
+                  type="submit"
+                  className="sm:col-span-2 rounded-lg bg-amber-600 py-2 font-semibold text-white hover:bg-amber-700"
+                >
+                  Record Direct Bill (Triggers Exception Check)
+                </button>
+              </form>
+            )}
             {purchaseInvoices.length === 0 ? (
               <p className="text-xs text-slate-500">Receive a GRN under Purchase &amp; GRN to auto-record supplier purchase bills &amp; Input Tax Credit.</p>
             ) : (
@@ -354,6 +518,14 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
           </div>
         </div>
       )}
+      <ExceptionOverrideDialog
+        prompt={pendingBillException}
+        user={user}
+        policies={exceptionPolicies}
+        onConfirmProceed={handleConfirmDirectBillException}
+        onSubmitForApproval={handleSubmitDirectBillExceptionForApproval}
+        onClose={() => setPendingBillException(null)}
+      />
     </div>
   );
 };

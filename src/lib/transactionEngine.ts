@@ -9,6 +9,7 @@ import {
   ProductSKU,
   PurchaseInvoice,
   PurchaseOrder,
+  RecordExceptionFlag,
   Retailer,
   SalesOrder,
   StockAvailabilityItem,
@@ -34,7 +35,7 @@ export interface ErpTransactionContext {
   updateRetailerBalance: (retailerId: string, nextOutstandingBalance: number) => void;
 
   getBatch: (batchId: string) => Promise<InventoryBatch | null>;
-  updateBatchQty: (batch: InventoryBatch, nextQtyAvailable: number, availabilityProjection: StockAvailabilityItem) => void;
+  updateBatchQty: (batch: InventoryBatch, nextQtyAvailable: number, availabilityProjection: StockAvailabilityItem, exceptionOverride?: RecordExceptionFlag) => void;
   createBatch: (batch: InventoryBatch, availabilityProjection: StockAvailabilityItem) => void;
 
   getInvoice: (invoiceId: string) => Promise<GSTInvoice | null>;
@@ -74,6 +75,7 @@ export interface CreateInvoiceTxParams {
   candidateBatchIds: string[];
   actorName: string;
   linkedSalesOrder?: SalesOrder;
+  exceptionOverride?: RecordExceptionFlag;
 }
 
 export interface CreateInvoiceTxOutput {
@@ -90,7 +92,7 @@ export async function executeInvoiceTransactionCore(
   tx: ErpTransactionContext,
   params: CreateInvoiceTxParams
 ): Promise<CreateInvoiceTxOutput> {
-  const { invoiceDraft, invoicePrefix, warehouseId, candidateBatchIds, actorName, linkedSalesOrder } = params;
+  const { invoiceDraft, invoicePrefix, warehouseId, candidateBatchIds, actorName, linkedSalesOrder, exceptionOverride } = params;
   const cleanPrefix = invoicePrefix.trim() || 'INV/26-27/';
 
   // 1. READ PHASE — All reads execute BEFORE any writes (strict Firestore runTransaction requirement)
@@ -132,16 +134,21 @@ export async function executeInvoiceTransactionCore(
   let workingBatches = liveBatches.map((b) => ({ ...b }));
   const liveQtyBefore = new Map(liveBatches.map((b) => [b.id, b.qtyAvailable]));
 
+  const validExcReason = Boolean(exceptionOverride && exceptionOverride.reason.trim().length >= 5);
+  const allowNegativeStock = validExcReason && exceptionOverride?.type === 'NEGATIVE_STOCK';
+  const allowExpiredBatch = validExcReason && (exceptionOverride?.type === 'EXPIRED_BATCH' || exceptionOverride?.type === 'NEGATIVE_STOCK');
+
   for (const line of invoiceDraft.lines) {
     const totalNeeded = line.qty + line.freeQty;
+    const effectiveRefDate = allowExpiredBatch ? '1900-01-01' : invoiceDraft.invoiceDate;
     const fefo = allocateStockFEFO(
       workingBatches,
       line.skuId,
       warehouseId,
       totalNeeded,
-      invoiceDraft.invoiceDate
+      effectiveRefDate
     );
-    if (!fefo.fulfilled) {
+    if (!fefo.fulfilled && !allowNegativeStock) {
       throw new Error(
         `Insufficient live stock for ${line.skuName}: needed ${totalNeeded}, available ${fefo.allocatedQty} (shortfall: ${fefo.shortfallQty}). Another user may have just billed this batch.`
       );
@@ -149,9 +156,21 @@ export async function executeInvoiceTransactionCore(
     const deductMap = new Map(fefo.allocations.map((a) => [a.batchId, a.allocatedQty]));
     workingBatches = workingBatches.map((b) =>
       deductMap.has(b.id)
-        ? { ...b, qtyAvailable: Math.max(0, b.qtyAvailable - (deductMap.get(b.id) ?? 0)) }
+        ? { ...b, qtyAvailable: b.qtyAvailable - (deductMap.get(b.id) ?? 0) }
         : b
     );
+    if (!fefo.fulfilled && allowNegativeStock) {
+      const targetBatch =
+        workingBatches.find((b) => b.skuId === line.skuId && b.warehouseId === warehouseId) ??
+        workingBatches.find((b) => b.skuId === line.skuId);
+      if (targetBatch) {
+        workingBatches = workingBatches.map((b) =>
+          b.id === targetBatch.id
+            ? { ...b, qtyAvailable: b.qtyAvailable - fefo.shortfallQty, exceptionOverride }
+            : b
+        );
+      }
+    }
   }
 
   const changedBatches = workingBatches.filter(
@@ -163,12 +182,14 @@ export async function executeInvoiceTransactionCore(
   const nowIso = new Date().toISOString();
   const stamp = Date.now();
 
+  const effectiveFlag = exceptionOverride ?? invoiceDraft.exceptionOverride;
   const finalInvoice: GSTInvoice = {
     ...invoiceDraft,
     invoiceNumber: allocatedInvoiceNumber,
     amountPaid: 0,
     balanceDue: invoiceDraft.grandTotal,
-    status: 'UNPAID'
+    status: 'UNPAID',
+    ...(effectiveFlag ? { exceptionOverride: effectiveFlag } : {})
   };
 
   const nextOutstanding = addMoney(liveRetailer.outstandingBalance, finalInvoice.grandTotal);
@@ -205,7 +226,11 @@ export async function executeInvoiceTransactionCore(
   tx.updateRetailerBalance(liveRetailer.id, nextOutstanding);
 
   for (const b of changedBatches) {
-    tx.updateBatchQty(b, b.qtyAvailable, toStockAvailabilityItem(b));
+    const proj = {
+      ...toStockAvailabilityItem(b),
+      ...(b.qtyAvailable < 0 && effectiveFlag ? { exceptionOverride: effectiveFlag } : {})
+    };
+    tx.updateBatchQty(b, b.qtyAvailable, proj, b.qtyAvailable < 0 ? effectiveFlag : undefined);
   }
   for (const m of movements) {
     tx.createStockMovement(m);

@@ -23,6 +23,7 @@ export type AppTabId =
   | 'masters'
   | 'team'
   | 'settings'
+  | 'exceptions'
   | 'audit'
   | 'help';
 

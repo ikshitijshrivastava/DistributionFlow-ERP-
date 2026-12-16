@@ -98,23 +98,23 @@ const ROLE_ALLOWED_TABS: Record<UserRole, AppTabId[]> = {
     'dashboard', 'orders', 'billing', 'procurement', 'payables', 'collections',
     'ledger', 'cashbook', 'accounting', 'inventory', 'stockAudit', 'schemes',
     'sfa', 'delivery', 'principal', 'analytics', 'erp',
-    'masters', 'team', 'settings', 'saas', 'audit', 'help'
+    'masters', 'team', 'settings', 'saas', 'exceptions', 'audit', 'help'
   ],
   sales_manager: [
     'dashboard', 'orders', 'billing', 'collections', 'ledger', 'inventory',
-    'schemes', 'sfa', 'delivery', 'analytics', 'masters', 'help'
+    'schemes', 'sfa', 'delivery', 'analytics', 'masters', 'exceptions', 'help'
   ],
   accountant: [
     'dashboard', 'orders', 'billing', 'procurement', 'payables', 'collections',
     'ledger', 'cashbook', 'accounting', 'inventory', 'stockAudit', 'analytics', 'erp',
-    'masters', 'settings', 'audit', 'help'
+    'masters', 'settings', 'exceptions', 'audit', 'help'
   ],
   warehouse_manager: [
     'dashboard', 'procurement', 'inventory', 'stockAudit', 'schemes',
-    'delivery', 'masters', 'help'
+    'delivery', 'masters', 'exceptions', 'help'
   ],
   sales_rep: [
-    'dashboard', 'sfa', 'orders', 'collections', 'ledger', 'inventory', 'masters', 'help'
+    'dashboard', 'sfa', 'orders', 'collections', 'ledger', 'inventory', 'masters', 'exceptions', 'help'
   ],
   delivery_exec: [
     'delivery', 'collections', 'inventory', 'help'

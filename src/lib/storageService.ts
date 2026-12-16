@@ -21,6 +21,8 @@ import {
   ActiveScreenSession,
   AuditLog,
   CompanySettings,
+  ExceptionPolicySettings,
+  ExceptionRecord,
   PrincipalAuthRequest,
   LicenseKey,
   OfflineOrderItem,
@@ -1162,10 +1164,14 @@ export function buildFirestoreTxAdapter(
         ? ({ id: snap.id, ...(snap.data() as Record<string, unknown>) } as InventoryBatch)
         : null;
     },
-    updateBatchQty: (batch, nextQtyAvailable, availabilityProjection) => {
-      tx.update(doc(firestore, 'tenants', tenantId, 'inventory_batches', batch.id), {
-        qtyAvailable: nextQtyAvailable
-      });
+    updateBatchQty: (batch, nextQtyAvailable, availabilityProjection, exceptionOverride) => {
+      tx.update(
+        doc(firestore, 'tenants', tenantId, 'inventory_batches', batch.id),
+        stripUndefined({
+          qtyAvailable: nextQtyAvailable,
+          ...(exceptionOverride ? { exceptionOverride } : {})
+        })
+      );
       tx.set(
         doc(firestore, 'tenants', tenantId, 'stock_availability', batch.id),
         stripUndefined(availabilityProjection),
@@ -1367,5 +1373,49 @@ export async function reconcilePendingReceiptAtomicInFirestore(
       ok: false,
       error: err instanceof Error ? err.message : 'Atomic Receipt Reconciliation transaction failed.'
     };
+  }
+}
+
+// ===== PHASE 22: EXCEPTIONS REGISTER & OWNER EXCEPTION POLICIES =====
+
+export async function saveExceptionPoliciesInFirestore(
+  tenantId: string,
+  settings: ExceptionPolicySettings
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await setDoc(
+      doc(db, 'tenants', tenantId, 'settings', 'exceptions'),
+      stripUndefined(settings),
+      { merge: true }
+    );
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to save exception policies.' };
+  }
+}
+
+export function subscribeExceptionPolicies(
+  tenantId: string,
+  onData: (settings: ExceptionPolicySettings | null) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  return subscribeFirestoreDoc<ExceptionPolicySettings>(tenantId, 'settings', 'exceptions', onData, onError);
+}
+
+export async function upsertExceptionRecordInFirestore(
+  tenantId: string,
+  record: ExceptionRecord
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await setDoc(
+      doc(db, 'tenants', tenantId, 'exceptions', record.id),
+      stripUndefined(record),
+      { merge: true }
+    );
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to save exception record.' };
   }
 }

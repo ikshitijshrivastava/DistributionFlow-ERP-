@@ -80,7 +80,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v21.3</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v22.0</p>
             </div>
           )}
           <button

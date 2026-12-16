@@ -1,7 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import {
   AppLanguage, AuditLog, BankReconciliationRecord, BranchWarehouse, CompanySettings,
-  CreditNote, DebitNote, DeliveryAssignment, DistributorSnapshot, FieldVisit,
+  CreditNote, DebitNote, DeliveryAssignment, DistributorSnapshot, ExceptionPolicyMap, ExceptionRecord, FieldVisit,
   GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OfflineOrderItem, OperatingExpense,
   PaymentMode, PaymentReceipt, PlatformCommercialConfig, PrincipalAuthRequest,
   PrincipalClaim, PrincipalCompany, ProductSKU, PurchaseInvoice, PurchaseOrder,
@@ -41,6 +41,8 @@ const InventoryPanel = lazy(() => import('./InventoryPanel').then((m) => ({ defa
 const MastersPanel = lazy(() => import('./MastersPanel').then((m) => ({ default: m.MastersPanel })));
 const HelpCenterPanel = lazy(() => import('./HelpCenterPanel').then((m) => ({ default: m.HelpCenterPanel })));
 const AuditTrailPanel = lazy(() => import('./AuditTrailPanel').then((m) => ({ default: m.AuditTrailPanel })));
+const ExceptionsRegisterPanel = lazy(() => import('./ExceptionsRegisterPanel').then((m) => ({ default: m.ExceptionsRegisterPanel })));
+const ExceptionPoliciesCard = lazy(() => import('./ExceptionPoliciesCard').then((m) => ({ default: m.ExceptionPoliciesCard })));
 
 const PanelLoadingFallback: React.FC = () => (
   <div className="flex items-center justify-center rounded-2xl bg-white p-10 text-xs font-medium text-slate-500 shadow-sm">
@@ -99,6 +101,14 @@ interface WorkspaceViewsProps {
   principalAuthRequests: PrincipalAuthRequest[];
   livePrincipalSnapshots: DistributorSnapshot[];
   auditLogs: AuditLog[];
+  exceptions: ExceptionRecord[];
+  exceptionPolicies: ExceptionPolicyMap;
+  onSaveExceptionPolicies: (next: ExceptionPolicyMap) => Promise<void>;
+  onRecordException: (record: ExceptionRecord) => void;
+  onApproveException: (record: ExceptionRecord) => void;
+  onRejectException: (record: ExceptionRecord) => void;
+  onToggleExceptionResolved: (record: ExceptionRecord) => void;
+  onCreateDirectPurchaseBill: (bill: PurchaseInvoice) => void;
   organisations: TenantOrganisation[];
   currentTenantOrg: TenantOrganisation | null;
   licenseKeys: LicenseKey[];
@@ -275,6 +285,14 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   principalAuthRequests,
   livePrincipalSnapshots,
   auditLogs,
+  exceptions,
+  exceptionPolicies,
+  onSaveExceptionPolicies,
+  onRecordException,
+  onApproveException,
+  onRejectException,
+  onToggleExceptionResolved,
+  onCreateDirectPurchaseBill,
   organisations,
   currentTenantOrg,
   licenseKeys,
@@ -455,6 +473,9 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           supplierPayments={supplierPayments}
           onCreateDebitNote={onCreateDebitNote}
           onRecordSupplierPayment={onRecordSupplierPayment}
+          onCreateDirectPurchaseBill={onCreateDirectPurchaseBill}
+          exceptionPolicies={exceptionPolicies}
+          onRecordException={onRecordException}
           onNotify={onNotify}
         />
       )}
@@ -493,6 +514,8 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           onQuickCollect={onQuickCollect}
           historyWindowDays={historyWindowDays}
           onLoadOlderHistory={onLoadOlderHistory}
+          exceptionPolicies={exceptionPolicies}
+          onRecordException={onRecordException}
           onNotify={onNotify}
         />
       )}
@@ -527,6 +550,12 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
             user={user}
             settings={companySettings}
             onSaveSettings={onSaveCompanySettings}
+            onNotify={onNotify}
+          />
+          <ExceptionPoliciesCard
+            user={user}
+            policies={exceptionPolicies}
+            onSavePolicies={onSaveExceptionPolicies}
             onNotify={onNotify}
           />
         </div>
@@ -585,7 +614,8 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
             visits,
             deliveries,
             claims,
-            auditLogs
+            auditLogs,
+            exceptions
           }}
           onRedeemKey={onRedeemLicenseKey}
           onRestoreBackup={onRestoreBackup}
@@ -785,6 +815,20 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           mySupportTickets={mySupportTickets}
           onSubmitSupportTicket={onCustomerRaiseSupportTicket}
           onGoToTab={setActiveTab}
+        />
+      )}
+
+      {activeTab === 'exceptions' && (
+        <ExceptionsRegisterPanel
+          user={user}
+          exceptions={exceptions}
+          historyWindowDays={historyWindowDays}
+          onLoadOlderHistory={onLoadOlderHistory}
+          onApproveException={onApproveException}
+          onRejectException={onRejectException}
+          onToggleResolved={onToggleExceptionResolved}
+          onOpenSettings={() => setActiveTab('settings')}
+          onNotify={onNotify}
         />
       )}
 
