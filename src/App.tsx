@@ -1767,6 +1767,72 @@ export default function App() {
     );
   };
 
+  const handleSaveQuickPurchaseBill = (payload: {
+    purchaseInvoice: PurchaseInvoice;
+    newBatches: InventoryBatch[];
+    stockMovements: StockMovement[];
+    inlineSupplier?: PrincipalCompany;
+    inlineProducts?: ProductSKU[];
+  }) => {
+    const ops: Array<{ collectionName: string; docId: string; record: Record<string, unknown> }> = [];
+
+    if (payload.inlineSupplier) {
+      const sup = payload.inlineSupplier;
+      setPrincipals((prev) => (prev.some((p) => p.id === sup.id) ? prev : [sup, ...prev]));
+      ops.push({ collectionName: 'principals', docId: sup.id, record: sup as unknown as Record<string, unknown> });
+    }
+    if (payload.inlineProducts && payload.inlineProducts.length > 0) {
+      const freshProds = payload.inlineProducts;
+      setProducts((prev) => {
+        const ids = new Set(prev.map((p) => p.id));
+        return [...freshProds.filter((p) => !ids.has(p.id)), ...prev];
+      });
+      for (const p of freshProds) {
+        ops.push({ collectionName: 'products', docId: p.id, record: p as unknown as Record<string, unknown> });
+        ops.push({ collectionName: 'product_catalog', docId: p.id, record: toProductCatalogItem(p) as unknown as Record<string, unknown> });
+      }
+    }
+
+    setPurchaseInvoices((prev) => [payload.purchaseInvoice, ...prev]);
+    setBatches((prev) => [...payload.newBatches, ...prev]);
+    setStockMovements((prev) => [...payload.stockMovements, ...prev]);
+
+    ops.push({
+      collectionName: 'purchase_invoices',
+      docId: payload.purchaseInvoice.id,
+      record: payload.purchaseInvoice as unknown as Record<string, unknown>
+    });
+    for (const b of payload.newBatches) {
+      ops.push({ collectionName: 'inventory_batches', docId: b.id, record: b as unknown as Record<string, unknown> });
+      ops.push({ collectionName: 'stock_availability', docId: b.id, record: toStockAvailabilityItem(b) as unknown as Record<string, unknown> });
+    }
+    for (const m of payload.stockMovements) {
+      ops.push({ collectionName: 'stock_movements', docId: m.id, record: m as unknown as Record<string, unknown> });
+    }
+
+    commitAtomic(ops);
+    pushAudit(
+      'QUICK_PURCHASE_BILL_SAVED',
+      'purchase_invoice',
+      payload.purchaseInvoice.id,
+      `Saved Quick Purchase Bill ${payload.purchaseInvoice.supplierInvoiceNo} (${formatINR(payload.purchaseInvoice.grandTotal)}, ${payload.newBatches.length} batch(es)) from ${payload.purchaseInvoice.principalName}`
+    );
+  };
+
+  const handleUpdateBatchRack = (batchId: string, rackLocation: string) => {
+    const existing = batches.find((b) => b.id === batchId);
+    if (!existing) return;
+    const updated: InventoryBatch = {
+      ...existing,
+      rackLocation: rackLocation || undefined
+    };
+    setBatches((prev) => prev.map((b) => (b.id === batchId ? updated : b)));
+    commitAtomic([
+      { collectionName: 'inventory_batches', docId: updated.id, record: updated as unknown as Record<string, unknown> },
+      { collectionName: 'stock_availability', docId: updated.id, record: toStockAvailabilityItem(updated) as unknown as Record<string, unknown> }
+    ]);
+  };
+
   return (
     <div className="flex min-h-screen bg-slate-50">
       <AppSidebar
@@ -1963,6 +2029,9 @@ export default function App() {
               onRejectException={handleRejectException}
               onToggleExceptionResolved={handleToggleExceptionResolved}
               onCreateDirectPurchaseBill={handleCreateDirectPurchaseBill}
+              onSaveQuickPurchaseBill={handleSaveQuickPurchaseBill}
+              onQuickCreateRetailer={handleSaveRetailer}
+              onUpdateBatchRack={handleUpdateBatchRack}
               organisations={organisations}
               currentTenantOrg={currentTenantOrg}
               licenseKeys={licenseKeys}

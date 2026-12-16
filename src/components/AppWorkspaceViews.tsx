@@ -109,6 +109,15 @@ interface WorkspaceViewsProps {
   onRejectException: (record: ExceptionRecord) => void;
   onToggleExceptionResolved: (record: ExceptionRecord) => void;
   onCreateDirectPurchaseBill: (bill: PurchaseInvoice) => void;
+  onSaveQuickPurchaseBill: (payload: {
+    purchaseInvoice: PurchaseInvoice;
+    newBatches: InventoryBatch[];
+    stockMovements: StockMovement[];
+    inlineSupplier?: PrincipalCompany;
+    inlineProducts?: ProductSKU[];
+  }) => void;
+  onQuickCreateRetailer: (retailer: Retailer) => void;
+  onUpdateBatchRack: (batchId: string, rackLocation: string) => void;
   organisations: TenantOrganisation[];
   currentTenantOrg: TenantOrganisation | null;
   licenseKeys: LicenseKey[];
@@ -293,6 +302,9 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   onRejectException,
   onToggleExceptionResolved,
   onCreateDirectPurchaseBill,
+  onSaveQuickPurchaseBill,
+  onQuickCreateRetailer,
+  onUpdateBatchRack,
   organisations,
   currentTenantOrg,
   licenseKeys,
@@ -516,6 +528,8 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           onLoadOlderHistory={onLoadOlderHistory}
           exceptionPolicies={exceptionPolicies}
           onRecordException={onRecordException}
+          onQuickCreateRetailer={onQuickCreateRetailer}
+          onEditRetailerDetails={onEditRetailer}
           onNotify={onNotify}
         />
       )}
@@ -675,11 +689,18 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         <ProcurementPanel
           user={user}
           lang={lang}
+          companySettings={companySettings}
+          branches={branches}
           principals={principals}
           products={products}
           purchaseOrders={purchaseOrders}
+          purchaseInvoices={purchaseInvoices}
+          exceptionPolicies={exceptionPolicies}
           onOpenCreatePO={() => onOpenCrudModal('po')}
           onConfirmGrn={onConfirmGrn}
+          onSaveQuickPurchaseBill={onSaveQuickPurchaseBill}
+          onRecordException={onRecordException}
+          onNotify={onNotify}
         />
       )}
 
@@ -727,9 +748,12 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           products={products}
           batches={batches}
           stockAdjustments={stockAdjustments}
+          exceptionPolicies={exceptionPolicies}
           onSubmitAdjustmentRequest={onSubmitStockAdjustmentRequest}
           onReviewAdjustmentRequest={onReviewStockAdjustmentRequest}
           onApplyAuditAdjustments={onApplyAuditAdjustments}
+          onUpdateBatchRack={onUpdateBatchRack}
+          onRecordException={onRecordException}
           onNotify={onNotify}
         />
       )}

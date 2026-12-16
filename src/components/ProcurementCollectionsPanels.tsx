@@ -1,14 +1,20 @@
 import React, { useState } from 'react';
-import { Plus, CheckCircle2, MessageCircle, Clock, RotateCcw, History } from 'lucide-react';
+import { Plus, CheckCircle2, MessageCircle, Clock, RotateCcw, History, Zap } from 'lucide-react';
 import {
   AppLanguage,
+  BranchWarehouse,
   CompanySettings,
+  ExceptionPolicyMap,
+  ExceptionRecord,
+  InventoryBatch,
   GrnLineInput,
   PaymentMode,
   PaymentReceipt,
   PrincipalCompany,
   ProductSKU,
+  PurchaseInvoice,
   PurchaseOrder,
+  StockMovement,
   Retailer,
   UserProfile
 } from '../types/domain';
@@ -21,30 +27,95 @@ import { t } from '../lib/i18n';
 import { NumericInput } from './NumericInput';
 import { formatHistoryWindowLabel, formatLoadOlderButtonLabel } from '../lib/sparkQuotaEngine';
 import { ReceiveGrnModal } from './ReceiveGrnModal';
+import { QuickPurchaseBillPanel } from './QuickPurchaseBillPanel';
 
 interface ProcurementProps {
   user: UserProfile;
   lang?: AppLanguage;
+  companySettings?: CompanySettings;
+  branches?: BranchWarehouse[];
   principals: PrincipalCompany[];
   products: ProductSKU[];
   purchaseOrders: PurchaseOrder[];
+  purchaseInvoices?: PurchaseInvoice[];
+  exceptionPolicies?: ExceptionPolicyMap;
   onOpenCreatePO: () => void;
   onConfirmGrn: (po: PurchaseOrder, supplierInvoiceNo: string, lines: GrnLineInput[]) => Promise<boolean> | boolean | void;
+  onSaveQuickPurchaseBill?: (payload: {
+    purchaseInvoice: PurchaseInvoice;
+    newBatches: InventoryBatch[];
+    stockMovements: StockMovement[];
+    inlineSupplier?: PrincipalCompany;
+    inlineProducts?: ProductSKU[];
+  }) => void;
+  onRecordException?: (record: ExceptionRecord) => void;
+  onNotify?: (msg: string) => void;
 }
 
 export const ProcurementPanel: React.FC<ProcurementProps> = ({
   user,
   lang = 'en',
+  companySettings,
+  branches = [],
   principals,
   products,
   purchaseOrders,
+  purchaseInvoices = [],
+  exceptionPolicies,
   onOpenCreatePO,
-  onConfirmGrn
+  onConfirmGrn,
+  onSaveQuickPurchaseBill,
+  onRecordException,
+  onNotify
 }) => {
   const [grnPo, setGrnPo] = useState<PurchaseOrder | null>(null);
+  const [procMode, setProcMode] = useState<'PO_GRN' | 'QUICK_BILL'>('PO_GRN');
 
   return (
-    <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
+    <div className="space-y-4">
+      {hasPermission(user, 'manage_purchases') && onSaveQuickPurchaseBill && companySettings && (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setProcMode('PO_GRN')}
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+              procMode === 'PO_GRN'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'bg-white text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            Purchase Orders &amp; GRN ({purchaseOrders.length})
+          </button>
+          <button
+            type="button"
+            data-testid="tab-quick-purchase-bill"
+            onClick={() => setProcMode('QUICK_BILL')}
+            className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              procMode === 'QUICK_BILL'
+                ? 'bg-amber-600 text-white shadow-sm'
+                : 'bg-white text-amber-800 hover:bg-amber-50'
+            }`}
+          >
+            <Zap className="h-3.5 w-3.5" /> Quick Purchase Bill (No PO)
+          </button>
+        </div>
+      )}
+
+      {procMode === 'QUICK_BILL' && onSaveQuickPurchaseBill && companySettings ? (
+        <QuickPurchaseBillPanel
+          user={user}
+          companySettings={companySettings}
+          branches={branches}
+          principals={principals}
+          products={products}
+          purchaseInvoices={purchaseInvoices}
+          exceptionPolicies={exceptionPolicies}
+          onSaveQuickPurchaseBill={onSaveQuickPurchaseBill}
+          onRecordException={onRecordException}
+          onNotify={(msg) => onNotify?.(msg)}
+        />
+      ) : (
+      <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-semibold text-slate-900">{t(lang, 'procurementTitle')}</h2>
@@ -110,6 +181,8 @@ export const ProcurementPanel: React.FC<ProcurementProps> = ({
           onClose={() => setGrnPo(null)}
           onConfirmGrn={onConfirmGrn}
         />
+      )}
+      </div>
       )}
     </div>
   );

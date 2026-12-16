@@ -516,7 +516,7 @@ service cloud.firestore {
 
       match /principals/{principalId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager', 'sales_manager', 'principal_admin']) || isSaasSuperAdmin();
-        allow write: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']);
+        allow write: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager']);
       }
 
       match /principal_claims/{claimId} {
@@ -561,13 +561,13 @@ service cloud.firestore {
 
       match /products/{skuId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager', 'sales_manager', 'principal_admin']) || isSaasSuperAdmin();
-        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager']);
+        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant']);
         allow delete: if hasActiveRole(tenantId, ['distributor_owner']);
       }
 
       match /product_catalog/{skuId} {
         allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager'])
+        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant'])
           && !('purchasePrice' in request.resource.data);
         allow delete: if hasActiveRole(tenantId, ['distributor_owner']);
       }
@@ -610,7 +610,7 @@ service cloud.firestore {
 
       match /stock_adjustments/{adjId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager', 'accountant']) || isSaasSuperAdmin();
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager'])
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'accountant'])
           && request.resource.data.status == 'PENDING'
           && request.resource.data.requestedByUid == request.auth.uid;
         allow update: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])

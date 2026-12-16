@@ -35,6 +35,63 @@ export function isValidGSTIN(gstin: string): boolean {
   return regex.test(cleaned) && Boolean(INDIAN_STATE_CODES[cleaned.slice(0, 2)]);
 }
 
+const GSTIN_CHARSET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+/**
+ * Computes the official 15th check digit for an Indian GSTIN using GSTN's weighted Mod-36 algorithm.
+ */
+export function computeGstinChecksumChar(first14: string): string {
+  const cleaned = first14.trim().toUpperCase();
+  if (cleaned.length !== 14) return '';
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    const val = GSTIN_CHARSET.indexOf(cleaned[i]);
+    if (val === -1) return '';
+    const factor = i % 2 === 0 ? 1 : 2;
+    const product = val * factor;
+    sum += Math.floor(product / 36) + (product % 36);
+  }
+  const remainder = sum % 36;
+  const checkCodePoint = (36 - remainder) % 36;
+  return GSTIN_CHARSET[checkCodePoint] ?? '';
+}
+
+/**
+ * Strict Indian GSTIN validator: checks 15-char format, valid Indian state code,
+ * AND official GSTN Mod-36 checksum on the 15th character.
+ */
+export function isValidGSTINWithChecksum(gstin: string): boolean {
+  const cleaned = gstin.trim().toUpperCase();
+  if (!isValidGSTIN(cleaned)) return false;
+  return computeGstinChecksumChar(cleaned.slice(0, 14)) === cleaned[14];
+}
+
+export function validateOptionalGstinWithChecksum(gstin: string): {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+} {
+  const normalized = gstin.trim().toUpperCase();
+  if (!normalized) return { valid: true, normalized: '' };
+  if (!isValidGSTIN(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: 'GSTIN must be 15 characters with a valid Indian state code (e.g. 29AABCU9603R1ZJ).'
+    };
+  }
+  const expected = computeGstinChecksumChar(normalized.slice(0, 14));
+  if (normalized[14] !== expected) {
+    return {
+      valid: false,
+      normalized,
+      error: `Invalid GSTIN checksum digit (got "${normalized[14]}", expected "${expected}"). Please re-check the 15-digit GSTIN.`
+    };
+  }
+  return { valid: true, normalized };
+}
+
+
 export function isValidIndianMobile(phone: string): boolean {
   const cleaned = phone.replace(/[\s\-+]/g, '').replace(/^91/, '');
   return /^[6-9][0-9]{9}$/.test(cleaned);

@@ -57,6 +57,7 @@ export interface Retailer {
   creditLimit: number;
   outstandingBalance: number;
   active: boolean;
+  detailsPending?: boolean;
 }
 
 export interface ProductSKU {
@@ -76,6 +77,7 @@ export interface ProductSKU {
   sellingPrice: number;
   reorderLevel: number;
   active: boolean;
+  rackLocation?: string;
 }
 
 export interface InventoryBatch {
@@ -90,6 +92,7 @@ export interface InventoryBatch {
   purchasePrice: number;
   sellingPrice: number;
   exceptionOverride?: RecordExceptionFlag;
+  rackLocation?: string;
 }
 
 export type StockMovementType =
@@ -901,6 +904,7 @@ export interface ProductCatalogItem {
   sellingPrice: number;
   reorderLevel: number;
   active: boolean;
+  rackLocation?: string;
 }
 
 export interface StockAvailabilityItem {
@@ -914,6 +918,7 @@ export interface StockAvailabilityItem {
   mrp: number;
   sellingPrice: number;
   exceptionOverride?: RecordExceptionFlag;
+  rackLocation?: string;
 }
 
 // ===== PHASE 22: UNIVERSAL "PROCEED WITH EXCEPTION" GOVERNANCE =====
@@ -985,3 +990,10 @@ export interface ExceptionRecord {
   createdAt: string;
   date: string;
 }
+
+export type PhysicalCountReason =
+  | 'DAMAGE'
+  | 'THEFT'
+  | 'COUNTING_ERROR'
+  | 'UNRECORDED_PURCHASE'
+  | 'UNRECORDED_SALE';

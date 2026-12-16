@@ -121,7 +121,8 @@ export const MasterCrudModals: React.FC<Props> = ({
         segment: rSegment,
         creditLimit: Math.max(0, rCredit),
         outstandingBalance: editingRetailer?.outstandingBalance ?? 0,
-        active: true
+        active: true,
+        detailsPending: false
       });
       onClose();
       return;

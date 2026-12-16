@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "22.0.2-exceptions",
+  "version": "23.0.0-quick-ops",
   "type": "module",
   "scripts": {
     "dev": "vite",

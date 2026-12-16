@@ -15,6 +15,8 @@ interface Props {
   policies: ExceptionPolicyMap;
   onConfirmProceed: (reason: string) => Promise<void> | void;
   onSubmitForApproval: (reason: string) => Promise<void> | void;
+  initialReason?: string;
+  customQuickReasons?: readonly string[];
   onClose: () => void;
 }
 
@@ -24,6 +26,8 @@ export const ExceptionOverrideDialog: React.FC<Props> = ({
   policies,
   onConfirmProceed,
   onSubmitForApproval,
+  initialReason = '',
+  customQuickReasons,
   onClose
 }) => {
   const [reason, setReason] = useState('');
@@ -31,10 +35,10 @@ export const ExceptionOverrideDialog: React.FC<Props> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    setReason('');
+    setReason(initialReason || '');
     setErrorMsg(null);
     setSubmitting(false);
-  }, [prompt?.entityId, prompt?.type]);
+  }, [prompt?.entityId, prompt?.type, initialReason]);
 
   if (!prompt) return null;
 
@@ -144,7 +148,7 @@ export const ExceptionOverrideDialog: React.FC<Props> = ({
               Mandatory Short Reason * <span className="font-normal text-slate-400">(tap a quick reason or type below)</span>
             </label>
             <div className="flex flex-wrap gap-1.5">
-              {QUICK_PICK_EXCEPTION_REASONS.map((quick) => {
+              {(customQuickReasons && customQuickReasons.length > 0 ? customQuickReasons : QUICK_PICK_EXCEPTION_REASONS).map((quick) => {
                 const selected = reason === quick;
                 return (
                   <button

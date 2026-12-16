@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Sparkles, Package, MapPin, ClipboardCheck, ArrowRight, CheckCircle2,
   FileText, IndianRupee, BookText, Truck, Database
@@ -25,6 +25,7 @@ import { formatINR } from '../lib/indianFormat';
 import { t } from '../lib/i18n';
 import { VisualChartsWidget } from './VisualChartsWidget';
 import { computeOnboardingChecklist } from '../lib/phase18Engine';
+import { getWeeklyStockCountReminder, snoozeWeeklyStockCountReminder } from '../lib/physicalCountEngine';
 import { FieldHint } from './FieldHint';
 
 interface Props {
@@ -86,6 +87,45 @@ export const DashboardPanel: React.FC<Props> = ({
   onLoadSampleData,
   onNotify
 }) => {
+  const [reminderRefresh, setReminderRefresh] = useState<number>(0);
+  void reminderRefresh;
+  const weeklyCountReminder = getWeeklyStockCountReminder(user.tenantId);
+
+  const WeeklyCountBanner =
+    (user.role === 'distributor_owner' || user.role === 'warehouse_manager') &&
+    weeklyCountReminder.isDue &&
+    batches.length > 0 ? (
+      <div
+        data-testid="dashboard-weekly-stock-reminder"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950 shadow-sm"
+      >
+        <div>
+          <p className="font-bold">Weekly Physical Stock Count Reminder</p>
+          <p className="text-[11px] text-amber-800">{weeklyCountReminder.message}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => onGoToTab('stockAudit')}
+            className="rounded-xl bg-amber-600 px-3.5 py-2 font-bold text-white hover:bg-amber-700"
+          >
+            Start Physical Count
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              snoozeWeeklyStockCountReminder(user.tenantId, 7);
+              setReminderRefresh((n) => n + 1);
+              onNotify('Weekly stock count reminder snoozed for 7 days.');
+            }}
+            className="rounded-xl border border-amber-300 bg-white px-3 py-2 font-semibold text-amber-900 hover:bg-amber-100"
+          >
+            Remind Next Week
+          </button>
+        </div>
+      </div>
+    ) : null;
+
   const canViewFinanceOverview =
     user.role === 'distributor_owner' ||
     user.role === 'accountant' ||
@@ -156,6 +196,7 @@ export const DashboardPanel: React.FC<Props> = ({
     return (
       <div className="space-y-6">
         {QuickActionsStrip}
+        {WeeklyCountBanner}
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
           <div className="rounded-2xl bg-white p-4 shadow-sm">
             <p className="text-xs text-slate-500">
@@ -249,6 +290,7 @@ export const DashboardPanel: React.FC<Props> = ({
     <div className="space-y-6">
       {/* Zero-Training Primary Quick Actions */}
       {QuickActionsStrip}
+      {WeeklyCountBanner}
 
       {/* Clean New-Account Onboarding Banner (Load Sample Starter Data strictly locked to Distributor Owner) */}
       {!demoMode && user.role === 'distributor_owner' && retailers.length === 0 && products.length === 0 && (

@@ -1,0 +1,285 @@
+import {
+  InventoryBatch,
+  PrincipalCompany,
+  ProductSKU,
+  PurchaseInvoice,
+  RecordExceptionFlag,
+  Retailer,
+  StockMovement
+} from '../types/domain';
+import {
+  isValidIndianMobile,
+  validateOptionalGstinWithChecksum
+} from './indianFormat';
+import { addMoney, mulMoney, pctMoney, roundMoney, sumMoney } from './moneyMath';
+
+export interface InlineSupplierInput {
+  name: string;
+  phone: string;
+  gstin?: string;
+  defaultStateCode?: string;
+}
+
+export function createInlineSupplier(input: InlineSupplierInput): {
+  ok: true;
+  supplier: PrincipalCompany;
+} | {
+  ok: false;
+  error: string;
+} {
+  const name = input.name.trim();
+  const phone = input.phone.trim();
+  if (name.length < 2) {
+    return { ok: false, error: 'Supplier name must be at least 2 characters.' };
+  }
+  if (phone && !isValidIndianMobile(phone)) {
+    return { ok: false, error: 'Enter a valid 10-digit Indian mobile number (or leave phone blank).' };
+  }
+  const gstCheck = validateOptionalGstinWithChecksum(input.gstin ?? '');
+  if (!gstCheck.valid) {
+    return { ok: false, error: gstCheck.error || 'Invalid GSTIN checksum.' };
+  }
+
+  const stateCode = gstCheck.normalized ? gstCheck.normalized.slice(0, 2) : (input.defaultStateCode || '29');
+  const supplier: PrincipalCompany = {
+    id: `pr-q-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    name,
+    gstin: gstCheck.normalized,
+    stateCode,
+    contactName: name,
+    phone,
+    paymentTermsDays: 15,
+    active: true
+  };
+  return { ok: true, supplier };
+}
+
+export interface InlineProductInput {
+  name: string;
+  hsnCode: string;
+  gstRate: number;
+  uom: string;
+  price: number;
+  principalId: string;
+  barcode?: string;
+  rackLocation?: string;
+}
+
+export function createInlineProduct(input: InlineProductInput): {
+  ok: true;
+  product: ProductSKU;
+} | {
+  ok: false;
+  error: string;
+} {
+  const name = input.name.trim();
+  const hsnCode = input.hsnCode.trim();
+  const uom = input.uom.trim().toUpperCase() || 'PCS';
+  const purchasePrice = roundMoney(Number(input.price));
+  const gstRate = Number(input.gstRate);
+
+  if (name.length < 2) {
+    return { ok: false, error: 'Item name is required (min 2 characters).' };
+  }
+  if (!/^[0-9]{4,8}$/.test(hsnCode)) {
+    return { ok: false, error: 'HSN code must be 4 to 8 digits (e.g. 3401 or 34011190).' };
+  }
+  if (!Number.isFinite(gstRate) || gstRate < 0 || gstRate > 28) {
+    return { ok: false, error: 'GST % must be between 0 and 28.' };
+  }
+  if (!Number.isFinite(purchasePrice) || purchasePrice <= 0) {
+    return { ok: false, error: 'Item purchase price must be greater than ₹0.' };
+  }
+
+  const slug = name
+    .replace(/[^A-Za-z0-9]+/g, '')
+    .toUpperCase()
+    .slice(0, 6) || 'ITEM';
+  const skuCode = `QSKU-${slug}-${String(Date.now()).slice(-4)}`;
+  const sellingPrice = roundMoney(purchasePrice * 1.15);
+  const mrp = roundMoney(purchasePrice * 1.25);
+
+  const product: ProductSKU = {
+    id: `sku-q-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    skuCode,
+    barcode: input.barcode?.trim() || undefined,
+    name,
+    brand: 'General',
+    category: 'General',
+    principalId: input.principalId || 'pr-direct',
+    hsnCode,
+    gstRate,
+    cessRate: 0,
+    uom,
+    mrp,
+    purchasePrice,
+    sellingPrice,
+    reorderLevel: 10,
+    active: true,
+    ...(input.rackLocation?.trim() ? { rackLocation: input.rackLocation.trim() } : {})
+  };
+  return { ok: true, product };
+}
+
+export interface QuickPurchaseLineInput {
+  sku: ProductSKU;
+  qty: number;
+  purchasePrice: number;
+  batchNumber?: string;
+  expiryDate?: string;
+  rackLocation?: string;
+}
+
+export interface QuickPurchaseBillPayload {
+  purchaseInvoice: PurchaseInvoice;
+  newBatches: InventoryBatch[];
+  stockMovements: StockMovement[];
+}
+
+export function defaultOptionalExpiryDate(billDate: string): string {
+  const baseMs = new Date(`${billDate}T00:00:00Z`).getTime();
+  if (!Number.isFinite(baseMs)) return '2028-12-31';
+  return new Date(baseMs + 730 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+export function buildQuickPurchaseBillPayload(input: {
+  billId?: string;
+  supplierInvoiceNo: string;
+  billDate: string;
+  supplier: PrincipalCompany;
+  warehouseId: string;
+  buyerStateCode: string;
+  lines: QuickPurchaseLineInput[];
+  actorName: string;
+  exceptionOverride?: RecordExceptionFlag;
+}): QuickPurchaseBillPayload {
+  const buyerState = input.buyerStateCode || '29';
+  const supplierState = input.supplier.stateCode || buyerState;
+  const isIntra = supplierState === buyerState;
+  const cleanBillNo = input.supplierInvoiceNo.trim() || `QPB/${Date.now().toString().slice(-5)}`;
+  const billDate = input.billDate || new Date().toISOString().slice(0, 10);
+  const ts = Date.now();
+  const nowIso = new Date().toISOString();
+  const dateCompact = billDate.replace(/-/g, '').slice(2);
+
+  let taxableValue = 0;
+  let cgstAmount = 0;
+  let sgstAmount = 0;
+  let igstAmount = 0;
+
+  const newBatches: InventoryBatch[] = [];
+  const stockMovements: StockMovement[] = [];
+
+  input.lines.forEach((line, idx) => {
+    const cleanQty = Math.max(1, Math.floor(line.qty));
+    const unitCost = roundMoney(Math.max(0.01, line.purchasePrice));
+    const lineTaxable = mulMoney(unitCost, cleanQty);
+    taxableValue = addMoney(taxableValue, lineTaxable);
+
+    if (isIntra) {
+      cgstAmount = addMoney(cgstAmount, pctMoney(lineTaxable, line.sku.gstRate / 2));
+      sgstAmount = addMoney(sgstAmount, pctMoney(lineTaxable, line.sku.gstRate / 2));
+    } else {
+      igstAmount = addMoney(igstAmount, pctMoney(lineTaxable, line.sku.gstRate));
+    }
+
+    const batchId = `bat-qb-${ts}-${idx}-${Math.random().toString(36).slice(2, 5)}`;
+    const batchNumber = line.batchNumber?.trim() || `QB-${dateCompact}-${String(idx + 1).padStart(2, '0')}`;
+    const expiryDate = line.expiryDate?.trim() || defaultOptionalExpiryDate(billDate);
+    const rackLocation = line.rackLocation?.trim() || line.sku.rackLocation;
+
+    const batch: InventoryBatch = {
+      id: batchId,
+      skuId: line.sku.id,
+      warehouseId: input.warehouseId,
+      batchNumber,
+      mfgDate: billDate,
+      expiryDate,
+      qtyAvailable: cleanQty,
+      mrp: Math.max(line.sku.mrp, roundMoney(unitCost * 1.2)),
+      purchasePrice: unitCost,
+      sellingPrice: line.sku.sellingPrice > 0 ? line.sku.sellingPrice : roundMoney(unitCost * 1.15),
+      ...(rackLocation ? { rackLocation } : {})
+    };
+    newBatches.push(batch);
+
+    stockMovements.push({
+      id: `mov-qb-${ts}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+      skuId: line.sku.id,
+      batchId,
+      warehouseId: input.warehouseId,
+      type: 'PURCHASE_IN',
+      quantityDelta: cleanQty,
+      reason: `Quick Purchase Bill ${cleanBillNo} (${input.supplier.name})`,
+      createdBy: input.actorName,
+      createdAt: nowIso
+    });
+  });
+
+  const grandTotal = Math.round(sumMoney([taxableValue, cgstAmount, sgstAmount, igstAmount]));
+  const baseMs = new Date(`${billDate}T00:00:00Z`).getTime();
+  const terms = input.supplier.paymentTermsDays || 15;
+  const dueDate = new Date((Number.isFinite(baseMs) ? baseMs : Date.now()) + terms * 86400000)
+    .toISOString()
+    .slice(0, 10);
+
+  const purchaseInvoice: PurchaseInvoice = {
+    id: input.billId || `pinv-qb-${ts}-${Math.random().toString(36).slice(2, 5)}`,
+    supplierInvoiceNo: cleanBillNo,
+    poId: 'QUICK-NO-PO',
+    poNumber: 'QUICK BILL (NO PO)',
+    principalId: input.supplier.id,
+    principalName: input.supplier.name,
+    principalGstin: input.supplier.gstin || '',
+    supplyType: isIntra ? 'INTRA_STATE' : 'INTER_STATE',
+    invoiceDate: billDate,
+    dueDate,
+    taxableValue,
+    cgstAmount,
+    sgstAmount,
+    igstAmount,
+    grandTotal,
+    amountPaid: 0,
+    balanceDue: grandTotal,
+    status: 'UNPAID',
+    ...(input.exceptionOverride ? { exceptionOverride: input.exceptionOverride } : {})
+  };
+
+  return { purchaseInvoice, newBatches, stockMovements };
+}
+
+export function createQuickInlineRetailer(input: {
+  name: string;
+  phone: string;
+  defaultStateCode?: string;
+  completeDetailsLater?: boolean;
+}): { ok: true; retailer: Retailer } | { ok: false; error: string } {
+  const name = input.name.trim();
+  const phone = input.phone.trim();
+  if (name.length < 2) {
+    return { ok: false, error: 'Customer name must be at least 2 characters.' };
+  }
+  if (!isValidIndianMobile(phone)) {
+    return { ok: false, error: 'Enter a valid 10-digit Indian mobile number.' };
+  }
+
+  const retailer: Retailer = {
+    id: `ret-q-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    name,
+    phone,
+    address: '',
+    city: '',
+    stateCode: input.defaultStateCode || '29',
+    territory: 'General',
+    segment: 'B_REGULAR',
+    creditLimit: 0,
+    outstandingBalance: 0,
+    active: true,
+    detailsPending: input.completeDetailsLater ?? true
+  };
+  return { ok: true, retailer };
+}
+
+export function getPendingDetailsRetailers(retailers: Retailer[]): Retailer[] {
+  return retailers.filter((r) => Boolean(r.detailsPending));
+}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban, IndianRupee, Smartphone, Download, History } from 'lucide-react';
+import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban, IndianRupee, Smartphone, Download, History, UserPlus, Clock } from 'lucide-react';
 import {
   AppLanguage,
   BranchWarehouse,
@@ -31,6 +31,7 @@ import {
   EXCEPTION_META
 } from '../lib/exceptionEngine';
 import { ExceptionOverrideDialog } from './ExceptionOverrideDialog';
+import { createQuickInlineRetailer, getPendingDetailsRetailers } from '../lib/quickPurchaseEngine';
 import { amountToIndianWords, formatINR, INDIAN_STATE_CODES } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
 import { t } from '../lib/i18n';
@@ -66,6 +67,8 @@ interface Props {
   onLoadOlderHistory?: () => void;
   exceptionPolicies?: ExceptionPolicyMap;
   onRecordException?: (record: ExceptionRecord) => void;
+  onQuickCreateRetailer?: (retailer: Retailer) => void;
+  onEditRetailerDetails?: (retailer: Retailer) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -88,6 +91,8 @@ export const GstBillingPanel: React.FC<Props> = ({
   onLoadOlderHistory,
   exceptionPolicies = DEFAULT_EXCEPTION_POLICIES,
   onRecordException,
+  onQuickCreateRetailer,
+  onEditRetailerDetails,
   onNotify
 }) => {
   const [selectedRetailerId, setSelectedRetailerId] = useState<string>(retailers[0]?.id ?? '');
@@ -100,6 +105,12 @@ export const GstBillingPanel: React.FC<Props> = ({
   const [invoiceDate, setInvoiceDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [pendingExceptionPrompt, setPendingExceptionPrompt] = useState<DetectedExceptionPrompt | null>(null);
   const [pendingDraftId, setPendingDraftId] = useState<string>('');
+  const [showQuickCust, setShowQuickCust] = useState<boolean>(false);
+  const [quickCustName, setQuickCustName] = useState<string>('');
+  const [quickCustPhone, setQuickCustPhone] = useState<string>('');
+  const [quickCustPendingLater, setQuickCustPendingLater] = useState<boolean>(true);
+  const [quickCustError, setQuickCustError] = useState<string | null>(null);
+  const [showPendingDetailsList, setShowPendingDetailsList] = useState<boolean>(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
   const [printInvoice, setPrintInvoice] = useState<GSTInvoice | null>(null);
@@ -126,6 +137,33 @@ export const GstBillingPanel: React.FC<Props> = ({
     } finally {
       setDownloadingPdfId(null);
     }
+  };
+
+  const pendingDetailsRetailers = getPendingDetailsRetailers(retailers);
+
+  const handleQuickCreateCustomer = () => {
+    if (!onQuickCreateRetailer) return;
+    const res = createQuickInlineRetailer({
+      name: quickCustName,
+      phone: quickCustPhone,
+      defaultStateCode: sellerStateCode,
+      completeDetailsLater: quickCustPendingLater
+    });
+    if (!res.ok) {
+      setQuickCustError(res.error);
+      return;
+    }
+    setQuickCustError(null);
+    onQuickCreateRetailer(res.retailer);
+    setSelectedRetailerId(res.retailer.id);
+    setQuickCustName('');
+    setQuickCustPhone('');
+    setShowQuickCust(false);
+    onNotify(
+      res.retailer.detailsPending
+        ? `Added customer "${res.retailer.name}" (marked Complete details later). Ready to bill!`
+        : `Added customer "${res.retailer.name}". Ready to bill!`
+    );
   };
 
   const handleAddToCart = () => {
@@ -359,10 +397,52 @@ export const GstBillingPanel: React.FC<Props> = ({
     onNotify(`GST Credit Note ${cnPreview.creditNoteNumber} (${formatINR(cnPreview.totalCredit)}) issued against ${cnTargetInvoice.invoiceNumber}.`);
   };
 
-  if (!selectedRetailer || products.length === 0) {
+  if (products.length === 0 || (!selectedRetailer && !onQuickCreateRetailer)) {
     return (
       <div className="rounded-2xl bg-white p-6 text-sm text-slate-600 shadow-sm">
         Add at least one Retailer and one Product SKU in <strong>Masters</strong> (or load Sample Starter Data from the Dashboard) to create GST Invoices.
+      </div>
+    );
+  }
+
+  if (!selectedRetailer && onQuickCreateRetailer) {
+    return (
+      <div className="rounded-2xl bg-white p-6 shadow-sm space-y-4 text-xs">
+        <h2 className="text-sm font-bold text-slate-900">Create Your First Customer Inline to Start Billing</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <input
+            type="text"
+            aria-label="Quick Customer Name"
+            value={quickCustName}
+            onChange={(e) => { setQuickCustName(e.target.value); setQuickCustError(null); }}
+            placeholder="Customer / Shop Name *"
+            className="rounded-xl border border-slate-200 px-3 py-2.5"
+          />
+          <input
+            type="tel"
+            aria-label="Quick Customer Phone"
+            value={quickCustPhone}
+            onChange={(e) => { setQuickCustPhone(e.target.value); setQuickCustError(null); }}
+            placeholder="10-Digit Mobile *"
+            className="rounded-xl border border-slate-200 px-3 py-2.5"
+          />
+        </div>
+        <label className="flex items-center gap-2 font-medium text-slate-700">
+          <input
+            type="checkbox"
+            checked={quickCustPendingLater}
+            onChange={(e) => setQuickCustPendingLater(e.target.checked)}
+          />
+          Complete details later (GSTIN, address &amp; credit limit)
+        </label>
+        {quickCustError && <p className="font-semibold text-rose-600">{quickCustError}</p>}
+        <button
+          type="button"
+          onClick={handleQuickCreateCustomer}
+          className="rounded-xl bg-indigo-600 px-4 py-2.5 font-bold text-white hover:bg-indigo-700"
+        >
+          Save Customer &amp; Open Billing
+        </button>
       </div>
     );
   }
@@ -383,7 +463,22 @@ export const GstBillingPanel: React.FC<Props> = ({
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-medium text-slate-600">Retailer / Buyer</label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="text-xs font-medium text-slate-600">Retailer / Buyer</label>
+                {onQuickCreateRetailer && (
+                  <button
+                    type="button"
+                    data-testid="toggle-inline-customer-btn"
+                    onClick={() => {
+                      setShowQuickCust((v) => !v);
+                      setQuickCustError(null);
+                    }}
+                    className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <UserPlus className="h-3 w-3" /> {showQuickCust ? 'Cancel' : '+ Quick Customer'}
+                  </button>
+                )}
+              </div>
               <select
                 value={selectedRetailer.id}
                 onChange={(e) => setSelectedRetailerId(e.target.value)}
@@ -407,6 +502,97 @@ export const GstBillingPanel: React.FC<Props> = ({
               />
             </div>
           </div>
+
+          {showQuickCust && onQuickCreateRetailer && (
+            <div
+              data-testid="inline-customer-form"
+              className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 text-xs space-y-2.5"
+            >
+              <p className="font-bold text-indigo-900">Quick New Customer (Name &amp; Phone Only)</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <input
+                  type="text"
+                  aria-label="Quick Customer Name"
+                  value={quickCustName}
+                  onChange={(e) => { setQuickCustName(e.target.value); setQuickCustError(null); }}
+                  placeholder="Customer / Shop Name *"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                />
+                <input
+                  type="tel"
+                  aria-label="Quick Customer Phone"
+                  value={quickCustPhone}
+                  onChange={(e) => { setQuickCustPhone(e.target.value); setQuickCustError(null); }}
+                  placeholder="10-Digit Mobile *"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-1.5 font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={quickCustPendingLater}
+                    onChange={(e) => setQuickCustPendingLater(e.target.checked)}
+                  />
+                  Complete details later (GSTIN / address)
+                </label>
+                <button
+                  type="button"
+                  data-testid="save-inline-customer-btn"
+                  onClick={handleQuickCreateCustomer}
+                  className="rounded-xl bg-indigo-600 px-3.5 py-1.5 font-bold text-white hover:bg-indigo-700"
+                >
+                  Save &amp; Select Customer
+                </button>
+              </div>
+              {quickCustError && <p className="font-semibold text-rose-600">{quickCustError}</p>}
+            </div>
+          )}
+
+          {pendingDetailsRetailers.length > 0 && (
+            <div
+              data-testid="pending-customer-details-banner"
+              className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 font-bold text-amber-900">
+                  <Clock className="h-3.5 w-3.5" />
+                  {pendingDetailsRetailers.length} Customer(s) Pending Full Details
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowPendingDetailsList((v) => !v)}
+                  className="rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-200"
+                >
+                  {showPendingDetailsList ? 'Hide List' : 'View Pending List'}
+                </button>
+              </div>
+              {showPendingDetailsList && (
+                <div className="space-y-1.5 pt-1">
+                  {pendingDetailsRetailers.map((r) => (
+                    <div
+                      key={r.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2"
+                    >
+                      <div>
+                        <p className="font-bold text-slate-900">{r.name}</p>
+                        <p className="text-[11px] text-slate-500">Ph: {r.phone} • GSTIN / Address pending</p>
+                      </div>
+                      {onEditRetailerDetails && (
+                        <button
+                          type="button"
+                          onClick={() => onEditRetailerDetails(r)}
+                          className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                        >
+                          Complete Details
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
             <p className="text-xs font-semibold text-slate-700">Add Product SKU to Invoice Cart</p>
