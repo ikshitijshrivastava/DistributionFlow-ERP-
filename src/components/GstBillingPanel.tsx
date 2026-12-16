@@ -1080,10 +1080,9 @@ export const GstBillingPanel: React.FC<Props> = ({
           </div>
         </div>
       </div>
-
-      {/* Create GST Credit Note / Sales Return Modal */}
       )}
 
+      {/* Create GST Credit Note / Sales Return Modal */}
       {cnTargetInvoice && cnPreview && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 print:hidden"
