@@ -172,8 +172,9 @@ export function syncOfflineOrdersWithStockCheck(
   let conflictCount = 0;
   let skippedDuplicateCount = 0;
 
-  // Process oldest pending orders first (FIFO fairness), preserving original order in UI
+  // Queue is stored newest-first for UI; reverse first so equal-millisecond timestamps preserve true FIFO insertion order
   const chronologicalIds = [...queue]
+    .reverse()
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .map((q) => q.id);
 

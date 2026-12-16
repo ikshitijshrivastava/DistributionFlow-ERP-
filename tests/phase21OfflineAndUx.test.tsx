@@ -68,19 +68,22 @@ describe('Phase 21: Reliable Offline Orders (Idempotency, Stock Conflict Needs A
   });
 
   it('assigns unique idempotency IDs to offline orders, prevents duplicate submissions, re-checks stock at sync time, and flags conflicts cleanly', () => {
+    const sameMs = '2026-12-15T10:00:00.000Z';
     const o1 = createReliableOfflineOrder({
       retailer: DEMO_RETAILERS[0],
       sku: DEMO_PRODUCTS[0],
       qty: 20,
       warehouseId: 'br-blr-01',
-      userUid: 'rep-1'
+      userUid: 'rep-1',
+      createdAt: sameMs
     });
     const o2 = createReliableOfflineOrder({
       retailer: DEMO_RETAILERS[1],
       sku: DEMO_PRODUCTS[0],
       qty: 20,
       warehouseId: 'br-blr-01',
-      userUid: 'rep-1'
+      userUid: 'rep-1',
+      createdAt: sameMs
     });
 
     expect(getOfflineOrderIdempotencyId(o1)).not.toBe(getOfflineOrderIdempotencyId(o2));
