@@ -321,7 +321,7 @@ describe('Phase 22: Universal Proceed-with-Exception Engine, Register, Owner Pol
     expect(state.invoices).toHaveLength(1);
   });
 
-  it('renders ExceptionOverrideDialog, ExceptionsRegisterPanel filters/CSV & ExceptionPoliciesCard Owner toggles', () => {
+  it('renders ExceptionOverrideDialog, ExceptionsRegisterPanel filters/CSV & ExceptionPoliciesCard Owner toggles', async () => {
     const owner = makeUser('distributor_owner');
     const prompt = {
       type: 'NEGATIVE_STOCK' as const,
@@ -357,7 +357,7 @@ describe('Phase 22: Universal Proceed-with-Exception Engine, Register, Owner Pol
       quickPickBtn?.click();
     });
     expect(confirmBtn.disabled).toBe(false);
-    act(() => {
+    await act(async () => {
       confirmBtn.click();
     });
     expect(confirmedReason).toBe('Stock not entered yet');
@@ -429,7 +429,7 @@ describe('Phase 22: Universal Proceed-with-Exception Engine, Register, Owner Pol
       allowedBtn?.click();
     });
     const saveBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Save Exception Rules'));
-    act(() => {
+    await act(async () => {
       saveBtn?.click();
     });
     expect(savedPolicies?.NEGATIVE_STOCK).toBe('ALLOWED');

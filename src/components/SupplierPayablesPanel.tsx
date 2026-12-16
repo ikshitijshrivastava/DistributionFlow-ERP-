@@ -19,7 +19,7 @@ import {
   computeGstr3bSummary
 } from '../lib/phase11Engine';
 import { formatINR } from '../lib/indianFormat';
-import { reconcileBalanceDue, subMoney, toPaise } from '../lib/moneyMath';
+import { reconcileBalanceDue, roundMoney, subMoney, toPaise } from '../lib/moneyMath';
 import { hasPermission } from '../lib/rbac';
 import { NumericInput } from './NumericInput';
 import {
@@ -123,9 +123,9 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
     const pId = dirPrincipalId || principals[0]?.id || '';
     const principal = principals.find((p) => p.id === pId);
     if (!principal) return;
-    const taxable = Number((dirBillTotal / 1.18).toFixed(2));
-    const totalTax = Number((dirBillTotal - taxable).toFixed(2));
-    const halfTax = Number((totalTax / 2).toFixed(2));
+    const taxable = roundMoney(dirBillTotal / 1.18);
+    const totalTax = subMoney(dirBillTotal, taxable);
+    const halfTax = roundMoney(totalTax / 2);
     const baseMs = new Date(`${dirBillDate}T00:00:00Z`).getTime();
     const dueDate = new Date(baseMs + (principal.paymentTermsDays || 21) * 86400000).toISOString().slice(0, 10);
 
@@ -142,7 +142,7 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
       dueDate,
       taxableValue: taxable,
       cgstAmount: halfTax,
-      sgstAmount: Number((totalTax - halfTax).toFixed(2)),
+      sgstAmount: subMoney(totalTax, halfTax),
       igstAmount: 0,
       grandTotal: dirBillTotal,
       amountPaid: 0,

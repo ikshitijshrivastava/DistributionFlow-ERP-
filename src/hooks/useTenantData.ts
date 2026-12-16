@@ -144,6 +144,8 @@ export function useTenantData(
   const [claims, setClaims] = useState<PrincipalClaim[]>(demoMode ? DEMO_PRINCIPAL_CLAIMS : []);
   const [principalAuthRequests, setPrincipalAuthRequests] = useState<PrincipalAuthRequest[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(demoMode ? DEMO_AUDIT_LOGS : []);
+  const [exceptions, setExceptions] = useState<ExceptionRecord[]>([]);
+  const [exceptionPolicySettings, setExceptionPolicySettings] = useState<ExceptionPolicySettings>(DEFAULT_EXCEPTION_POLICY_SETTINGS);
   const [organisations, setOrganisations] = useState<TenantOrganisation[]>(demoMode && isSuperAdmin ? DEMO_ORGANISATIONS : []);
   const [currentTenantOrg, setCurrentTenantOrg] = useState<TenantOrganisation | null>(DEMO_ORGANISATIONS[0]);
   const [licenseKeys, setLicenseKeys] = useState<LicenseKey[]>([]);
@@ -784,6 +786,9 @@ export function useTenantData(
     // Preserve immutable cloud audit trail (update local view in Demo Mode only; live restore logs a fresh server-stamped TENANT_BACKUP_RESTORED event)
     if (!liveCloud && Array.isArray(data.auditLogs)) {
       setAuditLogs(data.auditLogs as AuditLog[]);
+    }
+    if (Array.isArray(data.exceptions)) {
+      applyCol<ExceptionRecord>('exceptions', 'exceptions', setExceptions);
     }
 
     if (writes.length > 0) {
