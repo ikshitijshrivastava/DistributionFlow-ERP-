@@ -51,8 +51,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Install Dependencies (Lockfile-Safe)
-            - name: Install Dependencies & Auto-Lock package-lock.json
+      - name: Install Dependencies & Auto-Lock package-lock.json
         run: |
           set -euo pipefail
           if [ -f package-lock.json ]; then
