@@ -252,7 +252,7 @@ service cloud.firestore {
         'debit_note', 'supplier_payment', 'sales_order', 'invoice', 'credit_note',
         'payment', 'expense', 'journal_entry', 'bank_reconciliation', 'visit',
         'target', 'delivery', 'integration', 'license_key', 'subscription_invoice',
-        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception'
+        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate'
       ];
     }
 
@@ -693,6 +693,24 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // Estimates & Delivery Challans (provisional documents convertible to Tax Invoice / Bill of Supply)
+      match /estimates/{estimateId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep'])
+          || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'sales_rep'])
+          && request.resource.data.status == 'OPEN'
+          && request.resource.data.grandTotal is number
+          && request.resource.data.grandTotal >= 0
+          && hasValidExceptionFlag(request.resource.data);
+        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
+          && resource.data.status == 'OPEN'
+          && request.resource.data.status in ['CONVERTED', 'CANCELLED']
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'convertedInvoiceNumber', 'convertedAt']);
+        allow delete: if false;
+      }
+
       match /invoices/{invoiceId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep'])
@@ -719,6 +737,26 @@ service cloud.firestore {
             )
           );
         allow update: if (
+          // Same-day audited edit of an UNPAID invoice (requires mandatory reason >= 5 chars + editHistory trail)
+          (
+            hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
+            && resource.data.status == 'UNPAID'
+            && resource.data.amountPaid == 0
+            && request.resource.data.status == 'UNPAID'
+            && request.resource.data.amountPaid == 0
+            && request.resource.data.invoiceNumber == resource.data.invoiceNumber
+            && request.resource.data.invoiceDate == resource.data.invoiceDate
+            && request.resource.data.retailerId == resource.data.retailerId
+            && request.resource.data.grandTotal is number
+            && request.resource.data.grandTotal >= 0
+            && isMoneyBalanced(request.resource.data.grandTotal, request.resource.data.amountPaid, request.resource.data.balanceDue)
+            && request.resource.data.lastEditReason is string
+            && request.resource.data.lastEditReason.size() >= 5
+            && request.resource.data.editHistory is list
+            && request.resource.data.editHistory.size() >= 1
+            && hasValidExceptionFlag(request.resource.data)
+          )
+          || (
           resource.data.status != 'CANCELLED'
           && request.resource.data.grandTotal == resource.data.grandTotal
           && request.resource.data.totalTaxableValue == resource.data.totalTaxableValue
@@ -759,6 +797,7 @@ service cloud.firestore {
               && request.resource.data.cancelReason.size() >= 3
             )
           )
+          )
         );
         allow delete: if false;
       }
@@ -798,18 +837,28 @@ service cloud.firestore {
             && request.resource.data.amount == resource.data.amount
             && request.resource.data.retailerId == resource.data.retailerId
             && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['reconciliationStatus', 'reconciledBy', 'reconciledAt', 'allocatedInvoiceIds'])
+              .hasOnly(['reconciliationStatus', 'reconciledBy', 'reconciledAt', 'allocatedInvoiceIds', 'chequeStatus', 'unallocatedAmount'])
           )
           || (
             hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
-            && resource.data.reconciliationStatus == 'RECONCILED'
+            && resource.data.reconciliationStatus in ['RECONCILED', 'PENDING_RECONCILIATION']
             && request.resource.data.reconciliationStatus == 'REVERSED'
             && request.resource.data.amount == resource.data.amount
             && request.resource.data.retailerId == resource.data.retailerId
             && request.resource.data.reversalReason is string
             && request.resource.data.reversalReason.size() >= 3
             && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['reconciliationStatus', 'reversedBy', 'reversedAt', 'reversalReason'])
+              .hasOnly(['reconciliationStatus', 'reversedBy', 'reversedAt', 'reversalReason', 'chequeStatus', 'bounceReason', 'bounceCharges', 'unallocatedAmount'])
+          )
+          || (
+            // Auto-adjusting remaining unallocated advance / on-account credit against new open invoices
+            hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
+            && resource.data.reconciliationStatus == 'RECONCILED'
+            && request.resource.data.reconciliationStatus == 'RECONCILED'
+            && request.resource.data.amount == resource.data.amount
+            && request.resource.data.retailerId == resource.data.retailerId
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['allocatedInvoiceIds', 'unallocatedAmount'])
           )
         );
         allow delete: if false;

@@ -7,6 +7,7 @@ import {
   CreditNote,
   DebitNote,
   DeliveryAssignment,
+  EstimateChallan,
   ExceptionPolicyMap,
   ExceptionPolicySettings,
   ExceptionRecord,
@@ -129,6 +130,7 @@ export function useTenantData(
   const [stockAdjustments, setStockAdjustments] = useState<StockAdjustmentRequest[]>([]);
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>(demoMode ? DEMO_PURCHASE_ORDERS : []);
   const [salesOrders, setSalesOrders] = useState<SalesOrder[]>(demoMode ? DEMO_SALES_ORDERS : []);
+  const [estimates, setEstimates] = useState<EstimateChallan[]>([]);
   const [invoices, setInvoices] = useState<GSTInvoice[]>(demoMode ? DEMO_INVOICES : []);
   const [creditNotes, setCreditNotes] = useState<CreditNote[]>([]);
   const [payments, setPayments] = useState<PaymentReceipt[]>(demoMode ? DEMO_PAYMENTS : []);
@@ -213,6 +215,7 @@ export function useTenantData(
       setStockAdjustments(loadLocalState(`${tenantId}_stock_adjustments`, []));
       setPurchaseOrders(loadLocalState(`${tenantId}_purchase_orders`, DEMO_PURCHASE_ORDERS));
       setSalesOrders(loadLocalState(`${tenantId}_sales_orders`, DEMO_SALES_ORDERS));
+      setEstimates(loadLocalState(`${tenantId}_estimates`, []));
       setInvoices(loadLocalState(`${tenantId}_invoices`, DEMO_INVOICES));
       setCreditNotes(loadLocalState(`${tenantId}_credit_notes`, []));
       setPayments(loadLocalState(`${tenantId}_payments`, DEMO_PAYMENTS));
@@ -259,6 +262,7 @@ export function useTenantData(
     setStockAdjustments([]);
     setPurchaseOrders([]);
     setSalesOrders([]);
+    setEstimates([]);
     setInvoices([]);
     setCreditNotes([]);
     setPayments([]);
@@ -360,6 +364,9 @@ export function useTenantData(
       unsubs.push(
         subscribeFirestoreCollection<SalesOrder>(tenantId, 'sales_orders', (items) => {
           setSalesOrders([...items].sort((a, b) => b.orderDate.localeCompare(a.orderDate)));
+        }, onErr),
+        subscribeFirestoreCollection<EstimateChallan>(tenantId, 'estimates', (items) => {
+          setEstimates([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
         }, onErr),
         subscribeFirestoreCollectionSince<GSTInvoice>(tenantId, 'invoices', 'invoiceDate', historyCutoffDate, recordLimit, setInvoices, onErr)
       );
@@ -515,6 +522,7 @@ export function useTenantData(
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_stock_adjustments`, stockAdjustments); }, [user, liveCloud, tenantId, stockAdjustments]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_purchase_orders`, purchaseOrders); }, [user, liveCloud, tenantId, purchaseOrders]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_sales_orders`, salesOrders); }, [user, liveCloud, tenantId, salesOrders]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_estimates`, estimates); }, [user, liveCloud, tenantId, estimates]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_invoices`, invoices); }, [user, liveCloud, tenantId, invoices]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_credit_notes`, creditNotes); }, [user, liveCloud, tenantId, creditNotes]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_payments`, payments); }, [user, liveCloud, tenantId, payments]);
@@ -835,6 +843,7 @@ export function useTenantData(
     stockAdjustments, setStockAdjustments,
     purchaseOrders, setPurchaseOrders,
     salesOrders, setSalesOrders,
+    estimates, setEstimates,
     invoices, setInvoices,
     creditNotes, setCreditNotes,
     payments, setPayments,

@@ -76,7 +76,7 @@ export const LoginScreen: React.FC = () => {
           <p className="mt-1 text-xs text-slate-500">
             {vendorPortalMode
               ? 'Parent Company Internal Operations • Multi-Role Console'
-              : 'Enterprise Indian Distribution Management ERP • v23.1'}
+              : 'Enterprise Indian Distribution Management ERP • v24.0'}
           </p>
         </div>
 

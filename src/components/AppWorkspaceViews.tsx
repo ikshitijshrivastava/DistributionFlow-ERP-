@@ -1,9 +1,9 @@
 import React, { Suspense, lazy } from 'react';
 import {
   AppLanguage, AuditLog, BankReconciliationRecord, BranchWarehouse, CompanySettings,
-  CreditNote, DebitNote, DeliveryAssignment, DistributorSnapshot, ExceptionPolicyMap, ExceptionRecord, FieldVisit,
+  ChequeStatus, CreditNote, DebitNote, DeliveryAssignment, DistributorSnapshot, EstimateChallan, ExceptionPolicyMap, ExceptionRecord, FieldVisit,
   GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OfflineOrderItem, OperatingExpense,
-  PaymentMode, PaymentReceipt, PlatformCommercialConfig, PrincipalAuthRequest,
+  PaymentMode, PaymentReceipt, PaymentReceiptType, PlatformCommercialConfig, RecordExceptionFlag, PrincipalAuthRequest,
   PrincipalClaim, PrincipalCompany, ProductSKU, PurchaseInvoice, PurchaseOrder,
   Retailer, SaasBillingInvoice, SalesOrder, SalesTarget, StockAdjustmentRequest,
   StockMovement, SupplierPayment, SupportTicketCategory, SupportTicketPriority,
@@ -82,6 +82,7 @@ interface WorkspaceViewsProps {
   stockAdjustments: StockAdjustmentRequest[];
   purchaseOrders: PurchaseOrder[];
   salesOrders: SalesOrder[];
+  estimates: EstimateChallan[];
   invoices: GSTInvoice[];
   creditNotes: CreditNote[];
   payments: PaymentReceipt[];
@@ -119,6 +120,41 @@ interface WorkspaceViewsProps {
   onQuickCreateRetailer: (retailer: Retailer) => void;
   onQuickCreateProduct: (product: ProductSKU) => void;
   onUpdateBatchRack: (batchId: string, rackLocation: string) => void;
+  onCompleteQuickSale: (params: {
+    invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>;
+    paymentMode: 'CASH' | 'UPI' | 'CREDIT';
+    walkInRetailer?: Retailer;
+  }) => Promise<GSTInvoice | null>;
+  onSaveEstimate: (estimate: EstimateChallan, walkInRetailer?: Retailer) => void;
+  onConvertEstimateToInvoice: (
+    estimate: EstimateChallan,
+    invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>
+  ) => Promise<GSTInvoice | null>;
+  onSameDayEditInvoice: (
+    invoice: GSTInvoice,
+    payload: {
+      editedItems: Array<{ sku: ProductSKU; qty: number; customRate: number; discountPercent: number }>;
+      manualRoundOff: number | null;
+      reason: string;
+    }
+  ) => boolean;
+  onRecordEnhancedPayment: (payload: {
+    retailerId: string;
+    amount: number;
+    settlementDiscount: number;
+    receiptType: PaymentReceiptType;
+    mode: PaymentMode;
+    referenceNo: string;
+    date: string;
+    chequeDate?: string;
+    chequeBankName?: string;
+    chequeStatus?: ChequeStatus;
+    notes?: string;
+    exceptionOverride?: RecordExceptionFlag;
+  }) => Promise<void>;
+  onMarkChequeCleared: (receipt: PaymentReceipt) => void;
+  onMarkChequeBounced: (receipt: PaymentReceipt, reason: string, charges: number) => void;
+  onApplyAdvanceToInvoices: (receipt: PaymentReceipt) => void;
   organisations: TenantOrganisation[];
   currentTenantOrg: TenantOrganisation | null;
   licenseKeys: LicenseKey[];
@@ -276,6 +312,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   stockAdjustments,
   purchaseOrders,
   salesOrders,
+  estimates,
   invoices,
   creditNotes,
   payments,
@@ -307,6 +344,14 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   onQuickCreateRetailer,
   onQuickCreateProduct,
   onUpdateBatchRack,
+  onCompleteQuickSale,
+  onSaveEstimate,
+  onConvertEstimateToInvoice,
+  onSameDayEditInvoice,
+  onRecordEnhancedPayment,
+  onMarkChequeCleared,
+  onMarkChequeBounced,
+  onApplyAdvanceToInvoices,
   organisations,
   currentTenantOrg,
   licenseKeys,
@@ -521,6 +566,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           batches={batches}
           schemes={schemes}
           invoices={invoices}
+          estimates={estimates}
           creditNotes={creditNotes}
           onCreateInvoice={onCreateInvoice}
           onCreateCreditNote={onCreateCreditNote}
@@ -533,6 +579,10 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           onQuickCreateRetailer={onQuickCreateRetailer}
           onQuickCreateProduct={onQuickCreateProduct}
           onEditRetailerDetails={onEditRetailer}
+          onCompleteQuickSale={onCompleteQuickSale}
+          onSaveEstimate={onSaveEstimate}
+          onConvertEstimateToInvoice={onConvertEstimateToInvoice}
+          onSameDayEditInvoice={onSameDayEditInvoice}
           onNotify={onNotify}
         />
       )}
@@ -795,6 +845,13 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           onReversePayment={onReversePayment}
           historyWindowDays={historyWindowDays}
           onLoadOlderHistory={onLoadOlderHistory}
+          exceptionPolicies={exceptionPolicies}
+          onRecordEnhancedPayment={onRecordEnhancedPayment}
+          onMarkChequeCleared={onMarkChequeCleared}
+          onMarkChequeBounced={onMarkChequeBounced}
+          onApplyAdvanceToInvoices={onApplyAdvanceToInvoices}
+          onRecordException={onRecordException}
+          onNotify={onNotify}
         />
       )}
 

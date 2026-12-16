@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "23.1.0-einvoice-qr",
+  "version": "24.0.0-quick-sale-payments",
   "type": "module",
   "scripts": {
     "dev": "vite",

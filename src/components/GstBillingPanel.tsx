@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban, IndianRupee, Smartphone, Download, History, UserPlus, Clock } from 'lucide-react';
+import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban, IndianRupee, Smartphone, Download, History, UserPlus, Clock, Edit3, Zap } from 'lucide-react';
 import {
   AppLanguage,
   BranchWarehouse,
   CompanySettings,
   CreditNote,
+  EstimateChallan,
   ExceptionPolicyMap,
   ExceptionRecord,
   GSTInvoice,
@@ -32,6 +33,9 @@ import {
 } from '../lib/exceptionEngine';
 import { ExceptionOverrideDialog } from './ExceptionOverrideDialog';
 import { createInlineProduct, createQuickInlineRetailer, getPendingDetailsRetailers } from '../lib/quickPurchaseEngine';
+import { canSameDayEditOrCancelInvoice } from '../lib/quickSaleEngine';
+import { QuickSalePanel } from './QuickSalePanel';
+import { SameDayInvoiceEditModal } from './SameDayInvoiceEditModal';
 import { amountToIndianWords, formatINR, INDIAN_STATE_CODES } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
 import { t } from '../lib/i18n';
@@ -54,6 +58,7 @@ interface Props {
   batches: InventoryBatch[];
   schemes: TradeScheme[];
   invoices: GSTInvoice[];
+  estimates?: EstimateChallan[];
   creditNotes: CreditNote[];
   onCreateInvoice: (
     invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>,
@@ -70,6 +75,24 @@ interface Props {
   onQuickCreateRetailer?: (retailer: Retailer) => void;
   onQuickCreateProduct?: (product: ProductSKU) => void;
   onEditRetailerDetails?: (retailer: Retailer) => void;
+  onCompleteQuickSale?: (params: {
+    invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>;
+    paymentMode: 'CASH' | 'UPI' | 'CREDIT';
+    walkInRetailer?: Retailer;
+  }) => Promise<GSTInvoice | null>;
+  onSaveEstimate?: (estimate: EstimateChallan, walkInRetailer?: Retailer) => void;
+  onConvertEstimateToInvoice?: (
+    estimate: EstimateChallan,
+    invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>
+  ) => Promise<GSTInvoice | null>;
+  onSameDayEditInvoice?: (
+    invoice: GSTInvoice,
+    payload: {
+      editedItems: Array<{ sku: ProductSKU; qty: number; customRate: number; discountPercent: number }>;
+      manualRoundOff: number | null;
+      reason: string;
+    }
+  ) => boolean | void;
   onNotify: (msg: string) => void;
 }
 
@@ -83,6 +106,7 @@ export const GstBillingPanel: React.FC<Props> = ({
   batches,
   schemes,
   invoices,
+  estimates = [],
   creditNotes,
   onCreateInvoice,
   onCreateCreditNote,
@@ -95,6 +119,10 @@ export const GstBillingPanel: React.FC<Props> = ({
   onQuickCreateRetailer,
   onQuickCreateProduct,
   onEditRetailerDetails,
+  onCompleteQuickSale,
+  onSaveEstimate,
+  onConvertEstimateToInvoice,
+  onSameDayEditInvoice,
   onNotify
 }) => {
   const [selectedRetailerId, setSelectedRetailerId] = useState<string>(retailers[0]?.id ?? '');
@@ -120,6 +148,9 @@ export const GstBillingPanel: React.FC<Props> = ({
   const [quickProdUom, setQuickProdUom] = useState<ProductSKU['uom']>('PCS');
   const [quickProdPrice, setQuickProdPrice] = useState<number>(100);
   const [quickProdError, setQuickProdError] = useState<string | null>(null);
+  const [billingViewMode, setBillingViewMode] = useState<'STANDARD' | 'QUICK_SALE'>('STANDARD');
+  const [editingInvoice, setEditingInvoice] = useState<GSTInvoice | null>(null);
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
   const [printInvoice, setPrintInvoice] = useState<GSTInvoice | null>(null);
@@ -411,8 +442,9 @@ export const GstBillingPanel: React.FC<Props> = ({
 
   const handleCancelInvoice = (inv: GSTInvoice) => {
     if (!onCancelInvoice || inv.status === 'CANCELLED') return;
-    if (inv.amountPaid > 0) {
-      onNotify('Partially or fully paid invoices cannot be cancelled directly. Issue a GST Credit Note instead.');
+    const sameDay = canSameDayEditOrCancelInvoice(inv);
+    if (!sameDay.allowed) {
+      onNotify(sameDay.reason || 'Same-day cancel window closed. Issue a GST Credit Note instead.');
       return;
     }
     const reason =
@@ -436,8 +468,61 @@ export const GstBillingPanel: React.FC<Props> = ({
 
 
 
+  const openEstimatesCount = estimates.filter((e) => e.status === 'OPEN').length;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {onCompleteQuickSale && onSaveEstimate && onConvertEstimateToInvoice && (
+        <div className="flex flex-wrap gap-2 print:hidden">
+          <button
+            type="button"
+            onClick={() => setBillingViewMode('STANDARD')}
+            className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              billingViewMode === 'STANDARD'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'bg-white text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <FileText className="h-3.5 w-3.5" /> Standard GST Billing ({invoices.length})
+          </button>
+          <button
+            type="button"
+            data-testid="tab-quick-sale-mode"
+            onClick={() => setBillingViewMode('QUICK_SALE')}
+            className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              billingViewMode === 'QUICK_SALE'
+                ? 'bg-amber-600 text-white shadow-sm'
+                : 'bg-white text-amber-800 hover:bg-amber-50'
+            }`}
+          >
+            <Zap className="h-3.5 w-3.5" /> Quick Sale / Bill of Supply / Estimate
+            {openEstimatesCount > 0 && (
+              <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px]">{openEstimatesCount}</span>
+            )}
+          </button>
+        </div>
+      )}
+
+      {billingViewMode === 'QUICK_SALE' && onCompleteQuickSale && onSaveEstimate && onConvertEstimateToInvoice ? (
+        <QuickSalePanel
+          user={user}
+          companySettings={companySettings}
+          sellerBranch={sellerBranch}
+          retailers={retailers}
+          products={products}
+          batches={batches}
+          schemes={schemes}
+          invoices={invoices}
+          estimates={estimates}
+          exceptionPolicies={exceptionPolicies}
+          onCompleteQuickSale={onCompleteQuickSale}
+          onSaveEstimate={onSaveEstimate}
+          onConvertEstimateToInvoice={onConvertEstimateToInvoice}
+          onRecordException={onRecordException}
+          onPreviewInvoice={(inv) => setPrintInvoice(inv)}
+          onNotify={onNotify}
+        />
+      ) : (
       <div className="grid gap-6 lg:grid-cols-5 print:hidden">
         {/* Left 3 cols: Multi-Line Invoice Builder */}
         <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4 lg:col-span-3">
@@ -837,8 +922,13 @@ export const GstBillingPanel: React.FC<Props> = ({
                 invoices.map((inv) => (
                   <div key={inv.id} className="rounded-xl border border-slate-100 p-3 text-xs space-y-1.5">
                     <div className="flex justify-between font-semibold text-slate-900">
-                      <span className="flex items-center gap-1.5">
+                      <span className="flex flex-wrap items-center gap-1.5">
                         {inv.invoiceNumber}
+                        {inv.documentType === 'BILL_OF_SUPPLY' && (
+                          <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-700">
+                            Bill of Supply
+                          </span>
+                        )}
                         {inv.exceptionOverride && (
                           <span
                             title={`Exception (${EXCEPTION_META[inv.exceptionOverride.type].shortLabel}): ${inv.exceptionOverride.reason}`}
@@ -903,15 +993,63 @@ export const GstBillingPanel: React.FC<Props> = ({
                           <IndianRupee className="h-3.5 w-3.5" /> Collect Due ({formatINR(inv.balanceDue)})
                         </button>
                       )}
-                      {hasPermission(user, 'cancel_gst_invoice') && inv.status === 'UNPAID' && onCancelInvoice && (
-                        <button
-                          type="button"
-                          onClick={() => handleCancelInvoice(inv)}
-                          className="col-span-2 flex items-center justify-center gap-1 rounded-lg bg-rose-50 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
-                        >
-                          <Ban className="h-3 w-3" /> Cancel Unpaid Invoice (Audited)
-                        </button>
-                      )}
+                      {(() => {
+                        const sameDay = canSameDayEditOrCancelInvoice(inv);
+                        return (
+                          <>
+                            {sameDay.allowed && hasPermission(user, 'generate_gst_invoice') && onSameDayEditInvoice && (
+                              <button
+                                type="button"
+                                data-testid={`same-day-edit-btn-${inv.id}`}
+                                onClick={() => setEditingInvoice(inv)}
+                                className="flex items-center justify-center gap-1 rounded-lg bg-indigo-50 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                              >
+                                <Edit3 className="h-3 w-3" /> Same-Day Edit
+                              </button>
+                            )}
+                            {sameDay.allowed && hasPermission(user, 'cancel_gst_invoice') && onCancelInvoice && (
+                              <button
+                                type="button"
+                                data-testid={`same-day-cancel-btn-${inv.id}`}
+                                onClick={() => handleCancelInvoice(inv)}
+                                className="flex items-center justify-center gap-1 rounded-lg bg-rose-50 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                              >
+                                <Ban className="h-3 w-3" /> Same-Day Cancel
+                              </button>
+                            )}
+                            {!sameDay.allowed && inv.status === 'UNPAID' && (
+                              <p className="col-span-2 rounded-lg bg-slate-50 px-2 py-1 text-[10px] text-slate-500">
+                                Same-day edit/cancel closed ({inv.invoiceDate}) — use <strong>Credit Note</strong>.
+                              </p>
+                            )}
+                            {inv.editHistory && inv.editHistory.length > 0 && (
+                              <div className="col-span-2 space-y-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedHistoryId((cur) => (cur === inv.id ? null : inv.id))}
+                                  className="text-[10px] font-bold text-indigo-700 underline"
+                                >
+                                  {expandedHistoryId === inv.id
+                                    ? 'Hide Edit History'
+                                    : `View Edit History (${inv.editHistory.length} revision${inv.editHistory.length > 1 ? 's' : ''})`}
+                                </button>
+                                {expandedHistoryId === inv.id && (
+                                  <div className="space-y-1 rounded-lg border border-indigo-100 bg-indigo-50/40 p-2 text-[10px]">
+                                    {inv.editHistory.map((h, hIdx) => (
+                                      <div key={hIdx} className="border-b border-indigo-100 pb-1 last:border-0 last:pb-0">
+                                        <p className="font-semibold text-slate-800">
+                                          {formatINR(h.previousGrandTotal)} → {formatINR(h.newGrandTotal)} • by {h.editedBy}
+                                        </p>
+                                        <p className="text-slate-600">Reason: &ldquo;{h.reason}&rdquo;</p>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 ))
@@ -944,6 +1082,8 @@ export const GstBillingPanel: React.FC<Props> = ({
       </div>
 
       {/* Create GST Credit Note / Sales Return Modal */}
+      )}
+
       {cnTargetInvoice && cnPreview && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 print:hidden"
@@ -1028,6 +1168,18 @@ export const GstBillingPanel: React.FC<Props> = ({
       )}
 
       {/* Print-Ready Official Indian GST Tax Invoice Modal */}
+      {editingInvoice && onSameDayEditInvoice && (
+        <SameDayInvoiceEditModal
+          invoice={editingInvoice}
+          products={products}
+          onConfirmEdit={(payload) => {
+            const ok = onSameDayEditInvoice(editingInvoice, payload);
+            if (ok !== false) setEditingInvoice(null);
+          }}
+          onClose={() => setEditingInvoice(null)}
+        />
+      )}
+
       <ExceptionOverrideDialog
         prompt={pendingExceptionPrompt}
         user={user}

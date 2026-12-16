@@ -7,6 +7,7 @@ interface Props {
   min?: number;
   max?: number;
   allowDecimal?: boolean;
+  allowNegative?: boolean;
   placeholder?: string;
   className?: string;
   disabled?: boolean;
@@ -20,14 +21,16 @@ interface Props {
 export const NumericInput: React.FC<Props> = ({
   value,
   onChange,
-  min = 0,
+  min,
   max,
   allowDecimal = false,
+  allowNegative = false,
   placeholder,
   className = '',
   disabled = false,
   ariaLabel
 }) => {
+  const effectiveMin = typeof min === 'number' ? min : (allowNegative ? -999999999 : 0);
   const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState<string>(String(value));
 
@@ -38,10 +41,10 @@ export const NumericInput: React.FC<Props> = ({
   }, [value, focused]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const clean = sanitizeNumericString(e.target.value, allowDecimal);
+    const clean = sanitizeNumericString(e.target.value, allowDecimal, allowNegative);
     setDraft(clean);
-    if (clean === '' || clean === '0.') {
-      onChange(min);
+    if (clean === '' || clean === '-' || clean === '0.' || clean === '-0.') {
+      onChange(allowNegative ? 0 : effectiveMin);
       return;
     }
     const parsed = Number(clean);
@@ -62,7 +65,8 @@ export const NumericInput: React.FC<Props> = ({
 
   const handleBlur = () => {
     setFocused(false);
-    const finalNum = parseSanitizedNumber(draft, min, max);
+    const fallback = allowNegative && (draft === '' || draft === '-') ? 0 : effectiveMin;
+    const finalNum = draft === '' || draft === '-' ? fallback : parseSanitizedNumber(draft, effectiveMin, max);
     onChange(finalNum);
     setDraft(String(finalNum));
   };

@@ -132,10 +132,11 @@ export async function generateGstInvoicePdfBlob(
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
-  doc.text('TAX INVOICE (ORIGINAL FOR RECIPIENT)', margin + 3, y + 1.5);
+  const docHeading = invoice.documentType === 'BILL_OF_SUPPLY' ? 'BILL OF SUPPLY (COMPOSITION / UNREGISTERED)' : 'TAX INVOICE (ORIGINAL FOR RECIPIENT)';
+  doc.text(docHeading, margin + 3, y + 1.5);
   doc.setFontSize(9);
   doc.text(
-    model.supplyType === 'INTRA_STATE' ? 'INTRA-STATE (CGST + SGST)' : 'INTER-STATE (IGST)',
+    invoice.documentType === 'BILL_OF_SUPPLY' ? 'BILL OF SUPPLY (0% GST)' : (model.supplyType === 'INTRA_STATE' ? 'INTRA-STATE (CGST + SGST)' : 'INTER-STATE (IGST)'),
     pageWidth - margin - 3,
     y + 1.5,
     { align: 'right' }

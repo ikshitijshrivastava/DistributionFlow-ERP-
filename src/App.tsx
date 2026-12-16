@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
-  AppLanguage, AuditLog, BankReconciliationRecord, BranchWarehouse, CompanySettings, CreditNote, DebitNote, ExceptionPolicyMap, ExceptionRecord, GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OfflineOrderItem, OperatingExpense, PaymentMode, PaymentReceipt, PlatformCommercialConfig, PrincipalAuthRequest, PrincipalCompany, ProductSKU, PurchaseInvoice, PurchaseOrder, Retailer, SaasBillingInvoice, SalesOrder, SalesTarget, StockAdjustmentRequest, StockMovement, SupplierPayment, SupportTicketCategory, DeliveryAssignment, SupportTicketPriority, TenantInvite, TenantOrganisation, TradeScheme, UserProfile, VendorLead, VendorMember, VendorSupportTicket
+  AppLanguage, AuditLog, BankReconciliationRecord, BranchWarehouse, ChequeStatus, CompanySettings, CreditNote, DebitNote, EstimateChallan, ExceptionPolicyMap, ExceptionRecord, GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OfflineOrderItem, OperatingExpense, PaymentMode, PaymentReceipt, PaymentReceiptType, RecordExceptionFlag, PlatformCommercialConfig, PrincipalAuthRequest, PrincipalCompany, ProductSKU, PurchaseInvoice, PurchaseOrder, Retailer, SaasBillingInvoice, SalesOrder, SalesTarget, StockAdjustmentRequest, StockMovement, SupplierPayment, SupportTicketCategory, DeliveryAssignment, SupportTicketPriority, TenantInvite, TenantOrganisation, TradeScheme, UserProfile, VendorLead, VendorMember, VendorSupportTicket
 } from './types/domain';
 import { DEMO_DISTRIBUTOR_SNAPSHOTS } from './data/demoData';
 import {
@@ -93,6 +93,13 @@ import {
   loadSimpleModePreference,
   saveSimpleModePreference
 } from './lib/simpleModeConfig';
+import { applySameDayInvoiceEdit } from './lib/quickSaleEngine';
+import {
+  applyAdvanceReceiptToOldestInvoices,
+  buildEnhancedPaymentSettlement,
+  markChequeAsBounced,
+  markChequeAsCleared
+} from './lib/enhancedPaymentsEngine';
 import {
   computeExtendedExpiry,
   evaluateTenantAccess,
@@ -115,6 +122,7 @@ export default function App() {
     stockAdjustments, setStockAdjustments,
     purchaseOrders, setPurchaseOrders,
     salesOrders, setSalesOrders,
+    estimates, setEstimates,
     invoices, setInvoices,
     creditNotes, setCreditNotes,
     payments, setPayments,
@@ -1833,6 +1841,324 @@ export default function App() {
     ]);
   };
 
+  const handleCompleteQuickSale = async (params: {
+    invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>;
+    paymentMode: 'CASH' | 'UPI' | 'CREDIT';
+    walkInRetailer?: Retailer;
+  }): Promise<GSTInvoice | null> => {
+    if (params.walkInRetailer) {
+      const walkIn = params.walkInRetailer;
+      setRetailers((prev) => (prev.some((r) => r.id === walkIn.id) ? prev : [walkIn, ...prev]));
+      syncDoc('retailers', walkIn);
+    }
+
+    const created = await handleCreateInvoice(
+      params.invoiceDraft,
+      batches,
+      params.invoiceDraft.retailerId
+    );
+    if (!created) return null;
+
+    // For instant Cash / UPI Quick Sale, automatically post the matching receipt & mark invoice PAID!
+    if (params.paymentMode === 'CASH' || params.paymentMode === 'UPI') {
+      const receiptNo = `RCPT/QS/${String(payments.length + 1).padStart(3, '0')}`;
+      const payRes = buildEnhancedPaymentSettlement({
+        receiptNumber: receiptNo,
+        retailerId: created.retailerId,
+        invoices: [created, ...invoices.filter((i) => i.id !== created.id)],
+        retailers: params.walkInRetailer
+          ? [params.walkInRetailer, ...retailers.filter((r) => r.id !== params.walkInRetailer!.id)]
+          : retailers,
+        amount: created.grandTotal,
+        settlementDiscount: 0,
+        receiptType: 'INVOICE_SETTLEMENT',
+        mode: params.paymentMode,
+        referenceNo: `${params.paymentMode}-${created.invoiceNumber}`,
+        date: created.invoiceDate,
+        collectedBy: user.displayName,
+        collectedByUid: user.uid,
+        directReconcile: true
+      });
+      const paidInv = payRes.changedInvoices.find((i) => i.id === created.id) ?? {
+        ...created,
+        amountPaid: created.grandTotal,
+        balanceDue: 0,
+        status: 'PAID' as const
+      };
+      setPayments((prev) => [payRes.receipt, ...prev]);
+      setInvoices((prev) => prev.map((i) => (i.id === paidInv.id ? paidInv : i)));
+      if (payRes.updatedRetailer) {
+        setRetailers((prev) => prev.map((r) => (r.id === payRes.updatedRetailer!.id ? payRes.updatedRetailer! : r)));
+      }
+      commitAtomic([
+        { collectionName: 'payments', docId: payRes.receipt.id, record: payRes.receipt as unknown as Record<string, unknown> },
+        { collectionName: 'invoices', docId: paidInv.id, record: paidInv as unknown as Record<string, unknown> },
+        ...(payRes.updatedRetailer
+          ? [{ collectionName: 'retailers', docId: payRes.updatedRetailer.id, record: payRes.updatedRetailer as unknown as Record<string, unknown> }]
+          : [])
+      ]);
+      setStatusBanner(`Quick Sale ${paidInv.invoiceNumber} (${formatINR(paidInv.grandTotal)}) paid via ${params.paymentMode}.`);
+      return paidInv;
+    }
+
+    setStatusBanner(`Quick Sale ${created.invoiceNumber} (${formatINR(created.grandTotal)}) billed on Credit.`);
+    return created;
+  };
+
+  const handleSaveEstimate = (estimate: EstimateChallan, walkInRetailer?: Retailer) => {
+    if (walkInRetailer) {
+      setRetailers((prev) => (prev.some((r) => r.id === walkInRetailer.id) ? prev : [walkInRetailer, ...prev]));
+      syncDoc('retailers', walkInRetailer);
+    }
+    setEstimates((prev) => [estimate, ...prev]);
+    syncDoc('estimates', estimate);
+    pushAudit(
+      'ESTIMATE_CHALLAN_CREATED',
+      'estimate',
+      estimate.id,
+      `Created ${estimate.documentLabel} ${estimate.estimateNumber} for ${estimate.retailerName} (${formatINR(estimate.grandTotal)})`
+    );
+  };
+
+  const handleConvertEstimateToInvoice = async (
+    estimate: EstimateChallan,
+    invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>
+  ): Promise<GSTInvoice | null> => {
+    const created = await handleCreateInvoice(invoiceDraft, batches, invoiceDraft.retailerId);
+    if (!created) return null;
+    const updatedEst: EstimateChallan = {
+      ...estimate,
+      status: 'CONVERTED',
+      convertedInvoiceNumber: created.invoiceNumber,
+      convertedAt: new Date().toISOString()
+    };
+    setEstimates((prev) => prev.map((e) => (e.id === updatedEst.id ? updatedEst : e)));
+    syncDoc('estimates', updatedEst);
+    pushAudit(
+      'ESTIMATE_CONVERTED_TO_INVOICE',
+      'estimate',
+      estimate.id,
+      `Converted ${estimate.estimateNumber} into ${created.invoiceNumber} (${formatINR(created.grandTotal)})`
+    );
+    setStatusBanner(`Converted ${estimate.estimateNumber} into ${created.invoiceNumber} (${formatINR(created.grandTotal)}).`);
+    return created;
+  };
+
+  const handleSameDayEditInvoice = (
+    invoice: GSTInvoice,
+    payload: {
+      editedItems: Array<{ sku: ProductSKU; qty: number; customRate: number; discountPercent: number }>;
+      manualRoundOff: number | null;
+      reason: string;
+    }
+  ): boolean => {
+    const res = applySameDayInvoiceEdit({
+      invoice,
+      editedItems: payload.editedItems,
+      manualRoundOff: payload.manualRoundOff,
+      reason: payload.reason,
+      editedBy: user.displayName,
+      batches,
+      retailers,
+      warehouseId: sellerBranch.id,
+      schemes
+    });
+    if (!res.ok) {
+      setStatusBanner(`Same-day edit blocked: ${res.error}`);
+      return false;
+    }
+
+    setInvoices((prev) => prev.map((i) => (i.id === res.updatedInvoice.id ? res.updatedInvoice : i)));
+    setBatches(res.updatedBatches);
+    if (res.movements.length > 0) {
+      setStockMovements((prev) => [...res.movements, ...prev]);
+    }
+    if (res.updatedRetailer) {
+      setRetailers((prev) => prev.map((r) => (r.id === res.updatedRetailer!.id ? res.updatedRetailer! : r)));
+    }
+    commitAtomic([
+      { collectionName: 'invoices', docId: res.updatedInvoice.id, record: res.updatedInvoice as unknown as Record<string, unknown> },
+      ...res.changedBatches.map((b) => ({
+        collectionName: 'inventory_batches',
+        docId: b.id,
+        record: b as unknown as Record<string, unknown>
+      })),
+      ...res.changedBatches.map((b) => ({
+        collectionName: 'stock_availability',
+        docId: b.id,
+        record: toStockAvailabilityItem(b) as unknown as Record<string, unknown>
+      })),
+      ...res.movements.map((m) => ({
+        collectionName: 'stock_movements',
+        docId: m.id,
+        record: m as unknown as Record<string, unknown>
+      })),
+      ...(res.updatedRetailer
+        ? [{ collectionName: 'retailers', docId: res.updatedRetailer.id, record: res.updatedRetailer as unknown as Record<string, unknown> }]
+        : [])
+    ]);
+    pushAudit(
+      'INVOICE_SAME_DAY_EDITED',
+      'invoice',
+      res.updatedInvoice.id,
+      `Same-day edited ${res.updatedInvoice.invoiceNumber} (${formatINR(invoice.grandTotal)} → ${formatINR(res.updatedInvoice.grandTotal)}). Reason: ${payload.reason}`
+    );
+    setStatusBanner(`Edited ${res.updatedInvoice.invoiceNumber} cleanly (New Total: ${formatINR(res.updatedInvoice.grandTotal)}). Full edit history saved.`);
+    return true;
+  };
+
+  const handleRecordEnhancedPayment = async (payload: {
+    retailerId: string;
+    amount: number;
+    settlementDiscount: number;
+    receiptType: PaymentReceiptType;
+    mode: PaymentMode;
+    referenceNo: string;
+    date: string;
+    chequeDate?: string;
+    chequeBankName?: string;
+    chequeStatus?: ChequeStatus;
+    notes?: string;
+    exceptionOverride?: RecordExceptionFlag;
+  }) => {
+    const directReconcile = canDirectlyReconcileCollections(user);
+    const receiptNumber = `RCPT/26-27/${String(payments.length + 1).padStart(3, '0')}`;
+    const res = buildEnhancedPaymentSettlement({
+      receiptNumber,
+      retailerId: payload.retailerId,
+      invoices,
+      retailers,
+      amount: payload.amount,
+      settlementDiscount: payload.settlementDiscount,
+      receiptType: payload.receiptType,
+      mode: payload.mode,
+      referenceNo: payload.referenceNo,
+      date: payload.date,
+      chequeDate: payload.chequeDate,
+      chequeBankName: payload.chequeBankName,
+      chequeStatus: payload.chequeStatus,
+      notes: payload.notes,
+      collectedBy: user.displayName,
+      collectedByUid: user.uid,
+      directReconcile,
+      exceptionOverride: payload.exceptionOverride
+    });
+
+    // Block exact duplicate receipt key
+    if (payments.some((p) => p.reconciliationStatus !== 'REVERSED' && p.idempotencyKey === res.receipt.idempotencyKey)) {
+      setStatusBanner(`Duplicate payment blocked: ${payload.referenceNo} for ${formatINR(payload.amount)} on ${payload.date} already exists.`);
+      return;
+    }
+
+    setPayments((prev) => [res.receipt, ...prev]);
+    if (res.changedInvoices.length > 0) {
+      setInvoices(res.updatedInvoices);
+    }
+    if (res.updatedRetailer) {
+      setRetailers((prev) => prev.map((r) => (r.id === res.updatedRetailer!.id ? res.updatedRetailer! : r)));
+    }
+    commitAtomic([
+      { collectionName: 'payments', docId: res.receipt.id, record: res.receipt as unknown as Record<string, unknown> },
+      ...res.changedInvoices.map((i) => ({
+        collectionName: 'invoices',
+        docId: i.id,
+        record: i as unknown as Record<string, unknown>
+      })),
+      ...(res.updatedRetailer
+        ? [{ collectionName: 'retailers', docId: res.updatedRetailer.id, record: res.updatedRetailer as unknown as Record<string, unknown> }]
+        : [])
+    ]);
+    pushAudit(
+      res.receipt.reconciliationStatus === 'RECONCILED' ? 'PAYMENT_COLLECTED' : 'CHEQUE_OR_FIELD_PAYMENT_PENDING',
+      'payment',
+      res.receipt.id,
+      `Recorded ${res.receipt.receiptNumber} (${formatINR(payload.amount)}${payload.settlementDiscount > 0 ? ` + Disc ${formatINR(payload.settlementDiscount)}` : ''}, ${payload.mode}${res.receipt.chequeStatus ? `/${res.receipt.chequeStatus}` : ''}, ${payload.receiptType})`
+    );
+    setStatusBanner(
+      res.receipt.chequeStatus === 'POST_DATED' || res.receipt.chequeStatus === 'DEPOSITED'
+        ? `Saved ${res.receipt.chequeStatus} Cheque ${res.receipt.receiptNumber} (${formatINR(payload.amount)}). Mark Cleared when bank credits it.`
+        : res.receipt.receiptType === 'ADVANCE'
+          ? `Recorded Advance Receipt ${res.receipt.receiptNumber} (${formatINR(payload.amount)}). Tap Auto-Adjust once invoices are billed.`
+          : `Recorded ${res.receipt.receiptNumber} (${formatINR(payload.amount)}${payload.settlementDiscount > 0 ? ` + ${formatINR(payload.settlementDiscount)} disc` : ''}) and auto-adjusted ${res.changedInvoices.length} oldest invoice(s).`
+    );
+  };
+
+  const handleMarkChequeCleared = (receipt: PaymentReceipt) => {
+    const res = markChequeAsCleared({
+      receipt,
+      invoices,
+      retailers,
+      clearedBy: user.displayName
+    });
+    setPayments((prev) => prev.map((p) => (p.id === res.receipt.id ? res.receipt : p)));
+    if (res.changedInvoices.length > 0) setInvoices(res.updatedInvoices);
+    if (res.updatedRetailer) {
+      setRetailers((prev) => prev.map((r) => (r.id === res.updatedRetailer!.id ? res.updatedRetailer! : r)));
+    }
+    commitAtomic([
+      { collectionName: 'payments', docId: res.receipt.id, record: res.receipt as unknown as Record<string, unknown> },
+      ...res.changedInvoices.map((i) => ({
+        collectionName: 'invoices',
+        docId: i.id,
+        record: i as unknown as Record<string, unknown>
+      })),
+      ...(res.updatedRetailer
+        ? [{ collectionName: 'retailers', docId: res.updatedRetailer.id, record: res.updatedRetailer as unknown as Record<string, unknown> }]
+        : [])
+    ]);
+    pushAudit('CHEQUE_CLEARED', 'payment', res.receipt.id, `Cleared cheque ${res.receipt.receiptNumber} (${formatINR(res.receipt.amount)}) & adjusted ${res.changedInvoices.length} invoice(s)`);
+    setStatusBanner(`Cheque ${res.receipt.receiptNumber} marked CLEARED & auto-adjusted against ${res.changedInvoices.length} oldest open invoice(s).`);
+  };
+
+  const handleMarkChequeBounced = (receipt: PaymentReceipt, reason: string, charges: number) => {
+    const res = markChequeAsBounced({
+      receipt,
+      invoices,
+      retailers,
+      actorName: user.displayName,
+      bounceReason: reason,
+      bounceCharges: charges
+    });
+    setPayments((prev) => prev.map((p) => (p.id === res.bouncedReceipt.id ? res.bouncedReceipt : p)));
+    if (res.changedInvoices.length > 0) setInvoices(res.updatedInvoices);
+    if (res.updatedRetailer) {
+      setRetailers((prev) => prev.map((r) => (r.id === res.updatedRetailer!.id ? res.updatedRetailer! : r)));
+    }
+    commitAtomic([
+      { collectionName: 'payments', docId: res.bouncedReceipt.id, record: res.bouncedReceipt as unknown as Record<string, unknown> },
+      ...res.changedInvoices.map((i) => ({
+        collectionName: 'invoices',
+        docId: i.id,
+        record: i as unknown as Record<string, unknown>
+      })),
+      ...(res.updatedRetailer
+        ? [{ collectionName: 'retailers', docId: res.updatedRetailer.id, record: res.updatedRetailer as unknown as Record<string, unknown> }]
+        : [])
+    ]);
+    pushAudit('CHEQUE_BOUNCED', 'payment', res.bouncedReceipt.id, `Marked cheque ${receipt.receiptNumber} BOUNCED (${reason}${charges > 0 ? `, charges ${formatINR(charges)}` : ''})`);
+    setStatusBanner(`Marked cheque ${receipt.receiptNumber} as BOUNCED and restored party balances.`);
+  };
+
+  const handleApplyAdvanceToInvoices = (receipt: PaymentReceipt) => {
+    const res = applyAdvanceReceiptToOldestInvoices({ receipt, invoices });
+    if (res.allocatedNow <= 0) {
+      setStatusBanner('No open unpaid invoices found for this party to adjust against right now.');
+      return;
+    }
+    setPayments((prev) => prev.map((p) => (p.id === res.updatedReceipt.id ? res.updatedReceipt : p)));
+    setInvoices(res.updatedInvoices);
+    commitAtomic([
+      { collectionName: 'payments', docId: res.updatedReceipt.id, record: res.updatedReceipt as unknown as Record<string, unknown> },
+      ...res.changedInvoices.map((i) => ({
+        collectionName: 'invoices',
+        docId: i.id,
+        record: i as unknown as Record<string, unknown>
+      }))
+    ]);
+    pushAudit('ADVANCE_AUTO_ADJUSTED', 'payment', res.updatedReceipt.id, `Auto-adjusted ${formatINR(res.allocatedNow)} from ${receipt.receiptNumber} against ${res.changedInvoices.length} oldest invoice(s)`);
+    setStatusBanner(`Auto-adjusted ${formatINR(res.allocatedNow)} from ${receipt.receiptNumber} against ${res.changedInvoices.length} oldest invoice(s).`);
+  };
+
   return (
     <div className="flex min-h-screen bg-slate-50">
       <AppSidebar
@@ -2002,6 +2328,7 @@ export default function App() {
               stockAdjustments={stockAdjustments}
               purchaseOrders={purchaseOrders}
               salesOrders={salesOrders}
+              estimates={estimates}
               invoices={invoices}
               creditNotes={creditNotes}
               payments={payments}
@@ -2033,6 +2360,14 @@ export default function App() {
               onQuickCreateRetailer={handleSaveRetailer}
               onQuickCreateProduct={handleSaveProduct}
               onUpdateBatchRack={handleUpdateBatchRack}
+              onCompleteQuickSale={handleCompleteQuickSale}
+              onSaveEstimate={handleSaveEstimate}
+              onConvertEstimateToInvoice={handleConvertEstimateToInvoice}
+              onSameDayEditInvoice={handleSameDayEditInvoice}
+              onRecordEnhancedPayment={handleRecordEnhancedPayment}
+              onMarkChequeCleared={handleMarkChequeCleared}
+              onMarkChequeBounced={handleMarkChequeBounced}
+              onApplyAdvanceToInvoices={handleApplyAdvanceToInvoices}
               organisations={organisations}
               currentTenantOrg={currentTenantOrg}
               licenseKeys={licenseKeys}

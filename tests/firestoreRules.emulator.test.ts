@@ -106,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 22 Real Firebase Emulator Security, Concurrency & Exceptions Suite (27 Live Tests)', () => {
+describe('Phase 24 Real Firebase Emulator Security, Concurrency, Exceptions & Quick Sale Suite (30 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -589,6 +589,63 @@ describe('Phase 22 Real Firebase Emulator Security, Concurrency & Exceptions Sui
     }));
     await assertFails(setDoc(doc(repA, 'tenants', TENANT_A, 'settings', 'exceptions'), {
       id: 'exceptions', policies: { NEGATIVE_STOCK: 'ALLOWED' }, updatedAt: '2026-12-16T10:00:00Z'
+    }));
+  });
+
+  it('28. Allows same-day UNPAID invoice edit ONLY with mandatory reason (>= 5 chars) + editHistory; blocks silent total tampering', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'tenants', TENANT_A, 'invoices', 'inv-edit-1'), {
+        id: 'inv-edit-1', invoiceNumber: 'INV/26-27/088', invoiceDate: '2026-12-16',
+        retailerId: 'ret-01', totalTaxableValue: 1000, grandTotal: 1180,
+        amountPaid: 0, balanceDue: 1180, status: 'UNPAID'
+      });
+    });
+
+    // Tampering with grandTotal WITHOUT reason/editHistory -> DENIED!
+    await assertFails(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'invoices', 'inv-edit-1'), {
+      grandTotal: 900, balanceDue: 900
+    }));
+
+    // Audited same-day edit WITH reason (>= 5 chars) + editHistory -> ALLOWED!
+    await assertSucceeds(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'invoices', 'inv-edit-1'), {
+      totalTaxableValue: 800, grandTotal: 944, amountPaid: 0, balanceDue: 944, status: 'UNPAID',
+      lastEditReason: 'Customer reduced qty at counter',
+      editHistory: [{ editedAt: '2026-12-16T10:00:00Z', editedBy: 'Owner A', reason: 'Customer reduced qty at counter', previousGrandTotal: 1180, newGrandTotal: 944 }]
+    }));
+  });
+
+  it('29. Enforces /estimates collection lifecycle (OPEN -> CONVERTED allowed; delete denied)', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const estRef = doc(ownerA, 'tenants', TENANT_A, 'estimates', 'est-01');
+    await assertSucceeds(setDoc(estRef, {
+      id: 'est-01', estimateNumber: 'EST/001', retailerId: 'ret-01', grandTotal: 1500, status: 'OPEN'
+    }));
+    await assertSucceeds(updateDoc(estRef, {
+      status: 'CONVERTED', convertedInvoiceNumber: 'INV/26-27/089', convertedAt: '2026-12-16T10:05:00Z'
+    }));
+    await assertFails(deleteDoc(estRef));
+  });
+
+  it('30. Supports Post-Dated Cheque clearance/bounce and Advance receipt auto-adjustment in /payments rules', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const chqRef = doc(ownerA, 'tenants', TENANT_A, 'payments', 'pay-pdc-1');
+    await assertSucceeds(setDoc(chqRef, {
+      id: 'pay-pdc-1', receiptNumber: 'RCPT/PDC/1', retailerId: 'ret-01', amount: 5000,
+      mode: 'CHEQUE', chequeStatus: 'POST_DATED', reconciliationStatus: 'PENDING_RECONCILIATION',
+      collectedByUid: 'owner-a', unallocatedAmount: 5000
+    }));
+
+    // Clear PDC -> ALLOWED
+    await assertSucceeds(updateDoc(chqRef, {
+      reconciliationStatus: 'RECONCILED', chequeStatus: 'CLEARED', reconciledBy: 'Owner A',
+      reconciledAt: '2026-12-20T10:00:00Z', allocatedInvoiceIds: ['inv-01'], unallocatedAmount: 0
+    }));
+
+    // Bounce cleared cheque -> ALLOWED with mandatory reason
+    await assertSucceeds(updateDoc(chqRef, {
+      reconciliationStatus: 'REVERSED', chequeStatus: 'BOUNCED', reversedBy: 'Owner A',
+      reversedAt: '2026-12-21T10:00:00Z', reversalReason: 'Insufficient funds', bounceReason: 'Insufficient funds', bounceCharges: 250
     }));
   });
 });

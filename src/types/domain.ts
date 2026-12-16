@@ -247,6 +247,12 @@ export interface GSTInvoice {
   cancelledBy?: string;
   cancelReason?: string;
   exceptionOverride?: RecordExceptionFlag;
+  documentType?: 'TAX_INVOICE' | 'BILL_OF_SUPPLY';
+  paymentMode?: 'CASH' | 'UPI' | 'CREDIT';
+  editHistory?: InvoiceEditHistoryEntry[];
+  lastEditedAt?: string;
+  lastEditedBy?: string;
+  lastEditReason?: string;
 }
 
 export interface CreditNote {
@@ -289,6 +295,15 @@ export interface PaymentReceipt {
   reversedAt?: string;
   reversalReason?: string;
   exceptionOverride?: RecordExceptionFlag;
+  receiptType?: PaymentReceiptType;
+  settlementDiscount?: number;
+  unallocatedAmount?: number;
+  chequeDate?: string;
+  chequeBankName?: string;
+  chequeStatus?: ChequeStatus;
+  bounceReason?: string;
+  bounceCharges?: number;
+  notes?: string;
 }
 
 // ===== PHASE 3: SALES FORCE AUTOMATION (SFA) & DELIVERY =====
@@ -1001,3 +1016,51 @@ export type PhysicalCountReason =
   | 'COUNTING_ERROR'
   | 'UNRECORDED_PURCHASE'
   | 'UNRECORDED_SALE';
+
+// ===== PHASE 24: QUICK SALE, BILL OF SUPPLY, ESTIMATE/CHALLAN, SAME-DAY EDIT & ENHANCED PAYMENTS =====
+
+export type QuickSaleDocumentType = 'TAX_INVOICE' | 'BILL_OF_SUPPLY' | 'ESTIMATE_CHALLAN';
+
+export interface InvoiceEditHistoryEntry {
+  editedAt: string;
+  editedBy: string;
+  reason: string;
+  previousGrandTotal: number;
+  newGrandTotal: number;
+  previousLineCount: number;
+  newLineCount: number;
+  previousLines: GSTLineItem[];
+}
+
+export interface EstimateChallan {
+  id: string;
+  estimateNumber: string;
+  documentLabel: 'ESTIMATE' | 'DELIVERY_CHALLAN';
+  retailerId: string;
+  retailerName: string;
+  retailerPhone?: string;
+  retailerGstin?: string;
+  sellerStateCode: string;
+  buyerStateCode: string;
+  warehouseId: string;
+  date: string;
+  lines: GSTLineItem[];
+  totalTaxableValue: number;
+  totalCgst: number;
+  totalSgst: number;
+  totalIgst: number;
+  totalCess: number;
+  roundOff: number;
+  grandTotal: number;
+  notes?: string;
+  status: 'OPEN' | 'CONVERTED' | 'CANCELLED';
+  convertedInvoiceNumber?: string;
+  convertedAt?: string;
+  createdBy: string;
+  createdAt: string;
+  exceptionOverride?: RecordExceptionFlag;
+}
+
+export type PaymentReceiptType = 'INVOICE_SETTLEMENT' | 'ADVANCE' | 'ON_ACCOUNT';
+
+export type ChequeStatus = 'POST_DATED' | 'DEPOSITED' | 'CLEARED' | 'BOUNCED';
