@@ -144,6 +144,7 @@ async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) 
   await renderTitleCardPng(browser, {
     width: format.width,
     height: format.height,
+    deviceScaleFactor: format.deviceScaleFactor || 1,
     kind: 'intro',
     badge: `${langCfg.label} • ${format.id}`,
     title: scene.title[langCode],
@@ -154,6 +155,7 @@ async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) 
   await renderTitleCardPng(browser, {
     width: format.width,
     height: format.height,
+    deviceScaleFactor: format.deviceScaleFactor || 1,
     kind: 'outro',
     badge: 'DistributionFlow-ERP',
     title: langCfg.endCardHeadline,
@@ -170,11 +172,14 @@ async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) 
     const pageErrors = [];
     const checkpoints = [];
 
+    const outW = format.outputWidth || format.width;
+    const outH = format.outputHeight || format.height;
     const context = await browser.newContext({
       viewport: { width: format.width, height: format.height },
+      deviceScaleFactor: format.deviceScaleFactor || 1,
       recordVideo: {
         dir: rawVideoDir,
-        size: { width: format.width, height: format.height }
+        size: { width: outW, height: outH }
       },
       acceptDownloads: true
     });
@@ -258,8 +263,8 @@ async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) 
       recordedBodyDurSec,
       srtPath: finalSrtPath,
       langCode,
-      width: format.width,
-      height: format.height,
+      width: outW,
+      height: outH,
       tmpDir: workSubdir,
       basename: `${basename}_a${attempt}`,
       finalMp4Path
@@ -319,6 +324,7 @@ async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) 
       fileName: `${basename}.mp4`,
       sizeBytes: assembled.finalSizeBytes,
       sizeLabel: formatBytesMB(assembled.finalSizeBytes),
+      resolution: `${outW}x${outH}`,
       durationSec: qa.durationSec || assembled.finalDurationSec,
       avDriftSec: qa.avDriftSec ?? 0,
       voiceUsed: `${ttsPack.engineUsed} (${ttsPack.voiceUsed})`,

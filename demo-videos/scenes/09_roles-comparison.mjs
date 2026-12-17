@@ -1,5 +1,6 @@
 import {
   captureCheckpoint,
+  humanHover,
   humanPause,
   humanTap,
   openDemoApp,
@@ -38,33 +39,43 @@ export const scene = {
 
     cueCtrl.markBodyStart();
 
-    await cueCtrl.runCue(0, async () => {
-      await humanPause(page, 900);
-      await captureCheckpoint(page, checkpoints, 'role-owner');
-    });
-
-    await cueCtrl.runCue(1, async () => {
-      await openDemoApp(page, { langCode, role: 'sales_rep', isPhone: format.isPhone });
-      await showCaption(page, this.cues[langCode][1].caption);
-      if (format.isPhone) {
-        await humanTap(page, '[data-testid="mobile-bottom-more-btn"]', 750);
-        await captureCheckpoint(page, checkpoints, 'role-sales-rep');
-        await humanTap(page, 'button[aria-label="Close All Screens Grid"]', 450);
-      } else {
-        await humanPause(page, 900);
-        await captureCheckpoint(page, checkpoints, 'role-sales-rep');
+    await cueCtrl.runCue(0, {
+      during: async () => {
+        await captureCheckpoint(page, checkpoints, 'role-owner');
+        await humanHover(page, '[data-testid="dashboard-qa-billing"]', 650);
+      },
+      onComplete: async () => {
+        await openDemoApp(page, { langCode, role: 'sales_rep', isPhone: format.isPhone });
       }
     });
 
-    await cueCtrl.runCue(2, async () => {
-      await openDemoApp(page, { langCode, role: 'delivery_exec', isPhone: format.isPhone });
-      await showCaption(page, this.cues[langCode][2].caption);
-      await humanPause(page, 900);
-      await captureCheckpoint(page, checkpoints, 'role-delivery');
+    await cueCtrl.runCue(1, {
+      during: async () => {
+        if (format.isPhone) {
+          await humanTap(page, '[data-testid="mobile-bottom-more-btn"]', 650);
+          await captureCheckpoint(page, checkpoints, 'role-sales-rep');
+          await humanTap(page, 'button[aria-label="Close All Screens Grid"]', 350);
+        } else {
+          await humanHover(page, '[data-testid="sidebar-nav-sfa"]', 650);
+          await captureCheckpoint(page, checkpoints, 'role-sales-rep');
+        }
+      },
+      onComplete: async () => {
+        await openDemoApp(page, { langCode, role: 'delivery_exec', isPhone: format.isPhone });
+      }
     });
 
-    await cueCtrl.runCue(3, async () => {
-      await humanPause(page, 850);
+    await cueCtrl.runCue(2, {
+      during: async () => {
+        await humanHover(page, '[data-testid="demo-sample-ribbon"]', 650);
+        await captureCheckpoint(page, checkpoints, 'role-delivery');
+      }
+    });
+
+    await cueCtrl.runCue(3, {
+      during: async () => {
+        await humanHover(page, '[data-testid="header-profile-btn"]', 700);
+      }
     });
   }
 };

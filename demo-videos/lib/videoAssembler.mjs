@@ -2,47 +2,63 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  AUDIO_BITRATE,
+  AUDIO_SAMPLE_RATE,
   INTRO_DURATION_SEC,
   LANGUAGES,
   MAX_BODY_DURATION_SEC,
-  OUTRO_DURATION_SEC
+  OUTRO_DURATION_SEC,
+  VIDEO_CRF,
+  XFADE_DURATION_SEC
 } from './config.mjs';
 import { probeMediaDurationSec } from './ttsEngine.mjs';
 
 function runFfmpeg(args) {
-  execFileSync('ffmpeg', ['-y', ...args], { stdio: 'pipe', timeout: 120000 });
+  execFileSync('ffmpeg', ['-y', ...args], { stdio: 'pipe', timeout: 150000 });
 }
 
 /**
- * Turns a static PNG (intro/outro card) into an exact-duration H.264 MP4 clip with silent stereo audio.
+ * Generates a subtle, warm brand chime WAV (pure ffmpeg synthesis, zero external audio assets).
+ * Plays gently during the 2s Intro / Outro logo cards at -24 dB and fades cleanly to silence.
  */
-function buildStaticCardClip({ pngPath, durationSec, width, height, outMp4 }) {
+function buildBrandChimeWav({ kind, durationSec, outWav }) {
+  const expr =
+    kind === 'intro'
+      ? '0.055*exp(-3.1*t)*(sin(2*PI*523.25*t)+0.7*sin(2*PI*659.25*t)+0.5*sin(2*PI*783.99*t))'
+      : '0.050*exp(-2.6*t)*(0.8*sin(2*PI*392.0*t)+sin(2*PI*523.25*t)+0.7*sin(2*PI*659.25*t)+0.5*sin(2*PI*783.99*t))';
+
+  const fadeOutSt = Math.max(0.4, durationSec - 0.55);
+  runFfmpeg([
+    '-f', 'lavfi',
+    '-i', `aevalsrc='${expr}':s=${AUDIO_SAMPLE_RATE}:d=${durationSec.toFixed(3)}:c=stereo`,
+    '-af', `afade=t=in:st=0:d=0.06,afade=t=out:st=${fadeOutSt.toFixed(3)}:d=0.50`,
+    '-ar', String(AUDIO_SAMPLE_RATE),
+    '-ac', '2',
+    outWav
+  ]);
+}
+
+function buildStaticCardVideo({ pngPath, durationSec, width, height, outMp4 }) {
   runFfmpeg([
     '-loop', '1',
-    '-t', String(durationSec),
+    '-t', durationSec.toFixed(3),
     '-i', pngPath,
-    '-f', 'lavfi',
-    '-t', String(durationSec),
-    '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100',
-    '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#0f172a,fps=30,format=yuv420p,setsar=1`,
+    '-vf', `scale=${width}:${height}:flags=lanczos:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#0f172a,fps=30,format=yuv420p,setsar=1`,
+    '-an',
     '-c:v', 'libx264',
-    '-preset', 'veryfast',
-    '-crf', '22',
-    '-c:a', 'aac',
-    '-b:a', '128k',
-    '-ar', '44100',
-    '-ac', '2',
-    '-shortest',
+    '-profile:v', 'high',
+    '-level', '4.1',
+    '-preset', 'medium',
+    '-crf', VIDEO_CRF,
     outMp4
   ]);
 }
 
 /**
- * Assembles the final MP4 with frame-accurate filter_complex concatenation:
- *   [Exact 2.0s Logo Intro] + [Exact Synced App Body + Per-Cue Audio] + [Exact 2.0s End Card]
+ * Studio-grade video assembly:
+ *   [2.0s HiDPI Logo Intro + Chime] --(0.35s fade)--> [Synced HiDPI Body + Per-Cue Mastered Voice] --(0.35s fade)--> [2.0s End Card + Chime]
  *
- * If the recorded body slightly exceeds MAX_BODY_DURATION_SEC (25.5s), applies a gentle uniform
- * factor to BOTH video (`setpts`) and audio (`atempo`) and returns `timelineScale` so SRT stays locked!
+ * Video duration === Audio duration === INTRO_DURATION_SEC + finalBodyDur + OUTRO_DURATION_SEC (exact 0.00s drift!).
  */
 export function assembleFinalDemoVideo({
   introPngPath,
@@ -59,52 +75,67 @@ export function assembleFinalDemoVideo({
   basename,
   finalMp4Path
 }) {
-  const introMp4 = path.join(tmpDir, `${basename}_intro.mp4`);
-  const outroMp4 = path.join(tmpDir, `${basename}_outro.mp4`);
+  const introVid = path.join(tmpDir, `${basename}_intro_v.mp4`);
+  const outroVid = path.join(tmpDir, `${basename}_outro_v.mp4`);
+  const introChime = path.join(tmpDir, `${basename}_intro_a.wav`);
+  const outroChime = path.join(tmpDir, `${basename}_outro_a.wav`);
   const mergedMp4 = path.join(tmpDir, `${basename}_merged.mp4`);
 
-  buildStaticCardClip({ pngPath: introPngPath, durationSec: INTRO_DURATION_SEC, width, height, outMp4: introMp4 });
-  buildStaticCardClip({ pngPath: outroPngPath, durationSec: OUTRO_DURATION_SEC, width, height, outMp4: outroMp4 });
+  const fade = XFADE_DURATION_SEC;
+  // Add `fade` overlap to intro & outro video clips so xfade preserves exact INTRO_DURATION_SEC & OUTRO_DURATION_SEC!
+  buildStaticCardVideo({ pngPath: introPngPath, durationSec: INTRO_DURATION_SEC + fade, width, height, outMp4: introVid });
+  buildStaticCardVideo({ pngPath: outroPngPath, durationSec: OUTRO_DURATION_SEC + fade, width, height, outMp4: outroVid });
+  buildBrandChimeWav({ kind: 'intro', durationSec: INTRO_DURATION_SEC, outWav: introChime });
+  buildBrandChimeWav({ kind: 'outro', durationSec: OUTRO_DURATION_SEC, outWav: outroChime });
 
   const rawWebmTotalDur = probeMediaDurationSec(rawWebmPath);
   const safeStartOffset = Math.max(0, Math.min(Math.max(0, rawWebmTotalDur - 1.5), Number(bodyStartOffsetSec) || 0));
   const rawAudioDur = Math.max(2.0, probeMediaDurationSec(alignedBodyWavPath));
   const naturalBodyDur = Math.max(4.0, Number(recordedBodyDurSec) || rawAudioDur);
 
-  // Uniform scale when body slightly exceeds 25.5s budget -> locks video, audio & SRT identically!
   const needsClamp = naturalBodyDur > MAX_BODY_DURATION_SEC;
   const timelineScale = needsClamp ? MAX_BODY_DURATION_SEC / naturalBodyDur : 1.0;
   const finalBodyDur = needsClamp ? MAX_BODY_DURATION_SEC : naturalBodyDur;
-  const audioTempo = needsClamp ? Math.min(1.5, 1.0 / timelineScale) : 1.0;
+  const audioTempo = needsClamp ? Math.min(1.4, 1.0 / timelineScale) : 1.0;
 
   const videoPtsExpr = needsClamp ? `${timelineScale.toFixed(5)}*(PTS-STARTPTS)` : 'PTS-STARTPTS';
   const audioSpeedExpr = needsClamp ? `atempo=${audioTempo.toFixed(5)},` : '';
 
+  const introXfadeOffset = INTRO_DURATION_SEC;
+  const outroXfadeOffset = Math.max(INTRO_DURATION_SEC + 1.0, INTRO_DURATION_SEC + finalBodyDur - fade);
+
+  // Video graph: [0]=introVid, [1]=rawWebm, [2]=outroVid; Audio graph: [3]=introChime, [4]=alignedBodyWav, [5]=outroChime
   const filterComplex = [
-    `[0:v]trim=duration=${INTRO_DURATION_SEC.toFixed(3)},scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#0f172a,fps=30,format=yuv420p,setsar=1,settb=AVTB,setpts=PTS-STARTPTS[v0]`,
-    `[0:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=${INTRO_DURATION_SEC.toFixed(3)},asetpts=PTS-STARTPTS[a0]`,
-    `[1:v]setpts=${videoPtsExpr},scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#f8fafc,fps=30,format=yuv420p,setsar=1,tpad=stop_mode=clone:stop_duration=15,trim=duration=${finalBodyDur.toFixed(3)},settb=AVTB,setpts=PTS-STARTPTS[v1]`,
-    `[2:a]${audioSpeedExpr}aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_dur=${finalBodyDur.toFixed(3)},atrim=duration=${finalBodyDur.toFixed(3)},asetpts=PTS-STARTPTS[a1]`,
-    `[3:v]trim=duration=${OUTRO_DURATION_SEC.toFixed(3)},scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#0f172a,fps=30,format=yuv420p,setsar=1,settb=AVTB,setpts=PTS-STARTPTS[v2]`,
-    `[3:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=${OUTRO_DURATION_SEC.toFixed(3)},asetpts=PTS-STARTPTS[a2]`,
-    `[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[vout][aout]`
+    `[0:v]scale=${width}:${height}:flags=lanczos:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#0f172a,fps=30,format=yuv420p,setsar=1,setpts=PTS-STARTPTS[v0]`,
+    `[1:v]setpts=${videoPtsExpr},scale=${width}:${height}:flags=lanczos:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#f8fafc,fps=30,format=yuv420p,setsar=1,tpad=stop_mode=clone:stop_duration=15,trim=duration=${finalBodyDur.toFixed(3)},setpts=PTS-STARTPTS[v1]`,
+    `[2:v]scale=${width}:${height}:flags=lanczos:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#0f172a,fps=30,format=yuv420p,setsar=1,setpts=PTS-STARTPTS[v2]`,
+    `[v0][v1]xfade=transition=fade:duration=${fade.toFixed(2)}:offset=${introXfadeOffset.toFixed(3)}[v01]`,
+    `[v01][v2]xfade=transition=fade:duration=${fade.toFixed(2)}:offset=${outroXfadeOffset.toFixed(3)},format=yuv420p[vout]`,
+    `[3:a]aresample=${AUDIO_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_dur=${INTRO_DURATION_SEC.toFixed(3)},atrim=duration=${INTRO_DURATION_SEC.toFixed(3)},asetpts=PTS-STARTPTS[a0]`,
+    `[4:a]${audioSpeedExpr}aresample=${AUDIO_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_dur=${finalBodyDur.toFixed(3)},atrim=duration=${finalBodyDur.toFixed(3)},asetpts=PTS-STARTPTS[a1]`,
+    `[5:a]aresample=${AUDIO_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_dur=${OUTRO_DURATION_SEC.toFixed(3)},atrim=duration=${OUTRO_DURATION_SEC.toFixed(3)},asetpts=PTS-STARTPTS[a2]`,
+    `[a0][a1][a2]concat=n=3:v=0:a=1[aout]`
   ].join(';');
 
   runFfmpeg([
-    '-i', introMp4,
+    '-i', introVid,
     '-ss', safeStartOffset.toFixed(3),
     '-i', rawWebmPath,
+    '-i', outroVid,
+    '-i', introChime,
     '-i', alignedBodyWavPath,
-    '-i', outroMp4,
+    '-i', outroChime,
     '-filter_complex', filterComplex,
     '-map', '[vout]',
     '-map', '[aout]',
     '-c:v', 'libx264',
-    '-preset', 'veryfast',
-    '-crf', '22',
+    '-profile:v', 'high',
+    '-level', '4.1',
+    '-preset', 'medium',
+    '-crf', VIDEO_CRF,
     '-c:a', 'aac',
-    '-b:a', '128k',
-    '-ar', '44100',
+    '-b:a', AUDIO_BITRATE,
+    '-ar', String(AUDIO_SAMPLE_RATE),
     '-ac', '2',
     '-movflags', '+faststart',
     mergedMp4
@@ -112,7 +143,6 @@ export function assembleFinalDemoVideo({
 
   const subLangTag = LANGUAGES[langCode]?.subtitleLang || 'eng';
 
-  // Mux finalized SRT subtitle track (`mov_text`) cleanly into final MP4
   runFfmpeg([
     '-i', mergedMp4,
     '-i', srtPath,

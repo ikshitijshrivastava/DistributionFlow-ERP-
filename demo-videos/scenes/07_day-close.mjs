@@ -1,5 +1,6 @@
 import {
   captureCheckpoint,
+  humanHover,
   humanPause,
   humanTap,
   humanType,
@@ -35,33 +36,45 @@ export const scene = {
   },
   async run({ page, langCode, format, checkpoints, cueCtrl }) {
     await openDemoApp(page, { langCode, isPhone: format.isPhone });
-    await navigateToTab(page, 'dayClose', format.isPhone, 650);
+    await navigateToTab(page, 'dayClose', format.isPhone, 600);
     await page.locator('[data-testid="day-close-panel"]').waitFor({ state: 'visible', timeout: 8000 });
+    const dateInput = page.locator('input[aria-label="Day Close Date"]');
+    await dateInput.fill('2026-12-15');
     await showCaption(page, '');
-    await humanPause(page, 200);
+    await humanPause(page, 250);
 
     cueCtrl.markBodyStart();
 
-    await cueCtrl.runCue(0, async () => {
-      await humanPause(page, 650);
+    await cueCtrl.runCue(0, {
+      during: async () => {
+        await humanHover(page, '[data-testid="dayclose-system-cash"]', 600);
+      }
     });
 
-    await cueCtrl.runCue(1, async () => {
-      const dateInput = page.locator('input[aria-label="Day Close Date"]');
-      await dateInput.fill('2026-12-15');
-      await humanPause(page, 850);
-      await captureCheckpoint(page, checkpoints, 'dayclose-summary');
+    await cueCtrl.runCue(1, {
+      during: async () => {
+        await humanHover(page, '[data-testid="dayclose-upi-total"]', 550);
+        await humanHover(page, '[data-testid="dayclose-credit-given"]', 550);
+        await captureCheckpoint(page, checkpoints, 'dayclose-summary');
+      }
     });
 
-    await cueCtrl.runCue(2, async () => {
-      await humanType(page, 'input[aria-label="Owner Closing Note"]', 'Cash drawer tallied and verified', 35);
-      await humanPause(page, 500);
+    await cueCtrl.runCue(2, {
+      during: async () => {
+        await humanType(page, 'input[aria-label="Owner Closing Note"]', 'Cash drawer tallied and verified', 35);
+        await humanHover(page, '[data-testid="lock-day-close-btn"]', 400);
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="lock-day-close-btn"]', 450);
+      }
     });
 
-    await cueCtrl.runCue(3, async () => {
-      await humanTap(page, '[data-testid="lock-day-close-btn"]', 950);
-      await page.locator('[data-testid="dayclose-locked-banner"]').waitFor({ state: 'visible', timeout: 8000 });
-      await captureCheckpoint(page, checkpoints, 'dayclose-locked');
+    await cueCtrl.runCue(3, {
+      during: async () => {
+        await page.locator('[data-testid="dayclose-locked-banner"]').waitFor({ state: 'visible', timeout: 8000 });
+        await captureCheckpoint(page, checkpoints, 'dayclose-locked');
+        await humanHover(page, '[data-testid="dayclose-locked-banner"]', 700);
+      }
     });
   }
 };

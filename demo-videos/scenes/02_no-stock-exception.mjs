@@ -1,5 +1,6 @@
 import {
   captureCheckpoint,
+  humanHover,
   humanPause,
   humanTap,
   humanType,
@@ -39,37 +40,53 @@ export const scene = {
       isPhone: format.isPhone,
       extraParams: { billMode: 'step' }
     });
-    await navigateToTab(page, 'billing', format.isPhone, 700);
+    await navigateToTab(page, 'billing', format.isPhone, 650);
     await page.locator('[data-testid="step-billing-step-1"]').waitFor({ state: 'visible', timeout: 8000 });
     await showCaption(page, '');
     await humanPause(page, 250);
 
     cueCtrl.markBodyStart();
 
-    await cueCtrl.runCue(0, async () => {
-      await humanPause(page, 400);
-      await humanTap(page, '[data-testid="step-recent-cust-ret-demo-02"]', 800);
+    await cueCtrl.runCue(0, {
+      during: async () => {
+        await humanHover(page, '[data-testid="step-recent-cust-ret-demo-02"]', 600);
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="step-recent-cust-ret-demo-02"]', 350);
+      }
     });
 
-    await cueCtrl.runCue(1, async () => {
-      await humanType(page, '[data-testid="step-item-search-input"]', 'Basmati', 50);
-      await humanPause(page, 500);
-      await humanTap(page, '[data-testid="step-add-sku-demo-25"]', 750);
-      await captureCheckpoint(page, checkpoints, 'zero-stock-added');
-      await humanTap(page, '[data-testid="step-goto-review-btn"]', 750);
+    await cueCtrl.runCue(1, {
+      during: async () => {
+        await humanType(page, '[data-testid="step-item-search-input"]', 'Basmati', 45);
+        await humanPause(page, 350);
+        await humanTap(page, '[data-testid="step-add-sku-demo-25"]', 550);
+        await captureCheckpoint(page, checkpoints, 'zero-stock-added');
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="step-goto-review-btn"]', 400);
+      }
     });
 
-    await cueCtrl.runCue(2, async () => {
-      const excBox = page.locator('[data-testid="step-inline-exception-box"]');
-      await excBox.waitFor({ state: 'visible', timeout: 8000 });
-      await captureCheckpoint(page, checkpoints, 'exception-detected');
-      await humanTap(page, excBox.locator('button').first(), 750);
+    await cueCtrl.runCue(2, {
+      during: async () => {
+        const excBox = page.locator('[data-testid="step-inline-exception-box"]');
+        await excBox.waitFor({ state: 'visible', timeout: 8000 });
+        await captureCheckpoint(page, checkpoints, 'exception-detected');
+        await humanTap(page, excBox.locator('button').first(), 550);
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="step-save-bill-btn"]', 450);
+      }
     });
 
-    await cueCtrl.runCue(3, async () => {
-      await humanTap(page, '[data-testid="step-save-bill-btn"]', 1000);
-      await captureCheckpoint(page, checkpoints, 'bill-completed-with-exception');
-      await humanPause(page, 700);
+    await cueCtrl.runCue(3, {
+      during: async () => {
+        await page.locator('[data-testid="step4-whatsapp-pdf-btn"]').waitFor({ state: 'visible', timeout: 8000 });
+        await captureCheckpoint(page, checkpoints, 'bill-completed-with-exception');
+        await humanHover(page, '[data-testid="step4-download-pdf-btn"]', 650);
+        await humanHover(page, '[data-testid="step4-whatsapp-pdf-btn"]', 650);
+      }
     });
   }
 };

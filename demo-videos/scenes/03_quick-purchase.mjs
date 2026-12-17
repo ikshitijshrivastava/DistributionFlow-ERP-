@@ -1,5 +1,6 @@
 import {
   captureCheckpoint,
+  humanHover,
   humanPause,
   humanTap,
   humanType,
@@ -35,39 +36,50 @@ export const scene = {
   },
   async run({ page, langCode, format, checkpoints, cueCtrl }) {
     await openDemoApp(page, { langCode, isPhone: format.isPhone });
-    await navigateToTab(page, 'procurement', format.isPhone, 600);
-    await humanTap(page, '[data-testid="tab-quick-purchase-bill"]', 600);
+    await navigateToTab(page, 'procurement', format.isPhone, 550);
+    await humanTap(page, '[data-testid="tab-quick-purchase-bill"]', 550);
     await showCaption(page, '');
     await humanPause(page, 200);
 
     cueCtrl.markBodyStart();
 
-    await cueCtrl.runCue(0, async () => {
-      await captureCheckpoint(page, checkpoints, 'qpb-open');
-      await humanPause(page, 700);
+    await cueCtrl.runCue(0, {
+      during: async () => {
+        await captureCheckpoint(page, checkpoints, 'qpb-open');
+        await humanHover(page, '[data-testid="toggle-inline-supplier-btn"]', 550);
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="toggle-inline-supplier-btn"]', 350);
+      }
     });
 
-    await cueCtrl.runCue(1, async () => {
-      await humanTap(page, '[data-testid="toggle-inline-supplier-btn"]', 550);
-      await humanType(page, 'input[aria-label="New Supplier Name"]', 'Deccan Spice Traders Demo', 35);
-      await humanType(page, 'input[aria-label="New Supplier Phone"]', '9845099001', 35);
-      await humanTap(page, '[data-testid="save-inline-supplier-btn"]', 750);
-      await captureCheckpoint(page, checkpoints, 'inline-supplier-created');
+    await cueCtrl.runCue(1, {
+      during: async () => {
+        await humanType(page, 'input[aria-label="New Supplier Name"]', 'Deccan Spice Traders Demo', 32);
+        await humanType(page, 'input[aria-label="New Supplier Phone"]', '9845099001', 32);
+        await humanTap(page, '[data-testid="save-inline-supplier-btn"]', 450);
+        await captureCheckpoint(page, checkpoints, 'inline-supplier-created');
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="toggle-inline-item-btn"]', 350);
+      }
     });
 
-    await cueCtrl.runCue(2, async () => {
-      await humanTap(page, '[data-testid="toggle-inline-item-btn"]', 550);
-      await humanType(page, 'input[aria-label="New Item Name"]', 'Demo Cardamom 100g', 35);
-      await humanType(page, 'input[aria-label="New Item HSN"]', '09083110', 35);
-      await humanTap(page, '[data-testid="save-inline-item-btn"]', 750);
-      await captureCheckpoint(page, checkpoints, 'inline-item-created');
+    await cueCtrl.runCue(2, {
+      during: async () => {
+        await humanType(page, 'input[aria-label="New Item Name"]', 'Demo Cardamom 100g', 32);
+        await humanType(page, 'input[aria-label="New Item HSN"]', '09083110', 32);
+        await humanTap(page, '[data-testid="save-inline-item-btn"]', 500);
+        await captureCheckpoint(page, checkpoints, 'inline-item-created');
+      }
     });
 
-    await cueCtrl.runCue(3, async () => {
-      await humanType(page, '[data-testid="qpb-bill-number-input"]', 'QPB/DEMO/101', 40);
-      await humanPause(page, 400);
-      await humanTap(page, '[data-testid="save-quick-purchase-btn"]', 950);
-      await captureCheckpoint(page, checkpoints, 'qpb-saved');
+    await cueCtrl.runCue(3, {
+      during: async () => {
+        await humanType(page, '[data-testid="qpb-bill-number-input"]', 'QPB/DEMO/101', 35);
+        await humanTap(page, '[data-testid="save-quick-purchase-btn"]', 750);
+        await captureCheckpoint(page, checkpoints, 'qpb-saved');
+      }
     });
   }
 };

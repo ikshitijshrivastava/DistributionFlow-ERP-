@@ -1,5 +1,6 @@
 import {
   captureCheckpoint,
+  humanHover,
   humanPause,
   humanTap,
   navigateToTab,
@@ -34,36 +35,47 @@ export const scene = {
   },
   async run({ page, langCode, format, checkpoints, cueCtrl }) {
     await openDemoApp(page, { langCode, isPhone: format.isPhone });
-    await navigateToTab(page, 'stockAudit', format.isPhone, 650);
+    await navigateToTab(page, 'stockAudit', format.isPhone, 600);
     await showCaption(page, '');
     await humanPause(page, 200);
 
     cueCtrl.markBodyStart();
 
-    await cueCtrl.runCue(0, async () => {
-      await captureCheckpoint(page, checkpoints, 'stock-audit-open');
-      await humanPause(page, 700);
-    });
-
-    await cueCtrl.runCue(1, async () => {
-      await humanTap(page, '[data-testid="toggle-count-by-rack-btn"]', 800);
-      await page.locator('[data-testid="rack-filter-strip"]').waitFor({ state: 'visible', timeout: 8000 });
-      await captureCheckpoint(page, checkpoints, 'rack-strip-visible');
-    });
-
-    await cueCtrl.runCue(2, async () => {
-      const rackA1Btn = page.locator('[data-testid="rack-filter-strip"] button', { hasText: 'Rack A1' }).first();
-      await humanTap(page, rackA1Btn, 900);
-      await captureCheckpoint(page, checkpoints, 'rack-a1-filtered');
-    });
-
-    await cueCtrl.runCue(3, async () => {
-      const card = page.locator('[data-testid="physical-count-card-bat-demo-01"]').first();
-      if (await card.isVisible().catch(() => false)) {
-        await card.scrollIntoViewIfNeeded();
+    await cueCtrl.runCue(0, {
+      during: async () => {
+        await captureCheckpoint(page, checkpoints, 'stock-audit-open');
+        await humanHover(page, '[data-testid="toggle-count-by-rack-btn"]', 550);
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="toggle-count-by-rack-btn"]', 400);
       }
-      await humanPause(page, 900);
-      await captureCheckpoint(page, checkpoints, 'rack-count-done');
+    });
+
+    await cueCtrl.runCue(1, {
+      during: async () => {
+        await page.locator('[data-testid="rack-filter-strip"]').waitFor({ state: 'visible', timeout: 8000 });
+        await captureCheckpoint(page, checkpoints, 'rack-strip-visible');
+        const rackA1Btn = page.locator('[data-testid="rack-filter-strip"] button', { hasText: 'Rack A1' }).first();
+        await humanHover(page, rackA1Btn, 550);
+      },
+      onComplete: async () => {
+        const rackA1Btn = page.locator('[data-testid="rack-filter-strip"] button', { hasText: 'Rack A1' }).first();
+        await humanTap(page, rackA1Btn, 450);
+      }
+    });
+
+    await cueCtrl.runCue(2, {
+      during: async () => {
+        await captureCheckpoint(page, checkpoints, 'rack-a1-filtered');
+        await humanHover(page, '[data-testid="physical-count-card-bat-demo-01"]', 650);
+      }
+    });
+
+    await cueCtrl.runCue(3, {
+      during: async () => {
+        await humanHover(page, '[data-testid="adjust-batch-btn-bat-demo-01"]', 700);
+        await captureCheckpoint(page, checkpoints, 'rack-count-done');
+      }
     });
   }
 };

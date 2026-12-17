@@ -1,5 +1,6 @@
 import {
   captureCheckpoint,
+  humanHover,
   humanPause,
   humanTap,
   navigateToTab,
@@ -34,34 +35,44 @@ export const scene = {
   },
   async run({ page, langCode, format, checkpoints, cueCtrl }) {
     await openDemoApp(page, { langCode, isPhone: format.isPhone });
-    await navigateToTab(page, 'saas', format.isPhone, 650);
+    await navigateToTab(page, 'saas', format.isPhone, 600);
     await showCaption(page, '');
     await humanPause(page, 200);
 
     cueCtrl.markBodyStart();
 
-    await cueCtrl.runCue(0, async () => {
-      await captureCheckpoint(page, checkpoints, 'backup-screen');
-      await humanPause(page, 650);
+    await cueCtrl.runCue(0, {
+      during: async () => {
+        await captureCheckpoint(page, checkpoints, 'backup-screen');
+        await humanHover(page, '[data-testid="backup-download-json-btn"]', 600);
+      }
     });
 
-    await cueCtrl.runCue(1, async () => {
-      const dlPromise = page.waitForEvent('download', { timeout: 5000 }).catch(() => null);
-      await humanTap(page, '[data-testid="backup-download-csv-btn"]', 900);
-      await dlPromise;
-      await captureCheckpoint(page, checkpoints, 'backup-downloaded');
+    await cueCtrl.runCue(1, {
+      during: async () => {
+        const dlPromise = page.waitForEvent('download', { timeout: 5000 }).catch(() => null);
+        await humanTap(page, '[data-testid="backup-download-csv-btn"]', 650);
+        await dlPromise;
+        await captureCheckpoint(page, checkpoints, 'backup-downloaded');
+      },
+      onComplete: async () => {
+        await navigateToTab(page, 'masters', format.isPhone, 450);
+      }
     });
 
-    await cueCtrl.runCue(2, async () => {
-      await navigateToTab(page, 'masters', format.isPhone, 750);
-      await humanTap(page, '[data-testid="delete-retailer-ret-demo-15"]', 900);
-      await page.locator('[data-testid="masters-recent-deletions-card"]').waitFor({ state: 'visible', timeout: 8000 });
-      await captureCheckpoint(page, checkpoints, 'undo-card-visible');
+    await cueCtrl.runCue(2, {
+      during: async () => {
+        await humanTap(page, '[data-testid="delete-retailer-ret-demo-15"]', 650);
+        await page.locator('[data-testid="masters-recent-deletions-card"]').waitFor({ state: 'visible', timeout: 8000 });
+        await captureCheckpoint(page, checkpoints, 'undo-card-visible');
+      }
     });
 
-    await cueCtrl.runCue(3, async () => {
-      await humanTap(page, '[data-testid^="masters-undo-"]', 950);
-      await captureCheckpoint(page, checkpoints, 'restored-cleanly');
+    await cueCtrl.runCue(3, {
+      during: async () => {
+        await humanTap(page, '[data-testid^="masters-undo-"]', 750);
+        await captureCheckpoint(page, checkpoints, 'restored-cleanly');
+      }
     });
   }
 };

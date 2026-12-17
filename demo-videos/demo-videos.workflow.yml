@@ -142,9 +142,9 @@ jobs:
             const lines = [
               "# DistributionFlow-ERP — Complete Demo Videos Report",
               "",
-              "| Scene | Language | Format | File | Size | Length | Voice | Status | Notes |",
-              "|---|---|---|---|---:|---:|---|---|---|",
-              ...all.map(r => `| ${r.sceneId} (${r.slug}) | ${r.langCode} | ${r.formatId} | \`${r.fileName}\` | ${r.sizeLabel} | ${Number(r.durationSec || 0).toFixed(1)}s | ${r.voiceUsed || "n/a"} | **${r.passed ? "PASS" : "FAIL"}** | ${r.notes} |`),
+              "| Scene | Language | Format | Resolution | File | Size | Length | A/V Drift | Voice | Status | Notes |",
+              "|---|---|---|---|---|---:|---:|---:|---|---|---|",
+              ...all.map(r => `| ${r.sceneId} (${r.slug}) | ${r.langCode} | ${r.formatId} | ${r.resolution || "HD"} | \`${r.fileName}\` | ${r.sizeLabel} | ${Number(r.durationSec || 0).toFixed(1)}s | ${Number(r.avDriftSec || 0).toFixed(2)}s | ${r.voiceUsed || "n/a"} | **${r.passed ? "PASS" : "FAIL"}** | ${r.notes} |`),
               "",
               `**Total Passed:** ${all.filter(r => r.passed).length} / ${all.length}`
             ];

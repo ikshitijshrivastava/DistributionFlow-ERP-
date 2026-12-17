@@ -1,5 +1,6 @@
 import {
   captureCheckpoint,
+  humanHover,
   humanPause,
   humanTap,
   navigateToTab,
@@ -38,35 +39,51 @@ export const scene = {
       isPhone: format.isPhone,
       extraParams: { testOffline: '1' }
     });
-    await navigateToTab(page, 'sfa', format.isPhone, 650);
+    await navigateToTab(page, 'sfa', format.isPhone, 600);
     await showCaption(page, '');
     await humanPause(page, 200);
 
     cueCtrl.markBodyStart();
 
-    await cueCtrl.runCue(0, async () => {
-      await captureCheckpoint(page, checkpoints, 'sfa-open');
-      await humanPause(page, 700);
-    });
-
-    await cueCtrl.runCue(1, async () => {
-      await humanTap(page, '[data-testid="sfa-force-offline-checkbox"]', 700);
-      await captureCheckpoint(page, checkpoints, 'offline-enabled');
-      await humanTap(page, '[data-testid="sfa-capture-offline-order-btn"]', 850);
-    });
-
-    await cueCtrl.runCue(2, async () => {
-      await captureCheckpoint(page, checkpoints, 'order-queued-offline');
-      await humanPause(page, 800);
-    });
-
-    await cueCtrl.runCue(3, async () => {
-      await humanTap(page, '[data-testid="sfa-force-offline-checkbox"]', 900);
-      const syncBtn = page.locator('[data-testid="sfa-sync-now-btn"]').first();
-      if (await syncBtn.isVisible().catch(() => false)) {
-        await humanTap(page, syncBtn, 850);
+    await cueCtrl.runCue(0, {
+      during: async () => {
+        await captureCheckpoint(page, checkpoints, 'sfa-open');
+        await humanHover(page, '[data-testid="sfa-force-offline-checkbox"]', 550);
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="sfa-force-offline-checkbox"]', 400);
       }
-      await captureCheckpoint(page, checkpoints, 'order-synced');
+    });
+
+    await cueCtrl.runCue(1, {
+      during: async () => {
+        await captureCheckpoint(page, checkpoints, 'offline-enabled');
+        await humanHover(page, '[data-testid="sfa-capture-offline-order-btn"]', 450);
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="sfa-capture-offline-order-btn"]', 450);
+      }
+    });
+
+    await cueCtrl.runCue(2, {
+      during: async () => {
+        await captureCheckpoint(page, checkpoints, 'order-queued-offline');
+        await humanHover(page, '[data-testid="network-status-badge"]', 600);
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="sfa-force-offline-checkbox"]', 450);
+      }
+    });
+
+    await cueCtrl.runCue(3, {
+      during: async () => {
+        const syncBtn = page.locator('[data-testid="sfa-sync-now-btn"]').first();
+        if (await syncBtn.isVisible().catch(() => false)) {
+          await humanTap(page, syncBtn, 600);
+        }
+        await captureCheckpoint(page, checkpoints, 'order-synced');
+        await humanHover(page, '[data-testid="network-status-badge"]', 500);
+      }
     });
   }
 };

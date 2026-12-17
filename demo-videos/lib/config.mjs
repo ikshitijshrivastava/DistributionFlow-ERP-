@@ -12,9 +12,14 @@ export const TMP_DIR = path.join(DEMO_VIDEOS_ROOT, 'tmp');
 export const MAX_DURATION_SEC = 30.0;
 export const INTRO_DURATION_SEC = 2.0;
 export const OUTRO_DURATION_SEC = 2.0;
-export const MAX_BODY_DURATION_SEC = 25.5; // 2.0s intro + 25.5s body + 2.0s outro = 29.5s (<= 30.0s hard limit)
-export const CUE_PAUSE_SEC = 0.45;         // Calm breathing gap between narrated steps
-export const FINAL_CUE_HOLD_SEC = 0.65;    // Gentle hold on final screen before 2s End Card
+export const XFADE_DURATION_SEC = 0.35;      // Smooth visual crossfade into & out of app body
+export const MAX_BODY_DURATION_SEC = 25.5;   // 2.0 + 25.5 + 2.0 = 29.5s (<= 30.0s hard cap)
+export const CUE_AUDIO_LEAD_SEC = 0.12;      // Natural 120ms visual lead-in before voice begins
+export const CUE_PAUSE_SEC = 0.45;           // Calm breathing pause between narrated steps
+export const FINAL_CUE_HOLD_SEC = 0.75;      // Comfortable hold on final screen before End Card
+export const AUDIO_SAMPLE_RATE = 48000;      // Broadcast-grade 48kHz stereo AAC @ 192kbps
+export const AUDIO_BITRATE = '192k';
+export const VIDEO_CRF = '17';               // Visually lossless crisp UI text & Devanagari matras
 export const MAX_RETRIES = 3;
 export const FRAME_EXTRACT_INTERVAL_SEC = 2;
 
@@ -26,15 +31,21 @@ export const FORMATS = {
     id: '9x16',
     width: 390,
     height: 844,
+    outputWidth: 780,          // 2x Retina HiDPI phone portrait (crisp on modern phones & tablets)
+    outputHeight: 1688,
+    deviceScaleFactor: 2,
     isPhone: true,
-    label: 'Phone Portrait (390x844)'
+    label: 'Phone Portrait (390x844 @ 2x HD)'
   },
   '16x9': {
     id: '16x9',
     width: 1280,
     height: 800,
+    outputWidth: 1920,         // 1.5x Full-HD 1200p tablet landscape (razor-sharp on 12-inch tablets)
+    outputHeight: 1200,
+    deviceScaleFactor: 1.5,
     isPhone: false,
-    label: 'Tablet Landscape (1280x800)'
+    label: 'Tablet Landscape (1280x800 @ 1.5x Full HD)'
   }
 };
 
@@ -44,9 +55,9 @@ export const LANGUAGES = {
     urlLang: 'en',
     label: 'English',
     edgeVoice: 'en-IN-NeerjaNeural',
-    edgeRate: '-6%',        // Slightly slower & clearer than default for easy viewing
+    edgeRate: '-8%',           // Calm, unhurried presenter pace for effortless comprehension
     espeakVoice: 'en-in',
-    espeakSpeed: '138',
+    espeakSpeed: '132',
     subtitleLang: 'eng',
     tesseractLang: 'eng',
     endCardHeadline: 'Bill first. Fix later. Stay in control.',
@@ -57,9 +68,9 @@ export const LANGUAGES = {
     urlLang: 'hinglish',
     label: 'Hinglish',
     edgeVoice: 'hi-IN-SwaraNeural',
-    edgeRate: '-5%',        // Calm natural Hindi + English mixed narration pace
+    edgeRate: '-7%',           // Calm natural Hindi + English mixed narration pace
     espeakVoice: 'hi',
-    espeakSpeed: '138',
+    espeakSpeed: '132',
     subtitleLang: 'hin',
     tesseractLang: 'eng+hin',
     endCardHeadline: 'पहले bill बनाइए, बाद में सब ठीक कीजिए।',
@@ -71,10 +82,6 @@ export function buildOutputBasename(sceneId, slug, langCode, formatId) {
   return `${sceneId}_${slug}_${langCode}_${formatId}`;
 }
 
-/**
- * Approved deterministic demo data ONLY — any email, 10-digit mobile, or 15-char GSTIN
- * outside this whitelist triggers an automatic QA PII-leak failure!
- */
 export const ALLOWED_DEMO_EMAILS = new Set([
   'demo@apexfmcg.in',
   'supply@hch.in',

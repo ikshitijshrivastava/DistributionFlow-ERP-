@@ -1,4 +1,9 @@
-import { CUE_PAUSE_SEC, DEFAULT_BASE_URL, FINAL_CUE_HOLD_SEC } from './config.mjs';
+import {
+  CUE_AUDIO_LEAD_SEC,
+  CUE_PAUSE_SEC,
+  DEFAULT_BASE_URL,
+  FINAL_CUE_HOLD_SEC
+} from './config.mjs';
 
 export function buildDemoUrl({ langCode, role = 'distributor_owner', extraParams = {} }) {
   const urlLang = langCode === 'HI' ? 'hinglish' : 'en';
@@ -12,82 +17,178 @@ export function buildDemoUrl({ langCode, role = 'distributor_owner', extraParams
   return `${DEFAULT_BASE_URL}/?${params.toString()}`;
 }
 
-export async function humanPause(page, ms = 900) {
+export async function humanPause(page, ms = 850) {
   await page.waitForTimeout(ms);
 }
 
 /**
- * Installs a crisp, high-contrast caption bar overlay on the page for recording.
- * Adds bottom scroll padding on the document so captions never hide primary buttons on Step Billing or Day Close.
+ * Installs:
+ * 1. Frosted glass high-contrast caption bar with smooth fade/slide transitions + step pill.
+ * 2. Smooth visible pointer cursor dot (`__demo_cursor__`) so viewers follow every glide before each tap ring.
+ * 3. Bottom scroll clearance so captions never hide primary buttons on Step Billing, Purchase, or Day Close.
  */
 export async function installCaptionBar(page, isPhone) {
   await page.evaluate((phone) => {
-    // Keep bottom action bars scrollable above the caption overlay
     if (!document.getElementById('__demo_caption_pad_style__')) {
       const style = document.createElement('style');
       style.id = '__demo_caption_pad_style__';
       style.textContent = phone
-        ? 'body { padding-bottom: 132px !important; } .sticky.bottom-16 { bottom: 136px !important; }'
-        : 'body { padding-bottom: 78px !important; }';
+        ? 'body { padding-bottom: 144px !important; } .sticky.bottom-16 { bottom: 142px !important; }'
+        : 'body { padding-bottom: 86px !important; }';
       document.head.appendChild(style);
     }
 
-    let el = document.getElementById('__demo_caption_bar__');
-    if (el) return;
-    el = document.createElement('div');
-    el.id = '__demo_caption_bar__';
-    el.setAttribute('data-testid', 'demo-caption-bar');
-    Object.assign(el.style, {
-      position: 'fixed',
-      left: phone ? '10px' : '50%',
-      right: phone ? '10px' : 'auto',
-      bottom: phone ? '70px' : '12px',
-      transform: phone ? 'none' : 'translateX(-50%)',
-      maxWidth: phone ? 'calc(100vw - 20px)' : '960px',
-      zIndex: '9999',
-      background: 'rgba(15, 23, 42, 0.94)',
-      color: '#ffffff',
-      border: '2px solid rgba(99, 102, 241, 0.9)',
-      borderRadius: '14px',
-      padding: phone ? '8px 12px' : '9px 20px',
-      fontSize: phone ? '16px' : '17px',
-      fontWeight: '700',
-      lineHeight: '1.35',
-      textAlign: 'center',
-      boxShadow: '0 10px 28px rgba(0,0,0,0.35)',
-      pointerEvents: 'none',
-      fontFamily: "'Noto Sans Devanagari', 'Noto Sans', system-ui, sans-serif",
-      display: 'none'
-    });
-    document.body.appendChild(el);
+    if (!document.getElementById('__demo_caption_bar__')) {
+      const el = document.createElement('div');
+      el.id = '__demo_caption_bar__';
+      el.setAttribute('data-testid', 'demo-caption-bar');
+      Object.assign(el.style, {
+        position: 'fixed',
+        left: phone ? '10px' : '50%',
+        right: phone ? '10px' : 'auto',
+        bottom: phone ? '72px' : '14px',
+        transform: phone ? 'translateY(8px)' : 'translate(-50%, 8px)',
+        maxWidth: phone ? 'calc(100vw - 20px)' : '920px',
+        zIndex: '9999',
+        background: 'rgba(15, 23, 42, 0.92)',
+        backdropFilter: 'blur(10px)',
+        webkitBackdropFilter: 'blur(10px)',
+        color: '#ffffff',
+        border: '1.5px solid rgba(129, 140, 248, 0.9)',
+        borderRadius: '14px',
+        padding: phone ? '9px 13px' : '10px 22px',
+        fontSize: phone ? '15.5px' : '17.5px',
+        fontWeight: '700',
+        lineHeight: '1.35',
+        textAlign: 'center',
+        boxShadow: '0 12px 32px rgba(15, 23, 42, 0.4)',
+        pointerEvents: 'none',
+        fontFamily: "'Noto Sans Devanagari', 'Noto Sans', system-ui, sans-serif",
+        opacity: '0',
+        transition: 'opacity 220ms ease, transform 220ms ease',
+        display: 'none'
+      });
+      document.body.appendChild(el);
+    }
+
+    if (!document.getElementById('__demo_cursor__')) {
+      const cursor = document.createElement('div');
+      cursor.id = '__demo_cursor__';
+      cursor.setAttribute('aria-hidden', 'true');
+      Object.assign(cursor.style, {
+        position: 'fixed',
+        left: '-40px',
+        top: '-40px',
+        width: '20px',
+        height: '20px',
+        borderRadius: '9999px',
+        background: 'rgba(79, 70, 229, 0.9)',
+        border: '3px solid #ffffff',
+        boxShadow: '0 4px 14px rgba(15, 23, 42, 0.45)',
+        transform: 'translate(-50%, -50%)',
+        pointerEvents: 'none',
+        zIndex: '10001',
+        transition: 'transform 120ms ease, opacity 180ms ease',
+        opacity: '0'
+      });
+      document.body.appendChild(cursor);
+
+      window.addEventListener(
+        'mousemove',
+        (ev) => {
+          cursor.style.left = `${ev.clientX}px`;
+          cursor.style.top = `${ev.clientY}px`;
+          cursor.style.opacity = '0.92';
+        },
+        true
+      );
+      window.addEventListener(
+        'mousedown',
+        () => {
+          cursor.style.transform = 'translate(-50%, -50%) scale(0.78)';
+        },
+        true
+      );
+      window.addEventListener(
+        'mouseup',
+        () => {
+          cursor.style.transform = 'translate(-50%, -50%) scale(1)';
+        },
+        true
+      );
+    }
   }, isPhone);
 }
 
-export async function showCaption(page, text) {
-  await page.evaluate((captionText) => {
+export async function showCaption(page, text, stepLabel = '') {
+  await page.evaluate(({ captionText, badgeText }) => {
     const el = document.getElementById('__demo_caption_bar__');
     if (!el) return;
+    const isPhone = window.innerWidth < 700;
     if (!captionText) {
+      el.style.opacity = '0';
+      el.style.transform = isPhone ? 'translateY(8px)' : 'translate(-50%, 8px)';
       el.style.display = 'none';
       el.textContent = '';
       return;
     }
-    el.textContent = captionText;
+    el.innerHTML = '';
+    if (badgeText) {
+      const pill = document.createElement('span');
+      pill.textContent = badgeText;
+      Object.assign(pill.style, {
+        display: 'inline-block',
+        marginRight: '8px',
+        padding: '2px 8px',
+        borderRadius: '999px',
+        background: 'rgba(99, 102, 241, 0.9)',
+        color: '#ffffff',
+        fontSize: '12px',
+        fontWeight: '800',
+        verticalAlign: 'middle'
+      });
+      el.appendChild(pill);
+    }
+    const span = document.createElement('span');
+    span.textContent = captionText;
+    span.style.verticalAlign = 'middle';
+    el.appendChild(span);
     el.style.display = 'block';
-  }, text);
+    requestAnimationFrame(() => {
+      el.style.opacity = '1';
+      el.style.transform = isPhone ? 'translateY(0px)' : 'translate(-50%, 0px)';
+    });
+  }, { captionText: text, badgeText: stepLabel });
 }
 
 /**
- * Calm, deliberate human tap: smooth mouse glide -> brief hover -> click (shows tap ring!) -> post-change pause.
+ * Smoothly glides the visible pointer cursor onto an element WITHOUT clicking
+ * (great for highlighting options while narrating before clicking, or on the final share screen).
  */
-export async function humanTap(page, selector, pauseAfterMs = 950) {
+export async function humanHover(page, selector, pauseAfterMs = 550) {
+  const loc = typeof selector === 'string' ? page.locator(selector).first() : selector.first();
+  if (!(await loc.isVisible().catch(() => false))) return;
+  await loc.scrollIntoViewIfNeeded();
+  const box = await loc.boundingBox();
+  if (box) {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 24 });
+  }
+  if (pauseAfterMs > 0) {
+    await page.waitForTimeout(pauseAfterMs);
+  }
+}
+
+/**
+ * Calm, deliberate human tap: smooth cursor glide -> brief focus beat -> click (pulses tap ring!) -> post-tap pause.
+ */
+export async function humanTap(page, selector, pauseAfterMs = 700) {
   const loc = typeof selector === 'string' ? page.locator(selector).first() : selector.first();
   await loc.waitFor({ state: 'visible', timeout: 10000 });
   await loc.scrollIntoViewIfNeeded();
   const box = await loc.boundingBox();
   if (box) {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 22 });
-    await page.waitForTimeout(260);
+    await page.waitForTimeout(220);
   }
   await loc.click();
   if (pauseAfterMs > 0) {
@@ -95,28 +196,28 @@ export async function humanTap(page, selector, pauseAfterMs = 950) {
   }
 }
 
-export async function humanType(page, selector, text, delayMs = 55) {
+export async function humanType(page, selector, text, delayMs = 45) {
   const loc = typeof selector === 'string' ? page.locator(selector).first() : selector.first();
   await loc.waitFor({ state: 'visible', timeout: 10000 });
   await loc.scrollIntoViewIfNeeded();
+  const box = await loc.boundingBox();
+  if (box) {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 16 });
+  }
   await loc.click();
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(140);
   await loc.fill('');
   await loc.type(text, { delay: delayMs });
 }
 
-/**
- * Navigates to any ERP tab smoothly on both Phone (390x844 bottom bar + More grid) and Tablet (1280x800 sidebar).
- * Automatically turns on Advanced Mode if the target tab is outside Simple Mode's 5 core screens.
- */
-export async function navigateToTab(page, tabId, isPhone, pauseAfterMs = 950) {
+export async function navigateToTab(page, tabId, isPhone, pauseAfterMs = 700) {
   if (isPhone) {
     const directBottom = page.locator(`[data-testid="bottom-nav-${tabId}"]`).first();
     if (await directBottom.isVisible().catch(() => false)) {
       await humanTap(page, directBottom, pauseAfterMs);
       return;
     }
-    await humanTap(page, '[data-testid="mobile-bottom-more-btn"]', 750);
+    await humanTap(page, '[data-testid="mobile-bottom-more-btn"]', 600);
     const gridItem = page.locator(`[data-testid="more-grid-item-${tabId}"]`).first();
     await humanTap(page, gridItem, pauseAfterMs);
     return;
@@ -126,7 +227,7 @@ export async function navigateToTab(page, tabId, isPhone, pauseAfterMs = 950) {
   if (!(await sideBtn.isVisible().catch(() => false))) {
     const simpleToggle = page.locator('[data-testid="sidebar-simple-mode-toggle"]').first();
     if (await simpleToggle.isVisible().catch(() => false)) {
-      await humanTap(page, simpleToggle, 600);
+      await humanTap(page, simpleToggle, 500);
     }
   }
   await humanTap(page, sideBtn, pauseAfterMs);
@@ -137,7 +238,7 @@ export async function openDemoApp(page, { langCode, role = 'distributor_owner', 
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
   await page.locator('[data-testid="demo-sample-ribbon"]').waitFor({ state: 'visible', timeout: 12000 });
   await installCaptionBar(page, isPhone);
-  await humanPause(page, 450);
+  await humanPause(page, 400);
 }
 
 export async function captureCheckpoint(page, checkpoints, label) {
@@ -146,9 +247,12 @@ export async function captureCheckpoint(page, checkpoints, label) {
 }
 
 /**
- * Lockstep Cue Synchronizer:
- * Keeps caption bar, voiceover cue audio, and browser UI action 100% aligned!
- * Each cue holds calmly until its spoken audio + breath pause completes before advancing.
+ * Pro Video-Editor Lockstep Cue Controller:
+ * Accepts either a plain function OR `{ during, onComplete }`:
+ * - `during()`: runs on the CURRENT screen while this cue's narration speaks.
+ * - Waits calmly until the narration is almost done so the viewer stays on the screen being explained.
+ * - `onComplete()`: clicks the transition/next button right at the tail of the cue so the next screen
+ *   lands cleanly as the NEXT cue's caption & narration start — zero premature jumps & zero 5–9s freezes!
  */
 export function createCueController({ page, cues, ttsCues, checkpoints }) {
   let bodyStartMs = Date.now();
@@ -159,25 +263,41 @@ export function createCueController({ page, cues, ttsCues, checkpoints }) {
     return bodyStartMs;
   };
 
-  const runCue = async (idx, actionFn) => {
+  const runCue = async (idx, handler) => {
     const cue = cues[idx];
     const ttsDurSec = Math.max(1.2, Number(ttsCues?.[idx]?.durationSec) || Number(cue?.durationHintSec) || 4.0);
     const isLast = idx === cues.length - 1;
-    const minHoldSec = ttsDurSec + (isLast ? FINAL_CUE_HOLD_SEC : CUE_PAUSE_SEC);
+    const minSlotSec = CUE_AUDIO_LEAD_SEC + ttsDurSec + (isLast ? FINAL_CUE_HOLD_SEC : CUE_PAUSE_SEC);
+
+    const duringFn = typeof handler === 'function' ? handler : handler?.during;
+    const onCompleteFn = typeof handler === 'function' ? null : handler?.onComplete;
 
     const cueStartWall = Date.now();
     const startSec = Math.max(0, (cueStartWall - bodyStartMs) / 1000);
+    const audioStartSec = startSec + CUE_AUDIO_LEAD_SEC;
 
-    await showCaption(page, cue.caption);
-    await page.waitForTimeout(180);
+    await showCaption(page, cue.caption, `${idx + 1}/${cues.length}`);
+    await page.waitForTimeout(Math.round(CUE_AUDIO_LEAD_SEC * 1000));
 
-    if (typeof actionFn === 'function') {
-      await actionFn();
+    if (typeof duringFn === 'function') {
+      await duringFn();
     }
 
-    const elapsedSec = (Date.now() - cueStartWall) / 1000;
-    const remainingMs = Math.max(250, Math.round((minHoldSec - elapsedSec) * 1000));
-    await page.waitForTimeout(remainingMs);
+    if (typeof onCompleteFn === 'function') {
+      // Reserve ~0.75s at the tail of the cue for the smooth glide + tap transition into the next screen
+      const preTransitionElapsedSec = (Date.now() - cueStartWall) / 1000;
+      const waitBeforeClickMs = Math.max(150, Math.round((minSlotSec - 0.75 - preTransitionElapsedSec) * 1000));
+      await page.waitForTimeout(waitBeforeClickMs);
+      await onCompleteFn();
+      // Ensure we never end earlier than minSlotSec (keeps audio 100% finished before next cue!)
+      const postClickElapsedSec = (Date.now() - cueStartWall) / 1000;
+      const tailPadMs = Math.max(150, Math.round((minSlotSec - postClickElapsedSec) * 1000));
+      await page.waitForTimeout(tailPadMs);
+    } else {
+      const elapsedSec = (Date.now() - cueStartWall) / 1000;
+      const remainingMs = Math.max(250, Math.round((minSlotSec - elapsedSec) * 1000));
+      await page.waitForTimeout(remainingMs);
+    }
 
     const endSec = Math.max(startSec + 0.5, (Date.now() - bodyStartMs) / 1000);
     timeline.push({
@@ -185,7 +305,7 @@ export function createCueController({ page, cues, ttsCues, checkpoints }) {
       caption: cue.caption,
       startSec,
       endSec,
-      audioStartSec: startSec,
+      audioStartSec,
       audioDurSec: ttsDurSec
     });
 

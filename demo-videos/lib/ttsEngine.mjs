@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  AUDIO_SAMPLE_RATE,
+  CUE_AUDIO_LEAD_SEC,
   CUE_PAUSE_SEC,
   FINAL_CUE_HOLD_SEC,
   LANGUAGES,
@@ -36,15 +38,18 @@ export function probeMediaDurationSec(filePath) {
 }
 
 /**
- * Generates one normalized stereo WAV clip using:
- *   1. `edge-tts` (`en-IN-NeerjaNeural` @ `-6%` for EN, `hi-IN-SwaraNeural` @ `-5%` for HI)
+ * Generates one broadcast-mastered 48kHz stereo WAV clip:
+ *   1. `edge-tts` (`en-IN-NeerjaNeural` @ `-8%` for EN, `hi-IN-SwaraNeural` @ `-7%` for HI)
  *   2. `piper` (if locally installed with model via PIPER_MODEL_EN / PIPER_MODEL_HI)
- *   3. `espeak-ng` (guaranteed offline fallback @ 138 wpm)
+ *   3. `espeak-ng` (guaranteed offline fallback @ 132 wpm)
+ * Applies clean vocal EQ (highpass 85Hz, de-mud 280Hz, presence +2dB @ 3.2kHz),
+ * gentle vocal compression, loudness normalization (-16 LUFS), and click-free micro-fades.
  */
 export function synthesizeVoiceover({ narrationText, langCode, outDir, basename }) {
   const langCfg = LANGUAGES[langCode];
   const rawMp3 = path.join(outDir, `${basename}_tts_raw.mp3`);
   const rawWav = path.join(outDir, `${basename}_tts_raw.wav`);
+  const trimmedWav = path.join(outDir, `${basename}_tts_trim.wav`);
   const finalWav = path.join(outDir, `${basename}_tts.wav`);
 
   let engineUsed = 'none';
@@ -52,7 +57,6 @@ export function synthesizeVoiceover({ narrationText, langCode, outDir, basename 
   let spokenText = prepareTtsText(narrationText, langCode, 'edge-tts');
   let generatedSource = null;
 
-  // 1. Primary: edge-tts (free natural Indian neural voices)
   if (
     commandExists('edge-tts') &&
     process.env.FORCE_ESPEAK !== '1' &&
@@ -86,7 +90,6 @@ export function synthesizeVoiceover({ narrationText, langCode, outDir, basename 
     }
   }
 
-  // 2. Secondary: Piper (if installed + model path provided)
   const piperModel = langCode === 'HI' ? process.env.PIPER_MODEL_HI : process.env.PIPER_MODEL_EN;
   if (!generatedSource && piperModel && fs.existsSync(piperModel) && commandExists('piper')) {
     try {
@@ -106,12 +109,11 @@ export function synthesizeVoiceover({ narrationText, langCode, outDir, basename 
     }
   }
 
-  // 3. Guaranteed Offline Fallback: espeak-ng (slower 138 wpm + spaced EN acronyms)
   if (!generatedSource && commandExists('espeak-ng')) {
     spokenText = prepareTtsText(narrationText, langCode, 'espeak-ng');
     execFileSync(
       'espeak-ng',
-      ['-v', langCfg.espeakVoice, '-s', String(langCfg.espeakSpeed || 138), '-w', rawWav, spokenText],
+      ['-v', langCfg.espeakVoice, '-s', String(langCfg.espeakSpeed || 132), '-w', rawWav, spokenText],
       { stdio: 'pipe', timeout: 15000 }
     );
     if (fs.existsSync(rawWav) && fs.statSync(rawWav).size > 500) {
@@ -125,42 +127,63 @@ export function synthesizeVoiceover({ narrationText, langCode, outDir, basename 
     throw new Error('No TTS engine found! Install `edge-tts` (`pip install edge-tts`) or `espeak-ng` (`apt install espeak-ng`).');
   }
 
-  // Trim tiny leading/trailing digital silence & normalize loudness cleanly
+  // Pass 1: trim dead digital silence + apply studio vocal EQ, compression & loudness normalization
+  const vocalMasterChain = [
+    'silenceremove=start_periods=1:start_duration=0.04:start_threshold=-48dB',
+    'areverse',
+    'silenceremove=start_periods=1:start_duration=0.05:start_threshold=-48dB',
+    'areverse',
+    'highpass=f=85',
+    'equalizer=f=280:t=q:w=1.2:g=-1.5',
+    'equalizer=f=3200:t=q:w=1.1:g=2.0',
+    'acompressor=threshold=-20dB:ratio=2.5:attack=10:release=120:makeup=2',
+    'loudnorm=I=-16:TP=-1.5:LRA=9'
+  ].join(',');
+
   execFileSync(
     'ffmpeg',
     [
       '-y',
       '-i', generatedSource,
-      '-af', 'silenceremove=start_periods=1:start_duration=0.04:start_threshold=-48dB,areverse,silenceremove=start_periods=1:start_duration=0.05:start_threshold=-48dB,areverse,loudnorm=I=-16:TP=-1.5:LRA=11',
-      '-ar', '44100',
+      '-af', vocalMasterChain,
+      '-ar', String(AUDIO_SAMPLE_RATE),
+      '-ac', '2',
+      trimmedWav
+    ],
+    { stdio: 'pipe', timeout: 25000 }
+  );
+
+  const trimmedDur = Math.max(0.2, probeMediaDurationSec(trimmedWav));
+  const fadeOutStart = Math.max(0.05, trimmedDur - 0.035);
+
+  // Pass 2: click-free 15ms micro-fade-in & 35ms micro-fade-out
+  execFileSync(
+    'ffmpeg',
+    [
+      '-y',
+      '-i', trimmedWav,
+      '-af', `afade=t=in:st=0:d=0.015,afade=t=out:st=${fadeOutStart.toFixed(3)}:d=0.035`,
+      '-ar', String(AUDIO_SAMPLE_RATE),
       '-ac', '2',
       finalWav
     ],
-    { stdio: 'pipe', timeout: 25000 }
+    { stdio: 'pipe', timeout: 20000 }
   );
 
   const durationSec = probeMediaDurationSec(finalWav);
   return { audioPath: finalWav, engineUsed, voiceUsed, spokenText, durationSec };
 }
 
-/**
- * Computes a gentle uniform audio tempo factor so all cues + natural breath pauses
- * stay comfortably inside MAX_BODY_DURATION_SEC (25.5s -> 29.5s total with 2s intro & 2s outro).
- */
 export function computeCueTempoFactor(rawCueDurations, maxBodySec = MAX_BODY_DURATION_SEC) {
   const n = rawCueDurations.length;
   if (n === 0) return 1.0;
   const totalSpeech = rawCueDurations.reduce((s, d) => s + Math.max(0.5, d), 0);
-  const totalPauses = Math.max(0, n - 1) * CUE_PAUSE_SEC + FINAL_CUE_HOLD_SEC;
+  const totalPauses = n * CUE_AUDIO_LEAD_SEC + Math.max(0, n - 1) * CUE_PAUSE_SEC + FINAL_CUE_HOLD_SEC;
   const availableSpeech = Math.max(4.0, maxBodySec - totalPauses);
   if (totalSpeech <= availableSpeech) return 1.0;
-  return Math.min(1.35, totalSpeech / availableSpeech);
+  return Math.min(1.28, totalSpeech / availableSpeech);
 }
 
-/**
- * Synthesizes EVERY cue individually so browser actions, captions, SRT subtitles,
- * and spoken audio are mathematically locked together with ZERO drift!
- */
 export function synthesizeCueTracks({ cues, langCode, outDir, basenamePrefix }) {
   fs.mkdirSync(outDir, { recursive: true });
   const rawTracks = cues.map((cue, idx) =>
@@ -182,7 +205,7 @@ export function synthesizeCueTracks({ cues, langCode, outDir, basenamePrefix }) 
         '-y',
         '-i', tr.audioPath,
         '-af', `atempo=${tempo.toFixed(4)}`,
-        '-ar', '44100',
+        '-ar', String(AUDIO_SAMPLE_RATE),
         '-ac', '2',
         adjustedPath
       ],
@@ -206,8 +229,7 @@ export function synthesizeCueTracks({ cues, langCode, outDir, basenamePrefix }) 
 }
 
 /**
- * Mixes all per-cue WAV clips at their EXACT measured start timestamps (`cueTimeline[i].audioStartSec`)
- * into one perfectly synced stereo body audio track matching `totalBodyDurSec`.
+ * Mixes all per-cue WAV clips at their EXACT measured `audioStartSec` timestamps into a 48kHz stereo track.
  */
 export function buildAlignedBodyAudioTrack({ cueTracks, cueTimeline, totalBodyDurSec, outWavPath }) {
   const safeBody = Math.max(2.0, Number(totalBodyDurSec) || 18.0);
@@ -218,8 +240,8 @@ export function buildAlignedBodyAudioTrack({ cueTracks, cueTimeline, totalBodyDu
         '-y',
         '-f', 'lavfi',
         '-t', safeBody.toFixed(3),
-        '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100',
-        '-ar', '44100',
+        '-i', `anullsrc=channel_layout=stereo:sample_rate=${AUDIO_SAMPLE_RATE}`,
+        '-ar', String(AUDIO_SAMPLE_RATE),
         '-ac', '2',
         outWavPath
       ],
@@ -236,7 +258,9 @@ export function buildAlignedBodyAudioTrack({ cueTracks, cueTimeline, totalBodyDu
     const slot = cueTimeline[idx];
     const delayMs = Math.max(0, Math.round((slot?.audioStartSec ?? 0) * 1000));
     inputArgs.push('-i', tr.audioPath);
-    filterParts.push(`[${idx}:a]adelay=${delayMs}|${delayMs},aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[a${idx}]`);
+    filterParts.push(
+      `[${idx}:a]adelay=${delayMs}|${delayMs},aresample=${AUDIO_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo[a${idx}]`
+    );
     mixLabels.push(`[a${idx}]`);
   });
 
@@ -255,7 +279,7 @@ export function buildAlignedBodyAudioTrack({ cueTracks, cueTimeline, totalBodyDu
       ...inputArgs,
       '-filter_complex', filterParts.join(';'),
       '-map', '[aout]',
-      '-ar', '44100',
+      '-ar', String(AUDIO_SAMPLE_RATE),
       '-ac', '2',
       outWavPath
     ],

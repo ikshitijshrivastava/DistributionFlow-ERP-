@@ -1,5 +1,6 @@
 import {
   captureCheckpoint,
+  humanHover,
   humanPause,
   humanTap,
   navigateToTab,
@@ -33,45 +34,65 @@ export const scene = {
     ]
   },
   async run({ page, langCode, format, checkpoints, cueCtrl }) {
-    // Load Billing directly on Step 1 cleanly so tablet 16x9 never flashes Advanced Billing
     await openDemoApp(page, {
       langCode,
       isPhone: format.isPhone,
       extraParams: { billMode: 'step' }
     });
-    await navigateToTab(page, 'billing', format.isPhone, 700);
+    await navigateToTab(page, 'billing', format.isPhone, 650);
     await page.locator('[data-testid="step-billing-step-1"]').waitFor({ state: 'visible', timeout: 8000 });
     await showCaption(page, '');
     await humanPause(page, 250);
 
-    // Sync clock starts right on loaded Step 1 screen!
     cueCtrl.markBodyStart();
 
-    await cueCtrl.runCue(0, async () => {
-      await captureCheckpoint(page, checkpoints, 'step-1-customer');
-      await humanPause(page, 500);
-      await humanTap(page, '[data-testid="step-recent-cust-ret-demo-02"]', 700);
+    // Cue 0: Stay on Step 1 while narrating; hover customer -> click right at end of cue to enter Step 2!
+    await cueCtrl.runCue(0, {
+      during: async () => {
+        await captureCheckpoint(page, checkpoints, 'step-1-customer');
+        await humanHover(page, '[data-testid="step-walkin-card"]', 450);
+        await humanHover(page, '[data-testid="step-recent-cust-ret-demo-02"]', 500);
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="step-recent-cust-ret-demo-02"]', 350);
+      }
     });
 
-    await cueCtrl.runCue(1, async () => {
-      await humanTap(page, '[data-testid="step-add-sku-demo-01"]', 650);
-      await humanTap(page, '[data-testid="step-unit-chip-sku-demo-01-BOX"]', 850);
-      await captureCheckpoint(page, checkpoints, 'step-2-items');
-      await humanTap(page, '[data-testid="step-goto-review-btn"]', 750);
+    // Cue 1: Now on Step 2! Add item + switch Box unit during narration -> click Next: Review at end of cue!
+    await cueCtrl.runCue(1, {
+      during: async () => {
+        await page.locator('[data-testid="step-billing-step-2"]').waitFor({ state: 'visible', timeout: 8000 });
+        await humanTap(page, '[data-testid="step-add-sku-demo-01"]', 550);
+        await humanTap(page, '[data-testid="step-unit-chip-sku-demo-01-BOX"]', 650);
+        await captureCheckpoint(page, checkpoints, 'step-2-items');
+        await humanHover(page, '[data-testid="step-goto-review-btn"]', 350);
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="step-goto-review-btn"]', 350);
+      }
     });
 
-    await cueCtrl.runCue(2, async () => {
-      await page.locator('[data-testid="step-billing-step-3"]').waitFor({ state: 'visible', timeout: 8000 });
-      await humanTap(page, '[data-testid="step-paymode-UPI"]', 850);
-      await captureCheckpoint(page, checkpoints, 'step-3-review');
-      await humanTap(page, '[data-testid="step-save-bill-btn"]', 900);
+    // Cue 2: Now on Step 3! Select UPI during narration -> click Save right at end of cue!
+    await cueCtrl.runCue(2, {
+      during: async () => {
+        await page.locator('[data-testid="step-billing-step-3"]').waitFor({ state: 'visible', timeout: 8000 });
+        await humanTap(page, '[data-testid="step-paymode-UPI"]', 600);
+        await captureCheckpoint(page, checkpoints, 'step-3-review');
+        await humanHover(page, '[data-testid="step-save-bill-btn"]', 350);
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="step-save-bill-btn"]', 450);
+      }
     });
 
-    // Step 4: Hold calmly on Save & Share screen (STOP before sending on WhatsApp!)
-    await cueCtrl.runCue(3, async () => {
-      await page.locator('[data-testid="step4-whatsapp-pdf-btn"]').waitFor({ state: 'visible', timeout: 8000 });
-      await captureCheckpoint(page, checkpoints, 'step-4-share-ready');
-      await humanPause(page, 900);
+    // Cue 3: Now on Step 4 (Saved!) — glide smoothly over Download PDF -> Share WhatsApp (stop before sending!)
+    await cueCtrl.runCue(3, {
+      during: async () => {
+        await page.locator('[data-testid="step4-whatsapp-pdf-btn"]').waitFor({ state: 'visible', timeout: 8000 });
+        await captureCheckpoint(page, checkpoints, 'step-4-share-ready');
+        await humanHover(page, '[data-testid="step4-download-pdf-btn"]', 700);
+        await humanHover(page, '[data-testid="step4-whatsapp-pdf-btn"]', 700);
+      }
     });
   }
 };

@@ -100,8 +100,8 @@ export function parseSrtCueCount(srtText) {
  * Renders crisp 2-second Intro Logo Card & End Card PNGs via Playwright Chromium so
  * Devanagari Hindi & English fonts render with HarfBuzz shaping accuracy.
  */
-export async function renderTitleCardPng(browser, { width, height, kind, title, subtitle, badge, outputPngPath }) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
+export async function renderTitleCardPng(browser, { width, height, deviceScaleFactor = 1, kind, title, subtitle, badge, outputPngPath }) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor });
   const page = await context.newPage();
   const isPhone = width < 700;
 

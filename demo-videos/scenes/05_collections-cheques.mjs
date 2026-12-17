@@ -1,5 +1,6 @@
 import {
   captureCheckpoint,
+  humanHover,
   humanPause,
   humanTap,
   navigateToTab,
@@ -34,35 +35,50 @@ export const scene = {
   },
   async run({ page, langCode, format, checkpoints, cueCtrl }) {
     await openDemoApp(page, { langCode, isPhone: format.isPhone });
-    await navigateToTab(page, 'collections', format.isPhone, 650);
+    await navigateToTab(page, 'collections', format.isPhone, 600);
     await showCaption(page, '');
     await humanPause(page, 200);
 
     cueCtrl.markBodyStart();
 
-    await cueCtrl.runCue(0, async () => {
-      await captureCheckpoint(page, checkpoints, 'collections-top');
-      await humanPause(page, 700);
+    await cueCtrl.runCue(0, {
+      during: async () => {
+        await captureCheckpoint(page, checkpoints, 'collections-top');
+        await humanHover(page, '[data-testid="overdue-whatsapp-reminders-card"]', 650);
+      },
+      onComplete: async () => {
+        const chqSection = page.locator('[data-testid="pending-cheques-section"]');
+        await chqSection.waitFor({ state: 'visible', timeout: 8000 });
+        await chqSection.scrollIntoViewIfNeeded();
+        await humanPause(page, 350);
+      }
     });
 
-    await cueCtrl.runCue(1, async () => {
-      const chqSection = page.locator('[data-testid="pending-cheques-section"]');
-      await chqSection.waitFor({ state: 'visible', timeout: 8000 });
-      await chqSection.scrollIntoViewIfNeeded();
-      await humanPause(page, 800);
-      await captureCheckpoint(page, checkpoints, 'cheque-register-visible');
+    await cueCtrl.runCue(1, {
+      during: async () => {
+        await captureCheckpoint(page, checkpoints, 'cheque-register-visible');
+        await humanHover(page, '[data-testid="cheque-filter-POST_DATED"]', 600);
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="cheque-filter-POST_DATED"]', 400);
+      }
     });
 
-    await cueCtrl.runCue(2, async () => {
-      await humanTap(page, '[data-testid="cheque-filter-POST_DATED"]', 700);
-      await humanTap(page, '[data-testid="mark-cheque-deposited-pay-demo-chq-01"]', 800);
+    await cueCtrl.runCue(2, {
+      during: async () => {
+        await humanTap(page, '[data-testid="mark-cheque-deposited-pay-demo-chq-01"]', 600);
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="cheque-filter-DEPOSITED"]', 400);
+      }
     });
 
-    await cueCtrl.runCue(3, async () => {
-      await humanTap(page, '[data-testid="cheque-filter-DEPOSITED"]', 650);
-      await humanTap(page, '[data-testid="mark-cheque-cleared-pay-demo-chq-02"]', 800);
-      await humanTap(page, '[data-testid="cheque-filter-CLEARED"]', 750);
-      await captureCheckpoint(page, checkpoints, 'cheque-cleared');
+    await cueCtrl.runCue(3, {
+      during: async () => {
+        await humanTap(page, '[data-testid="mark-cheque-cleared-pay-demo-chq-02"]', 650);
+        await humanTap(page, '[data-testid="cheque-filter-CLEARED"]', 550);
+        await captureCheckpoint(page, checkpoints, 'cheque-cleared');
+      }
     });
   }
 };

@@ -1,5 +1,6 @@
 import {
   captureCheckpoint,
+  humanHover,
   humanPause,
   humanTap,
   openDemoApp,
@@ -35,34 +36,44 @@ export const scene = {
     await openDemoApp(page, { langCode, isPhone: format.isPhone });
     const toFixCard = page.locator('[data-testid="dashboard-to-fix-card"]');
     await toFixCard.waitFor({ state: 'visible', timeout: 8000 });
+    await toFixCard.scrollIntoViewIfNeeded();
     await showCaption(page, '');
     await humanPause(page, 200);
 
     cueCtrl.markBodyStart();
 
-    await cueCtrl.runCue(0, async () => {
-      await toFixCard.scrollIntoViewIfNeeded();
-      await humanPause(page, 600);
-      await captureCheckpoint(page, checkpoints, 'to-fix-card-visible');
-    });
-
-    await cueCtrl.runCue(1, async () => {
-      await humanPause(page, 800);
-    });
-
-    await cueCtrl.runCue(2, async () => {
-      await humanTap(page, '[data-testid="to-fix-btn-AGED_EXCEPTIONS"]', 900);
-      await captureCheckpoint(page, checkpoints, 'exceptions-opened');
-    });
-
-    await cueCtrl.runCue(3, async () => {
-      const approveBtn = page.locator('button', { hasText: /Approve|मंज़ूर/i }).first();
-      if (await approveBtn.isVisible().catch(() => false)) {
-        await humanTap(page, approveBtn, 900);
-      } else {
-        await humanPause(page, 800);
+    await cueCtrl.runCue(0, {
+      during: async () => {
+        await captureCheckpoint(page, checkpoints, 'to-fix-card-visible');
+        await humanHover(page, '[data-testid="dashboard-to-fix-card"]', 600);
       }
-      await captureCheckpoint(page, checkpoints, 'exception-approved');
+    });
+
+    await cueCtrl.runCue(1, {
+      during: async () => {
+        await humanHover(page, '[data-testid="to-fix-row-PENDING_PARTY_DETAILS"]', 550);
+        await humanHover(page, '[data-testid="to-fix-row-AGED_EXCEPTIONS"]', 550);
+      }
+    });
+
+    await cueCtrl.runCue(2, {
+      during: async () => {
+        await humanHover(page, '[data-testid="to-fix-btn-AGED_EXCEPTIONS"]', 450);
+      },
+      onComplete: async () => {
+        await humanTap(page, '[data-testid="to-fix-btn-AGED_EXCEPTIONS"]', 450);
+      }
+    });
+
+    await cueCtrl.runCue(3, {
+      during: async () => {
+        await captureCheckpoint(page, checkpoints, 'exceptions-opened');
+        const approveBtn = page.locator('button', { hasText: /Approve|मंज़ूर/i }).first();
+        if (await approveBtn.isVisible().catch(() => false)) {
+          await humanTap(page, approveBtn, 700);
+        }
+        await captureCheckpoint(page, checkpoints, 'exception-approved');
+      }
     });
   }
 };

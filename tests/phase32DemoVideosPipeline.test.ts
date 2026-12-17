@@ -5,9 +5,13 @@ import {
   buildOutputBasename,
   CUE_PAUSE_SEC,
   FINAL_CUE_HOLD_SEC,
+  AUDIO_BITRATE,
+  AUDIO_SAMPLE_RATE,
   FORMATS,
   INTRO_DURATION_SEC,
   LANGUAGES,
+  VIDEO_CRF,
+  XFADE_DURATION_SEC,
   MAX_BODY_DURATION_SEC,
   MAX_DURATION_SEC,
   MAX_RETRIES,
@@ -105,8 +109,12 @@ describe('Phase 32.1: Per-Cue Synced Demo-Video Pipeline (10 Scenes, Calm Speed,
   });
 
   it('uses calmer speech rates, breath pauses, 9x16 & 16x9 specs, <= 30s timing, and exact end cards', () => {
-    expect(FORMATS['9x16']).toMatchObject({ width: 390, height: 844, isPhone: true });
-    expect(FORMATS['16x9']).toMatchObject({ width: 1280, height: 800, isPhone: false });
+    expect(FORMATS['9x16']).toMatchObject({ width: 390, height: 844, outputWidth: 780, outputHeight: 1688, deviceScaleFactor: 2, isPhone: true });
+    expect(FORMATS['16x9']).toMatchObject({ width: 1280, height: 800, outputWidth: 1920, outputHeight: 1200, deviceScaleFactor: 1.5, isPhone: false });
+    expect(AUDIO_SAMPLE_RATE).toBe(48000);
+    expect(AUDIO_BITRATE).toBe('192k');
+    expect(VIDEO_CRF).toBe('17');
+    expect(XFADE_DURATION_SEC).toBeCloseTo(0.35, 2);
     expect(INTRO_DURATION_SEC).toBe(2.0);
     expect(OUTRO_DURATION_SEC).toBe(2.0);
     expect(INTRO_DURATION_SEC + MAX_BODY_DURATION_SEC + OUTRO_DURATION_SEC).toBeLessThanOrEqual(MAX_DURATION_SEC);
@@ -174,7 +182,9 @@ describe('Phase 32.1: Per-Cue Synced Demo-Video Pipeline (10 Scenes, Calm Speed,
 
   it('wires filter_complex concat, per-cue audio mixing, ?billMode=step zero-flash, status-banner hide, and workflow files', () => {
     const assemblerSrc = readFileSync(resolve(process.cwd(), 'demo-videos/lib/videoAssembler.mjs'), 'utf-8');
-    expect(assemblerSrc).toContain('concat=n=3:v=1:a=1');
+    expect(assemblerSrc).toContain('xfade=transition=fade');
+    expect(assemblerSrc).toContain('concat=n=3:v=0:a=1');
+    expect(assemblerSrc).toContain('aevalsrc=');
     expect(assemblerSrc).toContain('tpad=stop_mode=clone');
     expect(assemblerSrc).not.toContain("'-f', 'concat'");
 
@@ -188,6 +198,8 @@ describe('Phase 32.1: Per-Cue Synced Demo-Video Pipeline (10 Scenes, Calm Speed,
 
     const appSrc = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf-8');
     expect(appSrc).toContain('data-recording-hide="true"');
+    const ribbonSrc = readFileSync(resolve(process.cwd(), 'src/components/DemoSampleRibbon.tsx'), 'utf-8');
+    expect(ribbonSrc).toContain('sticky top-[56px]');
 
     const githubWfPath = resolve(process.cwd(), '.github/workflows/demo-videos.yml');
     const templateWfPath = resolve(process.cwd(), 'demo-videos/demo-videos.workflow.yml');
