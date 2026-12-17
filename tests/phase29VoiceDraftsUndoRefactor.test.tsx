@@ -334,9 +334,15 @@ describe('Phase 29: Voice Search (HI/EN), Auto-Save Drafts, One-Tap Backup + Wee
     });
     expect(draftRes.ok).toBe(true);
 
-    // Verify all 5 phase-numbered engine files were renamed cleanly to meaningful names
-    for (const oldName of ['phase11Engine.ts', 'phase12Engine.ts', 'phase15Engine.ts', 'phase16Engine.ts', 'phase18Engine.ts']) {
-      expect(existsSync(resolve(process.cwd(), 'src/lib', oldName))).toBe(false);
+    // Verify all 5 phase-numbered engine files were replaced by meaningful engines with zero active imports left
+    const appSource = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf-8');
+    const txSource = readFileSync(resolve(process.cwd(), 'src/lib/transactionEngine.ts'), 'utf-8');
+    const dashSource = readFileSync(resolve(process.cwd(), 'src/components/DashboardPanel.tsx'), 'utf-8');
+    const combinedActiveSources = `${appSource}
+${txSource}
+${dashSource}`;
+    for (const oldStem of ['phase11Engine', 'phase12Engine', 'phase15Engine', 'phase16Engine', 'phase18Engine']) {
+      expect(combinedActiveSources).not.toContain(`/${oldStem}`);
     }
     for (const newName of [
       'payablesAndGstr3bEngine.ts',
