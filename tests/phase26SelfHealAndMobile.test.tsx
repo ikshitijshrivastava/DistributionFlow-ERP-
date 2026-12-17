@@ -16,6 +16,7 @@ import { ExceptionOverrideDialog } from '../src/components/ExceptionOverrideDial
 import { AppSidebar, SidebarGroup } from '../src/components/AppSidebar';
 import { NumericInput } from '../src/components/NumericInput';
 import { DEFAULT_EXCEPTION_POLICIES } from '../src/lib/exceptionEngine';
+import { computeGstr3bSummary } from '../src/lib/phase11Engine';
 import { createCleanCompanySettings } from '../src/lib/teamCompanyEngine';
 import {
   DEMO_BATCHES,
@@ -237,15 +238,7 @@ describe('Phase 26: Self-Healing Exceptions, Dashboard To-Fix, Monthly Owner Sum
           nearExpiry={[]}
           reorderList={[]}
           ageing={{ bucket0to30: 0, bucket31to60: 0, bucket61to90: 0, bucket90Plus: 0, totalOutstanding: 0 }}
-          gstr3b={{
-            grossOutputTaxable: 0, grossOutputCgst: 0, grossOutputSgst: 0, grossOutputIgst: 0, grossOutputCess: 0,
-            creditNoteTaxable: 0, creditNoteCgst: 0, creditNoteSgst: 0, creditNoteIgst: 0,
-            netOutputCgst: 0, netOutputSgst: 0, netOutputIgst: 0, netOutputCess: 0,
-            grossItcTaxable: 0, grossItcCgst: 0, grossItcSgst: 0, grossItcIgst: 0,
-            debitNoteTaxable: 0, debitNoteCgst: 0, debitNoteSgst: 0, debitNoteIgst: 0,
-            eligibleItcCgst: 0, eligibleItcSgst: 0, eligibleItcIgst: 0,
-            netPayableCgst: 0, netPayableSgst: 0, netPayableIgst: 0, netTotalCashPayable: 0
-          }}
+          gstr3b={computeGstr3bSummary([], [], [], [])}
           totalBilled={0}
           totalCollected={0}
           onGoToTab={(tab) => { jumpedTabs.push(tab); }}
@@ -267,7 +260,7 @@ describe('Phase 26: Self-Healing Exceptions, Dashboard To-Fix, Monthly Owner Sum
   });
 
   it('computes and renders Monthly Owner Summary (Top 5 Exception Reasons & Top 5 Users)', () => {
-    const month = '2026-12';
+    const month = new Date().toISOString().slice(0, 7);
     const makeExc = (id: string, reason: string, userName: string, uid: string, resolved: boolean): ExceptionRecord => ({
       id,
       type: 'NEGATIVE_STOCK',
