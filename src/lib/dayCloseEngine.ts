@@ -64,7 +64,7 @@ export function computeDayCloseSummary(input: {
   let cashExpensesINR = 0;
   for (const ex of input.expenses) {
     if (ex.date.slice(0, 10) !== targetDate) continue;
-    if (ex.paymentMode === 'CASH') {
+    if (ex.mode === 'CASH') {
       cashExpensesINR = addMoney(cashExpensesINR, ex.amount);
     }
   }

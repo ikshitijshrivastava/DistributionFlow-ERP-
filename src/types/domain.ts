@@ -531,6 +531,7 @@ export type AppLanguage = 'en' | 'hi' | 'kn' | 'ta';
 // ===== PHASE 8: COMMERCIAL LAUNCH, TEAM INVITES & COMPANY GST SETTINGS =====
 
 export type StaffInviteRole =
+  | 'owner_accountant'
   | 'sales_manager'
   | 'accountant'
   | 'warehouse_manager'

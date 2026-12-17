@@ -329,7 +329,7 @@ describe('Phase 28: Phone Step Billing, Party Pricing, Composition Mode, Cheque 
       id: 'p-upi', receiptNumber: 'R2', retailerId: 'ret-01', amount: 4000, mode: 'UPI',
       referenceNo: 'UPI-1', date: today, collectedBy: 'Owner', collectedByUid: 'u-1', reconciliationStatus: 'RECONCILED'
     };
-    const cashExp = { ...DEMO_EXPENSES[0], date: today, paymentMode: 'CASH' as const, amount: 800 };
+    const cashExp = { ...DEMO_EXPENSES[0], date: today, mode: 'CASH' as const, amount: 800 };
     const openExc: ExceptionRecord = {
       id: 'exc-dc-1', type: 'NEGATIVE_STOCK', title: 'Neg', problemSummary: 'Short', reason: 'Stock not entered yet',
       entityType: 'invoice', entityId: 'inv-1', status: 'APPROVED', resolved: false,

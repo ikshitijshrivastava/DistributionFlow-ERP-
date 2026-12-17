@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  AlertTriangle, ArrowRightLeft, CheckCircle2, Download, FileText,
+  AlertTriangle, ArrowRightLeft, BookmarkCheck, CheckCircle2, Download, Edit3, FileText,
   MessageCircle, Plus, Printer, ScanBarcode, Search, Trash2, UserCheck, Zap
 } from 'lucide-react';
 import {

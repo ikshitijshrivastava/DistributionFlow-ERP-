@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "28.0.0-phone-billing-dayclose",
+  "version": "28.0.1-phone-billing-dayclose",
   "type": "module",
   "scripts": {
     "dev": "vite",
