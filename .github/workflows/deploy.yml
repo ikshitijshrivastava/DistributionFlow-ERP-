@@ -1,4 +1,4 @@
-name: DistributionFlow-ERP v20 CI/CD (Backup, Unit QA, Firestore Emulator & Deploy)
+name: DistributionFlow-ERP v30 CI/CD (Backup, Unit QA, Firestore Emulator & Deploy)
 
 on:
   push:
@@ -29,6 +29,7 @@ jobs:
             git config user.email "bot@distributionflow-erp.local"
             git branch "$BACKUP_BRANCH"
             git push origin "$BACKUP_BRANCH"
+            rm -f src/lib/phase11Engine.ts src/lib/phase12Engine.ts src/lib/phase15Engine.ts src/lib/phase16Engine.ts src/lib/phase18Engine.ts
             unzip -o "$ZIP_FILE" -x ".github/workflows/*" -d .
             rm -f distributionflow-erp-phase*.zip
             git add -A
@@ -41,7 +42,7 @@ jobs:
           fi
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v4
         with:
           node-version: '24'
 
@@ -50,7 +51,8 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-       - name: Install Dependencies & Auto-Lock package-lock.json
+
+      - name: Install Dependencies & Auto-Lock package-lock.json
         run: |
           set -euo pipefail
           if [ -f package-lock.json ]; then
@@ -68,15 +70,13 @@ jobs:
             fi
           fi
 
-
-
       - name: TypeScript Strict Type Check
         run: npm run typecheck
 
-      - name: Run 28 Unit, UI, E2E, Financial, i18n & A11y Test Suites (Excludes Emulator)
+      - name: Run 42 Unit, UI, E2E, Financial, i18n & A11y Test Suites (Excludes Emulator)
         run: npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json
 
-      - name: Run Real Firebase Firestore Emulator Security Rules Suite (15 Live Allow/Deny Tests)
+      - name: Run Real Firebase Firestore Emulator Security Rules Suite (33 Live Allow/Deny & Concurrency Tests)
         run: |
           set -euo pipefail
           npx --yes firebase-tools@13.29.1 emulators:exec --project distributionflow-erp-test --only firestore \
@@ -93,7 +93,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phase20-qa-and-security-reports
+          name: phase30-mobile-polish-qa-reports
           path: |
             test-report.json
             emulator-test-report.json
