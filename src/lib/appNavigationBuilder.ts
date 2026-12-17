@@ -10,6 +10,7 @@ import { AppTabId } from './helpIndex';
 import { canAccessTab, TAB_FEATURE_REQUIREMENT } from './rbac';
 import { hasEffectiveFeature } from './ownerConsoleEngine';
 import { t } from './i18n';
+import { getGroupSubtitleForLang, getGroupTitleForLang, NAV_GROUP_META } from './navigationMeta';
 import type { SidebarGroup } from '../components/AppSidebar';
 
 export function buildEntitledNavigationGroups(input: {
@@ -26,8 +27,8 @@ export function buildEntitledNavigationGroups(input: {
   const rawSidebarGroups: SidebarGroup[] = [
     {
       id: 'sales',
-      title: lang === 'hi' ? 'बिक्री और बिलिंग' : 'Daily Sales & Billing',
-      subtitle: lang === 'hi' ? 'GST बिल, क्विक सेल, ऑर्डर और स्कीम' : 'Bills, Quick Sale, customer orders & schemes',
+      title: getGroupTitleForLang(NAV_GROUP_META.sales, lang),
+      subtitle: getGroupSubtitleForLang(NAV_GROUP_META.sales, lang),
       items: [
         ['dashboard', t(lang, 'dashboard'), LayoutDashboard],
         ['billing', t(lang, 'billing'), FileText],
@@ -37,8 +38,8 @@ export function buildEntitledNavigationGroups(input: {
     },
     {
       id: 'stock',
-      title: lang === 'hi' ? 'खरीद और गोदाम स्टॉक' : 'Purchase & Stock',
-      subtitle: lang === 'hi' ? 'खरीद बिल, e-Invoice QR, स्टॉक और गिनती' : 'Quick buy bills, e-Invoice QR, batches & rack count',
+      title: getGroupTitleForLang(NAV_GROUP_META.stock, lang),
+      subtitle: getGroupSubtitleForLang(NAV_GROUP_META.stock, lang),
       items: [
         ['procurement', t(lang, 'procurement'), ShoppingCart],
         ['inventory', t(lang, 'inventory'), Package],
@@ -47,8 +48,8 @@ export function buildEntitledNavigationGroups(input: {
     },
     {
       id: 'money',
-      title: lang === 'hi' ? 'वसूली, खाता और हिसाब' : 'Money & Accounts',
-      subtitle: lang === 'hi' ? 'वसूली, पार्टी खाता, उधार और नफा-नुकसान' : 'Collections, party khata, payables & books',
+      title: getGroupTitleForLang(NAV_GROUP_META.money, lang),
+      subtitle: getGroupSubtitleForLang(NAV_GROUP_META.money, lang),
       items: [
         ['collections', t(lang, 'collections'), IndianRupee],
         ['dayClose', t(lang, 'dayClose'), Lock],
@@ -60,8 +61,8 @@ export function buildEntitledNavigationGroups(input: {
     },
     {
       id: 'field',
-      title: lang === 'hi' ? 'फील्ड सेल्स और डिलीवरी' : 'Field Team & Delivery',
-      subtitle: lang === 'hi' ? 'दुकान विजिट, ऑफलाइन ऑर्डर और डिलीवरी' : 'Beat visits, offline orders & van POD',
+      title: getGroupTitleForLang(NAV_GROUP_META.field, lang),
+      subtitle: getGroupSubtitleForLang(NAV_GROUP_META.field, lang),
       items: [
         ['sfa', t(lang, 'sfa'), MapPin],
         ['delivery', t(lang, 'delivery'), Truck]
@@ -69,8 +70,8 @@ export function buildEntitledNavigationGroups(input: {
     },
     {
       id: 'reports',
-      title: lang === 'hi' ? 'रिपोर्ट, टैली और ब्रांड' : 'Reports, GST & Brands',
-      subtitle: lang === 'hi' ? 'बिज़नेस रिपोर्ट, टैली, GSTR-1 और कंपनी क्लेम' : 'Analytics, Tally XML, GSTR-1 & principal portal',
+      title: getGroupTitleForLang(NAV_GROUP_META.reports, lang),
+      subtitle: getGroupSubtitleForLang(NAV_GROUP_META.reports, lang),
       items: [
         ['analytics', t(lang, 'analytics'), BarChart3],
         ['erp', t(lang, 'erp'), Database],
@@ -79,8 +80,8 @@ export function buildEntitledNavigationGroups(input: {
     },
     {
       id: 'setup',
-      title: lang === 'hi' ? 'मास्टर्स, नियम और मदद' : 'Setup, Controls & Help',
-      subtitle: lang === 'hi' ? 'पार्टी/आइटम, अपवाद, स्टाफ, बैकअप और मदद' : 'Parties, items, exceptions, team, settings & help',
+      title: getGroupTitleForLang(NAV_GROUP_META.setup, lang),
+      subtitle: getGroupSubtitleForLang(NAV_GROUP_META.setup, lang),
       items: [
         ['masters', t(lang, 'masters'), Building2],
         ['exceptions', t(lang, 'exceptions'), ShieldAlert],

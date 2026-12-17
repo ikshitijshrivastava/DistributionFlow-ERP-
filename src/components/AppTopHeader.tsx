@@ -354,19 +354,19 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
 
               <div className="space-y-1.5">
                 <span className="block font-medium text-slate-600">{t(lang, 'languageLabel')}</span>
-                <div className="grid grid-cols-4 gap-1 rounded-lg bg-slate-100 p-0.5">
+                <div data-testid="header-language-switcher" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
                   {([
-                    ['en', 'EN'],
-                    ['hi', 'हिन्दी'],
-                    ['kn', 'ಕನ್ನಡ'],
-                    ['ta', 'தமிழ்']
+                    ['en', 'English'],
+                    ['hi', 'हिंदी'],
+                    ['hinglish', 'Hinglish']
                   ] as const).map(([code, label]) => (
                     <button
                       key={code}
                       type="button"
                       data-compact-touch="true"
+                      data-testid={`header-lang-${code}`}
                       onClick={() => onChangeLang(code)}
-                      className={`rounded-md py-1.5 text-[11px] font-semibold ${lang === code ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
+                      className={`rounded-lg py-1.5 text-[11px] font-bold transition ${lang === code ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
                     >
                       {label}
                     </button>

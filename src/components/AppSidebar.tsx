@@ -10,6 +10,9 @@ import { ROLE_LABELS } from '../lib/rbac';
 import { getIndianFinancialYear } from '../lib/indianFormat';
 import { t } from '../lib/i18n';
 import {
+  getGroupChipForLang,
+  getGroupSubtitleForLang,
+  getGroupTitleForLang,
   getScreenMicroHelp,
   inferGroupIdFromTitle,
   NAV_GROUP_META,
@@ -70,11 +73,11 @@ export const AppSidebar: React.FC<SidebarProps> = ({
 
   // Primary 4 mobile bottom-bar tabs: Home, Bill, Stock, Collect (+ role fallbacks) + 5th slot = "More"
   const preferredBottomTabs: Array<[AppTabId, string, React.ComponentType<{ className?: string }>]> = [
-    ['dashboard', 'Home', LayoutDashboard],
-    ['billing', 'Bill', FileText],
-    ['inventory', 'Stock', Package],
-    ['collections', 'Collect', IndianRupee],
-    ['orders', 'Orders', ClipboardCheck],
+    ['dashboard', t(lang, 'bottomHome'), LayoutDashboard],
+    ['billing', t(lang, 'bottomBill'), FileText],
+    ['inventory', t(lang, 'bottomStock'), Package],
+    ['collections', t(lang, 'bottomCollect'), IndianRupee],
+    ['orders', t(lang, 'orders'), ClipboardCheck],
     ['sfa', 'SFA', MapPin],
     ['delivery', 'POD', Truck],
     ['principal', 'Principal', Building]
@@ -91,8 +94,8 @@ export const AppSidebar: React.FC<SidebarProps> = ({
       ...g,
       resolvedId: gid,
       meta,
-      displayTitle: g.title || (lang === 'hi' ? meta.titleHi : meta.titleEn),
-      displaySubtitle: g.subtitle || (lang === 'hi' ? meta.subtitleHi : meta.subtitleEn)
+      displayTitle: g.title || getGroupTitleForLang(meta, lang),
+      displaySubtitle: g.subtitle || getGroupSubtitleForLang(meta, lang)
     };
   });
 
@@ -140,7 +143,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v29.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v30.0</p>
             </div>
           )}
           <button
@@ -212,7 +215,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                         {group.title}
                       </p>
                       <p className="truncate text-[9px] opacity-75">
-                        {group.subtitle || (lang === 'hi' ? meta.subtitleHi : meta.subtitleEn)}
+                        {group.subtitle || getGroupSubtitleForLang(meta, lang)}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
@@ -394,8 +397,9 @@ export const AppSidebar: React.FC<SidebarProps> = ({
               {onChangeLang && (
                 <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
                   {([
-                    ['en', 'EN'],
-                    ['hi', 'हिन्दी']
+                    ['en', 'English'],
+                    ['hi', 'हिंदी'],
+                    ['hinglish', 'Hinglish']
                   ] as const).map(([code, lbl]) => (
                     <button
                       key={code}
@@ -429,7 +433,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
-                  {lang === 'hi' ? 'सभी' : 'All'} ({totalRoleScreenCount})
+                  {lang === 'hi' ? 'सभी' : lang === 'hinglish' ? 'Sab' : 'All'} ({totalRoleScreenCount})
                 </button>
                 {fullRoleGroups.map((g) => (
                   <button
@@ -444,7 +448,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                         : `${g.meta.headerBg} ${g.meta.headerText}`
                     }`}
                   >
-                    {lang === 'hi' ? g.meta.shortChipHi : g.meta.shortChipEn} ({g.items.length})
+                    {getGroupChipForLang(g.meta, lang)} ({g.items.length})
                   </button>
                 ))}
               </div>

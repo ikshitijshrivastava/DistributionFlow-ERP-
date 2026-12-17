@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "29.0.2-voice-drafts-refactor",
+  "version": "30.0.0-mobile-polish",
   "type": "module",
   "scripts": {
     "dev": "vite",

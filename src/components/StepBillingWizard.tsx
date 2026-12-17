@@ -477,10 +477,10 @@ export const StepBillingWizard: React.FC<Props> = ({
   };
 
   const stepsMeta: Array<{ num: 1 | 2 | 3 | 4; label: string }> = [
-    { num: 1, label: lang === 'hi' ? 'ग्राहक' : 'Customer' },
-    { num: 2, label: lang === 'hi' ? 'आइटम' : 'Items' },
-    { num: 3, label: lang === 'hi' ? 'रिव्यू' : 'Review' },
-    { num: 4, label: lang === 'hi' ? 'शेयर' : 'Share' }
+    { num: 1, label: lang === 'hi' ? 'ग्राहक' : lang === 'hinglish' ? 'Party' : 'Customer' },
+    { num: 2, label: lang === 'hi' ? 'आइटम' : lang === 'hinglish' ? 'Items' : 'Items' },
+    { num: 3, label: lang === 'hi' ? 'रिव्यू' : lang === 'hinglish' ? 'Check' : 'Review' },
+    { num: 4, label: lang === 'hi' ? 'शेयर' : lang === 'hinglish' ? 'Share' : 'Share' }
   ];
 
   return (
@@ -545,7 +545,7 @@ export const StepBillingWizard: React.FC<Props> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                {lang === 'hi' ? '1. ग्राहक चुनें' : '1. Pick Customer'}
+                {lang === 'hi' ? '1. ग्राहक चुनें' : lang === 'hinglish' ? '1. Party Chuno' : '1. Pick Customer'}
               </h2>
               <p className="text-[11px] text-slate-500">
                 Choose a recent party, walk-in cash customer, or tap + New (name &amp; phone only).
@@ -737,7 +737,7 @@ export const StepBillingWizard: React.FC<Props> = ({
               <div>
                 <p className="text-[11px] font-semibold text-indigo-700">Customer: {activeRetailer.name}</p>
                 <h2 className="text-base font-bold text-slate-900">
-                  {lang === 'hi' ? '2. आइटम जोड़ें' : '2. Add Items'}
+                  {lang === 'hi' ? '2. आइटम जोड़ें' : lang === 'hinglish' ? '2. Items Jodo' : '2. Add Items'}
                 </h2>
               </div>
               <button
@@ -990,7 +990,7 @@ export const StepBillingWizard: React.FC<Props> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  {lang === 'hi' ? '3. रिव्यू और पेमेंट' : '3. Review & Payment'}
+                  {lang === 'hi' ? '3. रिव्यू और पेमेंट' : lang === 'hinglish' ? '3. Bill Check & Payment' : '3. Review & Payment'}
                 </h2>
                 <p className="text-[11px] text-slate-500">Party: <strong>{activeRetailer.name}</strong></p>
               </div>

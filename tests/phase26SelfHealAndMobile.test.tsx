@@ -328,9 +328,11 @@ describe('Phase 26: Self-Healing Exceptions, Dashboard To-Fix, Monthly Owner Sum
     expect(css).toContain('min-height: 44px');
     expect(css).toContain('.mobile-sticky-save');
 
-    const appSrc = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf-8');
-    expect(appSrc).toContain('data-testid="floating-new-bill-btn"');
-    expect(appSrc).toContain("activeTab === 'dashboard' || activeTab === 'inventory' || activeTab === 'collections'");
+    const fabSrc = readFileSync(resolve(process.cwd(), 'src/components/FloatingNewBillButton.tsx'), 'utf-8');
+    expect(fabSrc).toContain('data-testid="floating-new-bill-btn"');
+    expect(fabSrc).toContain("'dashboard'");
+    expect(fabSrc).toContain("'billing'");
+    expect(fabSrc).toContain("'collections'");
 
     const allGroups: SidebarGroup[] = [
       {

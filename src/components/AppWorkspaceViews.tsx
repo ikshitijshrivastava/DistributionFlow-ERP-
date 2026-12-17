@@ -46,6 +46,7 @@ const AuditTrailPanel = lazy(() => import('./AuditTrailPanel').then((m) => ({ de
 const ExceptionsRegisterPanel = lazy(() => import('./ExceptionsRegisterPanel').then((m) => ({ default: m.ExceptionsRegisterPanel })));
 const ExceptionPoliciesCard = lazy(() => import('./ExceptionPoliciesCard').then((m) => ({ default: m.ExceptionPoliciesCard })));
 const DayClosePanel = lazy(() => import('./DayClosePanel').then((m) => ({ default: m.DayClosePanel })));
+const LanguageSettingsCard = lazy(() => import('./LanguageSettingsCard').then((m) => ({ default: m.LanguageSettingsCard })));
 
 const PanelLoadingFallback: React.FC = () => (
   <div className="flex items-center justify-center rounded-2xl bg-white p-10 text-xs font-medium text-slate-500 shadow-sm">
@@ -634,6 +635,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           onConvertSalesOrderToInvoice={onConvertSalesOrderQuick}
           onDoorstepAdjustChallan={onDoorstepAdjustChallan}
           onSameDayEditInvoice={onSameDayEditInvoice}
+          newBillSignal={newBillSignal}
           onNotify={onNotify}
         />
       )}
@@ -663,6 +665,11 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
             access={tenantAccess}
             platformConfig={platformConfig}
             onRedeemKey={onRedeemLicenseKey}
+          />
+          <LanguageSettingsCard
+            lang={lang}
+            onChangeLang={onChangeLang}
+            onNotify={onNotify}
           />
           <CompanySettingsPanel
             user={user}

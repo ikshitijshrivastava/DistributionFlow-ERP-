@@ -526,7 +526,7 @@ export interface TenantOrganisation {
   createdAt: string;
 }
 
-export type AppLanguage = 'en' | 'hi' | 'kn' | 'ta';
+export type AppLanguage = 'en' | 'hi' | 'hinglish' | 'kn' | 'ta';
 
 // ===== PHASE 8: COMMERCIAL LAUNCH, TEAM INVITES & COMPANY GST SETTINGS =====
 
