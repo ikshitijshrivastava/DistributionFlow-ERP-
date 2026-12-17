@@ -159,7 +159,7 @@ export const SCREEN_MICRO_HELP: Record<AppTabId, ScreenMicroHelp> = {
   principal: { en: 'Brand claims & principal dashboard', hi: 'कंपनी क्लेम और ब्रांड पोर्टल' },
   masters: { en: 'Customers, suppliers, items & racks', hi: 'ग्राहक, सप्लायर और आइटम' },
   exceptions: { en: 'Approve overrides & monthly report', hi: 'अपवाद मंज़ूरी और मासिक रिपोर्ट' },
-  settings: { en: 'Company GSTIN, UPI & exception rules', hi: 'कंपनी GSTIN, UPI और नियम' },
+  settings: { en: 'Company GSTIN, UPI, bank & approval rules', hi: 'कंपनी GSTIN, UPI, बैंक और नियम' },
   team: { en: 'Staff roles & 12-char invite codes', hi: 'स्टाफ रोल और इनवाइट कोड' },
   saas: { en: 'Backup JSON, restore & plan key', hi: 'बैकअप, रिस्टोर और प्लान' },
   audit: { en: 'Read-only security activity trail', hi: 'सुरक्षा और गतिविधि लॉग' },
