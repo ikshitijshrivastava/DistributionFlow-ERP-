@@ -376,7 +376,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
               />
             </div>
 
-            {/* Relocated 1-Tap Simple/Advanced & Quick EN/हिन्दी Controls */}
+            {/* Relocated 1-Tap Simple/Advanced & Quick EN/हिंदी Controls */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               {canToggleSimpleMode && (
                 <button

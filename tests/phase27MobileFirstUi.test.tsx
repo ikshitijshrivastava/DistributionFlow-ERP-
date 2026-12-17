@@ -160,7 +160,7 @@ describe('Phase 27: Mobile-First UI Rectification, Group Header vs Subgroup Hier
     act(() => {
       (container.querySelector('[data-testid="mobile-bottom-more-btn"]') as HTMLButtonElement).click();
     });
-    const hiBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'हिन्दी');
+    const hiBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'हिंदी');
     act(() => { hiBtn?.click(); });
     expect(langSwitched).toContain('hi');
   });

@@ -112,7 +112,7 @@ export const VoiceSearchButton: React.FC<Props> = ({
         data-testid={testId}
         onClick={handleToggle}
         aria-label={ariaLabel}
-        title={listening ? 'Tap to stop listening' : `Speak in ${voiceLocale === 'hi-IN' ? 'Hindi (हिन्दी)' : 'English (IN)'}`}
+        title={listening ? 'Tap to stop listening' : `Speak in ${voiceLocale === 'hi-IN' ? 'Hindi (हिंदी)' : 'English (IN)'}`}
         className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
           listening
             ? 'animate-pulse border-rose-500 bg-rose-600 text-white shadow'
