@@ -41,17 +41,16 @@ jobs:
           fi
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '24'
 
       - name: Setup Java 17 (Required for Firebase Firestore Emulator)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
-
-      - name: Install Dependencies & Auto-Lock package-lock.json
+       - name: Install Dependencies & Auto-Lock package-lock.json
         run: |
           set -euo pipefail
           if [ -f package-lock.json ]; then
@@ -68,6 +67,7 @@ jobs:
               git push origin main
             fi
           fi
+
 
 
       - name: TypeScript Strict Type Check
