@@ -46,7 +46,7 @@ import {
   upsertVendorTicketInFirestore
 } from './lib/storageService';
 import {
-  hasPermission, isOwnerLevelRole, ROLE_HOME_TAB
+  canAccessTab, hasPermission, isOwnerLevelRole, ROLE_HOME_TAB
 } from './lib/rbac';
 import { loadSavedLanguage, saveLanguage, t } from './lib/i18n';
 import { AppTabId } from './lib/helpIndex';

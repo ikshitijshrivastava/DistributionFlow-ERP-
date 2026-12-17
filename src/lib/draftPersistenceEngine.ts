@@ -41,14 +41,16 @@ export function saveDraft<T>(tenantId: string, kind: DraftKind, data: T): SavedD
 export function loadDraft<T>(tenantId: string, kind: DraftKind): SavedDraftEnvelope<T> | null {
   const key = makeDraftKey(tenantId, kind);
   let raw: string | null = null;
+  let usedLocalStorage = false;
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
+      usedLocalStorage = true;
       raw = window.localStorage.getItem(key);
     }
   } catch {
-    // fallback
+    usedLocalStorage = false;
   }
-  if (!raw) raw = memoryDraftStore.get(key) ?? null;
+  if (!usedLocalStorage) raw = memoryDraftStore.get(key) ?? null;
   if (!raw) return null;
 
   try {

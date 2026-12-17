@@ -18,11 +18,10 @@ export interface WeeklyBackupReminderState {
 function readStr(key: string, mem: Map<string, string>): string | null {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      const v = window.localStorage.getItem(key);
-      if (v) return v;
+      return window.localStorage.getItem(key);
     }
   } catch {
-    // fallback
+    // fallback to memory store when localStorage is unavailable
   }
   return mem.get(key) ?? null;
 }

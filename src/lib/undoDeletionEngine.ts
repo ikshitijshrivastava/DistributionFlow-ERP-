@@ -32,13 +32,12 @@ function readUndoList(tenantId: string): UndoDeletionEntry[] {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       const raw = window.localStorage.getItem(key);
-      if (raw) {
-        const parsed = JSON.parse(raw) as UndoDeletionEntry[];
-        if (Array.isArray(parsed)) return parsed;
-      }
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as UndoDeletionEntry[];
+      return Array.isArray(parsed) ? parsed : [];
     }
   } catch {
-    // fallback
+    // fallback to memory store when localStorage is unavailable
   }
   return memoryUndoMap.get(key) ?? [];
 }

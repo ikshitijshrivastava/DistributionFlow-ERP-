@@ -69,11 +69,20 @@ export const CreditNoteModal: React.FC<Props> = ({
               <option value="SALES_RETURN">Sales Return (Goods Returned)</option>
               <option value="RATE_DIFFERENCE">Rate / Scheme Difference</option>
               <option value="DAMAGE_CLAIM">Transit / Expiry Damage Claim</option>
-              <option value="POST_SALE_DISCOUNT">Post-Sale Trade Discount</option>
             </select>
           </div>
           <div>
-            <label className="mb-1 block font-medium text-slate-700">Return Taxable Value (INR)</label>
+            <div className="mb-1 flex items-center justify-between">
+              <label className="font-medium text-slate-700">Return Taxable Value (INR)</label>
+              <button
+                type="button"
+                data-compact-touch="true"
+                onClick={() => setTaxableAmount(targetInvoice.totalTaxableValue)}
+                className="font-semibold text-indigo-600 hover:underline"
+              >
+                Full Invoice
+              </button>
+            </div>
             <NumericInput
               min={1}
               max={targetInvoice.totalTaxableValue}
@@ -94,7 +103,7 @@ export const CreditNoteModal: React.FC<Props> = ({
             />
           </div>
           <div className="rounded-xl bg-amber-50 p-3 space-y-1 text-amber-900">
-            <div className="flex justify-between"><span>Taxable Reversal:</span><strong>{formatINR(preview.taxableValue)}</strong></div>
+            <div className="flex justify-between"><span>Taxable Reversal:</span><strong>{formatINR(preview.taxableAmount)}</strong></div>
             {preview.supplyType === 'INTRA_STATE' ? (
               <>
                 <div className="flex justify-between"><span>CGST Reversal:</span><span>{formatINR(preview.cgstAmount)}</span></div>
