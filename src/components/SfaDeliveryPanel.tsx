@@ -867,7 +867,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
 
             <div>
               <p className="mb-1.5 font-bold uppercase text-slate-600">1. Consolidated SKU Pick List (Load into Van)</p>
-              <table className="w-full border-collapse border border-slate-300 text-left text-[11px]">
+              <div className="overflow-x-auto"><table className="w-full border-collapse border border-slate-300 text-left text-[11px]">
                 <thead className="bg-slate-100">
                   <tr>
                     <th className="border border-slate-300 p-2">SKU Code</th>
@@ -896,7 +896,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
                     ))
                   )}
                 </tbody>
-              </table>
+              </table></div>
             </div>
 
             <div>

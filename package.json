@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "25.0.0-units-whatsapp-practice",
+  "version": "26.0.0-selfheal-mobile",
   "type": "module",
   "scripts": {
     "dev": "vite",

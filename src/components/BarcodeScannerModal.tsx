@@ -128,11 +128,11 @@ export const BarcodeScannerModal: React.FC<Props> = ({ onDetected, onClose }) =>
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 p-0 sm:items-center sm:p-4"
       onClick={() => { stopCamera(); onClose(); }}
     >
       <div
-        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4"
+        className="w-full max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl bg-white p-5 shadow-xl space-y-4 sm:rounded-2xl sm:p-6 safe-area-bottom"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">

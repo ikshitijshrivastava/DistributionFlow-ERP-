@@ -1341,7 +1341,7 @@ export const GstBillingPanel: React.FC<Props> = ({
                 <p>Place of Supply: {INDIAN_STATE_CODES[printInvoice.buyerStateCode] ?? printInvoice.buyerStateCode} ({printInvoice.buyerStateCode})</p>
               </div>
 
-              <table className="w-full border-collapse border border-slate-300 text-left text-[11px]">
+              <div className="overflow-x-auto"><table className="w-full border-collapse border border-slate-300 text-left text-[11px]">
                 <thead className="bg-slate-100">
                   <tr>
                     <th className="border border-slate-300 p-2">#</th>
@@ -1378,12 +1378,12 @@ export const GstBillingPanel: React.FC<Props> = ({
                     </tr>
                   )}
                 </tbody>
-              </table>
+              </table></div>
 
               {printInvoice.lines.length > 0 && (
                 <div>
                   <p className="mb-1 text-[11px] font-bold uppercase text-slate-600">HSN / SAC Tax Summary</p>
-                  <table className="w-full border-collapse border border-slate-300 text-right text-[11px]">
+                  <div className="overflow-x-auto"><table className="w-full border-collapse border border-slate-300 text-right text-[11px]">
                     <thead className="bg-slate-100">
                       <tr>
                         <th className="border border-slate-300 p-1.5 text-left">HSN Code</th>
@@ -1406,7 +1406,7 @@ export const GstBillingPanel: React.FC<Props> = ({
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
 

@@ -7,6 +7,8 @@ import { AppTabId } from '../lib/helpIndex';
 import { OperationalAlert } from '../lib/phase12Engine';
 import { t } from '../lib/i18n';
 import { SetupWizardProgress, SetupWizardStepId } from '../lib/setupWizardEngine';
+import { NegativeStockClearanceOffer } from '../lib/selfHealingEngine';
+import { NegativeStockClearanceModal } from './NegativeStockClearanceModal';
 import type { CrudModalType } from './MasterCrudModals';
 import type { BulkImportKind } from './BulkImportModal';
 
@@ -62,6 +64,9 @@ interface ModalsHostProps {
   setupWizardProgress: SetupWizardProgress;
   onSetupWizardStepAction: (stepId: SetupWizardStepId) => void;
   onCloseSetupWizard: () => void;
+  negativeStockOffer?: NegativeStockClearanceOffer | null;
+  onConfirmClearNegativeStock?: (offer: NegativeStockClearanceOffer) => void;
+  onDismissNegativeStockOffer?: () => void;
 }
 
 export const AppModalsHost: React.FC<ModalsHostProps> = ({
@@ -108,7 +113,10 @@ export const AppModalsHost: React.FC<ModalsHostProps> = ({
   setupWizardCompanyName,
   setupWizardProgress,
   onSetupWizardStepAction,
-  onCloseSetupWizard
+  onCloseSetupWizard,
+  negativeStockOffer = null,
+  onConfirmClearNegativeStock,
+  onDismissNegativeStockOffer
 }) => {
   return (
     <Suspense fallback={null}>
@@ -165,11 +173,11 @@ export const AppModalsHost: React.FC<ModalsHostProps> = ({
 
       {showLogoutGuard && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/70 p-0 sm:items-center sm:p-4"
           onClick={() => setShowLogoutGuard(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4 text-xs"
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl space-y-4 text-xs sm:rounded-2xl sm:p-6 safe-area-bottom"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-bold text-rose-700">{t(lang, 'logoutPendingTitle')}</h3>
@@ -210,6 +218,15 @@ export const AppModalsHost: React.FC<ModalsHostProps> = ({
           progress={setupWizardProgress}
           onActionStep={onSetupWizardStepAction}
           onClose={onCloseSetupWizard}
+        />
+      )}
+
+      {negativeStockOffer && onConfirmClearNegativeStock && onDismissNegativeStockOffer && (
+        <NegativeStockClearanceModal
+          offer={negativeStockOffer}
+          lang={lang}
+          onConfirmClear={onConfirmClearNegativeStock}
+          onDismiss={onDismissNegativeStockOffer}
         />
       )}
 

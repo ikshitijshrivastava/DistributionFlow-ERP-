@@ -445,7 +445,7 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
               </option>
             ))}
           </select>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <NumericInput
               min={1}
               allowDecimal
@@ -495,7 +495,7 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
             </p>
           )}
 
-          <div className="grid grid-cols-2 gap-3 text-xs">
+          <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-[11px] font-medium text-slate-600">
                 Receipt Date {payDate < todayIso && <span className="font-bold text-amber-700">(Backdated)</span>}

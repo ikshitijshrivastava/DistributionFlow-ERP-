@@ -927,7 +927,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
               );
             })}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-900 p-4 text-white">
+            <div className="sticky bottom-16 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-900 p-4 text-white shadow-lg md:static">
               <div className="space-y-0.5">
                 <p className="text-[11px] text-slate-300">
                   Taxable: {formatINR(previewTaxable)} •{' '}

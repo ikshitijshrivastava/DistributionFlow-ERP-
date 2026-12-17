@@ -103,7 +103,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
         : 'border-emerald-200 bg-emerald-50 text-emerald-700';
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:px-5 print:hidden">
+    <header className="sticky top-0 z-30 flex min-h-[56px] items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-1.5 sm:px-5 print:hidden safe-area-top">
       <div className="flex min-w-0 items-center gap-2">
         <button
           onClick={onOpenMobileMenu}

@@ -8,6 +8,7 @@ import {
   BranchWarehouse,
   CompanySettings,
   CreditNote,
+  ExceptionRecord,
   FieldVisit,
   GSTInvoice,
   InventoryBatch,
@@ -26,6 +27,7 @@ import { t } from '../lib/i18n';
 import { VisualChartsWidget } from './VisualChartsWidget';
 import { computeOnboardingChecklist } from '../lib/phase18Engine';
 import { getWeeklyStockCountReminder, snoozeWeeklyStockCountReminder } from '../lib/physicalCountEngine';
+import { computeDashboardToFixItems } from '../lib/selfHealingEngine';
 import { FieldHint } from './FieldHint';
 
 interface Props {
@@ -40,6 +42,7 @@ interface Props {
   purchaseOrders: PurchaseOrder[];
   invoices: GSTInvoice[];
   creditNotes: CreditNote[];
+  exceptions?: ExceptionRecord[];
   visits: FieldVisit[];
   targets: SalesTarget[];
   nearExpiry: InventoryBatch[];
@@ -50,6 +53,7 @@ interface Props {
   totalCollected: number;
   onGoToTab: (tab: AppTabId) => void;
   onOpenSetupWizard?: () => void;
+  onEditRetailer?: (r: Retailer) => void;
   practiceMode?: boolean;
   onStartPracticeMode?: () => void;
   onWipePracticeMode?: () => void;
@@ -77,6 +81,7 @@ export const DashboardPanel: React.FC<Props> = ({
   purchaseOrders,
   invoices,
   creditNotes,
+  exceptions = [],
   visits,
   targets,
   nearExpiry,
@@ -87,6 +92,7 @@ export const DashboardPanel: React.FC<Props> = ({
   totalCollected,
   onGoToTab,
   onOpenSetupWizard,
+  onEditRetailer,
   practiceMode = false,
   onStartPracticeMode,
   onWipePracticeMode,
@@ -128,6 +134,75 @@ export const DashboardPanel: React.FC<Props> = ({
           >
             {t(lang, 'pscRemindNextWeek')}
           </button>
+        </div>
+      </div>
+    ) : null;
+
+  const toFixItems = computeDashboardToFixItems({
+    batches,
+    products,
+    invoices,
+    retailers,
+    exceptions,
+    companySettings
+  });
+
+  const ToFixCard =
+    (user.role === 'distributor_owner' || user.role === 'accountant' || user.role === 'warehouse_manager' || user.role === 'sales_manager') &&
+    toFixItems.length > 0 ? (
+      <div
+        data-testid="dashboard-to-fix-card"
+        className="rounded-2xl border border-rose-200 bg-white p-5 shadow-sm space-y-3 text-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-rose-900">
+              {t(lang, 'toFixTitle')} ({toFixItems.reduce((s, i) => s + i.count, 0)})
+            </h2>
+            <p className="text-[11px] text-slate-500">
+              Tap &ldquo;{t(lang, 'fixNowBtn')}&rdquo; on any item below to resolve it immediately.
+            </p>
+          </div>
+          <span className="rounded-full bg-rose-100 px-3 py-1 text-[11px] font-bold text-rose-700">
+            {toFixItems.length} categor{toFixItems.length === 1 ? 'y' : 'ies'}
+          </span>
+        </div>
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          {toFixItems.map((item) => (
+            <div
+              key={item.id}
+              data-testid={`to-fix-row-${item.id}`}
+              className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 ${
+                item.severity === 'HIGH'
+                  ? 'border-rose-200 bg-rose-50/50'
+                  : 'border-amber-200 bg-amber-50/50'
+              }`}
+            >
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-slate-900">
+                  {item.title}{' '}
+                  <span className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${item.severity === 'HIGH' ? 'bg-rose-600 text-white' : 'bg-amber-600 text-white'}`}>
+                    {item.count}
+                  </span>
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-600">{item.subtitle}</p>
+              </div>
+              <button
+                type="button"
+                data-testid={`to-fix-btn-${item.id}`}
+                onClick={() => {
+                  if (item.id === 'PENDING_PARTY_DETAILS' && item.firstRetailerToEdit && onEditRetailer) {
+                    onEditRetailer(item.firstRetailerToEdit);
+                  } else {
+                    onGoToTab(item.targetTab);
+                  }
+                }}
+                className="min-h-[44px] shrink-0 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+              >
+                {t(lang, 'fixNowBtn')} →
+              </button>
+            </div>
+          ))}
         </div>
       </div>
     ) : null;
@@ -202,6 +277,7 @@ export const DashboardPanel: React.FC<Props> = ({
     return (
       <div className="space-y-6">
         {QuickActionsStrip}
+        {ToFixCard}
         {WeeklyCountBanner}
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
           <div className="rounded-2xl bg-white p-4 shadow-sm">
@@ -296,6 +372,7 @@ export const DashboardPanel: React.FC<Props> = ({
     <div className="space-y-6">
       {/* Zero-Training Primary Quick Actions */}
       {QuickActionsStrip}
+      {ToFixCard}
       {WeeklyCountBanner}
 
       {user.role === 'distributor_owner' && !practiceMode && onStartPracticeMode && (

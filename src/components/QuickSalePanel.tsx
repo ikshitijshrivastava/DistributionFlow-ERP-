@@ -760,7 +760,7 @@ export const QuickSalePanel: React.FC<Props> = ({
             })}
 
             {/* Round-Off Control + Grand Total & Primary CTA */}
-            <div className="rounded-xl bg-slate-900 p-4 text-white space-y-3">
+            <div className="sticky bottom-16 z-20 rounded-xl bg-slate-900 p-4 text-white shadow-lg space-y-3 md:static">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
                 <span>
                   Subtotal: {formatINR(totals.totalTaxableValue)}

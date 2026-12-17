@@ -124,7 +124,7 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
                   </p>
                 </div>
 
-                <table className="w-full border-collapse border border-slate-300 text-left">
+                <div className="overflow-x-auto"><table className="w-full border-collapse border border-slate-300 text-left">
                   <thead className="bg-slate-100 text-slate-700">
                     <tr>
                       <th className="border border-slate-300 p-2.5">Description of SaaS Service</th>
@@ -148,7 +148,7 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
                       <td className="border border-slate-300 p-2.5 text-right font-semibold">{formatINR(split.baseAmountINR)}</td>
                     </tr>
                   </tbody>
-                </table>
+                </table></div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="rounded-xl border border-slate-200 p-3.5 space-y-1.5">
@@ -212,7 +212,7 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
                   </div>
                 </div>
 
-                <table className="w-full border-collapse border border-slate-300 text-left">
+                <div className="overflow-x-auto"><table className="w-full border-collapse border border-slate-300 text-left">
                   <thead className="bg-slate-100 text-slate-700">
                     <tr>
                       <th className="border border-slate-300 p-2.5">Commercial Package Component</th>
@@ -247,7 +247,7 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
                       <td className="border border-slate-900 p-2.5 text-right">{formatINR(doc.quote.grandTotalINR)}</td>
                     </tr>
                   </tbody>
-                </table>
+                </table></div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
                   <div className="space-y-0.5">

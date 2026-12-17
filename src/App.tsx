@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard, Building2, Package, ShieldAlert, ShieldCheck, FileText, ShoppingCart, IndianRupee, MapPin, Truck, Building, BarChart3, Database, Crown, HelpCircle, Cloud, Users, Settings, Percent, BookText, ClipboardCheck, Wallet, Landmark, Scale, Megaphone, BookOpen
+  LayoutDashboard, Building2, Package, Plus, ShieldAlert, ShieldCheck, FileText, ShoppingCart, IndianRupee, MapPin, Truck, Building, BarChart3, Database, Crown, HelpCircle, Cloud, Users, Settings, Percent, BookText, ClipboardCheck, Wallet, Landmark, Scale, Megaphone, BookOpen
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
@@ -46,7 +46,7 @@ import {
   upsertVendorTicketInFirestore
 } from './lib/storageService';
 import {
-  canAccessTab, ROLE_HOME_TAB, TAB_FEATURE_REQUIREMENT
+  canAccessTab, hasPermission, ROLE_HOME_TAB, TAB_FEATURE_REQUIREMENT
 } from './lib/rbac';
 import { loadSavedLanguage, saveLanguage, t } from './lib/i18n';
 import { AppTabId } from './lib/helpIndex';
@@ -94,6 +94,11 @@ import {
   saveSimpleModePreference
 } from './lib/simpleModeConfig';
 import { applySameDayInvoiceEdit } from './lib/quickSaleEngine';
+import {
+  applyNegativeStockClearance,
+  detectNegativeStockClearanceCandidates,
+  NegativeStockClearanceOffer
+} from './lib/selfHealingEngine';
 import {
   isPracticeModeEnabled,
   setPracticeModeEnabled,
@@ -152,7 +157,7 @@ export default function App() {
     claims, setClaims,
     principalAuthRequests, setPrincipalAuthRequests,
     auditLogs, setAuditLogs,
-    exceptions,
+    exceptions, setExceptions,
     exceptionPolicies,
     saveExceptionPolicies,
     saveExceptionRecord,
@@ -209,6 +214,7 @@ export default function App() {
   const [testOfflineOverride, setTestOfflineOverride] = useState<boolean>(false);
   const [offlineQueue, setOfflineQueue] = useState<OfflineOrderItem[]>([]);
   const [showSetupWizard, setShowSetupWizard] = useState<boolean>(false);
+  const [negativeStockOffer, setNegativeStockOffer] = useState<NegativeStockClearanceOffer | null>(null);
   const setupWizardAutoCheckedRef = useRef<string | null>(null);
 
   const effectiveOnline = isOnline && !testOfflineOverride;
@@ -763,6 +769,13 @@ export default function App() {
         po.id,
         `Atomically received GRN for ${po.poNumber} (${newBatches.length} batch(es), Bill ${newBill.supplierInvoiceNo})`
       );
+      const healOffer = detectNegativeStockClearanceCandidates({
+        newBatches,
+        existingBatches: batches,
+        products,
+        billNumber: newBill.supplierInvoiceNo
+      });
+      if (healOffer) setNegativeStockOffer(healOffer);
       setStatusBanner(`GRN received for ${po.poNumber}. Tracked FEFO batches & Supplier ITC Bill ${newBill.supplierInvoiceNo} saved.`);
       return true;
     }
@@ -782,6 +795,13 @@ export default function App() {
         po.id,
         `Received GRN for ${po.poNumber} (${out.newBatches.length} batch(es), Bill ${out.newBill.supplierInvoiceNo})`
       );
+      const healOffer = detectNegativeStockClearanceCandidates({
+        newBatches: out.newBatches,
+        existingBatches: batches,
+        products,
+        billNumber: out.newBill.supplierInvoiceNo
+      });
+      if (healOffer) setNegativeStockOffer(healOffer);
       setStatusBanner(`GRN received for ${po.poNumber}. Tracked FEFO batches & Supplier ITC Bill ${out.newBill.supplierInvoiceNo} saved.`);
       return true;
     } catch (err) {
@@ -1834,6 +1854,15 @@ export default function App() {
     }
 
     commitAtomic(ops);
+    const allProdsForCheck = payload.inlineProducts ? [...payload.inlineProducts, ...products] : products;
+    const healOffer = detectNegativeStockClearanceCandidates({
+      newBatches: payload.newBatches,
+      existingBatches: batches,
+      products: allProdsForCheck,
+      billNumber: payload.purchaseInvoice.supplierInvoiceNo
+    });
+    if (healOffer) setNegativeStockOffer(healOffer);
+
     pushAudit(
       'QUICK_PURCHASE_BILL_SAVED',
       'purchase_invoice',
@@ -2191,6 +2220,62 @@ export default function App() {
     setStatusBanner('Practice Mode sample data reset to fresh defaults.');
   };
 
+  const unresolvedExceptionsCount = exceptions.filter((e) => !e.resolved).length;
+
+  const handleConfirmClearNegativeStock = (offer: NegativeStockClearanceOffer) => {
+    const res = applyNegativeStockClearance({
+      offer,
+      batches,
+      exceptions,
+      actorName: user.displayName,
+      actorUid: user.uid
+    });
+    setBatches(res.updatedBatches);
+    if (res.movements.length > 0) {
+      setStockMovements((prev) => [...res.movements, ...prev]);
+    }
+    if (res.resolvedExceptions.length > 0) {
+      setExceptions(res.updatedExceptions);
+    }
+    commitAtomic([
+      ...res.changedBatches.map((b) => ({
+        collectionName: 'inventory_batches',
+        docId: b.id,
+        record: b as unknown as Record<string, unknown>
+      })),
+      ...res.changedBatches.map((b) => ({
+        collectionName: 'stock_availability',
+        docId: b.id,
+        record: toStockAvailabilityItem(b) as unknown as Record<string, unknown>
+      })),
+      ...res.movements.map((m) => ({
+        collectionName: 'stock_movements',
+        docId: m.id,
+        record: m as unknown as Record<string, unknown>
+      })),
+      ...res.resolvedExceptions.map((exc) => ({
+        collectionName: 'exceptions',
+        docId: exc.id,
+        record: exc as unknown as Record<string, unknown>
+      }))
+    ]);
+    pushAudit(
+      'NEGATIVE_STOCK_SELF_HEALED',
+      'inventory_batch',
+      offer.billNumber,
+      `Cleared ${res.clearedUnitsTotal} negative-stock unit(s) via Purchase Bill ${offer.billNumber} and resolved ${res.resolvedExceptions.length} exception(s)`
+    );
+    setNegativeStockOffer(null);
+    setStatusBanner(
+      `Cleared ${res.clearedUnitsTotal} negative-stock unit(s) from Bill ${offer.billNumber} and marked ${res.resolvedExceptions.length} exception(s) Resolved!`
+    );
+  };
+
+  const showFloatingNewBill =
+    (activeTab === 'dashboard' || activeTab === 'billing' || activeTab === 'collections') &&
+    allowedTabsSet.has('billing') &&
+    hasPermission(user, 'generate_gst_invoice');
+
   return (
     <div className="flex min-h-screen bg-slate-50">
       <AppSidebar
@@ -2203,7 +2288,9 @@ export default function App() {
         mobileMenuOpen={mobileMenuOpen}
         setMobileMenuOpen={setMobileMenuOpen}
         displayedSidebarGroups={displayedSidebarGroups}
+        allSidebarGroups={sidebarGroups}
         allowedTabsSet={allowedTabsSet}
+        unresolvedExceptionsCount={unresolvedExceptionsCount}
         advancedHiddenCount={advancedHiddenCount}
         simpleMode={simpleMode}
         canToggleSimpleMode={canToggleSimpleMode}
@@ -2211,7 +2298,7 @@ export default function App() {
       />
 
       {/* Main Column */}
-      <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
+      <div className="flex min-w-0 flex-1 flex-col safe-area-main-bottom">
         <AppTopHeader
           user={user}
           lang={lang}
@@ -2598,7 +2685,28 @@ export default function App() {
           setShowSetupWizard(false);
           setSetupWizardDismissed(user.tenantId, true);
         }}
+        negativeStockOffer={negativeStockOffer}
+        onConfirmClearNegativeStock={handleConfirmClearNegativeStock}
+        onDismissNegativeStockOffer={() => setNegativeStockOffer(null)}
       />
+
+      {/* Floating "+ New Bill" Button on Home (Dashboard), Billing & Collections */}
+      {showFloatingNewBill && (
+        <button
+          type="button"
+          data-testid="floating-new-bill-btn"
+          onClick={() => {
+            setActiveTab('billing');
+            if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          }}
+          className="fixed right-4 z-30 flex min-h-[48px] items-center gap-1.5 rounded-full bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-xl transition hover:bg-indigo-700 active:scale-95 print:hidden fab-safe-bottom md:right-6"
+        >
+          <Plus className="h-4 w-4" />
+          <span>{t(lang, 'floatingNewBillBtn').replace(/^\+\s*/, '')}</span>
+        </button>
+      )}
     </div>
   );
 }

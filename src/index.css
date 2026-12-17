@@ -2,6 +2,71 @@
 @tailwind components;
 @tailwind utilities;
 
+html,
+body {
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.safe-area-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.safe-area-main-bottom {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.fab-safe-bottom {
+  bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 768px) {
+  .safe-area-main-bottom {
+    padding-bottom: 1rem;
+  }
+  .fab-safe-bottom {
+    bottom: 1.5rem;
+  }
+}
+
+/* 6-inch Android & iPhone Portrait Usability Rules (preserves tablet & desktop md:+ layout) */
+@media (max-width: 767px) {
+  /* 16px minimum input font stops iOS Safari auto-zoom on focus */
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+
+  /* Minimum 44px touch targets on phone buttons and primary links */
+  button:not([data-compact-touch='true']),
+  a[role='button'] {
+    min-height: 44px;
+  }
+
+  /* Sticky Save action bars inside phone forms */
+  .mobile-sticky-save {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(6px);
+    padding-top: 0.75rem;
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid #e2e8f0;
+  }
+
+  /* Keep any table smoothly horizontally scrollable on narrow phone viewports */
+  .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
 @media print {
   body {
     background: #ffffff !important;

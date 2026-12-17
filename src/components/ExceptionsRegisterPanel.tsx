@@ -12,6 +12,7 @@ import {
 } from '../lib/exceptionEngine';
 import { formatINR } from '../lib/indianFormat';
 import { formatHistoryWindowLabel, formatLoadOlderButtonLabel } from '../lib/sparkQuotaEngine';
+import { computeMonthlyOwnerExceptionSummary } from '../lib/selfHealingEngine';
 
 interface Props {
   user: UserProfile;
@@ -51,6 +52,8 @@ export const ExceptionsRegisterPanel: React.FC<Props> = ({
     unresolvedOnly
   });
 
+  const summaryMonth = filterMonth || new Date().toISOString().slice(0, 7);
+  const monthlySummary = computeMonthlyOwnerExceptionSummary(exceptions, summaryMonth);
   const pendingApprovalCount = exceptions.filter((e) => e.status === 'PENDING_APPROVAL').length;
   const unresolvedCount = exceptions.filter((e) => !e.resolved).length;
   const approvedCount = exceptions.filter((e) => e.status === 'APPROVED').length;
@@ -89,6 +92,79 @@ export const ExceptionsRegisterPanel: React.FC<Props> = ({
           <p className="mt-1 text-2xl font-bold text-emerald-800">{approvedCount}</p>
         </div>
       </div>
+
+      {/* Monthly Owner Summary: Top 5 Exception Reasons & Top 5 Users */}
+      {(isOwner || user.role === 'accountant') && (
+        <div
+          data-testid="monthly-owner-exception-summary"
+          className="rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm space-y-4 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                {t(lang, 'monthlyOwnerSummaryTitle')} ({monthlySummary.month})
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                {monthlySummary.totalCount} exception(s) in {monthlySummary.month} • {monthlySummary.resolvedCount} resolved • {monthlySummary.unresolvedCount} unresolved
+              </p>
+            </div>
+          </div>
+
+          {monthlySummary.totalCount === 0 ? (
+            <p className="rounded-xl bg-slate-50 p-3 text-slate-500">
+              No exceptions recorded in {monthlySummary.month}. Change the Month filter below to inspect another month.
+            </p>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <p className="font-bold text-slate-800">{t(lang, 'topReasonsHeading')}</p>
+                {monthlySummary.topReasons.map((r, idx) => (
+                  <div key={r.reason} className="space-y-1">
+                    <div className="flex justify-between gap-2 text-[11px]">
+                      <span className="truncate font-medium text-slate-700">
+                        {idx + 1}. {r.reason}
+                      </span>
+                      <span className="shrink-0 font-bold text-indigo-700">
+                        {r.count} ({r.percent}%)
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div className="h-full rounded-full bg-indigo-600" style={{ width: `${Math.max(8, r.percent)}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-2">
+                <p className="font-bold text-slate-800">{t(lang, 'topUsersHeading')}</p>
+                {monthlySummary.topUsers.map((u, idx) => (
+                  <div
+                    key={`${u.userName}-${idx}`}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-slate-900">
+                        {idx + 1}. {u.userName}
+                      </p>
+                      <p className="text-[10px] text-slate-500">{u.role}</p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-[10px] font-bold text-white">
+                        {u.count} total
+                      </span>
+                      {u.unresolvedCount > 0 && (
+                        <span className="ml-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                          {u.unresolvedCount} open
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -247,6 +323,11 @@ export const ExceptionsRegisterPanel: React.FC<Props> = ({
                     By <strong>{rec.requestedBy}</strong> ({rec.requestedByRole})
                     {rec.approvedBy ? ` • Approved by ${rec.approvedBy}` : ''}
                   </p>
+                  {rec.reviewNote && (
+                    <p className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                      Resolution: {rec.reviewNote}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
