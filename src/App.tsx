@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  LayoutDashboard, Building2, Package, Plus, ShieldAlert, ShieldCheck, FileText, ShoppingCart, IndianRupee, MapPin, Truck, Building, BarChart3, Database, Crown, HelpCircle, Cloud, Users, Settings, Percent, BookText, ClipboardCheck, Wallet, Landmark, Scale, Megaphone, BookOpen
+import { DoorstepAdjustmentReasonCode, DayCloseRecord,
+  LayoutDashboard, Building2, Lock, Package, Plus, ShieldAlert, ShieldCheck, FileText, ShoppingCart, IndianRupee, MapPin, Truck, Building, BarChart3, Database, Crown, HelpCircle, Cloud, Users, Settings, Percent, BookText, ClipboardCheck, Wallet, Landmark, Scale, Megaphone, BookOpen
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
@@ -46,7 +46,7 @@ import {
   upsertVendorTicketInFirestore
 } from './lib/storageService';
 import {
-  canAccessTab, hasPermission, ROLE_HOME_TAB, TAB_FEATURE_REQUIREMENT
+  canAccessTab, hasPermission, isOwnerLevelRole, ROLE_HOME_TAB, TAB_FEATURE_REQUIREMENT
 } from './lib/rbac';
 import { loadSavedLanguage, saveLanguage, t } from './lib/i18n';
 import { AppTabId } from './lib/helpIndex';
@@ -93,7 +93,9 @@ import {
   loadSimpleModePreference,
   saveSimpleModePreference
 } from './lib/simpleModeConfig';
-import { applySameDayInvoiceEdit } from './lib/quickSaleEngine';
+import { applySameDayInvoiceEdit, calculateQuickSaleTotals } from './lib/quickSaleEngine';
+import { applyChallanDoorstepAdjustment, DoorstepLineEdit } from './lib/challanDoorstepEngine';
+import { getDefaultDocumentTypeForCompany } from './lib/partyPricingEngine';
 import {
   applyNegativeStockClearance,
   detectNegativeStockClearanceCandidates,
@@ -108,7 +110,8 @@ import {
   applyAdvanceReceiptToOldestInvoices,
   buildEnhancedPaymentSettlement,
   markChequeAsBounced,
-  markChequeAsCleared
+  markChequeAsCleared,
+  markChequeAsDeposited
 } from './lib/enhancedPaymentsEngine';
 import {
   computeExtendedExpiry,
@@ -151,6 +154,7 @@ export default function App() {
     expenses, setExpenses,
     manualJournals, setManualJournals,
     bankReconciliations, setBankReconciliations,
+    dayCloses, setDayCloses,
     targets, setTargets,
     visits, setVisits,
     deliveries, setDeliveries,
@@ -488,6 +492,7 @@ export default function App() {
       subtitle: lang === 'hi' ? 'वसूली, पार्टी खाता, उधार और नफा-नुकसान' : 'Collections, party khata, payables & books',
       items: [
         ['collections', t(lang, 'collections'), IndianRupee],
+        ['dayClose', t(lang, 'dayClose'), Lock],
         ['ledger', t(lang, 'ledger'), BookText],
         ['payables', t(lang, 'payables'), Wallet],
         ['cashbook', t(lang, 'cashbook'), Landmark],
@@ -923,7 +928,7 @@ export default function App() {
 
   const handleReversePayment = (receipt: PaymentReceipt, reason: string) => {
     if (receipt.reconciliationStatus === 'REVERSED') return;
-    if (user.role !== 'distributor_owner' && user.role !== 'accountant') return;
+    if (!isOwnerLevelRole(user.role) && user.role !== 'accountant') return;
     const { reversedReceipt, updatedInvoices, changedInvoices, updatedRetailer } = reversePaymentReceipt(
       receipt,
       invoices,
@@ -1782,7 +1787,7 @@ export default function App() {
   };
 
   const handleApproveException = (record: ExceptionRecord) => {
-    if (user.role !== 'distributor_owner') return;
+    if (!isOwnerLevelRole(user.role)) return;
     const updated: ExceptionRecord = {
       ...record,
       status: 'APPROVED',
@@ -1796,7 +1801,7 @@ export default function App() {
   };
 
   const handleRejectException = (record: ExceptionRecord) => {
-    if (user.role !== 'distributor_owner') return;
+    if (!isOwnerLevelRole(user.role)) return;
     const updated: ExceptionRecord = {
       ...record,
       status: 'REJECTED',
@@ -1811,7 +1816,7 @@ export default function App() {
   };
 
   const handleToggleExceptionResolved = (record: ExceptionRecord) => {
-    if (user.role !== 'distributor_owner' && user.role !== 'accountant') return;
+    if (!isOwnerLevelRole(user.role) && user.role !== 'accountant') return;
     const updated: ExceptionRecord = {
       ...record,
       resolved: !record.resolved,
@@ -1996,6 +2001,7 @@ export default function App() {
       ...estimate,
       status: 'CONVERTED',
       convertedInvoiceNumber: created.invoiceNumber,
+      convertedInvoiceId: created.id,
       convertedAt: new Date().toISOString()
     };
     setEstimates((prev) => prev.map((e) => (e.id === updatedEst.id ? updatedEst : e)));
@@ -2242,6 +2248,134 @@ export default function App() {
     setStatusBanner('Practice Mode sample data reset to fresh defaults.');
   };
 
+  const handleMarkChequeDeposited = (receipt: PaymentReceipt) => {
+    const deposited = markChequeAsDeposited({ receipt, depositedBy: user.displayName });
+    setPayments((prev) => prev.map((p) => (p.id === deposited.id ? deposited : p)));
+    syncDoc('payments', deposited);
+    pushAudit('CHEQUE_DEPOSITED', 'payment', deposited.id, `Marked cheque ${deposited.receiptNumber} (${formatINR(deposited.amount)}) DEPOSITED`);
+    setStatusBanner(`Marked cheque ${deposited.receiptNumber} as DEPOSITED.`);
+  };
+
+  const handleLockDayClose = (record: DayCloseRecord) => {
+    setDayCloses((prev) => [record, ...prev.filter((d) => d.date !== record.date)]);
+    syncDoc('day_closes', record);
+    pushAudit(
+      'DAY_CLOSE_LOCKED',
+      'day_close',
+      record.id,
+      `Locked Day Close ${record.date} (Cash in Hand ${formatINR(record.cashInHandINR)}, Variance ${formatINR(record.cashVarianceINR)}, UPI ${formatINR(record.upiTotalINR)})`
+    );
+  };
+
+  const handleConvertSalesOrderQuick = async (order: SalesOrder): Promise<GSTInvoice | null> => {
+    const ret = retailers.find((r) => r.id === order.retailerId);
+    if (!ret) {
+      setStatusBanner('Retailer not found for this Sales Order.');
+      return null;
+    }
+    const docType = getDefaultDocumentTypeForCompany(companySettings);
+    const sellerState = companySettings.stateCode || sellerBranch.stateCode || '29';
+    const items = order.lines
+      .map((l) => {
+        const sku = products.find((p) => p.id === l.skuId);
+        return sku
+          ? { sku, qty: l.qty, customRate: l.unitPrice, discountPercent: l.discountPercent ?? 0 }
+          : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    if (items.length === 0) {
+      setStatusBanner('No matching catalog items found in this Sales Order.');
+      return null;
+    }
+
+    const calc = calculateQuickSaleTotals({
+      items,
+      documentType: docType,
+      sellerStateCode: sellerState,
+      buyerStateCode: ret.stateCode || sellerState,
+      schemes
+    });
+    const today = new Date().toISOString().slice(0, 10);
+    const due = new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10);
+    const draft: Omit<GSTInvoice, 'invoiceNumber'> = {
+      id: `inv-so-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      salesOrderId: order.id,
+      documentType: docType,
+      retailerId: ret.id,
+      retailerName: ret.name,
+      retailerGstin: ret.gstin,
+      sellerName: companySettings.legalName,
+      sellerGstin: docType === 'BILL_OF_SUPPLY' ? '' : (companySettings.gstin || sellerBranch.gstin || ''),
+      sellerStateCode: sellerState,
+      buyerStateCode: ret.stateCode || sellerState,
+      supplyType: calc.supplyType,
+      invoiceDate: today,
+      dueDate: due,
+      lines: calc.lines,
+      totalTaxableValue: calc.totalTaxableValue,
+      totalCgst: calc.totalCgst,
+      totalSgst: calc.totalSgst,
+      totalIgst: calc.totalIgst,
+      totalCess: calc.totalCess,
+      roundOff: calc.roundOff,
+      grandTotal: calc.grandTotal,
+      amountPaid: 0,
+      balanceDue: calc.grandTotal,
+      status: 'UNPAID'
+    };
+
+    return handleConvertOrderToInvoice(order, draft, batches, ret.id);
+  };
+
+  const handleDoorstepAdjustChallan = (
+    challan: EstimateChallan,
+    payload: { edits: DoorstepLineEdit[]; reasonCode: DoorstepAdjustmentReasonCode; notes: string }
+  ) => {
+    const linkedInv =
+      invoices.find(
+        (i) =>
+          (challan.convertedInvoiceId && i.id === challan.convertedInvoiceId) ||
+          (challan.convertedInvoiceNumber && i.invoiceNumber === challan.convertedInvoiceNumber) ||
+          i.salesOrderId === challan.id
+      ) ?? null;
+
+    const cnNumber = `CN/DOOR/${String(creditNotes.length + 1).padStart(3, '0')}`;
+    const res = applyChallanDoorstepAdjustment({
+      challan,
+      edits: payload.edits,
+      reasonCode: payload.reasonCode,
+      notes: payload.notes,
+      actorName: user.displayName,
+      linkedInvoice: linkedInv,
+      creditNoteNumber: cnNumber
+    });
+    if (!res.ok) {
+      setStatusBanner(res.error);
+      return;
+    }
+
+    setEstimates((prev) => prev.map((e) => (e.id === res.updatedChallan.id ? res.updatedChallan : e)));
+    syncDoc('estimates', res.updatedChallan);
+
+    if (res.autoCreditNote && linkedInv) {
+      void handleCreateCreditNote(res.autoCreditNote, linkedInv);
+      setStatusBanner(
+        `Adjusted Challan ${challan.estimateNumber} at doorstep and auto-created Credit Note ${res.autoCreditNote.creditNoteNumber} (${formatINR(res.autoCreditNote.totalCredit)}).`
+      );
+    } else {
+      pushAudit(
+        'CHALLAN_DOORSTEP_ADJUSTED',
+        'estimate',
+        challan.id,
+        `Doorstep adjusted ${challan.estimateNumber} (${formatINR(res.previousTotalINR)} → ${formatINR(res.newTotalINR)}): ${payload.notes}`
+      );
+      setStatusBanner(
+        `Updated Challan ${challan.estimateNumber} (${formatINR(res.previousTotalINR)} → ${formatINR(res.newTotalINR)}).`
+      );
+    }
+  };
+
   const unresolvedExceptionsCount = exceptions.filter((e) => !e.resolved).length;
 
   const handleConfirmClearNegativeStock = (offer: NegativeStockClearanceOffer) => {
@@ -2345,7 +2479,7 @@ export default function App() {
           onToggleTestOffline={setTestOfflineOverride}
           onOpenOfflineOrders={() => setActiveTab('sfa')}
           practiceMode={practiceMode}
-          onStartPracticeMode={user.role === 'distributor_owner' ? handleStartPracticeMode : undefined}
+          onStartPracticeMode={isOwnerLevelRole(user.role) ? handleStartPracticeMode : undefined}
           onWipePracticeMode={handleWipePracticeMode}
           simpleMode={simpleMode}
           canToggleSimpleMode={canToggleSimpleMode}
@@ -2473,7 +2607,7 @@ export default function App() {
               lang={lang}
               demoMode={demoMode}
               practiceMode={practiceMode}
-              onStartPracticeMode={user.role === 'distributor_owner' ? handleStartPracticeMode : undefined}
+              onStartPracticeMode={isOwnerLevelRole(user.role) ? handleStartPracticeMode : undefined}
               onWipePracticeMode={handleWipePracticeMode}
               liveCloud={liveCloud}
               isOnline={effectiveOnline}
@@ -2485,7 +2619,7 @@ export default function App() {
               onSyncOfflineOrders={handleSyncOfflineOrders}
               onAdjustConflictQty={handleAdjustConflictQty}
               onDismissConflictOrder={handleDismissConflictOrder}
-              onOpenSetupWizard={user.role === 'distributor_owner' ? () => setShowSetupWizard(true) : undefined}
+              onOpenSetupWizard={isOwnerLevelRole(user.role) ? () => setShowSetupWizard(true) : undefined}
               isSuperAdmin={isSuperAdmin}
               vendorRole={vendorRole}
               activeCompanyTitle={activeCompanyTitle}
@@ -2511,6 +2645,7 @@ export default function App() {
               expenses={expenses}
               manualJournals={manualJournals}
               bankReconciliations={bankReconciliations}
+              dayCloses={dayCloses}
               targets={targets}
               visits={visits}
               setVisits={setVisits}
@@ -2538,9 +2673,14 @@ export default function App() {
               onConvertEstimateToInvoice={handleConvertEstimateToInvoice}
               onSameDayEditInvoice={handleSameDayEditInvoice}
               onRecordEnhancedPayment={handleRecordEnhancedPayment}
+              onMarkChequeDeposited={handleMarkChequeDeposited}
               onMarkChequeCleared={handleMarkChequeCleared}
               onMarkChequeBounced={handleMarkChequeBounced}
               onApplyAdvanceToInvoices={handleApplyAdvanceToInvoices}
+              onLockDayClose={handleLockDayClose}
+              onSavePartyPrice={handleSaveRetailer}
+              onConvertSalesOrderQuick={handleConvertSalesOrderQuick}
+              onDoorstepAdjustChallan={handleDoorstepAdjustChallan}
               organisations={organisations}
               currentTenantOrg={currentTenantOrg}
               licenseKeys={licenseKeys}

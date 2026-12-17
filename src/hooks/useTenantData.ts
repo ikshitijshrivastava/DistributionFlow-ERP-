@@ -5,6 +5,7 @@ import {
   BranchWarehouse,
   CompanySettings,
   CreditNote,
+  DayCloseRecord,
   DebitNote,
   DeliveryAssignment,
   EstimateChallan,
@@ -143,6 +144,7 @@ export function useTenantData(
   const [expenses, setExpenses] = useState<OperatingExpense[]>(demoMode ? DEMO_EXPENSES : []);
   const [manualJournals, setManualJournals] = useState<JournalEntry[]>([]);
   const [bankReconciliations, setBankReconciliations] = useState<BankReconciliationRecord[]>([]);
+  const [dayCloses, setDayCloses] = useState<DayCloseRecord[]>([]);
   const [targets, setTargets] = useState<SalesTarget[]>(demoMode ? DEMO_TARGETS : []);
   const [visits, setVisits] = useState<FieldVisit[]>(demoMode ? DEMO_VISITS : []);
   const [deliveries, setDeliveries] = useState<DeliveryAssignment[]>(demoMode ? DEMO_DELIVERIES : []);
@@ -229,6 +231,7 @@ export function useTenantData(
       setExpenses(loadLocalState(`${tenantId}_expenses`, DEMO_EXPENSES));
       setManualJournals(loadLocalState(`${tenantId}_journal_entries`, []));
       setBankReconciliations(loadLocalState(`${tenantId}_bank_reconciliations`, []));
+      setDayCloses(loadLocalState(`${tenantId}_day_closes`, []));
       setTargets(loadLocalState(`${tenantId}_targets`, DEMO_TARGETS));
       setVisits(loadLocalState(`${tenantId}_visits`, DEMO_VISITS));
       setDeliveries(loadLocalState(`${tenantId}_deliveries`, DEMO_DELIVERIES));
@@ -276,6 +279,7 @@ export function useTenantData(
     setExpenses([]);
     setManualJournals([]);
     setBankReconciliations([]);
+    setDayCloses([]);
     setTargets([]);
     setVisits([]);
     setDeliveries([]);
@@ -491,7 +495,10 @@ export function useTenantData(
         subscribeFirestoreCollection<JournalEntry>(tenantId, 'journal_entries', (items) => {
           setManualJournals([...items].sort((a, b) => b.date.localeCompare(a.date)));
         }, onErr),
-        subscribeFirestoreCollection<BankReconciliationRecord>(tenantId, 'bank_reconciliations', setBankReconciliations, onErr)
+        subscribeFirestoreCollection<BankReconciliationRecord>(tenantId, 'bank_reconciliations', setBankReconciliations, onErr),
+        subscribeFirestoreCollection<DayCloseRecord>(tenantId, 'day_closes', (items) => {
+          setDayCloses([...items].sort((a, b) => b.date.localeCompare(a.date)));
+        }, onErr)
       );
     }
 
@@ -536,6 +543,7 @@ export function useTenantData(
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_expenses`, expenses); }, [user, liveCloud, tenantId, expenses]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_journal_entries`, manualJournals); }, [user, liveCloud, tenantId, manualJournals]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_bank_reconciliations`, bankReconciliations); }, [user, liveCloud, tenantId, bankReconciliations]);
+  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_day_closes`, dayCloses); }, [user, liveCloud, tenantId, dayCloses]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_targets`, targets); }, [user, liveCloud, tenantId, targets]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_visits`, visits); }, [user, liveCloud, tenantId, visits]);
   useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_deliveries`, deliveries); }, [user, liveCloud, tenantId, deliveries]);
@@ -856,6 +864,7 @@ export function useTenantData(
     setStockMovements([]);
     setStockAdjustments([]);
     setExceptions([]);
+    setDayCloses([]);
     setCompanySettings(starter.companySettings);
   };
 
@@ -880,6 +889,7 @@ export function useTenantData(
     expenses, setExpenses,
     manualJournals, setManualJournals,
     bankReconciliations, setBankReconciliations,
+    dayCloses, setDayCloses,
     targets, setTargets,
     visits, setVisits,
     deliveries, setDeliveries,

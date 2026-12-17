@@ -172,7 +172,7 @@ export function evaluateExceptionAccess(
 ): ExceptionAccessDecision {
   const policyMode = policies[type] ?? DEFAULT_EXCEPTION_POLICIES[type];
 
-  if (role === 'distributor_owner') {
+  if (role === 'distributor_owner' || role === 'owner_accountant') {
     return {
       action: 'OWNER_SELF_APPROVE',
       policyMode,

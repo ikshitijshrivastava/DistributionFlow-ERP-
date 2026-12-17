@@ -23,6 +23,7 @@ import { Gstr3bSummary } from '../lib/phase11Engine';
 import { ReorderSuggestion } from '../lib/fefoEngine';
 import { AppTabId } from '../lib/helpIndex';
 import { formatINR } from '../lib/indianFormat';
+import { isOwnerLevelRole } from '../lib/rbac';
 import { t } from '../lib/i18n';
 import { VisualChartsWidget } from './VisualChartsWidget';
 import { computeOnboardingChecklist } from '../lib/phase18Engine';
@@ -104,7 +105,7 @@ export const DashboardPanel: React.FC<Props> = ({
   const weeklyCountReminder = getWeeklyStockCountReminder(user.tenantId);
 
   const WeeklyCountBanner =
-    (user.role === 'distributor_owner' || user.role === 'warehouse_manager') &&
+    (isOwnerLevelRole(user.role) || user.role === 'warehouse_manager') &&
     weeklyCountReminder.isDue &&
     batches.length > 0 ? (
       <div
@@ -148,7 +149,7 @@ export const DashboardPanel: React.FC<Props> = ({
   });
 
   const ToFixCard =
-    (user.role === 'distributor_owner' || user.role === 'accountant' || user.role === 'warehouse_manager' || user.role === 'sales_manager') &&
+    (isOwnerLevelRole(user.role) || user.role === 'accountant' || user.role === 'warehouse_manager' || user.role === 'sales_manager') &&
     toFixItems.length > 0 ? (
       <div
         data-testid="dashboard-to-fix-card"
@@ -208,7 +209,7 @@ export const DashboardPanel: React.FC<Props> = ({
     ) : null;
 
   const canViewFinanceOverview =
-    user.role === 'distributor_owner' ||
+    isOwnerLevelRole(user.role) ||
     user.role === 'accountant' ||
     user.role === 'sales_manager';
 
@@ -375,7 +376,7 @@ export const DashboardPanel: React.FC<Props> = ({
       {ToFixCard}
       {WeeklyCountBanner}
 
-      {user.role === 'distributor_owner' && !practiceMode && onStartPracticeMode && (
+      {isOwnerLevelRole(user.role) && !practiceMode && onStartPracticeMode && (
         <div
           data-testid="dashboard-practice-mode-card"
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs shadow-sm"
@@ -410,7 +411,7 @@ export const DashboardPanel: React.FC<Props> = ({
       )}
 
       {/* Clean New-Account Onboarding Banner (Load Sample Starter Data strictly locked to Distributor Owner) */}
-      {!demoMode && user.role === 'distributor_owner' && retailers.length === 0 && products.length === 0 && (
+      {!demoMode && isOwnerLevelRole(user.role) && retailers.length === 0 && products.length === 0 && (
         <div className="rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-white p-5 shadow-sm space-y-3">
           <div className="flex items-center gap-2 text-indigo-800 font-bold text-sm">
             <Sparkles className="h-5 w-5 text-indigo-600" />
@@ -445,7 +446,7 @@ export const DashboardPanel: React.FC<Props> = ({
       )}
 
       {/* Guided Go-Live Setup Checklist (Distributor Owner only, auto-hides at 100%) */}
-      {user.role === 'distributor_owner' && onboarding && !onboarding.isComplete && (
+      {isOwnerLevelRole(user.role) && onboarding && !onboarding.isComplete && (
         <div className="rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm space-y-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>

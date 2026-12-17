@@ -1,7 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import {
   AppLanguage, AuditLog, BankReconciliationRecord, BranchWarehouse, CompanySettings,
-  ChequeStatus, CreditNote, DebitNote, DeliveryAssignment, DistributorSnapshot, EstimateChallan, ExceptionPolicyMap, ExceptionRecord, FieldVisit,
+  ChequeStatus, CreditNote, DayCloseRecord, DebitNote, DeliveryAssignment, DoorstepAdjustmentReasonCode, DistributorSnapshot, EstimateChallan, ExceptionPolicyMap, ExceptionRecord, FieldVisit,
   GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OfflineOrderItem, OperatingExpense,
   PaymentMode, PaymentReceipt, PaymentReceiptType, PlatformCommercialConfig, RecordExceptionFlag, PrincipalAuthRequest,
   PrincipalClaim, PrincipalCompany, ProductSKU, PurchaseInvoice, PurchaseOrder,
@@ -17,6 +17,7 @@ import { ReorderSuggestion } from '../lib/fefoEngine';
 import { LiveTenantUsage, TenantAccessDecision } from '../lib/ownerConsoleEngine';
 import type { CrudModalType } from './MasterCrudModals';
 import type { BulkImportKind } from './BulkImportModal';
+import type { DoorstepLineEdit } from '../lib/challanDoorstepEngine';
 
 const OwnerConsolePanel = lazy(() => import('./OwnerConsolePanel').then((m) => ({ default: m.OwnerConsolePanel })));
 const DashboardPanel = lazy(() => import('./DashboardPanel').then((m) => ({ default: m.DashboardPanel })));
@@ -43,6 +44,7 @@ const HelpCenterPanel = lazy(() => import('./HelpCenterPanel').then((m) => ({ de
 const AuditTrailPanel = lazy(() => import('./AuditTrailPanel').then((m) => ({ default: m.AuditTrailPanel })));
 const ExceptionsRegisterPanel = lazy(() => import('./ExceptionsRegisterPanel').then((m) => ({ default: m.ExceptionsRegisterPanel })));
 const ExceptionPoliciesCard = lazy(() => import('./ExceptionPoliciesCard').then((m) => ({ default: m.ExceptionPoliciesCard })));
+const DayClosePanel = lazy(() => import('./DayClosePanel').then((m) => ({ default: m.DayClosePanel })));
 
 const PanelLoadingFallback: React.FC = () => (
   <div className="flex items-center justify-center rounded-2xl bg-white p-10 text-xs font-medium text-slate-500 shadow-sm">
@@ -95,6 +97,7 @@ interface WorkspaceViewsProps {
   expenses: OperatingExpense[];
   manualJournals: JournalEntry[];
   bankReconciliations: BankReconciliationRecord[];
+  dayCloses: DayCloseRecord[];
   targets: SalesTarget[];
   visits: FieldVisit[];
   setVisits: React.Dispatch<React.SetStateAction<FieldVisit[]>>;
@@ -155,9 +158,17 @@ interface WorkspaceViewsProps {
     notes?: string;
     exceptionOverride?: RecordExceptionFlag;
   }) => Promise<void>;
+  onMarkChequeDeposited: (receipt: PaymentReceipt) => void;
   onMarkChequeCleared: (receipt: PaymentReceipt) => void;
   onMarkChequeBounced: (receipt: PaymentReceipt, reason: string, charges: number) => void;
   onApplyAdvanceToInvoices: (receipt: PaymentReceipt) => void;
+  onLockDayClose: (record: DayCloseRecord) => void;
+  onSavePartyPrice: (updatedRetailer: Retailer) => void;
+  onConvertSalesOrderQuick: (order: SalesOrder) => Promise<GSTInvoice | null>;
+  onDoorstepAdjustChallan: (
+    challan: EstimateChallan,
+    payload: { edits: DoorstepLineEdit[]; reasonCode: DoorstepAdjustmentReasonCode; notes: string }
+  ) => void;
   organisations: TenantOrganisation[];
   currentTenantOrg: TenantOrganisation | null;
   licenseKeys: LicenseKey[];
@@ -328,6 +339,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   expenses,
   manualJournals,
   bankReconciliations,
+  dayCloses,
   targets,
   visits,
   setVisits,
@@ -355,9 +367,14 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   onConvertEstimateToInvoice,
   onSameDayEditInvoice,
   onRecordEnhancedPayment,
+  onMarkChequeDeposited,
   onMarkChequeCleared,
   onMarkChequeBounced,
   onApplyAdvanceToInvoices,
+  onLockDayClose,
+  onSavePartyPrice,
+  onConvertSalesOrderQuick,
+  onDoorstepAdjustChallan,
   organisations,
   currentTenantOrg,
   licenseKeys,
@@ -578,6 +595,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           schemes={schemes}
           invoices={invoices}
           estimates={estimates}
+          salesOrders={salesOrders}
           creditNotes={creditNotes}
           onCreateInvoice={onCreateInvoice}
           onCreateCreditNote={onCreateCreditNote}
@@ -593,6 +611,9 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           onCompleteQuickSale={onCompleteQuickSale}
           onSaveEstimate={onSaveEstimate}
           onConvertEstimateToInvoice={onConvertEstimateToInvoice}
+          onSavePartyPrice={onSavePartyPrice}
+          onConvertSalesOrderToInvoice={onConvertSalesOrderQuick}
+          onDoorstepAdjustChallan={onDoorstepAdjustChallan}
           onSameDayEditInvoice={onSameDayEditInvoice}
           onNotify={onNotify}
         />
@@ -837,6 +858,21 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         />
       )}
 
+      {activeTab === 'dayClose' && (
+        <DayClosePanel
+          user={user}
+          lang={lang}
+          invoices={invoices}
+          payments={payments}
+          expenses={expenses}
+          exceptions={exceptions}
+          dayCloses={dayCloses}
+          onLockDayClose={onLockDayClose}
+          onGoToExceptions={() => setActiveTab('exceptions')}
+          onNotify={onNotify}
+        />
+      )}
+
       {activeTab === 'collections' && (
         <CollectionsPanel
           user={user}
@@ -861,6 +897,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           onLoadOlderHistory={onLoadOlderHistory}
           exceptionPolicies={exceptionPolicies}
           onRecordEnhancedPayment={onRecordEnhancedPayment}
+          onMarkChequeDeposited={onMarkChequeDeposited}
           onMarkChequeCleared={onMarkChequeCleared}
           onMarkChequeBounced={onMarkChequeBounced}
           onApplyAdvanceToInvoices={onApplyAdvanceToInvoices}

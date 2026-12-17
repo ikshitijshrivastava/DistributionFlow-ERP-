@@ -116,7 +116,7 @@ export const StockAuditPanel: React.FC<Props> = ({
 
   const canAuditStock = hasPermission(user, 'adjust_stock');
   const canApproveAdjustment = hasPermission(user, 'approve_stock_adjustment');
-  const isOwner = user.role === 'distributor_owner';
+  const isOwner = user.role === 'distributor_owner' || user.role === 'owner_accountant';
 
   const valuation = computeWarehouseValuation(batches, warehouseFilter);
   const visibleBatches = batches.filter(

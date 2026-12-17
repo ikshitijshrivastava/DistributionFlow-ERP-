@@ -104,6 +104,7 @@ export function restockCancelledInvoiceBatches(
 export function canDirectlyReconcileCollections(user: UserProfile): boolean {
   return (
     user.role === 'distributor_owner' ||
+    user.role === 'owner_accountant' ||
     user.role === 'accountant' ||
     user.role === 'sales_manager'
   );

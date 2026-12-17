@@ -34,7 +34,7 @@ export const ExceptionPoliciesCard: React.FC<Props> = ({
   const [draft, setDraft] = useState<ExceptionPolicyMap>(policies);
   const [saving, setSaving] = useState(false);
   const [savedFlag, setSavedFlag] = useState(false);
-  const isOwner = user.role === 'distributor_owner';
+  const isOwner = user.role === 'distributor_owner' || user.role === 'owner_accountant';
 
   useEffect(() => {
     setDraft(policies);

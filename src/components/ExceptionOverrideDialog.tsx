@@ -136,7 +136,7 @@ export const ExceptionOverrideDialog: React.FC<Props> = ({
           <div>
             <p className="font-bold">
               Policy: {decision.policyMode.replace('_', ' ')}
-              {user.role === 'distributor_owner' ? ' (Owner Self-Approval Available)' : ''}
+              {user.role === 'distributor_owner' || user.role === 'owner_accountant' ? ' (Owner Self-Approval Available)' : ''}
             </p>
             <p className="mt-0.5">{decision.helperNote}</p>
           </div>

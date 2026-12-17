@@ -36,6 +36,15 @@ const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'manage_deliveries', 'view_principal_portal', 'view_bi_analytics',
     'manage_erp_integrations', 'manage_saas_admin', 'view_audit_logs', 'view_inventory'
   ],
+  owner_accountant: [
+    'manage_tenant', 'manage_team', 'manage_company_settings',
+    'manage_branches', 'manage_retailers', 'manage_principals',
+    'manage_products', 'adjust_stock', 'approve_stock_adjustment',
+    'manage_purchases', 'create_sales_order',
+    'generate_gst_invoice', 'cancel_gst_invoice', 'record_collections', 'manage_sfa_visits',
+    'manage_deliveries', 'view_principal_portal', 'view_bi_analytics',
+    'manage_erp_integrations', 'manage_saas_admin', 'view_audit_logs', 'view_inventory'
+  ],
   sales_manager: [
     'manage_retailers', 'manage_principals', 'manage_products',
     'create_sales_order', 'generate_gst_invoice', 'record_collections',
@@ -65,14 +74,19 @@ export function hasPermission(user: UserProfile | null, permission: Permission):
   return ROLE_PERMISSIONS[user.role]?.includes(permission) ?? false;
 }
 
+export function isOwnerLevelRole(role: UserRole | undefined | null): boolean {
+  return role === 'distributor_owner' || role === 'owner_accountant';
+}
+
 export function canAccessBranch(user: UserProfile | null, branchId: string): boolean {
   if (!user || !user.active) return false;
-  if (user.role === 'distributor_owner') return true;
+  if (isOwnerLevelRole(user.role)) return true;
   return user.branchIds.includes(branchId) || user.branchIds.includes('*');
 }
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   distributor_owner: 'Owner / Admin',
+  owner_accountant: 'Owner-Accountant (Direct)',
   sales_manager: 'Sales Manager',
   accountant: 'Accountant',
   warehouse_manager: 'Warehouse Mgr',
@@ -84,6 +98,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 
 export const ROLE_HOME_TAB: Record<UserRole, AppTabId> = {
   distributor_owner: 'dashboard',
+  owner_accountant: 'dashboard',
   sales_manager: 'dashboard',
   accountant: 'dashboard',
   warehouse_manager: 'inventory',
@@ -96,7 +111,13 @@ export const ROLE_HOME_TAB: Record<UserRole, AppTabId> = {
 const ROLE_ALLOWED_TABS: Record<UserRole, AppTabId[]> = {
   distributor_owner: [
     'dashboard', 'orders', 'billing', 'procurement', 'payables', 'collections',
-    'ledger', 'cashbook', 'accounting', 'inventory', 'stockAudit', 'schemes',
+    'dayClose', 'ledger', 'cashbook', 'accounting', 'inventory', 'stockAudit', 'schemes',
+    'sfa', 'delivery', 'principal', 'analytics', 'erp',
+    'masters', 'team', 'settings', 'saas', 'exceptions', 'audit', 'help'
+  ],
+  owner_accountant: [
+    'dashboard', 'orders', 'billing', 'procurement', 'payables', 'collections',
+    'dayClose', 'ledger', 'cashbook', 'accounting', 'inventory', 'stockAudit', 'schemes',
     'sfa', 'delivery', 'principal', 'analytics', 'erp',
     'masters', 'team', 'settings', 'saas', 'exceptions', 'audit', 'help'
   ],
@@ -106,7 +127,7 @@ const ROLE_ALLOWED_TABS: Record<UserRole, AppTabId[]> = {
   ],
   accountant: [
     'dashboard', 'orders', 'billing', 'procurement', 'payables', 'collections',
-    'ledger', 'cashbook', 'accounting', 'inventory', 'stockAudit', 'analytics', 'erp',
+    'dayClose', 'ledger', 'cashbook', 'accounting', 'inventory', 'stockAudit', 'analytics', 'erp',
     'masters', 'settings', 'exceptions', 'audit', 'help'
   ],
   warehouse_manager: [

@@ -5,6 +5,7 @@ import {
   BranchWarehouse,
   CompanySettings,
   CreditNote,
+  DoorstepAdjustmentReasonCode,
   EstimateChallan,
   ExceptionPolicyMap,
   ExceptionRecord,
@@ -13,6 +14,7 @@ import {
   InventoryBatch,
   ProductSKU,
   Retailer,
+  SalesOrder,
   TradeScheme,
   UserProfile
 } from '../types/domain';
@@ -36,6 +38,8 @@ import { ExceptionOverrideDialog } from './ExceptionOverrideDialog';
 import { createInlineProduct, createQuickInlineRetailer, getPendingDetailsRetailers } from '../lib/quickPurchaseEngine';
 import { canSameDayEditOrCancelInvoice } from '../lib/quickSaleEngine';
 import { QuickSalePanel } from './QuickSalePanel';
+import { StepBillingWizard } from './StepBillingWizard';
+import { DoorstepLineEdit } from '../lib/challanDoorstepEngine';
 import { SameDayInvoiceEditModal } from './SameDayInvoiceEditModal';
 import { amountToIndianWords, formatINR, INDIAN_STATE_CODES } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
@@ -60,6 +64,7 @@ interface Props {
   schemes: TradeScheme[];
   invoices: GSTInvoice[];
   estimates?: EstimateChallan[];
+  salesOrders?: SalesOrder[];
   creditNotes: CreditNote[];
   onCreateInvoice: (
     invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>,
@@ -86,6 +91,12 @@ interface Props {
     estimate: EstimateChallan,
     invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>
   ) => Promise<GSTInvoice | null>;
+  onSavePartyPrice?: (updatedRetailer: Retailer) => void;
+  onConvertSalesOrderToInvoice?: (order: SalesOrder) => Promise<GSTInvoice | null>;
+  onDoorstepAdjustChallan?: (
+    challan: EstimateChallan,
+    payload: { edits: DoorstepLineEdit[]; reasonCode: DoorstepAdjustmentReasonCode; notes: string }
+  ) => void;
   onSameDayEditInvoice?: (
     invoice: GSTInvoice,
     payload: {
@@ -108,6 +119,7 @@ export const GstBillingPanel: React.FC<Props> = ({
   schemes,
   invoices,
   estimates = [],
+  salesOrders = [],
   creditNotes,
   onCreateInvoice,
   onCreateCreditNote,
@@ -123,6 +135,9 @@ export const GstBillingPanel: React.FC<Props> = ({
   onCompleteQuickSale,
   onSaveEstimate,
   onConvertEstimateToInvoice,
+  onSavePartyPrice,
+  onConvertSalesOrderToInvoice,
+  onDoorstepAdjustChallan,
   onSameDayEditInvoice,
   onNotify
 }) => {
@@ -149,7 +164,11 @@ export const GstBillingPanel: React.FC<Props> = ({
   const [quickProdUom, setQuickProdUom] = useState<ProductSKU['uom']>('PCS');
   const [quickProdPrice, setQuickProdPrice] = useState<number>(100);
   const [quickProdError, setQuickProdError] = useState<string | null>(null);
-  const [billingViewMode, setBillingViewMode] = useState<'STANDARD' | 'QUICK_SALE'>('STANDARD');
+  const [billingViewMode, setBillingViewMode] = useState<'STEP_PHONE' | 'STANDARD' | 'QUICK_SALE'>(() =>
+    typeof window !== 'undefined' && window.innerWidth > 0 && window.innerWidth < 768 && Boolean(onCompleteQuickSale)
+      ? 'STEP_PHONE'
+      : 'STANDARD'
+  );
   const [editingInvoice, setEditingInvoice] = useState<GSTInvoice | null>(null);
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -491,26 +510,39 @@ export const GstBillingPanel: React.FC<Props> = ({
         <div className="flex flex-wrap gap-2 print:hidden">
           <button
             type="button"
-            onClick={() => setBillingViewMode('STANDARD')}
-            className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
-              billingViewMode === 'STANDARD'
+            data-testid="tab-step-billing-mode"
+            onClick={() => setBillingViewMode('STEP_PHONE')}
+            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              billingViewMode === 'STEP_PHONE'
                 ? 'bg-indigo-600 text-white shadow-sm'
+                : 'bg-white text-indigo-800 hover:bg-indigo-50'
+            }`}
+          >
+            <Smartphone className="h-3.5 w-3.5" /> Step Billing (Easy)
+          </button>
+          <button
+            type="button"
+            data-testid="tab-advanced-billing-mode"
+            onClick={() => setBillingViewMode('STANDARD')}
+            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              billingViewMode === 'STANDARD'
+                ? 'bg-slate-900 text-white shadow-sm'
                 : 'bg-white text-slate-700 hover:bg-slate-100'
             }`}
           >
-            <FileText className="h-3.5 w-3.5" /> Standard GST Billing ({invoices.length})
+            <FileText className="h-3.5 w-3.5" /> Advanced ({invoices.length})
           </button>
           <button
             type="button"
             data-testid="tab-quick-sale-mode"
             onClick={() => setBillingViewMode('QUICK_SALE')}
-            className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               billingViewMode === 'QUICK_SALE'
                 ? 'bg-amber-600 text-white shadow-sm'
                 : 'bg-white text-amber-800 hover:bg-amber-50'
             }`}
           >
-            <Zap className="h-3.5 w-3.5" /> Quick Sale / Bill of Supply / Estimate
+            <Zap className="h-3.5 w-3.5" /> Quick Sale &amp; Challans
             {openEstimatesCount > 0 && (
               <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px]">{openEstimatesCount}</span>
             )}
@@ -518,8 +550,8 @@ export const GstBillingPanel: React.FC<Props> = ({
         </div>
       )}
 
-      {billingViewMode === 'QUICK_SALE' && onCompleteQuickSale && onSaveEstimate && onConvertEstimateToInvoice ? (
-        <QuickSalePanel
+      {billingViewMode === 'STEP_PHONE' && onCompleteQuickSale && onSaveEstimate ? (
+        <StepBillingWizard
           user={user}
           lang={lang}
           companySettings={companySettings}
@@ -531,9 +563,34 @@ export const GstBillingPanel: React.FC<Props> = ({
           invoices={invoices}
           estimates={estimates}
           exceptionPolicies={exceptionPolicies}
+          onQuickCreateRetailer={onQuickCreateRetailer}
+          onSavePartyPrice={onSavePartyPrice}
+          onCompleteQuickSale={onCompleteQuickSale}
+          onSaveEstimate={onSaveEstimate}
+          onRecordException={onRecordException}
+          onPreviewInvoice={(inv) => setPrintInvoice(inv)}
+          onNotify={onNotify}
+        />
+      ) : billingViewMode === 'QUICK_SALE' && onCompleteQuickSale && onSaveEstimate && onConvertEstimateToInvoice ? (
+        <QuickSalePanel
+          user={user}
+          lang={lang}
+          companySettings={companySettings}
+          sellerBranch={sellerBranch}
+          retailers={retailers}
+          products={products}
+          batches={batches}
+          schemes={schemes}
+          invoices={invoices}
+          estimates={estimates}
+          salesOrders={salesOrders}
+          exceptionPolicies={exceptionPolicies}
           onCompleteQuickSale={onCompleteQuickSale}
           onSaveEstimate={onSaveEstimate}
           onConvertEstimateToInvoice={onConvertEstimateToInvoice}
+          onSavePartyPrice={onSavePartyPrice}
+          onConvertSalesOrderToInvoice={onConvertSalesOrderToInvoice}
+          onDoorstepAdjustChallan={onDoorstepAdjustChallan}
           onRecordException={onRecordException}
           onPreviewInvoice={(inv) => setPrintInvoice(inv)}
           onNotify={onNotify}

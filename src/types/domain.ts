@@ -1,5 +1,6 @@
 export type UserRole =
   | 'distributor_owner'
+  | 'owner_accountant'
   | 'sales_manager'
   | 'accountant'
   | 'warehouse_manager'
@@ -58,6 +59,8 @@ export interface Retailer {
   outstandingBalance: number;
   active: boolean;
   detailsPending?: boolean;
+  customPrices?: Record<string, number>;
+  defaultDiscountPercent?: number;
 }
 
 export interface ProductSKU {
@@ -567,6 +570,8 @@ export interface CompanySettings {
   ifscCode: string;
   upiId: string;
   termsAndConditions: string;
+  taxScheme?: TaxSchemeMode;
+  defaultBillOfSupply?: boolean;
 }
 
 // ===== PHASE 11: SUPPLIER PAYABLES (AP), ITC / GSTR-3B & DEBIT NOTES =====
@@ -1065,8 +1070,41 @@ export interface EstimateChallan {
   createdBy: string;
   createdAt: string;
   exceptionOverride?: RecordExceptionFlag;
+  convertedInvoiceId?: string;
+  doorstepAdjustedAt?: string;
+  doorstepAdjustedBy?: string;
+  doorstepAdjustmentReason?: string;
+  linkedCreditNoteNumber?: string;
 }
 
 export type PaymentReceiptType = 'INVOICE_SETTLEMENT' | 'ADVANCE' | 'ON_ACCOUNT';
 
 export type ChequeStatus = 'POST_DATED' | 'DEPOSITED' | 'CLEARED' | 'BOUNCED';
+
+// ===== PHASE 28: COMPOSITION SCHEME, DAY CLOSE, OWNER-ACCOUNTANT & DOORSTEP CHALLAN =====
+
+export type TaxSchemeMode = 'REGULAR_GST' | 'COMPOSITION' | 'UNREGISTERED';
+
+export type DoorstepAdjustmentReasonCode =
+  | 'SHORT_DELIVERY'
+  | 'DAMAGED_AT_DOOR'
+  | 'RATE_DIFFERENCE';
+
+export interface DayCloseRecord {
+  id: string; // e.g. dayclose-2026-12-17
+  date: string; // YYYY-MM-DD
+  systemCashINR: number;
+  cashInHandINR: number;
+  cashVarianceINR: number; // cashInHandINR - systemCashINR
+  upiTotalINR: number;
+  bankChequeTotalINR: number;
+  creditGivenINR: number;
+  totalSalesINR: number;
+  invoiceCount: number;
+  pendingExceptionsCount: number;
+  locked: boolean;
+  lockedAt: string;
+  lockedBy: string;
+  lockedByUid: string;
+  ownerNote: string;
+}

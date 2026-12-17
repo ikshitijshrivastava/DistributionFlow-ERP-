@@ -380,3 +380,90 @@ export function getRetailerAdvanceCredit(payments: PaymentReceipt[], retailerId:
 }
 
 export { reconcileBalanceDue };
+
+export function markChequeAsDeposited(input: {
+  receipt: PaymentReceipt;
+  depositedBy: string;
+  depositedDate?: string;
+}): PaymentReceipt {
+  const depDate = input.depositedDate ?? new Date().toISOString().slice(0, 10);
+  const noteSuffix = `Deposited on ${depDate} by ${input.depositedBy}`;
+  return {
+    ...input.receipt,
+    chequeStatus: 'DEPOSITED',
+    notes: input.receipt.notes ? `${input.receipt.notes} | ${noteSuffix}` : noteSuffix
+  };
+}
+
+export interface ChequeRegisterSummary {
+  cheques: PaymentReceipt[];
+  postDatedCount: number;
+  depositedCount: number;
+  clearedCount: number;
+  bouncedCount: number;
+  totalPendingValue: number;
+  totalClearedValue: number;
+  totalBounceCharges: number;
+}
+
+export function buildChequeRegisterSummary(
+  payments: PaymentReceipt[],
+  statusFilter: ChequeStatus | 'ALL' = 'ALL'
+): ChequeRegisterSummary {
+  const allCheques = payments.filter((p) => p.mode === 'CHEQUE');
+  let postDatedCount = 0;
+  let depositedCount = 0;
+  let clearedCount = 0;
+  let bouncedCount = 0;
+  let totalPendingValue = 0;
+  let totalClearedValue = 0;
+  let totalBounceCharges = 0;
+
+  for (const c of allCheques) {
+    const st: ChequeStatus =
+      c.chequeStatus ??
+      (c.reconciliationStatus === 'REVERSED'
+        ? 'BOUNCED'
+        : c.reconciliationStatus === 'PENDING_RECONCILIATION'
+          ? 'DEPOSITED'
+          : 'CLEARED');
+    if (st === 'POST_DATED') {
+      postDatedCount += 1;
+      totalPendingValue = addMoney(totalPendingValue, c.amount);
+    } else if (st === 'DEPOSITED') {
+      depositedCount += 1;
+      totalPendingValue = addMoney(totalPendingValue, c.amount);
+    } else if (st === 'CLEARED') {
+      clearedCount += 1;
+      totalClearedValue = addMoney(totalClearedValue, c.amount);
+    } else if (st === 'BOUNCED') {
+      bouncedCount += 1;
+      totalBounceCharges = addMoney(totalBounceCharges, c.bounceCharges ?? 0);
+    }
+  }
+
+  const cheques =
+    statusFilter === 'ALL'
+      ? allCheques
+      : allCheques.filter((c) => {
+          const st: ChequeStatus =
+            c.chequeStatus ??
+            (c.reconciliationStatus === 'REVERSED'
+              ? 'BOUNCED'
+              : c.reconciliationStatus === 'PENDING_RECONCILIATION'
+                ? 'DEPOSITED'
+                : 'CLEARED');
+          return st === statusFilter;
+        });
+
+  return {
+    cheques,
+    postDatedCount,
+    depositedCount,
+    clearedCount,
+    bouncedCount,
+    totalPendingValue,
+    totalClearedValue,
+    totalBounceCharges
+  };
+}

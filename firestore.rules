@@ -67,7 +67,10 @@ service cloud.firestore {
     }
 
     function hasRole(tenantId, roles) {
-      return isTenantMember(tenantId) && userRole(tenantId) in roles;
+      return isTenantMember(tenantId) && (
+        userRole(tenantId) in roles
+        || (userRole(tenantId) == 'owner_accountant' && ('distributor_owner' in roles || 'accountant' in roles))
+      );
     }
 
     function hasActiveRole(tenantId, roles) {
@@ -95,7 +98,7 @@ service cloud.firestore {
         && !('usedByUid' in get(invitePath(code)).data)
         && get(invitePath(code)).data.tenantId == tenantId
         && get(invitePath(code)).data.role == role
-        && role in ['sales_manager', 'accountant', 'warehouse_manager', 'sales_rep', 'delivery_exec']
+        && role in ['owner_accountant', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep', 'delivery_exec']
         && (
           !('expiresAtMs' in get(invitePath(code)).data)
           || request.time.toMillis() <= get(invitePath(code)).data.expiresAtMs
@@ -166,7 +169,7 @@ service cloud.firestore {
         && request.resource.data.displayName is string
         && request.resource.data.active is bool
         && request.resource.data.role in [
-          'distributor_owner', 'sales_manager', 'accountant',
+          'distributor_owner', 'owner_accountant', 'sales_manager', 'accountant',
           'warehouse_manager', 'sales_rep', 'delivery_exec',
           'retailer', 'principal_admin'
         ];
@@ -252,7 +255,7 @@ service cloud.firestore {
         'debit_note', 'supplier_payment', 'sales_order', 'invoice', 'credit_note',
         'payment', 'expense', 'journal_entry', 'bank_reconciliation', 'visit',
         'target', 'delivery', 'integration', 'license_key', 'subscription_invoice',
-        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate'
+        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close'
       ];
     }
 
@@ -319,7 +322,7 @@ service cloud.firestore {
         && request.resource.data.code == inviteCode
         && request.resource.data.active == true
         && !('usedByUid' in request.resource.data)
-        && request.resource.data.role in ['sales_manager', 'accountant', 'warehouse_manager', 'sales_rep', 'delivery_exec'];
+        && request.resource.data.role in ['owner_accountant', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep', 'delivery_exec'];
       allow update: if isSignedIn() && (
         isSaasSuperAdmin()
         || (
@@ -704,10 +707,23 @@ service cloud.firestore {
           && request.resource.data.grandTotal >= 0
           && hasValidExceptionFlag(request.resource.data);
         allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
-          && resource.data.status == 'OPEN'
-          && request.resource.data.status in ['CONVERTED', 'CANCELLED']
-          && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['status', 'convertedInvoiceNumber', 'convertedAt']);
+          && (
+            (
+              resource.data.status == 'OPEN'
+              && request.resource.data.status in ['CONVERTED', 'CANCELLED']
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['status', 'convertedInvoiceNumber', 'convertedInvoiceId', 'convertedAt'])
+            )
+            || (
+              // Doorstep delivery challan short/damage rate & quantity adjustment
+              resource.data.status in ['OPEN', 'CONVERTED']
+              && request.resource.data.status == resource.data.status
+              && request.resource.data.grandTotal is number
+              && request.resource.data.grandTotal >= 0
+              && request.resource.data.doorstepAdjustmentReason is string
+              && request.resource.data.doorstepAdjustmentReason.size() >= 5
+            )
+          );
         allow delete: if false;
       }
 
@@ -851,6 +867,17 @@ service cloud.firestore {
               .hasOnly(['reconciliationStatus', 'reversedBy', 'reversedAt', 'reversalReason', 'chequeStatus', 'bounceReason', 'bounceCharges', 'unallocatedAmount'])
           )
           || (
+            // Marking a Post-Dated Cheque as DEPOSITED while still awaiting bank clearance
+            hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
+            && resource.data.reconciliationStatus == 'PENDING_RECONCILIATION'
+            && request.resource.data.reconciliationStatus == 'PENDING_RECONCILIATION'
+            && request.resource.data.chequeStatus == 'DEPOSITED'
+            && request.resource.data.amount == resource.data.amount
+            && request.resource.data.retailerId == resource.data.retailerId
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['chequeStatus', 'notes'])
+          )
+          || (
             // Auto-adjusting remaining unallocated advance / on-account credit against new open invoices
             hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
             && resource.data.reconciliationStatus == 'RECONCILED'
@@ -990,6 +1017,18 @@ service cloud.firestore {
       match /integration_logs/{logId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant']);
+        allow update, delete: if false;
+      }
+
+      // Day Close & Cash Reconciliation Locks (append-only once locked by Owner / Owner-Accountant / Accountant)
+      match /day_closes/{dayCloseId} {
+        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']) || isSaasSuperAdmin();
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
+          && request.resource.data.locked == true
+          && request.resource.data.lockedByUid == request.auth.uid
+          && request.resource.data.cashInHandINR is number
+          && request.resource.data.cashInHandINR >= 0
+          && request.resource.data.date is string;
         allow update, delete: if false;
       }
 

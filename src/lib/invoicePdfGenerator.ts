@@ -98,7 +98,10 @@ export function buildGstInvoicePdfModel(
     upiId,
     upiPayLink,
     bankSummary: bankParts.join(' | '),
-    terms: company.termsAndConditions || 'Goods once sold will not be taken back without a valid Credit Note.'
+    terms:
+      invoice.documentType === 'BILL_OF_SUPPLY' && company.taxScheme === 'COMPOSITION'
+        ? 'Composition taxable person, not eligible to collect tax on supplies. ' + (company.termsAndConditions || '')
+        : (company.termsAndConditions || 'Goods once sold will not be taken back without a valid Credit Note.')
   };
 }
 

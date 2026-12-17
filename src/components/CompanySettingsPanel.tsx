@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, Save, CheckCircle2 } from 'lucide-react';
-import { CompanySettings, UserProfile } from '../types/domain';
+import { CompanySettings, TaxSchemeMode, UserProfile } from '../types/domain';
 import { INDIAN_STATE_CODES } from '../lib/indianFormat';
 import { validateCompanySettings } from '../lib/teamCompanyEngine';
 import { hasPermission } from '../lib/rbac';
@@ -98,6 +98,53 @@ export const CompanySettingsPanel: React.FC<Props> = ({
             placeholder="e.g., 29AABCU9603R1ZM"
             className="w-full rounded-xl border border-slate-200 px-3 py-2.5 font-mono uppercase"
           />
+        </div>
+        <div className="md:col-span-2 rounded-xl border border-amber-200 bg-amber-50/50 p-3.5 space-y-2.5">
+          <p className="font-bold text-amber-950">GST Tax Scheme &amp; Bill of Supply Mode</p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {([
+              ['REGULAR_GST', 'Regular GST', 'Full Tax Invoice (CGST/SGST/IGST)'],
+              ['COMPOSITION', 'Composition Scheme', 'Bill of Supply (0% GST charged)'],
+              ['UNREGISTERED', 'Unregistered Seller', 'Bill of Supply (No GSTIN needed)']
+            ] as Array<[TaxSchemeMode, string, string]>).map(([mode, title, desc]) => {
+              const active = (form.taxScheme ?? 'REGULAR_GST') === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  data-testid={`company-tax-scheme-${mode}`}
+                  onClick={() => {
+                    setForm((prev) => ({
+                      ...prev,
+                      taxScheme: mode,
+                      defaultBillOfSupply: mode !== 'REGULAR_GST' ? true : prev.defaultBillOfSupply
+                    }));
+                    setSavedFlag(false);
+                  }}
+                  className={`rounded-xl border p-2.5 text-left transition ${
+                    active
+                      ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                      : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                  }`}
+                >
+                  <p className="font-bold">{title}</p>
+                  <p className={`mt-0.5 text-[10px] ${active ? 'text-indigo-100' : 'text-slate-500'}`}>{desc}</p>
+                </button>
+              );
+            })}
+          </div>
+          <label className="flex items-center gap-2 font-semibold text-amber-950">
+            <input
+              type="checkbox"
+              checked={Boolean(form.defaultBillOfSupply || (form.taxScheme && form.taxScheme !== 'REGULAR_GST'))}
+              disabled={Boolean(form.taxScheme && form.taxScheme !== 'REGULAR_GST')}
+              onChange={(e) => {
+                setForm((prev) => ({ ...prev, defaultBillOfSupply: e.target.checked }));
+                setSavedFlag(false);
+              }}
+            />
+            Default new sales to Bill of Supply (0% GST)
+          </label>
         </div>
         <div>
           <label className="mb-1 block font-medium text-slate-700">Home State (for CGST+SGST vs IGST) *</label>

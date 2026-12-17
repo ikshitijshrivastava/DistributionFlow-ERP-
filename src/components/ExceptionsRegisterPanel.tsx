@@ -44,7 +44,7 @@ export const ExceptionsRegisterPanel: React.FC<Props> = ({
   const [filterMonth, setFilterMonth] = useState<string>('');
   const [unresolvedOnly, setUnresolvedOnly] = useState<boolean>(false);
 
-  const isOwner = user.role === 'distributor_owner';
+  const isOwner = user.role === 'distributor_owner' || user.role === 'owner_accountant';
   const filtered = filterExceptions(exceptions, {
     type: filterType,
     userQuery: filterUser,

@@ -26,7 +26,7 @@ import { AgeingBuckets } from '../lib/orderToCashEngine';
 import { canDirectlyReconcileCollections } from '../lib/phase15Engine';
 import { buildWhatsAppPaymentReminderUrl, computeOverdueParties } from '../lib/enterpriseOpsEngine';
 import { formatINR } from '../lib/indianFormat';
-import { hasPermission } from '../lib/rbac';
+import { hasPermission, isOwnerLevelRole } from '../lib/rbac';
 import { t } from '../lib/i18n';
 import { NumericInput } from './NumericInput';
 import { formatHistoryWindowLabel, formatLoadOlderButtonLabel } from '../lib/sparkQuotaEngine';
@@ -40,7 +40,7 @@ import {
   evaluateExceptionAccess,
   EXCEPTION_META
 } from '../lib/exceptionEngine';
-import { detectInitialChequeStatus, getRetailerAdvanceCredit } from '../lib/enhancedPaymentsEngine';
+import { buildChequeRegisterSummary, detectInitialChequeStatus, getRetailerAdvanceCredit } from '../lib/enhancedPaymentsEngine';
 
 interface ProcurementProps {
   user: UserProfile;
@@ -254,6 +254,7 @@ interface CollectionsProps {
     notes?: string;
     exceptionOverride?: RecordExceptionFlag;
   }) => Promise<void> | void;
+  onMarkChequeDeposited?: (receipt: PaymentReceipt) => void;
   onMarkChequeCleared?: (receipt: PaymentReceipt) => void;
   onMarkChequeBounced?: (receipt: PaymentReceipt, reason: string, charges: number) => void;
   onApplyAdvanceToInvoices?: (receipt: PaymentReceipt) => void;
@@ -284,6 +285,7 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
   onLoadOlderHistory,
   exceptionPolicies = DEFAULT_EXCEPTION_POLICIES,
   onRecordEnhancedPayment,
+  onMarkChequeDeposited,
   onMarkChequeCleared,
   onMarkChequeBounced,
   onApplyAdvanceToInvoices,
@@ -297,12 +299,13 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
   const [chequeDate, setChequeDate] = useState<string>(todayIso);
   const [chequeBankName, setChequeBankName] = useState<string>('');
   const [chequeStatus, setChequeStatus] = useState<ChequeStatus>('CLEARED');
+  const [chequeRegFilter, setChequeRegFilter] = useState<ChequeStatus | 'ALL'>('ALL');
   const [payNotes, setPayNotes] = useState<string>('');
   const [pendingBackdateException, setPendingBackdateException] = useState<DetectedExceptionPrompt | null>(null);
   const canDirectReconcile = canDirectlyReconcileCollections(user);
   const canReversePayment =
     Boolean(onReversePayment) &&
-    (user.role === 'distributor_owner' || user.role === 'accountant');
+    (isOwnerLevelRole(user.role) || user.role === 'accountant');
   const pendingReceipts = payments.filter((p) => p.reconciliationStatus === 'PENDING_RECONCILIATION');
   const reconciledOrReversed = payments.filter((p) => p.reconciliationStatus !== 'PENDING_RECONCILIATION');
 
@@ -421,6 +424,7 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
   );
   const activeRetailerAdvance = getRetailerAdvanceCredit(payments, payRetailerId || retailers[0]?.id || '');
   const overdueParties = computeOverdueParties(retailers, invoices, todayIso);
+  const chequeRegister = buildChequeRegisterSummary(payments, chequeRegFilter);
 
   return (
     <div className="space-y-6">
@@ -720,58 +724,138 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
         </div>
       )}
 
-      {pendingCheques.length > 0 && (
+      {/* Full Cheque Register (Post-Dated, Deposited, Cleared, Bounced + Bounce Charges) */}
+      {(pendingCheques.length > 0 || chequeRegister.postDatedCount + chequeRegister.depositedCount + chequeRegister.clearedCount + chequeRegister.bouncedCount > 0) && (
         <div
           data-testid="pending-cheques-section"
-          className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm space-y-3 text-xs"
+          className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm space-y-3.5 text-xs"
         >
-          <h2 className="flex items-center gap-2 text-sm font-bold text-indigo-900">
-            <Landmark className="h-4 w-4 text-indigo-600" /> Post-Dated &amp; Uncleared Cheques ({pendingCheques.length})
-          </h2>
-          {pendingCheques.map((chq) => {
-            const ret = retailers.find((r) => r.id === chq.retailerId);
-            return (
-              <div key={chq.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3.5">
-                <div>
-                  <p className="font-bold text-slate-900">
-                    {chq.receiptNumber} — {ret?.name ?? chq.retailerId} ({formatINR(chq.amount)})
-                    <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-                      {chq.chequeStatus}
-                    </span>
-                  </p>
-                  <p className="text-[11px] text-slate-600">
-                    Cheque #{chq.referenceNo} • Cheque Date: <strong>{chq.chequeDate ?? chq.date}</strong>
-                    {chq.chequeBankName ? ` • ${chq.chequeBankName}` : ''}
-                    {chq.settlementDiscount ? ` • Disc: ${formatINR(chq.settlementDiscount)}` : ''}
-                  </p>
-                </div>
-                {canDirectReconcile && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {onMarkChequeCleared && (
-                      <button
-                        type="button"
-                        data-testid={`mark-cheque-cleared-${chq.id}`}
-                        onClick={() => onMarkChequeCleared(chq)}
-                        className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 font-bold text-white hover:bg-emerald-700"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Mark Cleared (FIFO)
-                      </button>
-                    )}
-                    {onMarkChequeBounced && (
-                      <button
-                        type="button"
-                        data-testid={`mark-cheque-bounced-${chq.id}`}
-                        onClick={() => handlePromptChequeBounce(chq)}
-                        className="flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-2 font-bold text-white hover:bg-rose-700"
-                      >
-                        <AlertTriangle className="h-3.5 w-3.5" /> Mark Bounced
-                      </button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-bold text-indigo-950">
+                <Landmark className="h-4 w-4 text-indigo-600" /> Cheque Register
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Pending: <strong>{formatINR(chequeRegister.totalPendingValue)}</strong> • Cleared: <strong>{formatINR(chequeRegister.totalClearedValue)}</strong>
+                {chequeRegister.totalBounceCharges > 0 ? ` • Bounce Charges: ${formatINR(chequeRegister.totalBounceCharges)}` : ''}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {([
+                ['ALL', `All (${chequeRegister.postDatedCount + chequeRegister.depositedCount + chequeRegister.clearedCount + chequeRegister.bouncedCount})`],
+                ['POST_DATED', `Post-Dated (${chequeRegister.postDatedCount})`],
+                ['DEPOSITED', `Deposited (${chequeRegister.depositedCount})`],
+                ['CLEARED', `Cleared (${chequeRegister.clearedCount})`],
+                ['BOUNCED', `Bounced (${chequeRegister.bouncedCount})`]
+              ] as Array<[ChequeStatus | 'ALL', string]>).map(([st, lbl]) => (
+                <button
+                  key={st}
+                  type="button"
+                  data-compact-touch="true"
+                  data-testid={`cheque-filter-${st}`}
+                  onClick={() => setChequeRegFilter(st)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                    chequeRegFilter === st
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {chequeRegister.cheques.length === 0 ? (
+            <p className="rounded-xl bg-slate-50 p-3 text-slate-500">No cheques in this status.</p>
+          ) : (
+            <div className="space-y-2">
+              {chequeRegister.cheques.map((chq) => {
+                const ret = retailers.find((r) => r.id === chq.retailerId);
+                const effStatus: ChequeStatus =
+                  chq.chequeStatus ??
+                  (chq.reconciliationStatus === 'REVERSED'
+                    ? 'BOUNCED'
+                    : chq.reconciliationStatus === 'PENDING_RECONCILIATION'
+                      ? 'DEPOSITED'
+                      : 'CLEARED');
+                const isPending = chq.reconciliationStatus === 'PENDING_RECONCILIATION';
+                return (
+                  <div
+                    key={chq.id}
+                    data-testid={`cheque-row-${chq.id}`}
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 ${
+                      effStatus === 'BOUNCED'
+                        ? 'border-rose-200 bg-rose-50/40'
+                        : effStatus === 'CLEARED'
+                          ? 'border-emerald-100 bg-emerald-50/30'
+                          : 'border-indigo-100 bg-indigo-50/40'
+                    }`}
+                  >
+                    <div>
+                      <p className="font-bold text-slate-900">
+                        {chq.receiptNumber} — {ret?.name ?? chq.retailerId} ({formatINR(chq.amount)})
+                        <span
+                          className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            effStatus === 'BOUNCED'
+                              ? 'bg-rose-100 text-rose-700'
+                              : effStatus === 'CLEARED'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : effStatus === 'DEPOSITED'
+                                  ? 'bg-sky-100 text-sky-800'
+                                  : 'bg-amber-100 text-amber-900'
+                          }`}
+                        >
+                          {effStatus}
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-slate-600">
+                        Cheque #{chq.referenceNo} • Cheque Date: <strong>{chq.chequeDate ?? chq.date}</strong>
+                        {chq.chequeBankName ? ` • ${chq.chequeBankName}` : ''}
+                        {chq.settlementDiscount ? ` • Disc: ${formatINR(chq.settlementDiscount)}` : ''}
+                        {chq.bounceCharges ? ` • Bounce Charges: ${formatINR(chq.bounceCharges)}` : ''}
+                        {chq.bounceReason ? ` • Reason: ${chq.bounceReason}` : ''}
+                      </p>
+                    </div>
+                    {canDirectReconcile && effStatus !== 'BOUNCED' && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {isPending && effStatus === 'POST_DATED' && onMarkChequeDeposited && (
+                          <button
+                            type="button"
+                            data-testid={`mark-cheque-deposited-${chq.id}`}
+                            onClick={() => onMarkChequeDeposited(chq)}
+                            className="flex items-center gap-1 rounded-xl bg-sky-600 px-3 py-2 font-bold text-white hover:bg-sky-700"
+                          >
+                            <Landmark className="h-3.5 w-3.5" /> Mark Deposited
+                          </button>
+                        )}
+                        {isPending && onMarkChequeCleared && (
+                          <button
+                            type="button"
+                            data-testid={`mark-cheque-cleared-${chq.id}`}
+                            onClick={() => onMarkChequeCleared(chq)}
+                            className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 font-bold text-white hover:bg-emerald-700"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Mark Cleared (FIFO)
+                          </button>
+                        )}
+                        {onMarkChequeBounced && (
+                          <button
+                            type="button"
+                            data-testid={`mark-cheque-bounced-${chq.id}`}
+                            onClick={() => handlePromptChequeBounce(chq)}
+                            className="flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-2 font-bold text-white hover:bg-rose-700"
+                          >
+                            <AlertTriangle className="h-3.5 w-3.5" /> Mark Bounced
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
-                )}
-              </div>
-            );
-          })}
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

@@ -22,7 +22,7 @@ try {
   const overallPass = Boolean(unitData.success) && (emuData ? Boolean(emuData.success) : true);
 
   const lines = [
-    '# DistributionFlow-ERP v27.0 — Automated QA & Security Emulator Report',
+    '# DistributionFlow-ERP v28.0 — Automated QA & Security Emulator Report',
     '',
     `- **Overall Gate Status:** **${overallPass ? 'PASS' : 'FAIL'}**`,
     `- **Unit / UI / E2E / A11y Suites:** ${unitData.numPassedTestSuites ?? 0}/${unitData.numTotalTestSuites ?? 0} passed`,

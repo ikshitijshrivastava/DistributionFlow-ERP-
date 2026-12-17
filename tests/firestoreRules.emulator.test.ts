@@ -106,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 24 Real Firebase Emulator Security, Concurrency, Exceptions & Quick Sale Suite (30 Live Tests)', () => {
+describe('Phase 28 Real Firebase Emulator Security, Concurrency, Exceptions & Day Close Suite (33 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -646,6 +646,60 @@ describe('Phase 24 Real Firebase Emulator Security, Concurrency, Exceptions & Qu
     await assertSucceeds(updateDoc(chqRef, {
       reconciliationStatus: 'REVERSED', chequeStatus: 'BOUNCED', reversedBy: 'Owner A',
       reversedAt: '2026-12-21T10:00:00Z', reversalReason: 'Insufficient funds', bounceReason: 'Insufficient funds', bounceCharges: 250
+    }));
+  });
+
+  it('31. Grants owner_accountant full direct self-approval & policy rights without extra approval steps', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'tenants', TENANT_A, 'users', 'oa-a'), {
+        uid: 'oa-a', email: 'oa@a.in', displayName: 'Owner Accountant', role: 'owner_accountant', tenantId: TENANT_A, active: true
+      });
+    });
+    const oaDb = testEnv.authenticatedContext('oa-a').firestore();
+    await assertSucceeds(setDoc(doc(oaDb, 'tenants', TENANT_A, 'settings', 'exceptions'), {
+      id: 'exceptions', policies: { NEGATIVE_STOCK: 'ALLOWED' }, updatedAt: '2026-12-17T10:00:00Z'
+    }));
+    await assertSucceeds(setDoc(doc(oaDb, 'tenants', TENANT_A, 'exceptions', 'exc-oa-1'), {
+      id: 'exc-oa-1', type: 'EXPIRED_BATCH', reason: 'Owner-Accountant direct approval', entityId: 'inv-1',
+      status: 'APPROVED', requestedByUid: 'oa-a', approvedByUid: 'oa-a', resolved: false
+    }));
+  });
+
+  it('32. Enforces append-only /day_closes lock records (allows Owner/Owner-Accountant create; blocks staff create & all updates/deletes)', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const repA = testEnv.authenticatedContext('rep-a').firestore();
+    const dcRef = doc(ownerA, 'tenants', TENANT_A, 'day_closes', 'dayclose-2026-12-17');
+
+    // Sales Rep cannot lock Day Close -> DENIED
+    await assertFails(setDoc(doc(repA, 'tenants', TENANT_A, 'day_closes', 'dayclose-2026-12-17'), {
+      id: 'dayclose-2026-12-17', date: '2026-12-17', cashInHandINR: 5000, locked: true, lockedByUid: 'rep-a'
+    }));
+
+    // Owner locks Day Close -> ALLOWED
+    await assertSucceeds(setDoc(dcRef, {
+      id: 'dayclose-2026-12-17', date: '2026-12-17', cashInHandINR: 5000, locked: true, lockedByUid: 'owner-a', ownerNote: 'Verified'
+    }));
+
+    // Locked Day Close is immutable (update & delete DENIED)
+    await assertFails(updateDoc(dcRef, { cashInHandINR: 9999 }));
+    await assertFails(deleteDoc(dcRef));
+  });
+
+  it('33. Allows POST_DATED -> DEPOSITED cheque update on /payments and doorstep Delivery Challan adjustment on /estimates', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const chqRef = doc(ownerA, 'tenants', TENANT_A, 'payments', 'pay-pdc-dep');
+    await assertSucceeds(setDoc(chqRef, {
+      id: 'pay-pdc-dep', receiptNumber: 'RCPT/PDC/2', retailerId: 'ret-01', amount: 7500,
+      mode: 'CHEQUE', chequeStatus: 'POST_DATED', reconciliationStatus: 'PENDING_RECONCILIATION', collectedByUid: 'owner-a'
+    }));
+    await assertSucceeds(updateDoc(chqRef, { chequeStatus: 'DEPOSITED', notes: 'Deposited in HDFC' }));
+
+    const challanRef = doc(ownerA, 'tenants', TENANT_A, 'estimates', 'dc-door-1');
+    await assertSucceeds(setDoc(challanRef, {
+      id: 'dc-door-1', estimateNumber: 'DC/001', retailerId: 'ret-01', grandTotal: 1581, status: 'OPEN'
+    }));
+    await assertSucceeds(updateDoc(challanRef, {
+      grandTotal: 1227, doorstepAdjustmentReason: 'DAMAGED_AT_DOOR: 2 boxes damaged in transit'
     }));
   });
 });

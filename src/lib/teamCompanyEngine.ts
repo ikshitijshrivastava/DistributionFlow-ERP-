@@ -12,6 +12,7 @@ import { INDIAN_STATE_CODES, isValidGSTIN } from './indianFormat';
 import { generateGroupedSecureCode } from './secureCodeGenerator';
 
 export const ALLOWED_STAFF_INVITE_ROLES: StaffInviteRole[] = [
+  'owner_accountant',
   'sales_manager',
   'accountant',
   'warehouse_manager',

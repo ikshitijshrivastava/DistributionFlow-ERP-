@@ -7,6 +7,7 @@ import {
   AppLanguage,
   BranchWarehouse,
   CompanySettings,
+  DoorstepAdjustmentReasonCode,
   EstimateChallan,
   ExceptionPolicyMap,
   ExceptionRecord,
@@ -16,6 +17,7 @@ import {
   QuickSaleDocumentType,
   RecordExceptionFlag,
   Retailer,
+  SalesOrder,
   TradeScheme,
   UserProfile
 } from '../types/domain';
@@ -48,6 +50,13 @@ import { formatINR } from '../lib/indianFormat';
 import { NumericInput } from './NumericInput';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import { ExceptionOverrideDialog } from './ExceptionOverrideDialog';
+import { ChallanDoorstepEditModal } from './ChallanDoorstepEditModal';
+import { DoorstepLineEdit } from '../lib/challanDoorstepEngine';
+import {
+  getDefaultDocumentTypeForCompany,
+  getPartyRateSuggestion,
+  setPartyCustomRate
+} from '../lib/partyPricingEngine';
 
 interface QuickCartLine {
   rowId: string;
@@ -69,6 +78,7 @@ interface Props {
   schemes: TradeScheme[];
   invoices: GSTInvoice[];
   estimates: EstimateChallan[];
+  salesOrders?: SalesOrder[];
   exceptionPolicies?: ExceptionPolicyMap;
   onCompleteQuickSale: (params: {
     invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>;
@@ -81,6 +91,12 @@ interface Props {
     invoiceDraft: Omit<GSTInvoice, 'invoiceNumber'>
   ) => Promise<GSTInvoice | null>;
   onRecordException?: (record: ExceptionRecord) => void;
+  onSavePartyPrice?: (updatedRetailer: Retailer) => void;
+  onConvertSalesOrderToInvoice?: (order: SalesOrder) => Promise<GSTInvoice | null>;
+  onDoorstepAdjustChallan?: (
+    challan: EstimateChallan,
+    payload: { edits: DoorstepLineEdit[]; reasonCode: DoorstepAdjustmentReasonCode; notes: string }
+  ) => void;
   onPreviewInvoice?: (inv: GSTInvoice) => void;
   onNotify: (msg: string) => void;
 }
@@ -96,11 +112,15 @@ export const QuickSalePanel: React.FC<Props> = ({
   schemes,
   invoices,
   estimates,
+  salesOrders = [],
   exceptionPolicies = DEFAULT_EXCEPTION_POLICIES,
   onCompleteQuickSale,
   onSaveEstimate,
   onConvertEstimateToInvoice,
   onRecordException,
+  onSavePartyPrice,
+  onConvertSalesOrderToInvoice,
+  onDoorstepAdjustChallan,
   onPreviewInvoice,
   onNotify
 }) => {
@@ -109,7 +129,8 @@ export const QuickSalePanel: React.FC<Props> = ({
   const [selectedRetailerId, setSelectedRetailerId] = useState<string>(retailers[0]?.id ?? '');
   const [walkInName, setWalkInName] = useState<string>('Walk-in / Cash Party');
   const [walkInPhone, setWalkInPhone] = useState<string>('');
-  const [documentType, setDocumentType] = useState<QuickSaleDocumentType>('TAX_INVOICE');
+  const [documentType, setDocumentType] = useState<QuickSaleDocumentType>(() => getDefaultDocumentTypeForCompany(companySettings));
+  const [doorstepTarget, setDoorstepTarget] = useState<EstimateChallan | null>(null);
   const [estimateSubLabel, setEstimateSubLabel] = useState<'ESTIMATE' | 'DELIVERY_CHALLAN'>('ESTIMATE');
   const [paymentMode, setPaymentMode] = useState<'CASH' | 'UPI' | 'CREDIT'>('CASH');
   const [saleDate, setSaleDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
@@ -153,6 +174,7 @@ export const QuickSalePanel: React.FC<Props> = ({
       if (existing) {
         return prev.map((r) => (r.rowId === existing.rowId ? { ...r, qty: r.qty + 1 } : r));
       }
+      const sugg = getPartyRateSuggestion(useWalkIn ? undefined : activeRetailer, sku, invoices);
       return [
         ...prev,
         {
@@ -160,8 +182,8 @@ export const QuickSalePanel: React.FC<Props> = ({
           sku,
           qty: 1,
           selectedUom: sku.uom,
-          customRate: sku.sellingPrice,
-          discountPercent: 0
+          customRate: sugg.suggestedRate,
+          discountPercent: sugg.defaultDiscountPercent
         }
       ];
     });
@@ -398,6 +420,10 @@ export const QuickSalePanel: React.FC<Props> = ({
   };
 
   const openEstimates = estimates.filter((e) => e.status === 'OPEN');
+  const activeDeliveryChallans = estimates.filter(
+    (e) => e.documentLabel === 'DELIVERY_CHALLAN' && e.status !== 'CANCELLED'
+  );
+  const convertibleSalesOrders = salesOrders.filter((o) => o.status === 'DRAFT' || o.status === 'APPROVED');
 
   return (
     <div className="space-y-5 text-xs" data-testid="quick-sale-panel">
@@ -750,6 +776,22 @@ export const QuickSalePanel: React.FC<Props> = ({
                       />
                     </div>
                   </div>
+                                    {!useWalkIn && onSavePartyPrice && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        data-compact-touch="true"
+                        onClick={() => {
+                          const baseRate = convertUnitPriceToBaseUnitPrice(row.customRate, row.selectedUom, row.sku);
+                          onSavePartyPrice(setPartyCustomRate(activeRetailer, row.sku.id, baseRate));
+                          onNotify(`Saved ${formatINR(baseRate)}/${row.sku.uom} for ${activeRetailer.name} (Set rate once).`);
+                        }}
+                        className="flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100"
+                      >
+                        <BookmarkCheck className="h-3 w-3" /> Save Rate for {activeRetailer.name}
+                      </button>
+                    </div>
+                  )}
                   {isBelowCost && (
                     <p className="flex items-center gap-1 text-[11px] font-semibold text-amber-800">
                       <AlertTriangle className="h-3.5 w-3.5" /> Below purchase cost ({formatINR(row.sku.purchasePrice)}) — requires a short Exception Reason on save.
@@ -851,18 +893,119 @@ export const QuickSalePanel: React.FC<Props> = ({
                     {est.date} • {est.lines.length} item(s) • <strong>{formatINR(est.grandTotal)}</strong>
                   </p>
                 </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {est.documentLabel === 'DELIVERY_CHALLAN' && onDoorstepAdjustChallan && (
+                    <button
+                      type="button"
+                      data-testid={`doorstep-edit-challan-${est.id}`}
+                      onClick={() => setDoorstepTarget(est)}
+                      className="flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 font-bold text-amber-900 hover:bg-amber-100"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" /> Doorstep Edit
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid={`convert-estimate-btn-${est.id}`}
+                    onClick={() => void handleConvertEstimate(est)}
+                    className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-bold text-white hover:bg-indigo-700"
+                  >
+                    <ArrowRightLeft className="h-4 w-4" /> {t(lang, 'qsConvertToInvoice')}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Converted Delivery Challans — Doorstep Short / Damage Edit (Auto-Creates Credit Note) */}
+      {activeDeliveryChallans.filter((c) => c.status === 'CONVERTED').length > 0 && onDoorstepAdjustChallan && (
+        <div className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm space-y-3">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+            <Edit3 className="h-4 w-4 text-amber-600" /> Dispatched Delivery Challans (Doorstep Short/Damage → Auto Credit Note)
+          </h3>
+          {activeDeliveryChallans
+            .filter((c) => c.status === 'CONVERTED')
+            .map((ch) => (
+              <div key={ch.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3">
+                <div>
+                  <p className="font-bold text-slate-900">
+                    {ch.estimateNumber} → {ch.convertedInvoiceNumber} ({ch.retailerName})
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Total: {formatINR(ch.grandTotal)}
+                    {ch.linkedCreditNoteNumber ? ` • Auto CN: ${ch.linkedCreditNoteNumber}` : ''}
+                  </p>
+                </div>
                 <button
                   type="button"
-                  data-testid={`convert-estimate-btn-${est.id}`}
-                  onClick={() => void handleConvertEstimate(est)}
-                  className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-bold text-white hover:bg-indigo-700"
+                  data-testid={`doorstep-edit-challan-${ch.id}`}
+                  onClick={() => setDoorstepTarget(ch)}
+                  className="flex items-center gap-1 rounded-xl bg-amber-600 px-3.5 py-2 font-bold text-white hover:bg-amber-700"
                 >
-                  <ArrowRightLeft className="h-4 w-4" /> {t(lang, 'qsConvertToInvoice')}
+                  <Edit3 className="h-3.5 w-3.5" /> Edit Rate / Short Qty (Auto CN)
+                </button>
+              </div>
+            ))}
+        </div>
+      )}
+
+      {/* Open Sales Orders — One-Tap Convert to Invoice */}
+      {convertibleSalesOrders.length > 0 && onConvertSalesOrderToInvoice && (
+        <div
+          data-testid="quick-sale-convertible-orders"
+          className="rounded-2xl bg-white p-5 shadow-sm space-y-3"
+        >
+          <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+            <FileText className="h-4 w-4 text-emerald-600" /> Open Sales Orders — 1-Tap Convert to Invoice ({convertibleSalesOrders.length})
+          </h3>
+          <div className="space-y-2">
+            {convertibleSalesOrders.slice(0, 6).map((so) => (
+              <div key={so.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
+                <div>
+                  <p className="font-bold text-slate-900">
+                    {so.orderNumber} — {so.retailerName ?? so.retailerId}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {so.orderDate} • {so.lines.length} item(s) • <strong>{formatINR(so.estimatedTotal)}</strong> ({so.status})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid={`convert-so-1tap-${so.id}`}
+                  onClick={() => {
+                    void onConvertSalesOrderToInvoice(so).then((created) => {
+                      if (created) setLastCreatedInvoice(created);
+                    });
+                  }}
+                  className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 font-bold text-white hover:bg-emerald-700"
+                >
+                  <ArrowRightLeft className="h-4 w-4" /> Convert to Invoice
                 </button>
               </div>
             ))}
           </div>
         </div>
+      )}
+
+      {doorstepTarget && onDoorstepAdjustChallan && (
+        <ChallanDoorstepEditModal
+          challan={doorstepTarget}
+          linkedInvoice={
+            invoices.find(
+              (i) =>
+                (doorstepTarget.convertedInvoiceId && i.id === doorstepTarget.convertedInvoiceId) ||
+                (doorstepTarget.convertedInvoiceNumber && i.invoiceNumber === doorstepTarget.convertedInvoiceNumber) ||
+                i.salesOrderId === doorstepTarget.id
+            ) ?? null
+          }
+          onConfirmAdjustment={(payload) => {
+            onDoorstepAdjustChallan(doorstepTarget, payload);
+            setDoorstepTarget(null);
+          }}
+          onClose={() => setDoorstepTarget(null)}
+        />
       )}
 
       <ExceptionOverrideDialog

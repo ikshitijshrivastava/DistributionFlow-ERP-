@@ -32,6 +32,7 @@ export const SIMPLE_MODE_LABELS: Partial<Record<AppTabId, string>> = {
  */
 const SIMPLE_MODE_ELIGIBLE_ROLES = new Set<UserRole>([
   'distributor_owner',
+  'owner_accountant',
   'accountant',
   'sales_manager',
   'warehouse_manager'

@@ -4,7 +4,7 @@ import {
   Search, Sliders, UserCircle2, Wifi, WifiOff
 } from 'lucide-react';
 import { AppLanguage, UserProfile, UserRole } from '../types/domain';
-import { ROLE_LABELS } from '../lib/rbac';
+import { isOwnerLevelRole, ROLE_LABELS } from '../lib/rbac';
 import { t } from '../lib/i18n';
 import { DailyReadsSnapshot } from '../lib/sparkQuotaEngine';
 
@@ -94,7 +94,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
     }
   };
 
-  const showReadsBadge = user.role === 'distributor_owner' || isSuperAdmin;
+  const showReadsBadge = isOwnerLevelRole(user.role) || isSuperAdmin;
   const readsTone =
     dailyReads.status === 'HIGH'
       ? 'border-rose-200 bg-rose-50 text-rose-700'
@@ -375,7 +375,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
               </div>
 
               <div className="flex flex-col gap-1.5 border-t border-slate-100 pt-2.5">
-                {user.role === 'distributor_owner' && !practiceMode && onStartPracticeMode && (
+                {isOwnerLevelRole(user.role) && !practiceMode && onStartPracticeMode && (
                   <button
                     type="button"
                     onClick={() => { onStartPracticeMode(); setProfileMenuOpen(false); }}

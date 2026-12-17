@@ -58,6 +58,10 @@ export const MasterCrudModals: React.FC<Props> = ({
   const [rTerritory, setRTerritory] = useState(editingRetailer?.territory ?? 'BLR-East');
   const [rSegment, setRSegment] = useState<RetailerSegment>(editingRetailer?.segment ?? 'B_REGULAR');
   const [rCredit, setRCredit] = useState(editingRetailer?.creditLimit ?? 100000);
+  const [rDefaultDisc, setRDefaultDisc] = useState<number>(editingRetailer?.defaultDiscountPercent ?? 0);
+  const [rCustomPrices, setRCustomPrices] = useState<Record<string, number>>(editingRetailer?.customPrices ?? {});
+  const [rRateSkuId, setRRateSkuId] = useState<string>(products[0]?.id ?? '');
+  const [rRateVal, setRRateVal] = useState<number>(products[0]?.sellingPrice ?? 100);
 
   // Product SKU state
   const [pCode, setPCode] = useState(editingProduct?.skuCode ?? '');
@@ -124,7 +128,9 @@ export const MasterCrudModals: React.FC<Props> = ({
         creditLimit: Math.max(0, rCredit),
         outstandingBalance: editingRetailer?.outstandingBalance ?? 0,
         active: true,
-        detailsPending: false
+        detailsPending: false,
+        defaultDiscountPercent: Math.max(0, Math.min(50, rDefaultDisc)),
+        ...(Object.keys(rCustomPrices).length > 0 ? { customPrices: rCustomPrices } : {})
       });
       onClose();
       return;
@@ -259,12 +265,12 @@ export const MasterCrudModals: React.FC<Props> = ({
           {type === 'retailer' && (
             <>
               <input required value={rName} onChange={(e) => setRName(e.target.value)} placeholder="Retailer / Shop Name *" className="w-full rounded-xl border border-slate-200 px-3 py-2.5" />
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <input required value={rPhone} onChange={(e) => setRPhone(e.target.value)} placeholder="10-Digit Mobile *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
                 <input value={rGstin} onChange={(e) => setRGstin(e.target.value)} placeholder="GSTIN (Optional)" className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono" />
               </div>
               <input required value={rAddress} onChange={(e) => setRAddress(e.target.value)} placeholder="Street Address *" className="w-full rounded-xl border border-slate-200 px-3 py-2.5" />
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <input required value={rCity} onChange={(e) => setRCity(e.target.value)} placeholder="City *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
                 <select value={rState} onChange={(e) => setRState(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2.5">
                   {Object.entries(INDIAN_STATE_CODES).map(([code, name]) => (
@@ -272,7 +278,7 @@ export const MasterCrudModals: React.FC<Props> = ({
                   ))}
                 </select>
               </div>
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 <input required value={rTerritory} onChange={(e) => setRTerritory(e.target.value)} placeholder="Territory *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
                 <select value={rSegment} onChange={(e) => setRSegment(e.target.value as RetailerSegment)} className="rounded-xl border border-slate-200 px-3 py-2.5">
                   <option value="A_KEY">A - Key Account</option>
@@ -282,21 +288,103 @@ export const MasterCrudModals: React.FC<Props> = ({
                 </select>
                 <NumericInput min={0} value={rCredit} onChange={setRCredit} placeholder="Credit Limit ₹" className="rounded-xl border border-slate-200 px-3 py-2.5" />
               </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-emerald-950">Party Default Discount &amp; &ldquo;Set Rate Once&rdquo; Price List</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-slate-600">Default Disc %:</span>
+                    <NumericInput
+                      min={0}
+                      max={50}
+                      allowDecimal
+                      value={rDefaultDisc}
+                      onChange={setRDefaultDisc}
+                      ariaLabel="Retailer Default Discount Percent"
+                      className="w-20 rounded-lg border border-slate-200 bg-white px-2 py-1 font-bold"
+                    />
+                  </div>
+                </div>
+                {products.length > 0 && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                    <select
+                      value={rRateSkuId || products[0]?.id || ''}
+                      onChange={(e) => {
+                        setRRateSkuId(e.target.value);
+                        const found = products.find((p) => p.id === e.target.value);
+                        if (found) setRRateVal(rCustomPrices[found.id] ?? found.sellingPrice);
+                      }}
+                      className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 sm:col-span-6"
+                    >
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name} (Std ₹{p.sellingPrice})</option>
+                      ))}
+                    </select>
+                    <NumericInput
+                      min={0.01}
+                      allowDecimal
+                      value={rRateVal}
+                      onChange={setRRateVal}
+                      ariaLabel="Party Special Rate"
+                      className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 font-bold sm:col-span-3"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetId = rRateSkuId || products[0]?.id;
+                        if (!targetId || rRateVal <= 0) return;
+                        setRCustomPrices((prev) => ({ ...prev, [targetId]: rRateVal }));
+                      }}
+                      className="rounded-lg bg-emerald-600 px-2.5 py-1.5 font-bold text-white hover:bg-emerald-700 sm:col-span-3"
+                    >
+                      Set Rate
+                    </button>
+                  </div>
+                )}
+                {Object.keys(rCustomPrices).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {Object.entries(rCustomPrices).map(([skuId, price]) => {
+                      const sku = products.find((p) => p.id === skuId);
+                      return (
+                        <span
+                          key={skuId}
+                          className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-2.5 py-1 text-[10px] font-bold text-emerald-900"
+                        >
+                          {sku?.name ?? skuId}: ₹{price}
+                          <button
+                            type="button"
+                            data-compact-touch="true"
+                            onClick={() =>
+                              setRCustomPrices((prev) => {
+                                const next = { ...prev };
+                                delete next[skuId];
+                                return next;
+                              })
+                            }
+                            className="ml-1 text-rose-600"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </>
           )}
 
           {type === 'product' && (
             <>
               <input required value={pName} onChange={(e) => setPName(e.target.value)} placeholder="Product Name *" className="w-full rounded-xl border border-slate-200 px-3 py-2.5" />
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <input required value={pCode} onChange={(e) => setPCode(e.target.value)} placeholder="SKU Code (e.g. HCG-09) *" className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono" />
                 <input value={pBarcode} onChange={(e) => setPBarcode(e.target.value)} placeholder="EAN-13 Barcode" className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono" />
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <input required value={pBrand} onChange={(e) => setPBrand(e.target.value)} placeholder="Brand *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
                 <input required value={pCat} onChange={(e) => setPCat(e.target.value)} placeholder="Category *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
               </div>
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 <input required value={pHsn} onChange={(e) => setPHsn(e.target.value)} placeholder="HSN Code *" className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono" />
                 <select value={pGst} onChange={(e) => setPGst(Number(e.target.value))} className="rounded-xl border border-slate-200 px-3 py-2.5">
                   <option value={0}>0% GST</option>
@@ -364,7 +452,7 @@ export const MasterCrudModals: React.FC<Props> = ({
           {type === 'branch' && (
             <>
               <input required value={bName} onChange={(e) => setBName(e.target.value)} placeholder="Branch / Warehouse Name *" className="w-full rounded-xl border border-slate-200 px-3 py-2.5" />
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <input required value={bCode} onChange={(e) => setBCode(e.target.value)} placeholder="Code (e.g. BLR-03) *" className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono" />
                 <select value={bType} onChange={(e) => setBType(e.target.value as BranchWarehouse['type'])} className="rounded-xl border border-slate-200 px-3 py-2.5">
                   <option value="warehouse">Warehouse</option>
@@ -372,7 +460,7 @@ export const MasterCrudModals: React.FC<Props> = ({
                   <option value="both">Both</option>
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <input required value={bCity} onChange={(e) => setBCity(e.target.value)} placeholder="City *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
                 <select value={bState} onChange={(e) => setBState(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2.5">
                   {Object.entries(INDIAN_STATE_CODES).map(([code, name]) => (
@@ -387,7 +475,7 @@ export const MasterCrudModals: React.FC<Props> = ({
           {type === 'principal' && (
             <>
               <input required value={prName} onChange={(e) => setPrName(e.target.value)} placeholder="Principal / Manufacturer Legal Name *" className="w-full rounded-xl border border-slate-200 px-3 py-2.5" />
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <input required value={prGstin} onChange={(e) => setPrGstin(e.target.value.toUpperCase())} placeholder="15-Digit GSTIN *" className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono uppercase" />
                 <select value={prState} onChange={(e) => setPrState(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2.5">
                   {Object.entries(INDIAN_STATE_CODES).map(([code, name]) => (
@@ -395,7 +483,7 @@ export const MasterCrudModals: React.FC<Props> = ({
                   ))}
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <input required value={prContact} onChange={(e) => setPrContact(e.target.value)} placeholder="Key Account Manager Name *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
                 <input required value={prPhone} onChange={(e) => setPrPhone(e.target.value)} placeholder="10-Digit Mobile *" className="rounded-xl border border-slate-200 px-3 py-2.5" />
               </div>
@@ -422,7 +510,7 @@ export const MasterCrudModals: React.FC<Props> = ({
                   <option key={br.id} value={br.id}>Target Warehouse: {br.name}</option>
                 ))}
               </select>
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 <select value={poSku || products[0]?.id || ''} onChange={(e) => setPoSku(e.target.value)} className="col-span-2 rounded-xl border border-slate-200 px-3 py-2.5">
                   {products.map((p) => (
                     <option key={p.id} value={p.id}>{p.name} (₹{p.purchasePrice})</option>
