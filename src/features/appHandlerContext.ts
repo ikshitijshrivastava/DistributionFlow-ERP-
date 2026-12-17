@@ -3,6 +3,7 @@ import type {
   BranchWarehouse,
   OfflineOrderItem,
   PaymentMode,
+  Retailer,
   UserProfile
 } from '../types/domain';
 import type { AppTabId } from '../lib/helpIndex';
@@ -10,6 +11,7 @@ import type { useTenantData } from '../hooks/useTenantData';
 import type { LiveTenantUsage, TenantAccessDecision } from '../lib/ownerConsoleEngine';
 import type { SimulatedTenantStoreState } from '../lib/transactionEngine';
 import type { CrudModalType } from '../components/MasterCrudModals';
+import type { BulkImportKind } from '../components/BulkImportModal';
 import type { NegativeStockClearanceOffer } from '../lib/selfHealingEngine';
 import type { UndoDeletionEntry } from '../lib/undoDeletionEngine';
 
@@ -32,6 +34,9 @@ export interface AppHandlerContext extends TenantDataBag {
   setActiveTab: React.Dispatch<React.SetStateAction<AppTabId>>;
   setStatusBanner: React.Dispatch<React.SetStateAction<string | null>>;
   setCrudModal: React.Dispatch<React.SetStateAction<CrudModalType | null>>;
+  setEditingBranch: React.Dispatch<React.SetStateAction<BranchWarehouse | null>>;
+  setEditingRetailer: React.Dispatch<React.SetStateAction<Retailer | null>>;
+  setBulkImportKind: React.Dispatch<React.SetStateAction<BulkImportKind | null>>;
   setShowSetupWizard: React.Dispatch<React.SetStateAction<boolean>>;
   setNegativeStockOffer: React.Dispatch<React.SetStateAction<NegativeStockClearanceOffer | null>>;
   setPracticeMode: React.Dispatch<React.SetStateAction<boolean>>;

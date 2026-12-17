@@ -4,6 +4,7 @@ import {
   ProductSKU, RecordExceptionFlag, Retailer, SalesOrder
 } from '../types/domain';
 import { formatINR } from '../lib/indianFormat';
+import { isOwnerLevelRole } from '../lib/rbac';
 import { reversePaymentReceipt } from '../lib/orderToCashEngine';
 import { subMoney } from '../lib/moneyMath';
 import {

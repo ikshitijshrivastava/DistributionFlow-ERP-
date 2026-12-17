@@ -59,6 +59,8 @@ interface WorkspaceViewsProps {
   setActiveTab: (tab: AppTabId) => void;
   user: UserProfile;
   lang: AppLanguage;
+  onChangeLang: (next: AppLanguage) => void;
+  newBillSignal?: number;
   demoMode: boolean;
   practiceMode: boolean;
   onStartPracticeMode?: () => void;
@@ -309,6 +311,8 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   setActiveTab,
   user,
   lang,
+  onChangeLang,
+  newBillSignal = 0,
   demoMode,
   practiceMode,
   onStartPracticeMode,

@@ -11,7 +11,7 @@ import { getNearExpiryBatches, getReorderSuggestions } from './lib/fefoEngine';
 import { buildPaymentIdempotencyKey, calculateAgeingBuckets } from './lib/orderToCashEngine';
 import { sumMoney } from './lib/moneyMath';
 import { SimulatedTenantStoreState } from './lib/transactionEngine';
-import { loadOfflineOrderQueue } from './lib/storageService';
+import { loadOfflineOrderQueue, saveOfflineOrderQueue } from './lib/storageService';
 import { canAccessTab, isOwnerLevelRole, ROLE_HOME_TAB } from './lib/rbac';
 import { loadSavedLanguage, saveLanguage, t } from './lib/i18n';
 import { AppTabId } from './lib/helpIndex';
@@ -29,7 +29,7 @@ import { computeGstr3bSummary } from './lib/payablesAndGstr3bEngine';
 import { buildOperationalAlerts } from './lib/cashbookAndStockAuditEngine';
 import { SubscriptionLicenseWidget } from './components/SubscriptionLicenseWidget';
 import { buildLiveDistributorSnapshots, filterAlertsForUser } from './lib/stakeholderIsolationEngine';
-import { countOfflineOrderQueue, getEffectiveSyncStatus } from './lib/offlineOrderSyncEngine';
+import { countOfflineOrderQueue, getEffectiveSyncStatus, syncOfflineOrdersWithStockCheck } from './lib/offlineOrderSyncEngine';
 import { computeFirstLoginWizardProgress, isSetupWizardDismissed, setSetupWizardDismissed } from './lib/setupWizardEngine';
 import { filterSidebarGroupsForMode, loadSimpleModePreference, saveSimpleModePreference } from './lib/simpleModeConfig';
 import { buildEntitledNavigationGroups } from './lib/appNavigationBuilder';
@@ -429,6 +429,9 @@ export default function App() {
     setActiveTab,
     setStatusBanner,
     setCrudModal,
+    setEditingBranch,
+    setEditingRetailer,
+    setBulkImportKind,
     setShowSetupWizard,
     setNegativeStockOffer,
     setPracticeMode,
