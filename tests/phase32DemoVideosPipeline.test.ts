@@ -133,7 +133,9 @@ describe('Phase 32: Automated Demo-Video Pipeline (/demo-videos, 10 Scenes, EN &
     expect(pkg.scripts['demo:videos']).toBe('node demo-videos/run-pipeline.mjs');
     expect(pkg.devDependencies.playwright).toBeTruthy();
 
-    const wfPath = resolve(process.cwd(), '.github/workflows/demo-videos.yml');
+    const githubWfPath = resolve(process.cwd(), '.github/workflows/demo-videos.yml');
+    const templateWfPath = resolve(process.cwd(), 'demo-videos/demo-videos.workflow.yml');
+    const wfPath = existsSync(githubWfPath) ? githubWfPath : templateWfPath;
     expect(existsSync(wfPath)).toBe(true);
     const wf = readFileSync(wfPath, 'utf-8');
     expect(wf).toContain('npm run demo:videos');

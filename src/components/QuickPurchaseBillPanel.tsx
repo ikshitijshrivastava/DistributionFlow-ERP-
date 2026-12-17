@@ -587,6 +587,8 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
             <label className="mb-1.5 block font-semibold text-slate-700">Supplier Bill No</label>
             <input
               type="text"
+              data-testid="qpb-bill-number-input"
+              aria-label="Supplier Bill Number"
               value={billNumber}
               onChange={(e) => setBillNumber(e.target.value)}
               placeholder={`Auto: QPB/${String(purchaseInvoices.length + 1).padStart(3, '0')}`}
