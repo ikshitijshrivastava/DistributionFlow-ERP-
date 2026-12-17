@@ -6,6 +6,8 @@ export const MAX_DURATION_SEC: number;
 export const INTRO_DURATION_SEC: number;
 export const OUTRO_DURATION_SEC: number;
 export const MAX_BODY_DURATION_SEC: number;
+export const CUE_PAUSE_SEC: number;
+export const FINAL_CUE_HOLD_SEC: number;
 export const MAX_RETRIES: number;
 export const FRAME_EXTRACT_INTERVAL_SEC: number;
 export const DEFAULT_PREVIEW_PORT: number;
@@ -26,6 +28,8 @@ export interface LanguageSpec {
   edgeVoice: string;
   edgeRate: string;
   espeakVoice: string;
+  espeakSpeed: string;
+  subtitleLang: string;
   tesseractLang: string;
   endCardHeadline: string;
   endCardSubline: string;

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   INTRO_DURATION_SEC,
+  LANGUAGES,
   MAX_BODY_DURATION_SEC,
   OUTRO_DURATION_SEC
 } from './config.mjs';
@@ -13,8 +14,7 @@ function runFfmpeg(args) {
 }
 
 /**
- * Turns a static PNG (intro/outro card) into an H.264 MP4 clip with a silent stereo audio track
- * matching 44.1kHz AAC so concat with the voiced body clip never drops audio sync.
+ * Turns a static PNG (intro/outro card) into an exact-duration H.264 MP4 clip with silent stereo audio.
  */
 function buildStaticCardClip({ pngPath, durationSec, width, height, outMp4 }) {
   runFfmpeg([
@@ -24,7 +24,7 @@ function buildStaticCardClip({ pngPath, durationSec, width, height, outMp4 }) {
     '-f', 'lavfi',
     '-t', String(durationSec),
     '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100',
-    '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#0f172a,fps=30,format=yuv420p`,
+    '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#0f172a,fps=30,format=yuv420p,setsar=1`,
     '-c:v', 'libx264',
     '-preset', 'veryfast',
     '-crf', '22',
@@ -38,16 +38,21 @@ function buildStaticCardClip({ pngPath, durationSec, width, height, outMp4 }) {
 }
 
 /**
- * Assembles the final MP4:
- *   [2s Logo Intro Card] + [<= 25s App Recording + Voice-Over] + [2s End Card]
- * Embeds the .srt subtitles as a standard `mov_text` soft subtitle track AND preserves the standalone .srt.
+ * Assembles the final MP4 with frame-accurate filter_complex concatenation:
+ *   [Exact 2.0s Logo Intro] + [Exact Synced App Body + Per-Cue Audio] + [Exact 2.0s End Card]
+ *
+ * If the recorded body slightly exceeds MAX_BODY_DURATION_SEC (25.5s), applies a gentle uniform
+ * factor to BOTH video (`setpts`) and audio (`atempo`) and returns `timelineScale` so SRT stays locked!
  */
 export function assembleFinalDemoVideo({
   introPngPath,
   outroPngPath,
   rawWebmPath,
-  voiceWavPath,
+  alignedBodyWavPath,
+  bodyStartOffsetSec = 0,
+  recordedBodyDurSec,
   srtPath,
+  langCode = 'EN',
   width,
   height,
   tmpDir,
@@ -55,43 +60,45 @@ export function assembleFinalDemoVideo({
   finalMp4Path
 }) {
   const introMp4 = path.join(tmpDir, `${basename}_intro.mp4`);
-  const bodyMp4 = path.join(tmpDir, `${basename}_body.mp4`);
   const outroMp4 = path.join(tmpDir, `${basename}_outro.mp4`);
   const mergedMp4 = path.join(tmpDir, `${basename}_merged.mp4`);
-  const concatListPath = path.join(tmpDir, `${basename}_concat.txt`);
 
   buildStaticCardClip({ pngPath: introPngPath, durationSec: INTRO_DURATION_SEC, width, height, outMp4: introMp4 });
   buildStaticCardClip({ pngPath: outroPngPath, durationSec: OUTRO_DURATION_SEC, width, height, outMp4: outroMp4 });
 
-  const rawVideoDur = Math.max(2.0, probeMediaDurationSec(rawWebmPath));
-  const rawAudioDur = Math.max(2.0, probeMediaDurationSec(voiceWavPath));
-  const targetBodyDur = Math.min(MAX_BODY_DURATION_SEC, Math.max(rawVideoDur, rawAudioDur));
+  const rawWebmTotalDur = probeMediaDurationSec(rawWebmPath);
+  const safeStartOffset = Math.max(0, Math.min(Math.max(0, rawWebmTotalDur - 1.5), Number(bodyStartOffsetSec) || 0));
+  const rawAudioDur = Math.max(2.0, probeMediaDurationSec(alignedBodyWavPath));
+  const naturalBodyDur = Math.max(4.0, Number(recordedBodyDurSec) || rawAudioDur);
 
-  // If raw video is slightly longer than targetBodyDur, apply gentle uniform speed-up so nothing gets chopped off!
-  const videoPtsFactor = rawVideoDur > targetBodyDur ? targetBodyDur / rawVideoDur : 1.0;
-  // If raw audio is longer than targetBodyDur, speed up cleanly with atempo (chained if > 2.0)
-  let audioFilter = `apad=whole_dur=${targetBodyDur.toFixed(3)},atrim=0:${targetBodyDur.toFixed(3)}`;
-  if (rawAudioDur > targetBodyDur) {
-    const tempo = Math.min(1.6, rawAudioDur / targetBodyDur);
-    audioFilter = `atempo=${tempo.toFixed(3)},apad=whole_dur=${targetBodyDur.toFixed(3)},atrim=0:${targetBodyDur.toFixed(3)}`;
-  }
+  // Uniform scale when body slightly exceeds 25.5s budget -> locks video, audio & SRT identically!
+  const needsClamp = naturalBodyDur > MAX_BODY_DURATION_SEC;
+  const timelineScale = needsClamp ? MAX_BODY_DURATION_SEC / naturalBodyDur : 1.0;
+  const finalBodyDur = needsClamp ? MAX_BODY_DURATION_SEC : naturalBodyDur;
+  const audioTempo = needsClamp ? Math.min(1.5, 1.0 / timelineScale) : 1.0;
 
-  const videoFilter = [
-    `setpts=${videoPtsFactor.toFixed(4)}*PTS`,
-    `scale=${width}:${height}:force_original_aspect_ratio=decrease`,
-    `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#f8fafc`,
-    'fps=30',
-    'format=yuv420p'
-  ].join(',');
+  const videoPtsExpr = needsClamp ? `${timelineScale.toFixed(5)}*(PTS-STARTPTS)` : 'PTS-STARTPTS';
+  const audioSpeedExpr = needsClamp ? `atempo=${audioTempo.toFixed(5)},` : '';
+
+  const filterComplex = [
+    `[0:v]trim=duration=${INTRO_DURATION_SEC.toFixed(3)},scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#0f172a,fps=30,format=yuv420p,setsar=1,settb=AVTB,setpts=PTS-STARTPTS[v0]`,
+    `[0:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=${INTRO_DURATION_SEC.toFixed(3)},asetpts=PTS-STARTPTS[a0]`,
+    `[1:v]setpts=${videoPtsExpr},scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#f8fafc,fps=30,format=yuv420p,setsar=1,tpad=stop_mode=clone:stop_duration=15,trim=duration=${finalBodyDur.toFixed(3)},settb=AVTB,setpts=PTS-STARTPTS[v1]`,
+    `[2:a]${audioSpeedExpr}aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_dur=${finalBodyDur.toFixed(3)},atrim=duration=${finalBodyDur.toFixed(3)},asetpts=PTS-STARTPTS[a1]`,
+    `[3:v]trim=duration=${OUTRO_DURATION_SEC.toFixed(3)},scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#0f172a,fps=30,format=yuv420p,setsar=1,settb=AVTB,setpts=PTS-STARTPTS[v2]`,
+    `[3:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=${OUTRO_DURATION_SEC.toFixed(3)},asetpts=PTS-STARTPTS[a2]`,
+    `[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[vout][aout]`
+  ].join(';');
 
   runFfmpeg([
+    '-i', introMp4,
+    '-ss', safeStartOffset.toFixed(3),
     '-i', rawWebmPath,
-    '-i', voiceWavPath,
-    '-t', targetBodyDur.toFixed(3),
-    '-vf', videoFilter,
-    '-af', audioFilter,
-    '-map', '0:v:0',
-    '-map', '1:a:0',
+    '-i', alignedBodyWavPath,
+    '-i', outroMp4,
+    '-filter_complex', filterComplex,
+    '-map', '[vout]',
+    '-map', '[aout]',
     '-c:v', 'libx264',
     '-preset', 'veryfast',
     '-crf', '22',
@@ -99,37 +106,20 @@ export function assembleFinalDemoVideo({
     '-b:a', '128k',
     '-ar', '44100',
     '-ac', '2',
-    bodyMp4
-  ]);
-
-  // Concat intro + body + outro cleanly
-  fs.writeFileSync(
-    concatListPath,
-    `file '${introMp4.replace(/'/g, "'\\''")}'\nfile '${bodyMp4.replace(/'/g, "'\\''")}'\nfile '${outroMp4.replace(/'/g, "'\\''")}'\n`,
-    'utf-8'
-  );
-
-  runFfmpeg([
-    '-f', 'concat',
-    '-safe', '0',
-    '-i', concatListPath,
-    '-c:v', 'libx264',
-    '-preset', 'veryfast',
-    '-crf', '22',
-    '-c:a', 'aac',
-    '-b:a', '128k',
     '-movflags', '+faststart',
     mergedMp4
   ]);
 
-  // Mux SRT subtitle stream (`mov_text`) into final MP4
+  const subLangTag = LANGUAGES[langCode]?.subtitleLang || 'eng';
+
+  // Mux finalized SRT subtitle track (`mov_text`) cleanly into final MP4
   runFfmpeg([
     '-i', mergedMp4,
     '-i', srtPath,
     '-c:v', 'copy',
     '-c:a', 'copy',
     '-c:s', 'mov_text',
-    '-metadata:s:s:0', 'language=eng',
+    '-metadata:s:s:0', `language=${subLangTag}`,
     '-movflags', '+faststart',
     finalMp4Path
   ]);
@@ -139,7 +129,8 @@ export function assembleFinalDemoVideo({
 
   return {
     finalMp4Path,
-    bodyDurationSec: targetBodyDur,
+    bodyDurationSec: finalBodyDur,
+    timelineScale,
     finalDurationSec,
     finalSizeBytes
   };

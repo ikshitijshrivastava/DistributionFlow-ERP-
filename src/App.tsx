@@ -629,7 +629,7 @@ export default function App() {
           )}
 
           {statusBanner && (
-            <div className="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800 print:hidden">
+            <div data-testid="status-toast-banner" data-recording-hide="true" className="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800 print:hidden">
               <span>{statusBanner}</span>
               <button onClick={() => setStatusBanner(null)} className="text-emerald-600 hover:underline">
                 Dismiss

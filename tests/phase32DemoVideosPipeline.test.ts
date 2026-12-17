@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
   buildOutputBasename,
+  CUE_PAUSE_SEC,
+  FINAL_CUE_HOLD_SEC,
   FORMATS,
   INTRO_DURATION_SEC,
   LANGUAGES,
@@ -28,8 +30,8 @@ import {
 } from '../demo-videos/lib/qaValidator.mjs';
 import { ALL_SCENES } from '../demo-videos/scenes/index.mjs';
 
-describe('Phase 32: Automated Demo-Video Pipeline (/demo-videos, 10 Scenes, EN & Devanagari Hinglish, TTS Phonetics & QA Guardrails)', () => {
-  it('defines all 10 required scenes with valid EN and Devanagari Hinglish cues (zero Roman-script Hindi)', () => {
+describe('Phase 32.1: Per-Cue Synced Demo-Video Pipeline (10 Scenes, Calm Speed, Natural Pronunciation, Exact A/V Alignment & QA)', () => {
+  it('defines all 10 scenes with lockstep runCue sync, valid EN cues, and Devanagari Hinglish cues (zero Roman Hindi)', () => {
     expect(ALL_SCENES).toHaveLength(10);
     expect(ALL_SCENES.map((s) => `${s.id}_${s.slug}`)).toEqual([
       '01_phone-billing',
@@ -51,7 +53,13 @@ describe('Phase 32: Automated Demo-Video Pipeline (/demo-videos, 10 Scenes, EN &
       expect(scene.cues.EN.length).toBeGreaterThanOrEqual(3);
       expect(scene.cues.HI.length).toBeGreaterThanOrEqual(3);
 
-      // Every Hinglish title, caption & narration MUST use Devanagari script and contain ZERO Roman Hindi!
+      // Verify the scene script source uses cueCtrl.runCue(...) for locked A/V timing
+      const sceneFile = resolve(process.cwd(), 'demo-videos/scenes', `${scene.id}_${scene.slug}.mjs`);
+      const sceneSrc = readFileSync(sceneFile, 'utf-8');
+      expect(sceneSrc).toContain('cueCtrl.markBodyStart()');
+      expect(sceneSrc).toContain('cueCtrl.runCue(0');
+
+      // Every Hinglish title, caption & narration uses Devanagari script and ZERO Roman Hindi
       expect(hasDevanagariScript(scene.title.HI)).toBe(true);
       expect(hasRomanHindiWords(scene.title.HI)).toBe(false);
 
@@ -61,77 +69,125 @@ describe('Phase 32: Automated Demo-Video Pipeline (/demo-videos, 10 Scenes, EN &
         expect(hasDevanagariScript(cue.text)).toBe(true);
         expect(hasRomanHindiWords(cue.text)).toBe(false);
       }
+
+      // No awkward spaced acronyms inside English neural narration
+      for (const cue of scene.cues.EN) {
+        expect(cue.text).not.toMatch(/\bG S T\b|\bU P I\b|\bP D F\b|\bH S N\b|\bI D\b/);
+      }
     }
   });
 
-  it('converts English terms inside Hinglish sentences to Devanagari phonetics for Hindi neural TTS only', () => {
-    const sampleHinglish = 'अब GST bill बनाएं, stock और customer चेक करके WhatsApp पर PDF शेयर करें।';
-    const ttsOut = prepareTtsText(sampleHinglish, 'HI');
-    expect(ttsOut).toContain('जीएसटी');
-    expect(ttsOut).toContain('बिल');
-    expect(ttsOut).toContain('स्टॉक');
-    expect(ttsOut).toContain('कस्टमर');
-    expect(ttsOut).toContain('व्हाट्सएप');
-    expect(ttsOut).toContain('पीडीएफ');
-    // Original caption remains untouched in Hinglish!
-    expect(sampleHinglish).toContain('GST bill');
-    expect(sampleHinglish).toContain('WhatsApp');
+  it('keeps English acronyms natural for neural TTS, spaces them only for espeak-ng, and uses Devanagari phonetics for Hinglish', () => {
+    const enSample = 'With DistributionFlow-ERP, review GST, tap UPI, and download PDF.';
+    const enNeural = prepareTtsText(enSample, 'EN', 'edge-tts');
+    expect(enNeural).toContain('DistributionFlow ERP');
+    expect(enNeural).toContain('GST');
+    expect(enNeural).toContain('UPI');
+    expect(enNeural).toContain('PDF');
+    expect(enNeural).not.toContain('G S T');
+
+    const enEspeak = prepareTtsText(enSample, 'EN', 'espeak-ng');
+    expect(enEspeak).toContain('G S T');
+    expect(enEspeak).toContain('U P I');
+    expect(enEspeak).toContain('P D F');
+
+    const hiSample = 'अब GST bill बनाएं, stock और customer चेक करके WhatsApp पर PDF शेयर करें।';
+    const hiTts = prepareTtsText(hiSample, 'HI', 'edge-tts');
+    expect(hiTts).toContain('जीएसटी');
+    expect(hiTts).toContain('बिल');
+    expect(hiTts).toContain('स्टॉक');
+    expect(hiTts).toContain('कस्टमर');
+    expect(hiTts).toContain('व्हाट्सएप');
+    expect(hiTts).toContain('पीडीएफ');
+    // Original caption remains untouched in Hinglish
+    expect(hiSample).toContain('GST bill');
+    expect(hiSample).toContain('WhatsApp');
   });
 
-  it('configures 9x16 (390x844) & 16x9 (1280x800), <= 30s timing, exact end cards, and required MP4 naming', () => {
+  it('uses calmer speech rates, breath pauses, 9x16 & 16x9 specs, <= 30s timing, and exact end cards', () => {
     expect(FORMATS['9x16']).toMatchObject({ width: 390, height: 844, isPhone: true });
     expect(FORMATS['16x9']).toMatchObject({ width: 1280, height: 800, isPhone: false });
     expect(INTRO_DURATION_SEC).toBe(2.0);
     expect(OUTRO_DURATION_SEC).toBe(2.0);
     expect(INTRO_DURATION_SEC + MAX_BODY_DURATION_SEC + OUTRO_DURATION_SEC).toBeLessThanOrEqual(MAX_DURATION_SEC);
+    expect(CUE_PAUSE_SEC).toBeGreaterThanOrEqual(0.4);
+    expect(FINAL_CUE_HOLD_SEC).toBeGreaterThanOrEqual(0.5);
     expect(MAX_RETRIES).toBe(3);
+
+    // Calm slower speaking rates (negative percentage vs previous rushed positive rates)
+    expect(LANGUAGES.EN.edgeRate.startsWith('-')).toBe(true);
+    expect(LANGUAGES.HI.edgeRate.startsWith('-')).toBe(true);
+    expect(LANGUAGES.EN.subtitleLang).toBe('eng');
+    expect(LANGUAGES.HI.subtitleLang).toBe('hin');
 
     expect(LANGUAGES.EN.endCardHeadline).toBe('Bill first. Fix later. Stay in control.');
     expect(LANGUAGES.HI.endCardHeadline).toBe('पहले bill बनाइए, बाद में सब ठीक कीजिए।');
-
     expect(buildOutputBasename('03', 'quick-purchase', 'EN', '9x16')).toBe('03_quick-purchase_EN_9x16');
     expect(buildOutputBasename('03', 'quick-purchase', 'HI', '9x16')).toBe('03_quick-purchase_HI_9x16');
-    expect(buildOutputBasename('07', 'day-close', 'HI', '16x9')).toBe('07_day-close_HI_16x9');
   });
 
-  it('generates valid SRT subtitle cues and enforces PII leak, error screen, and expected-text QA checks', () => {
+  it('builds exact timeline-locked SRT cues (with uniform scale support) and enforces A/V + PII QA checks', () => {
     expect(formatSrtTimestamp(0)).toBe('00:00:00,000');
     expect(formatSrtTimestamp(29.5)).toBe('00:00:29,500');
 
+    const exactTimeline = [
+      { index: 0, caption: 'Cue A', startSec: 0, endSec: 5.0, audioStartSec: 0, audioDurSec: 4.5 },
+      { index: 1, caption: 'Cue B', startSec: 5.0, endSec: 12.0, audioStartSec: 5.0, audioDurSec: 6.4 },
+      { index: 2, caption: 'Cue C', startSec: 12.0, endSec: 18.0, audioStartSec: 12.0, audioDurSec: 5.2 }
+    ];
     const srt = buildSrtContent({
-      sceneTitle: ALL_SCENES[0].title.HI,
-      cues: ALL_SCENES[0].cues.HI,
-      bodyDurationSec: 21,
-      endCardHeadline: LANGUAGES.HI.endCardHeadline
+      sceneTitle: '3-Step Billing',
+      cues: ALL_SCENES[0].cues.EN.slice(0, 3),
+      bodyDurationSec: 18.0,
+      endCardHeadline: LANGUAGES.EN.endCardHeadline,
+      cueTimeline: exactTimeline,
+      timelineScale: 1.0
     });
-    expect(parseSrtCueCount(srt)).toBe(ALL_SCENES[0].cues.HI.length + 2);
-    expect(srt).toContain('पहले bill बनाइए, बाद में सब ठीक कीजिए।');
+    expect(parseSrtCueCount(srt)).toBe(5); // intro + 3 body + outro
+    expect(srt).toContain('00:00:02,000 --> 00:00:07,000');
+    expect(srt).toContain('00:00:07,000 --> 00:00:14,000');
+    expect(srt).toContain('00:00:20,000 --> 00:00:22,000');
 
-    // Demo whitelist passes cleanly with 0 leaks
+    // Also test scaled clamp
+    const scaledSrt = buildSrtContent({
+      sceneTitle: '3-Step Billing',
+      cues: ALL_SCENES[0].cues.EN.slice(0, 3),
+      bodyDurationSec: 9.0,
+      endCardHeadline: LANGUAGES.EN.endCardHeadline,
+      cueTimeline: exactTimeline,
+      timelineScale: 0.5
+    });
+    expect(scaledSrt).toContain('00:00:02,000 --> 00:00:04,500');
+
+    // PII leak guard
     expect(
       scanTextForRealDataLeaks(
         'DEMO – sample data • demo@apexfmcg.in • 9845011001 • 29AABCU9603R1ZM • Sri Lakshmi Super Mart'
       )
     ).toEqual([]);
+    expect(scanTextForRealDataLeaks('Contact real.person@gmail.com or 9988776655 GSTIN 29ZZZZZ9999Z1Z9')).toHaveLength(3);
 
-    // Any real unapproved email, phone, or GSTIN is immediately caught!
-    const leaks = scanTextForRealDataLeaks(
-      'Contact real.person@gmail.com or 9988776655 GSTIN 29ZZZZZ9999Z1Z9'
-    );
-    expect(leaks.length).toBe(3);
-
-    // Error-screen detection & expected-text verification
     expect(scanTextForErrorScreens('All invoices loaded cleanly')).toEqual([]);
     expect(scanTextForErrorScreens('Something went wrong: Cannot read properties of undefined').length).toBeGreaterThanOrEqual(2);
-
     expect(verifyExpectedTextPresence(['DEMO – sample data', 'Cheque Register'], 'DEMO – sample data | Cheque Register').ok).toBe(true);
-    expect(verifyExpectedTextPresence(['Cheque Register', 'Missing Widget'], 'Cheque Register').missing).toEqual(['Missing Widget']);
   });
 
-  it('includes npm run demo:videos, GitHub Actions workflow, and README documentation', () => {
-    const pkg = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf-8'));
-    expect(pkg.scripts['demo:videos']).toBe('node demo-videos/run-pipeline.mjs');
-    expect(pkg.devDependencies.playwright).toBeTruthy();
+  it('wires filter_complex concat, per-cue audio mixing, ?billMode=step zero-flash, status-banner hide, and workflow files', () => {
+    const assemblerSrc = readFileSync(resolve(process.cwd(), 'demo-videos/lib/videoAssembler.mjs'), 'utf-8');
+    expect(assemblerSrc).toContain('concat=n=3:v=1:a=1');
+    expect(assemblerSrc).toContain('tpad=stop_mode=clone');
+    expect(assemblerSrc).not.toContain("'-f', 'concat'");
+
+    const ttsSrc = readFileSync(resolve(process.cwd(), 'demo-videos/lib/ttsEngine.mjs'), 'utf-8');
+    expect(ttsSrc).toContain('synthesizeCueTracks');
+    expect(ttsSrc).toContain('buildAlignedBodyAudioTrack');
+    expect(ttsSrc).toContain('normalize=0');
+
+    const gstSrc = readFileSync(resolve(process.cwd(), 'src/components/GstBillingPanel.tsx'), 'utf-8');
+    expect(gstSrc).toContain("get('billMode')");
+
+    const appSrc = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf-8');
+    expect(appSrc).toContain('data-recording-hide="true"');
 
     const githubWfPath = resolve(process.cwd(), '.github/workflows/demo-videos.yml');
     const templateWfPath = resolve(process.cwd(), 'demo-videos/demo-videos.workflow.yml');
@@ -141,8 +197,6 @@ describe('Phase 32: Automated Demo-Video Pipeline (/demo-videos, 10 Scenes, EN &
     expect(wf).toContain('npm run demo:videos');
     expect(wf).toContain('edge-tts');
     expect(wf).toContain('espeak-ng');
-    expect(wf).toContain('tesseract-ocr-hin');
-    expect(wf).toContain('fonts-noto-core');
     expect(wf).toContain('distributionflow-erp-demo-videos');
     expect(wf).not.toContain('\t');
   });

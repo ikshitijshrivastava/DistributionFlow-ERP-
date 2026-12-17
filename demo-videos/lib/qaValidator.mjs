@@ -152,10 +152,15 @@ export function probeStreams(mp4Path) {
   const parsed = JSON.parse(raw);
   const streams = parsed.streams ?? [];
   const durationSec = Number(parsed.format?.duration ?? 0);
-  const hasVideo = streams.some((s) => s.codec_type === 'video');
-  const hasAudio = streams.some((s) => s.codec_type === 'audio');
+  const vStream = streams.find((s) => s.codec_type === 'video');
+  const aStream = streams.find((s) => s.codec_type === 'audio');
+  const hasVideo = Boolean(vStream);
+  const hasAudio = Boolean(aStream);
   const hasSubtitles = streams.some((s) => s.codec_type === 'subtitle');
-  return { durationSec, hasVideo, hasAudio, hasSubtitles };
+  const videoDurationSec = Number(vStream?.duration ?? durationSec);
+  const audioDurationSec = Number(aStream?.duration ?? durationSec);
+  const avDriftSec = Math.abs(videoDurationSec - audioDurationSec);
+  return { durationSec, videoDurationSec, audioDurationSec, avDriftSec, hasVideo, hasAudio, hasSubtitles };
 }
 
 /**
@@ -183,6 +188,9 @@ export function runVideoQualityChecks({
   if (!probe.hasSubtitles) failures.push('Missing embedded subtitle track');
   if (!(probe.durationSec > 4.0 && probe.durationSec <= MAX_DURATION_SEC + 0.05)) {
     failures.push(`Duration out of bounds: ${probe.durationSec.toFixed(2)}s (must be <= ${MAX_DURATION_SEC}s)`);
+  }
+  if (Number.isFinite(probe.avDriftSec) && probe.avDriftSec > 0.6) {
+    failures.push(`Audio/video length drift too large: ${probe.avDriftSec.toFixed(2)}s (must be <= 0.6s)`);
   }
 
   // 2. Standalone SRT check
@@ -235,6 +243,7 @@ export function runVideoQualityChecks({
     durationSec: Number(probe.durationSec.toFixed(2)),
     frameCount,
     hasTesseract,
+    avDriftSec: Number((probe.avDriftSec || 0).toFixed(2)),
     hasAudio: probe.hasAudio,
     hasSubtitles: probe.hasSubtitles,
     failures

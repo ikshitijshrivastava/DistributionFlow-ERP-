@@ -11,7 +11,7 @@ export const scene = {
   id: '06',
   slug: 'offline-order-sync',
   title: {
-    EN: 'Offline Field Order Booking & Auto-Sync',
+    EN: 'Offline Field Order & Auto-Sync',
     HI: 'Offline Order बुकिंग और Auto-Sync'
   },
   expectedText: {
@@ -20,46 +20,53 @@ export const scene = {
   },
   cues: {
     EN: [
-      { caption: 'No mobile signal on the market route? Field orders never stop.', text: 'No internet signal on the beat route? Field order booking never stops.', durationHintSec: 5 },
-      { caption: 'Even when Offline, orders save safely on the device.', text: 'Switch to Offline mode and book a retailer order. It saves safely on the device with a unique I D.', durationHintSec: 6 },
-      { caption: 'Zero duplicates — pending count stays clearly visible.', text: 'Every queued order shows Pending Sync so nothing is lost or double-booked.', durationHintSec: 5 },
-      { caption: 'Back Online: orders sync automatically with live stock check!', text: 'As soon as signal returns, orders sync automatically with a live stock check.', durationHintSec: 6 }
+      { caption: 'No mobile signal on the route? Orders never stop.', text: 'No mobile signal on the route? Field orders never stop.', durationHintSec: 4 },
+      { caption: 'Offline orders save safely right on the device.', text: 'Switch Offline and book an order. It saves safely with a unique ID.', durationHintSec: 5 },
+      { caption: 'Zero duplicates — Pending Sync stays clearly visible.', text: 'Every queued order shows Pending Sync so nothing gets lost.', durationHintSec: 5 },
+      { caption: 'Back Online: auto-sync checks live stock right away.', text: 'When signal returns, orders sync automatically with a live stock check.', durationHintSec: 5 }
     ],
     HI: [
-      { caption: 'मार्केट में नेटवर्क नहीं है? फिर भी Field Order नहीं रुकता।', text: 'मार्केट रूट पर नेटवर्क नहीं है? फिर भी order बुकिंग बिल्कुल नहीं रुकती।', durationHintSec: 5 },
-      { caption: 'Offline होने पर भी order सीधा फोन में सेव हो जाता है।', text: 'Offline में भी retailer का order बुक करें — यह सुरक्षित ID के साथ फोन में सेव रहता है।', durationHintSec: 6 },
-      { caption: 'कोई duplicate नहीं — हर order का status साफ़ दिखता है।', text: 'हर order के आगे Pending Sync दिखता है, ताकि कोई भी entry खोए नहीं।', durationHintSec: 5 },
-      { caption: 'ऑनलाइन आते ही अपने-आप Sync और live stock चेक!', text: 'नेटवर्क वापस आते ही order अपने-आप sync होकर live stock से मिलान कर लेता है।', durationHintSec: 6 }
+      { caption: 'मार्केट में नेटवर्क नहीं? फिर भी order नहीं रुकता।', text: 'नेटवर्क नहीं है, फिर भी field order बुकिंग नहीं रुकती।', durationHintSec: 4 },
+      { caption: 'Offline में भी order सीधा फोन में सेव रहता है।', text: 'Offline में order बुक करें — यह सुरक्षित ID के साथ सेव रहता है।', durationHintSec: 5 },
+      { caption: 'कोई duplicate नहीं — Pending Sync साफ़ दिखता है।', text: 'हर order के आगे Pending Sync दिखता है, कुछ नहीं खोता।', durationHintSec: 5 },
+      { caption: 'ऑनलाइन आते ही अपने-आप Sync और live stock चेक।', text: 'नेटवर्क आते ही order अपने-आप sync होकर live stock से मिलता है।', durationHintSec: 5 }
     ]
   },
-  async run({ page, langCode, format, checkpoints }) {
-    const cues = this.cues[langCode];
+  async run({ page, langCode, format, checkpoints, cueCtrl }) {
     await openDemoApp(page, {
       langCode,
       isPhone: format.isPhone,
       extraParams: { testOffline: '1' }
     });
+    await navigateToTab(page, 'sfa', format.isPhone, 650);
+    await showCaption(page, '');
+    await humanPause(page, 200);
 
-    await showCaption(page, cues[0].caption);
-    await navigateToTab(page, 'sfa', format.isPhone, 1000);
-    await captureCheckpoint(page, checkpoints, 'sfa-open');
+    cueCtrl.markBodyStart();
 
-    await showCaption(page, cues[1].caption);
-    await humanTap(page, '[data-testid="sfa-force-offline-checkbox"]', 900);
-    await captureCheckpoint(page, checkpoints, 'offline-enabled');
-    await humanTap(page, '[data-testid="sfa-capture-offline-order-btn"]', 1200);
+    await cueCtrl.runCue(0, async () => {
+      await captureCheckpoint(page, checkpoints, 'sfa-open');
+      await humanPause(page, 700);
+    });
 
-    await showCaption(page, cues[2].caption);
-    await captureCheckpoint(page, checkpoints, 'order-queued-offline');
-    await humanPause(page, 1000);
+    await cueCtrl.runCue(1, async () => {
+      await humanTap(page, '[data-testid="sfa-force-offline-checkbox"]', 700);
+      await captureCheckpoint(page, checkpoints, 'offline-enabled');
+      await humanTap(page, '[data-testid="sfa-capture-offline-order-btn"]', 850);
+    });
 
-    await showCaption(page, cues[3].caption);
-    await humanTap(page, '[data-testid="sfa-force-offline-checkbox"]', 1200);
-    const syncBtn = page.locator('[data-testid="sfa-sync-now-btn"]').first();
-    if (await syncBtn.isVisible().catch(() => false)) {
-      await humanTap(page, syncBtn, 1000);
-    }
-    await captureCheckpoint(page, checkpoints, 'order-synced');
-    await humanPause(page, 1000);
+    await cueCtrl.runCue(2, async () => {
+      await captureCheckpoint(page, checkpoints, 'order-queued-offline');
+      await humanPause(page, 800);
+    });
+
+    await cueCtrl.runCue(3, async () => {
+      await humanTap(page, '[data-testid="sfa-force-offline-checkbox"]', 900);
+      const syncBtn = page.locator('[data-testid="sfa-sync-now-btn"]').first();
+      if (await syncBtn.isVisible().catch(() => false)) {
+        await humanTap(page, syncBtn, 850);
+      }
+      await captureCheckpoint(page, checkpoints, 'order-synced');
+    });
   }
 };

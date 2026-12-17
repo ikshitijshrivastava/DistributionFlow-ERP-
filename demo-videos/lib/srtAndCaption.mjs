@@ -22,11 +22,18 @@ export function formatSrtTimestamp(totalSeconds) {
 
 /**
  * Generates an SRT subtitle file covering:
- * - Cue 1: 2s Intro title card
- * - Cues 2..N: Scene step captions scaled cleanly to the recorded body duration
+ * - Cue 1: 2s Intro logo card
+ * - Cues 2..N: Exact measured `[startSec, endSec]` per-cue timeline (scaled by `timelineScale` if body was clamped)
  * - Final Cue: 2s End card tagline
  */
-export function buildSrtContent({ sceneTitle, cues, bodyDurationSec, endCardHeadline }) {
+export function buildSrtContent({
+  sceneTitle,
+  cues,
+  bodyDurationSec,
+  endCardHeadline,
+  cueTimeline = null,
+  timelineScale = 1.0
+}) {
   const entries = [];
   entries.push({
     start: 0.0,
@@ -35,19 +42,34 @@ export function buildSrtContent({ sceneTitle, cues, bodyDurationSec, endCardHead
   });
 
   const safeBody = Math.max(4.0, Number(bodyDurationSec) || 18.0);
-  const totalHints = cues.reduce((sum, c) => sum + Math.max(1, Number(c.durationHintSec) || 4), 0);
-  let cursor = INTRO_DURATION_SEC;
+  const scale = Number.isFinite(timelineScale) && timelineScale > 0 ? timelineScale : 1.0;
 
-  cues.forEach((cue, idx) => {
-    const share = (Math.max(1, Number(cue.durationHintSec) || 4) / totalHints) * safeBody;
-    const end = idx === cues.length - 1 ? INTRO_DURATION_SEC + safeBody : cursor + share;
-    entries.push({
-      start: cursor,
-      end: Math.max(cursor + 0.5, end),
-      text: cue.caption || cue.text
+  if (Array.isArray(cueTimeline) && cueTimeline.length > 0) {
+    cueTimeline.forEach((slot, idx) => {
+      const start = INTRO_DURATION_SEC + Math.max(0, slot.startSec * scale);
+      const rawEnd = INTRO_DURATION_SEC + Math.min(safeBody, slot.endSec * scale);
+      const end = idx === cueTimeline.length - 1 ? INTRO_DURATION_SEC + safeBody : Math.max(start + 0.4, rawEnd);
+      entries.push({
+        start,
+        end,
+        text: slot.caption || cues[idx]?.caption || cues[idx]?.text || ''
+      });
     });
-    cursor = end;
-  });
+  } else {
+    const totalHints = cues.reduce((sum, c) => sum + Math.max(1, Number(c.durationHintSec) || 4), 0);
+    let cursor = INTRO_DURATION_SEC;
+
+    cues.forEach((cue, idx) => {
+      const share = (Math.max(1, Number(cue.durationHintSec) || 4) / totalHints) * safeBody;
+      const end = idx === cues.length - 1 ? INTRO_DURATION_SEC + safeBody : cursor + share;
+      entries.push({
+        start: cursor,
+        end: Math.max(cursor + 0.5, end),
+        text: cue.caption || cue.text
+      });
+      cursor = end;
+    });
+  }
 
   const outroStart = INTRO_DURATION_SEC + safeBody;
   entries.push({
@@ -76,7 +98,7 @@ export function parseSrtCueCount(srtText) {
 
 /**
  * Renders crisp 2-second Intro Logo Card & End Card PNGs via Playwright Chromium so
- * Devanagari Hindi & English fonts render with 100% HarfBuzz accuracy (zero broken matras).
+ * Devanagari Hindi & English fonts render with HarfBuzz shaping accuracy.
  */
 export async function renderTitleCardPng(browser, { width, height, kind, title, subtitle, badge, outputPngPath }) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });

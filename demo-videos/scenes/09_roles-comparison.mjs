@@ -10,7 +10,7 @@ export const scene = {
   id: '09',
   slug: 'roles-comparison',
   title: {
-    EN: 'Role Isolation — Owner, Sales Rep & Delivery User',
+    EN: 'Roles — Owner, Sales Rep & Delivery User',
     HI: 'हर Role की अलग स्क्रीन — Owner, Sales Rep और Delivery'
   },
   expectedText: {
@@ -19,46 +19,52 @@ export const scene = {
   },
   cues: {
     EN: [
-      { caption: 'Owner sees full finances, GST, profit, and exception controls.', text: 'Every team member sees only what they need. The Owner gets full billing, G S T, and profit control.', durationHintSec: 6 },
-      { caption: 'Sales Rep sees beat visits & orders — zero purchase costs.', text: 'Switch to a Sales Rep: they see their beat orders and customers, with supplier costs strictly hidden.', durationHintSec: 6 },
-      { caption: 'Delivery User sees only assigned van stops & POD cash.', text: 'Switch to a Delivery user: only today’s delivery stops, customer signature, and cash collection.', durationHintSec: 6 },
-      { caption: 'Strict role safety built into the database — zero leaks.', text: 'Role rules are locked at the database level so your margins stay private.', durationHintSec: 4 }
+      { caption: 'Owner sees billing, GST, profit & full controls.', text: 'The Owner sees billing, GST, profit, and full controls.', durationHintSec: 4 },
+      { caption: 'Sales Rep sees beat orders — purchase costs stay hidden.', text: 'Sales Reps see beat orders, while purchase costs stay hidden.', durationHintSec: 5 },
+      { caption: 'Delivery User sees only assigned stops & POD cash.', text: 'Delivery staff see only assigned van stops and cash pickup.', durationHintSec: 5 },
+      { caption: 'Locked at the database level — your margins stay private.', text: 'Role rules are locked inside the database so margins stay private.', durationHintSec: 5 }
     ],
     HI: [
-      { caption: 'Owner को पूरा हिसाब, GST, Profit और Exception control दिखता है।', text: 'हर staff को सिर्फ़ अपने काम की स्क्रीन दिखती है। Owner को पूरा GST, profit और control मिलता है।', durationHintSec: 6 },
-      { caption: 'Sales Rep को सिर्फ़ Beat और Order दिखते हैं — purchase rate छुपा रहता है।', text: 'Sales Rep को सिर्फ़ अपनी beat और orders दिखते हैं, आपकी खरीद का rate पूरी तरह छुपा रहता है।', durationHintSec: 6 },
-      { caption: 'Delivery staff को सिर्फ़ आज के Delivery stops और POD दिखता है।', text: 'Delivery staff को केवल आज के van stops, ग्राहक के sign और cash वसूली दिखती है।', durationHintSec: 6 },
-      { caption: 'हर role का डेटा database से लॉक — पूरी प्राइवेसी।', text: 'यह सुरक्षा सीधे database में लॉक है, ताकि आपका मुनाफा हमेशा सुरक्षित रहे।', durationHintSec: 4 }
+      { caption: 'Owner को GST, Profit और पूरा control दिखता है।', text: 'Owner को पूरा GST, profit और control दिखता है।', durationHintSec: 4 },
+      { caption: 'Sales Rep को सिर्फ़ Beat और Order — purchase rate छुपा।', text: 'Sales Rep को beat और orders दिखते हैं, purchase rate छुपा रहता है।', durationHintSec: 5 },
+      { caption: 'Delivery staff को सिर्फ़ आज के stops और POD cash।', text: 'Delivery staff को केवल आज के van stops और cash वसूली दिखती है।', durationHintSec: 5 },
+      { caption: 'Database से लॉक — आपका मुनाफा हमेशा सुरक्षित।', text: 'यह सुरक्षा database में लॉक है, ताकि आपका मुनाफा सुरक्षित रहे।', durationHintSec: 5 }
     ]
   },
-  async run({ page, langCode, format, checkpoints }) {
-    const cues = this.cues[langCode];
-
-    // 1. Owner view
+  async run({ page, langCode, format, checkpoints, cueCtrl }) {
     await openDemoApp(page, { langCode, role: 'distributor_owner', isPhone: format.isPhone });
-    await showCaption(page, cues[0].caption);
-    await humanPause(page, 1800);
-    await captureCheckpoint(page, checkpoints, 'role-owner');
+    await showCaption(page, '');
+    await humanPause(page, 200);
 
-    // 2. Sales Rep view
-    await openDemoApp(page, { langCode, role: 'sales_rep', isPhone: format.isPhone });
-    await showCaption(page, cues[1].caption);
-    if (format.isPhone) {
-      await humanTap(page, '[data-testid="mobile-bottom-more-btn"]', 1200);
-      await captureCheckpoint(page, checkpoints, 'role-sales-rep');
-      await humanTap(page, 'button[aria-label="Close All Screens Grid"]', 500);
-    } else {
-      await humanPause(page, 1800);
-      await captureCheckpoint(page, checkpoints, 'role-sales-rep');
-    }
+    cueCtrl.markBodyStart();
 
-    // 3. Delivery Exec view
-    await openDemoApp(page, { langCode, role: 'delivery_exec', isPhone: format.isPhone });
-    await showCaption(page, cues[2].caption);
-    await humanPause(page, 1800);
-    await captureCheckpoint(page, checkpoints, 'role-delivery');
+    await cueCtrl.runCue(0, async () => {
+      await humanPause(page, 900);
+      await captureCheckpoint(page, checkpoints, 'role-owner');
+    });
 
-    await showCaption(page, cues[3].caption);
-    await humanPause(page, 1200);
+    await cueCtrl.runCue(1, async () => {
+      await openDemoApp(page, { langCode, role: 'sales_rep', isPhone: format.isPhone });
+      await showCaption(page, this.cues[langCode][1].caption);
+      if (format.isPhone) {
+        await humanTap(page, '[data-testid="mobile-bottom-more-btn"]', 750);
+        await captureCheckpoint(page, checkpoints, 'role-sales-rep');
+        await humanTap(page, 'button[aria-label="Close All Screens Grid"]', 450);
+      } else {
+        await humanPause(page, 900);
+        await captureCheckpoint(page, checkpoints, 'role-sales-rep');
+      }
+    });
+
+    await cueCtrl.runCue(2, async () => {
+      await openDemoApp(page, { langCode, role: 'delivery_exec', isPhone: format.isPhone });
+      await showCaption(page, this.cues[langCode][2].caption);
+      await humanPause(page, 900);
+      await captureCheckpoint(page, checkpoints, 'role-delivery');
+    });
+
+    await cueCtrl.runCue(3, async () => {
+      await humanPause(page, 850);
+    });
   }
 };

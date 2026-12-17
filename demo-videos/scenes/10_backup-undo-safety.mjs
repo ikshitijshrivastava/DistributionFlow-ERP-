@@ -11,8 +11,8 @@ export const scene = {
   id: '10',
   slug: 'backup-undo-safety',
   title: {
-    EN: 'One-Tap Local Backup, 10-Min Undo & Data Safety',
-    HI: '1-Tap Local Backup, 10-Min Undo और Data Safety'
+    EN: 'Local Backup, 10-Min Undo & Data Safety',
+    HI: '1-Tap Backup, 10-Min Undo और Data Safety'
   },
   expectedText: {
     EN: ['DEMO – sample data', 'Backup', 'Quick Mart Express'],
@@ -20,41 +20,48 @@ export const scene = {
   },
   cues: {
     EN: [
-      { caption: 'Your data always belongs to you — back up in JSON or CSV.', text: 'Your business records always belong to you. Open Backup and Plans anytime.', durationHintSec: 5 },
-      { caption: 'Tap once to save a local backup straight to Downloads.', text: 'Tap Download C S V or J S O N to save a full local backup straight to Downloads.', durationHintSec: 5 },
-      { caption: 'Deleted a customer by mistake? 10-minute Undo has your back.', text: 'Deleted a party by mistake? Every deletion stays safely recoverable for ten minutes.', durationHintSec: 6 },
-      { caption: 'Tap Undo — restored cleanly with zero data loss!', text: 'Tap Undo to bring the record straight back. Total peace of mind.', durationHintSec: 5 }
+      { caption: 'Your records always stay yours — open Backup & Plans.', text: 'Your business records always belong to you. Open Backup and Plans.', durationHintSec: 4 },
+      { caption: 'One tap saves a JSON or CSV backup to Downloads.', text: 'Tap Download CSV or JSON to save a backup straight to Downloads.', durationHintSec: 5 },
+      { caption: 'Deleted a party by mistake? 10-min Undo keeps it safe.', text: 'Deleted a party by mistake? It stays recoverable for ten minutes.', durationHintSec: 5 },
+      { caption: 'Tap Undo — restored cleanly with zero data loss.', text: 'Tap Undo to restore it cleanly. Complete peace of mind.', durationHintSec: 4 }
     ],
     HI: [
-      { caption: 'आपका पूरा business data हमेशा आपके हाथ में रहता है।', text: 'आपके business का सारा हिसाब हमेशा आपके हाथ में रहता है। Backup और Plans खोलें।', durationHintSec: 5 },
-      { caption: 'एक tap में पूरा JSON या CSV backup सीधा Downloads में सेव करें।', text: 'एक tap में पूरा JSON या CSV backup सीधा अपने फोन के Downloads में सेव करें।', durationHintSec: 5 },
-      { caption: 'गलती से कोई party delete हो गई? 10 मिनट का Undo तैयार है।', text: 'अगर गलती से कोई customer delete हो जाए, तो दस मिनट तक Undo उपलब्ध रहता है।', durationHintSec: 6 },
-      { caption: 'Undo दबाएँ — पूरा डेटा बिना किसी नुकसान के वापस!', text: 'Undo दबाते ही पूरा रिकॉर्ड तुरंत वापस आ जाता है। पूरी data safety।', durationHintSec: 5 }
+      { caption: 'आपका business data हमेशा आपके हाथ में रहता है।', text: 'आपके business का data हमेशा आपके हाथ में रहता है।', durationHintSec: 4 },
+      { caption: 'एक tap में JSON या CSV backup सीधा Downloads में सेव करें।', text: 'एक tap में JSON या CSV backup सीधा Downloads में सेव करें।', durationHintSec: 5 },
+      { caption: 'गलती से party delete हो गई? 10 मिनट का Undo तैयार है।', text: 'गलती से party delete हो जाए, तो दस मिनट तक Undo रहता है।', durationHintSec: 5 },
+      { caption: 'Undo दबाएँ — पूरा डेटा सुरक्षित वापस।', text: 'Undo दबाएँ और पूरा रिकॉर्ड तुरंत वापस। पूरी data safety।', durationHintSec: 4 }
     ]
   },
-  async run({ page, langCode, format, checkpoints }) {
-    const cues = this.cues[langCode];
+  async run({ page, langCode, format, checkpoints, cueCtrl }) {
     await openDemoApp(page, { langCode, isPhone: format.isPhone });
+    await navigateToTab(page, 'saas', format.isPhone, 650);
+    await showCaption(page, '');
+    await humanPause(page, 200);
 
-    await showCaption(page, cues[0].caption);
-    await navigateToTab(page, 'saas', format.isPhone, 1000);
-    await captureCheckpoint(page, checkpoints, 'backup-screen');
+    cueCtrl.markBodyStart();
 
-    await showCaption(page, cues[1].caption);
-    const dlPromise = page.waitForEvent('download', { timeout: 5000 }).catch(() => null);
-    await humanTap(page, '[data-testid="backup-download-csv-btn"]', 1000);
-    await dlPromise;
-    await captureCheckpoint(page, checkpoints, 'backup-downloaded');
+    await cueCtrl.runCue(0, async () => {
+      await captureCheckpoint(page, checkpoints, 'backup-screen');
+      await humanPause(page, 650);
+    });
 
-    await showCaption(page, cues[2].caption);
-    await navigateToTab(page, 'masters', format.isPhone, 1000);
-    await humanTap(page, '[data-testid="delete-retailer-ret-demo-15"]', 1200);
-    await page.locator('[data-testid="masters-recent-deletions-card"]').waitFor({ state: 'visible', timeout: 8000 });
-    await captureCheckpoint(page, checkpoints, 'undo-card-visible');
+    await cueCtrl.runCue(1, async () => {
+      const dlPromise = page.waitForEvent('download', { timeout: 5000 }).catch(() => null);
+      await humanTap(page, '[data-testid="backup-download-csv-btn"]', 900);
+      await dlPromise;
+      await captureCheckpoint(page, checkpoints, 'backup-downloaded');
+    });
 
-    await showCaption(page, cues[3].caption);
-    await humanTap(page, '[data-testid^="masters-undo-"]', 1200);
-    await captureCheckpoint(page, checkpoints, 'restored-cleanly');
-    await humanPause(page, 900);
+    await cueCtrl.runCue(2, async () => {
+      await navigateToTab(page, 'masters', format.isPhone, 750);
+      await humanTap(page, '[data-testid="delete-retailer-ret-demo-15"]', 900);
+      await page.locator('[data-testid="masters-recent-deletions-card"]').waitFor({ state: 'visible', timeout: 8000 });
+      await captureCheckpoint(page, checkpoints, 'undo-card-visible');
+    });
+
+    await cueCtrl.runCue(3, async () => {
+      await humanTap(page, '[data-testid^="masters-undo-"]', 950);
+      await captureCheckpoint(page, checkpoints, 'restored-cleanly');
+    });
   }
 };

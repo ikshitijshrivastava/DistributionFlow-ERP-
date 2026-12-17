@@ -14,8 +14,9 @@ import {
   TMP_DIR
 } from './lib/config.mjs';
 import { ALL_SCENES } from './scenes/index.mjs';
-import { synthesizeVoiceover } from './lib/ttsEngine.mjs';
+import { buildAlignedBodyAudioTrack, synthesizeCueTracks } from './lib/ttsEngine.mjs';
 import { buildSrtContent, renderTitleCardPng, writeSrtFile } from './lib/srtAndCaption.mjs';
+import { createCueController } from './lib/browserHelpers.mjs';
 import { assembleFinalDemoVideo } from './lib/videoAssembler.mjs';
 import { runVideoQualityChecks } from './lib/qaValidator.mjs';
 
@@ -54,7 +55,6 @@ function startLocalPreviewServer() {
     execFileSync('npm', ['run', 'build'], { cwd: REPO_ROOT, stdio: 'inherit' });
   }
   console.log(`[demo:videos] Starting local Vite preview server on port ${DEFAULT_PREVIEW_PORT}...`);
-  // detached + stdio: 'ignore' prevents pipe-buffer deadlocks and lets us kill the entire process group cleanly!
   const child = spawn(
     'npx',
     ['vite', 'preview', '--host', '127.0.0.1', '--port', String(DEFAULT_PREVIEW_PORT), '--strictPort'],
@@ -95,13 +95,13 @@ export function buildMarkdownReportTable(results) {
     '',
     `Generated: ${new Date().toISOString()}`,
     '',
-    '| Scene | Language | Format | File | Size | Length | TTS Engine / Voice | Status | Attempts | Notes |',
-    '|---|---|---|---|---:|---:|---|---|---:|---|'
+    '| Scene | Language | Format | File | Size | Length | A/V Drift | TTS Engine / Voice | Status | Attempts | Notes |',
+    '|---|---|---|---|---:|---:|---:|---|---|---:|---|'
   ];
 
   for (const r of results) {
     lines.push(
-      `| ${r.sceneId} (${r.slug}) | ${r.langCode} | ${r.formatId} | \`${r.fileName}\` | ${r.sizeLabel} | ${r.durationSec.toFixed(1)}s | ${r.voiceUsed || 'n/a'} | **${r.passed ? 'PASS' : 'FAIL'}** | ${r.attempts} | ${r.notes} |`
+      `| ${r.sceneId} (${r.slug}) | ${r.langCode} | ${r.formatId} | \`${r.fileName}\` | ${r.sizeLabel} | ${r.durationSec.toFixed(1)}s | ${(r.avDriftSec ?? 0).toFixed(2)}s | ${r.voiceUsed || 'n/a'} | **${r.passed ? 'PASS' : 'FAIL'}** | ${r.attempts} | ${r.notes} |`
     );
   }
 
@@ -124,19 +124,20 @@ async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) 
   const outroPngPath = path.join(workSubdir, `${basename}_outro.png`);
   const framesDir = path.join(workSubdir, 'frames');
 
-  // 1. Reuse synthesized Voice-Over across 9x16 & 16x9 for the same (scene, lang)
+  // 1. Synthesize PER-CUE Voice-Over once per (scene, lang) & reuse across 9x16 and 16x9
   const ttsKey = `${scene.id}_${langCode}`;
-  let tts = ttsCache.get(ttsKey);
-  if (!tts) {
-    const fullNarration = scene.cues[langCode].map((c) => c.text).join(' ');
-    tts = synthesizeVoiceover({
-      narrationText: fullNarration,
+  let ttsPack = ttsCache.get(ttsKey);
+  if (!ttsPack) {
+    ttsPack = synthesizeCueTracks({
+      cues: scene.cues[langCode],
       langCode,
       outDir: TMP_DIR,
-      basename: `${scene.id}_${scene.slug}_${langCode}`
+      basenamePrefix: `${scene.id}_${scene.slug}_${langCode}`
     });
-    ttsCache.set(ttsKey, tts);
-    console.log(`  [tts] ${ttsKey} -> ${tts.engineUsed} (${tts.voiceUsed}, ${tts.durationSec.toFixed(1)}s)`);
+    ttsCache.set(ttsKey, ttsPack);
+    console.log(
+      `  [tts] ${ttsKey} -> ${ttsPack.engineUsed} (${ttsPack.voiceUsed}, ${ttsPack.cues.length} cues, ${ttsPack.totalAudioDurSec.toFixed(1)}s speech, tempo=${ttsPack.tempoApplied}x)`
+    );
   }
 
   // 2. Render 2s Intro Logo Card & 2s End Card PNGs via Chromium
@@ -178,19 +179,31 @@ async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) 
       acceptDownloads: true
     });
 
+    const recordingStartMs = Date.now();
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
+    const cueCtrl = createCueController({
+      page,
+      cues: scene.cues[langCode],
+      ttsCues: ttsPack.cues,
+      checkpoints
+    });
+
     try {
       await withTimeout(
-        scene.run({ page, langCode, format, checkpoints }),
-        45000,
+        scene.run({ page, langCode, format, checkpoints, cueCtrl }),
+        60000,
         `Scene ${basename} attempt ${attempt}`
       );
     } catch (err) {
       pageErrors.push(err instanceof Error ? err.message : String(err));
     }
+
+    const bodyStartOffsetSec = Math.max(0, (cueCtrl.getBodyStartMs() - recordingStartMs) / 1000);
+    const recordedBodyDurSec = Math.max(4.0, (Date.now() - cueCtrl.getBodyStartMs()) / 1000);
+    const cueTimeline = cueCtrl.getTimeline();
 
     const videoHandle = page.video();
     await context.close();
@@ -206,7 +219,8 @@ async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) 
         sizeBytes: 0,
         sizeLabel: '0.00 MB',
         durationSec: 0,
-        voiceUsed: `${tts.engineUsed} (${tts.voiceUsed})`,
+        avDriftSec: 0,
+        voiceUsed: `${ttsPack.engineUsed} (${ttsPack.voiceUsed})`,
         passed: false,
         attempts: attempt,
         notes: 'Playwright did not produce a raw recording file.'
@@ -214,21 +228,36 @@ async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) 
       continue;
     }
 
-    const estBodySec = Math.min(25.0, Math.max(8.0, tts.durationSec));
-    const srtContent = buildSrtContent({
+    // 3. Build aligned multi-cue WAV body audio locked to the EXACT measured cue start timestamps!
+    const alignedBodyWavPath = path.join(workSubdir, `${basename}_a${attempt}_body_audio.wav`);
+    buildAlignedBodyAudioTrack({
+      cueTracks: ttsPack.cues,
+      cueTimeline,
+      totalBodyDurSec: recordedBodyDurSec,
+      outWavPath: alignedBodyWavPath
+    });
+
+    // Write initial SRT matching the exact recorded timeline
+    const initialSrt = buildSrtContent({
       sceneTitle: scene.title[langCode],
       cues: scene.cues[langCode],
-      bodyDurationSec: estBodySec,
-      endCardHeadline: langCfg.endCardHeadline
+      bodyDurationSec: recordedBodyDurSec,
+      endCardHeadline: langCfg.endCardHeadline,
+      cueTimeline,
+      timelineScale: 1.0
     });
-    writeSrtFile(finalSrtPath, srtContent);
+    writeSrtFile(finalSrtPath, initialSrt);
 
+    // 4. Assemble exact 2s intro + synced body + exact 2s end card (filter_complex concat!)
     const assembled = assembleFinalDemoVideo({
       introPngPath,
       outroPngPath,
       rawWebmPath,
-      voiceWavPath: tts.audioPath,
+      alignedBodyWavPath,
+      bodyStartOffsetSec,
+      recordedBodyDurSec,
       srtPath: finalSrtPath,
+      langCode,
       width: format.width,
       height: format.height,
       tmpDir: workSubdir,
@@ -236,13 +265,41 @@ async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) 
       finalMp4Path
     });
 
+    // Re-write standalone SRT scaled identically if uniform clamp ran
     const exactSrt = buildSrtContent({
       sceneTitle: scene.title[langCode],
       cues: scene.cues[langCode],
       bodyDurationSec: assembled.bodyDurationSec,
-      endCardHeadline: langCfg.endCardHeadline
+      endCardHeadline: langCfg.endCardHeadline,
+      cueTimeline,
+      timelineScale: assembled.timelineScale
     });
     writeSrtFile(finalSrtPath, exactSrt);
+
+    // Re-mux if uniform clamp changed SRT timestamps
+    if (assembled.timelineScale < 0.999) {
+      const remuxedPath = path.join(workSubdir, `${basename}_a${attempt}_remux.mp4`);
+      const subLangTag = langCfg.subtitleLang || 'eng';
+      execFileSync(
+        'ffmpeg',
+        [
+          '-y',
+          '-i', finalMp4Path,
+          '-i', finalSrtPath,
+          '-map', '0:v:0',
+          '-map', '0:a:0',
+          '-map', '1:0',
+          '-c:v', 'copy',
+          '-c:a', 'copy',
+          '-c:s', 'mov_text',
+          '-metadata:s:s:0', `language=${subLangTag}`,
+          '-movflags', '+faststart',
+          remuxedPath
+        ],
+        { stdio: 'pipe', timeout: 30000 }
+      );
+      fs.renameSync(remuxedPath, finalMp4Path);
+    }
 
     const qa = runVideoQualityChecks({
       mp4Path: finalMp4Path,
@@ -263,16 +320,17 @@ async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) 
       sizeBytes: assembled.finalSizeBytes,
       sizeLabel: formatBytesMB(assembled.finalSizeBytes),
       durationSec: qa.durationSec || assembled.finalDurationSec,
-      voiceUsed: `${tts.engineUsed} (${tts.voiceUsed})`,
+      avDriftSec: qa.avDriftSec ?? 0,
+      voiceUsed: `${ttsPack.engineUsed} (${ttsPack.voiceUsed})`,
       passed: qa.passed,
       attempts: attempt,
       notes: qa.passed
-        ? `OK (${qa.frameCount} frames checked, audio+SRT verified)`
+        ? `OK (per-cue synced, scale=${assembled.timelineScale.toFixed(2)}, ${qa.frameCount} frames checked)`
         : qa.failures.join('; ')
     };
 
     if (qa.passed) {
-      console.log(`  [PASS] ${basename}.mp4 (${lastResult.durationSec.toFixed(1)}s, ${lastResult.sizeLabel}, attempt ${attempt})`);
+      console.log(`  [PASS] ${basename}.mp4 (${lastResult.durationSec.toFixed(1)}s, drift=${lastResult.avDriftSec.toFixed(2)}s, ${lastResult.sizeLabel}, attempt ${attempt})`);
       return lastResult;
     }
 

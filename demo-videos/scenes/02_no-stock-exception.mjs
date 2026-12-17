@@ -21,48 +21,55 @@ export const scene = {
   },
   cues: {
     EN: [
-      { caption: 'Stock not entered yet? Never stall a customer at the counter.', text: 'What if stock is not entered yet? Never make a customer wait at the billing counter.', durationHintSec: 5 },
-      { caption: 'Pick the zero-stock item and move to Review.', text: 'Search for Basmati Rice, add the zero-stock item, and tap Review.', durationHintSec: 5 },
-      { caption: 'Inline Exception prompt: pick a short reason in one tap.', text: 'DistributionFlow-ERP shows an inline exception prompt. Pick a short reason in one tap.', durationHintSec: 6 },
-      { caption: 'Bill completes now — logged for easy stock cleanup later.', text: 'Tap Proceed and approve. Your bill prints now, and the exception is tracked for later.', durationHintSec: 6 }
+      { caption: 'Stock not entered yet? Pick your customer smoothly.', text: 'Stock not entered yet? Never keep a customer waiting at the counter.', durationHintSec: 5 },
+      { caption: 'Add the zero-stock item and tap Review.', text: 'Search for Basmati Rice, add the zero-stock item, and tap Review.', durationHintSec: 5 },
+      { caption: 'Inline Exception: pick a short reason in one tap.', text: 'An inline exception prompt appears. Pick a short reason in one tap.', durationHintSec: 5 },
+      { caption: 'Bill completes now — tracked for easy cleanup later.', text: 'Tap Approve to finish the bill now. It stays tracked for later.', durationHintSec: 5 }
     ],
     HI: [
-      { caption: 'Stock entry बाकी है? Counter पर customer को मत रोकिए।', text: 'अगर stock की entry बाकी है, तब भी counter पर customer को रोकना ज़रूरी नहीं।', durationHintSec: 5 },
-      { caption: 'Zero stock वाले item को जोड़ें और Review पर जाएं।', text: 'Basmati Rice खोजें, zero stock वाले item को जोड़ें और Review पर जाएं।', durationHintSec: 5 },
-      { caption: 'स्क्रीन पर Exception दिखेगा — एक tap में छोटा reason चुनें।', text: 'यहीं स्क्रीन पर Exception दिखेगा। एक tap में छोटा सा कारण चुन लीजिए।', durationHintSec: 6 },
-      { caption: 'Bill अभी बन गया — बाद में purchase के साथ stock ठीक हो जाएगा।', text: 'Approve दबाएँ और bill अभी पूरा करें। बाद में stock आसानी से ठीक हो जाएगा।', durationHintSec: 6 }
+      { caption: 'Stock entry बाकी है? Counter पर customer को मत रोकिए।', text: 'अगर stock entry बाकी है, तब भी counter पर customer को मत रोकिए।', durationHintSec: 5 },
+      { caption: 'Zero stock item जोड़ें और Review पर जाएं।', text: 'Basmati Rice खोजें, zero stock item जोड़ें और Review पर जाएं।', durationHintSec: 5 },
+      { caption: 'स्क्रीन पर Exception दिखेगा — एक tap में reason चुनें।', text: 'स्क्रीन पर Exception दिखेगा। एक tap में छोटा कारण चुन लीजिए।', durationHintSec: 5 },
+      { caption: 'Bill अभी बन गया — बाद में stock आसानी से ठीक करें।', text: 'Approve दबाएँ और bill पूरा करें। बाद में stock ठीक हो जाएगा।', durationHintSec: 5 }
     ]
   },
-  async run({ page, langCode, format, checkpoints }) {
-    const cues = this.cues[langCode];
-    await openDemoApp(page, { langCode, isPhone: format.isPhone });
+  async run({ page, langCode, format, checkpoints, cueCtrl }) {
+    await openDemoApp(page, {
+      langCode,
+      isPhone: format.isPhone,
+      extraParams: { billMode: 'step' }
+    });
+    await navigateToTab(page, 'billing', format.isPhone, 700);
+    await page.locator('[data-testid="step-billing-step-1"]').waitFor({ state: 'visible', timeout: 8000 });
+    await showCaption(page, '');
+    await humanPause(page, 250);
 
-    await showCaption(page, cues[0].caption);
-    await navigateToTab(page, 'billing', format.isPhone, 900);
-    if (!format.isPhone) {
-      const stepTab = page.locator('[data-testid="tab-step-billing-mode"]').first();
-      if (await stepTab.isVisible().catch(() => false)) {
-        await humanTap(page, stepTab, 700);
-      }
-    }
-    await humanTap(page, '[data-testid="step-recent-cust-ret-demo-02"]', 900);
+    cueCtrl.markBodyStart();
 
-    await showCaption(page, cues[1].caption);
-    await humanType(page, '[data-testid="step-item-search-input"]', 'Basmati', 40);
-    await humanPause(page, 600);
-    await humanTap(page, '[data-testid="step-add-sku-demo-25"]', 800);
-    await captureCheckpoint(page, checkpoints, 'zero-stock-added');
-    await humanTap(page, '[data-testid="step-goto-review-btn"]', 1000);
+    await cueCtrl.runCue(0, async () => {
+      await humanPause(page, 400);
+      await humanTap(page, '[data-testid="step-recent-cust-ret-demo-02"]', 800);
+    });
 
-    await showCaption(page, cues[2].caption);
-    const excBox = page.locator('[data-testid="step-inline-exception-box"]');
-    await excBox.waitFor({ state: 'visible', timeout: 8000 });
-    await captureCheckpoint(page, checkpoints, 'exception-detected');
-    await humanTap(page, excBox.locator('button').first(), 900);
+    await cueCtrl.runCue(1, async () => {
+      await humanType(page, '[data-testid="step-item-search-input"]', 'Basmati', 50);
+      await humanPause(page, 500);
+      await humanTap(page, '[data-testid="step-add-sku-demo-25"]', 750);
+      await captureCheckpoint(page, checkpoints, 'zero-stock-added');
+      await humanTap(page, '[data-testid="step-goto-review-btn"]', 750);
+    });
 
-    await showCaption(page, cues[3].caption);
-    await humanTap(page, '[data-testid="step-save-bill-btn"]', 1400);
-    await captureCheckpoint(page, checkpoints, 'bill-completed-with-exception');
-    await humanPause(page, 1200);
+    await cueCtrl.runCue(2, async () => {
+      const excBox = page.locator('[data-testid="step-inline-exception-box"]');
+      await excBox.waitFor({ state: 'visible', timeout: 8000 });
+      await captureCheckpoint(page, checkpoints, 'exception-detected');
+      await humanTap(page, excBox.locator('button').first(), 750);
+    });
+
+    await cueCtrl.runCue(3, async () => {
+      await humanTap(page, '[data-testid="step-save-bill-btn"]', 1000);
+      await captureCheckpoint(page, checkpoints, 'bill-completed-with-exception');
+      await humanPause(page, 700);
+    });
   }
 };

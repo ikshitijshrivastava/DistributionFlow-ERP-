@@ -12,7 +12,9 @@ export const TMP_DIR = path.join(DEMO_VIDEOS_ROOT, 'tmp');
 export const MAX_DURATION_SEC = 30.0;
 export const INTRO_DURATION_SEC = 2.0;
 export const OUTRO_DURATION_SEC = 2.0;
-export const MAX_BODY_DURATION_SEC = 25.0; // Leaves 1.0s safety buffer under 30.0s total (2 + 25 + 2 = 29s)
+export const MAX_BODY_DURATION_SEC = 25.5; // 2.0s intro + 25.5s body + 2.0s outro = 29.5s (<= 30.0s hard limit)
+export const CUE_PAUSE_SEC = 0.45;         // Calm breathing gap between narrated steps
+export const FINAL_CUE_HOLD_SEC = 0.65;    // Gentle hold on final screen before 2s End Card
 export const MAX_RETRIES = 3;
 export const FRAME_EXTRACT_INTERVAL_SEC = 2;
 
@@ -42,8 +44,10 @@ export const LANGUAGES = {
     urlLang: 'en',
     label: 'English',
     edgeVoice: 'en-IN-NeerjaNeural',
-    edgeRate: '+4%',
+    edgeRate: '-6%',        // Slightly slower & clearer than default for easy viewing
     espeakVoice: 'en-in',
+    espeakSpeed: '138',
+    subtitleLang: 'eng',
     tesseractLang: 'eng',
     endCardHeadline: 'Bill first. Fix later. Stay in control.',
     endCardSubline: 'DistributionFlow-ERP • Free-Tier Indian Distribution App'
@@ -53,8 +57,10 @@ export const LANGUAGES = {
     urlLang: 'hinglish',
     label: 'Hinglish',
     edgeVoice: 'hi-IN-SwaraNeural',
-    edgeRate: '+5%',
+    edgeRate: '-5%',        // Calm natural Hindi + English mixed narration pace
     espeakVoice: 'hi',
+    espeakSpeed: '138',
+    subtitleLang: 'hin',
     tesseractLang: 'eng+hin',
     endCardHeadline: 'पहले bill बनाइए, बाद में सब ठीक कीजिए।',
     endCardSubline: 'DistributionFlow-ERP • आसान Indian Distribution App'

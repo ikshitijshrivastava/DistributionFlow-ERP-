@@ -189,11 +189,15 @@ export const GstBillingPanel: React.FC<Props> = ({
   const [quickProdUom, setQuickProdUom] = useState<ProductSKU['uom']>('PCS');
   const [quickProdPrice, setQuickProdPrice] = useState<number>(100);
   const [quickProdError, setQuickProdError] = useState<string | null>(null);
-  const [billingViewMode, setBillingViewMode] = useState<'STEP_PHONE' | 'STANDARD' | 'QUICK_SALE'>(() =>
-    typeof window !== 'undefined' && window.innerWidth > 0 && window.innerWidth < 768 && Boolean(onCompleteQuickSale)
-      ? 'STEP_PHONE'
-      : 'STANDARD'
-  );
+  const [billingViewMode, setBillingViewMode] = useState<'STEP_PHONE' | 'STANDARD' | 'QUICK_SALE'>(() => {
+    if (typeof window !== 'undefined' && Boolean(onCompleteQuickSale)) {
+      const bm = new URLSearchParams(window.location.search).get('billMode');
+      if (bm === 'step') return 'STEP_PHONE';
+      if (bm === 'quick' && onSaveEstimate && onConvertEstimateToInvoice) return 'QUICK_SALE';
+      if (window.innerWidth > 0 && window.innerWidth < 768) return 'STEP_PHONE';
+    }
+    return 'STANDARD';
+  });
   const [editingInvoice, setEditingInvoice] = useState<GSTInvoice | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
