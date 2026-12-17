@@ -124,10 +124,10 @@ export async function navigateToTab(page, tabId, isPhone, pauseAfterMs = 1000) {
 
 export async function openDemoApp(page, { langCode, role = 'distributor_owner', isPhone, extraParams = {} }) {
   const url = buildDemoUrl({ langCode, role, extraParams });
-  await page.goto(url, { waitUntil: 'networkidle' });
-  await page.locator('[data-testid="demo-sample-ribbon"]').waitFor({ state: 'visible', timeout: 10000 });
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+  await page.locator('[data-testid="demo-sample-ribbon"]').waitFor({ state: 'visible', timeout: 12000 });
   await installCaptionBar(page, isPhone);
-  await humanPause(page, 900);
+  await humanPause(page, 800);
 }
 
 export async function captureCheckpoint(page, checkpoints, label) {

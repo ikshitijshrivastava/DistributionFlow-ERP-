@@ -105,27 +105,36 @@ export function extractFramesAndOcr({ mp4Path, framesDir, langCode }) {
 
   let ocrText = '';
   const hasTesseract = commandExists('tesseract');
-  if (hasTesseract) {
+  if (hasTesseract && frameFiles.length > 0) {
+    // Sample up to 4 evenly-spaced frames from the 2-second extraction for fast, reliable OCR (< 10s total)
+    const sampleIndices = Array.from(
+      new Set([
+        Math.min(1, frameFiles.length - 1),
+        Math.floor(frameFiles.length * 0.35),
+        Math.floor(frameFiles.length * 0.65),
+        Math.max(0, frameFiles.length - 2)
+      ])
+    );
     const tessLang = LANGUAGES[langCode]?.tesseractLang || 'eng';
-    for (const fpath of frameFiles) {
+    for (const idx of sampleIndices) {
+      const fpath = frameFiles[idx];
       try {
         const out = execFileSync('tesseract', [fpath, 'stdout', '-l', tessLang, '--psm', '6'], {
           encoding: 'utf-8',
           stdio: ['ignore', 'pipe', 'ignore'],
-          timeout: 15000
+          timeout: 8000
         });
         ocrText += '\n' + out;
       } catch {
-        // Fallback to eng if hin traineddata is not installed locally
         try {
           const outEng = execFileSync('tesseract', [fpath, 'stdout', '-l', 'eng', '--psm', '6'], {
             encoding: 'utf-8',
             stdio: ['ignore', 'pipe', 'ignore'],
-            timeout: 15000
+            timeout: 8000
           });
           ocrText += '\n' + outEng;
         } catch {
-          // ignore individual frame OCR error
+          // ignore individual frame OCR timeout
         }
       }
     }

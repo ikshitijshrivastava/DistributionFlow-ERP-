@@ -46,7 +46,7 @@ async function waitForServerReady(url, timeoutMs = 30_000) {
 
 function startLocalPreviewServer() {
   if (process.env.DEMO_BASE_URL) {
-    return null; // Caller supplied an already-running URL
+    return null;
   }
   const distDir = path.join(REPO_ROOT, 'dist');
   if (process.env.SKIP_BUILD !== '1' || !fs.existsSync(distDir)) {
@@ -54,12 +54,35 @@ function startLocalPreviewServer() {
     execFileSync('npm', ['run', 'build'], { cwd: REPO_ROOT, stdio: 'inherit' });
   }
   console.log(`[demo:videos] Starting local Vite preview server on port ${DEFAULT_PREVIEW_PORT}...`);
+  // detached + stdio: 'ignore' prevents pipe-buffer deadlocks and lets us kill the entire process group cleanly!
   const child = spawn(
     'npx',
     ['vite', 'preview', '--host', '127.0.0.1', '--port', String(DEFAULT_PREVIEW_PORT), '--strictPort'],
-    { cwd: REPO_ROOT, stdio: 'pipe' }
+    { cwd: REPO_ROOT, stdio: 'ignore', detached: true }
   );
+  child.unref();
   return child;
+}
+
+function stopLocalPreviewServer(child) {
+  if (!child || !child.pid) return;
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    try {
+      child.kill('SIGKILL');
+    } catch {
+      // already stopped
+    }
+  }
+}
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer));
 }
 
 function formatBytesMB(bytes) {
@@ -88,7 +111,7 @@ export function buildMarkdownReportTable(results) {
   return lines.join('\n') + '\n';
 }
 
-async function runSingleVideo(browser, { scene, langCode, formatId }) {
+async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) {
   const format = FORMATS[formatId];
   const langCfg = LANGUAGES[langCode];
   const basename = buildOutputBasename(scene.id, scene.slug, langCode, formatId);
@@ -101,14 +124,20 @@ async function runSingleVideo(browser, { scene, langCode, formatId }) {
   const outroPngPath = path.join(workSubdir, `${basename}_outro.png`);
   const framesDir = path.join(workSubdir, 'frames');
 
-  // 1. Synthesize Voice-Over once per (scene, lang)
-  const fullNarration = scene.cues[langCode].map((c) => c.text).join(' ');
-  const tts = synthesizeVoiceover({
-    narrationText: fullNarration,
-    langCode,
-    outDir: workSubdir,
-    basename
-  });
+  // 1. Reuse synthesized Voice-Over across 9x16 & 16x9 for the same (scene, lang)
+  const ttsKey = `${scene.id}_${langCode}`;
+  let tts = ttsCache.get(ttsKey);
+  if (!tts) {
+    const fullNarration = scene.cues[langCode].map((c) => c.text).join(' ');
+    tts = synthesizeVoiceover({
+      narrationText: fullNarration,
+      langCode,
+      outDir: TMP_DIR,
+      basename: `${scene.id}_${scene.slug}_${langCode}`
+    });
+    ttsCache.set(ttsKey, tts);
+    console.log(`  [tts] ${ttsKey} -> ${tts.engineUsed} (${tts.voiceUsed}, ${tts.durationSec.toFixed(1)}s)`);
+  }
 
   // 2. Render 2s Intro Logo Card & 2s End Card PNGs via Chromium
   await renderTitleCardPng(browser, {
@@ -150,10 +179,15 @@ async function runSingleVideo(browser, { scene, langCode, formatId }) {
     });
 
     const page = await context.newPage();
+    page.setDefaultTimeout(10000);
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     try {
-      await scene.run({ page, langCode, format, checkpoints });
+      await withTimeout(
+        scene.run({ page, langCode, format, checkpoints }),
+        45000,
+        `Scene ${basename} attempt ${attempt}`
+      );
     } catch (err) {
       pageErrors.push(err instanceof Error ? err.message : String(err));
     }
@@ -180,7 +214,6 @@ async function runSingleVideo(browser, { scene, langCode, formatId }) {
       continue;
     }
 
-    // Build initial SRT using estimated body duration, then refine after assembly
     const estBodySec = Math.min(25.0, Math.max(8.0, tts.durationSec));
     const srtContent = buildSrtContent({
       sceneTitle: scene.title[langCode],
@@ -203,7 +236,6 @@ async function runSingleVideo(browser, { scene, langCode, formatId }) {
       finalMp4Path
     });
 
-    // Re-sync standalone SRT exact timestamps to actual assembled body duration
     const exactSrt = buildSrtContent({
       sceneTitle: scene.title[langCode],
       cues: scene.cues[langCode],
@@ -261,14 +293,17 @@ async function main() {
   const selectedLangs = parseFilterList(process.env.LANGS, Object.keys(LANGUAGES));
   const selectedFormats = parseFilterList(process.env.FORMATS, Object.keys(FORMATS));
   const scenesToRun = ALL_SCENES.filter((s) => selectedSceneIds.includes(s.id));
+  const totalJobs = scenesToRun.length * selectedLangs.length * selectedFormats.length;
 
   console.log(
-    `[demo:videos] Running ${scenesToRun.length} scene(s) x ${selectedLangs.length} lang(s) x ${selectedFormats.length} format(s) = ${scenesToRun.length * selectedLangs.length * selectedFormats.length} video(s)`
+    `[demo:videos] Running ${scenesToRun.length} scene(s) x ${selectedLangs.length} lang(s) x ${selectedFormats.length} format(s) = ${totalJobs} video(s)`
   );
 
   const previewChild = startLocalPreviewServer();
   let browser = null;
   const results = [];
+  const ttsCache = new Map();
+  let doneCount = 0;
 
   try {
     await waitForServerReady(DEFAULT_BASE_URL);
@@ -278,15 +313,18 @@ async function main() {
     for (const scene of scenesToRun) {
       for (const langCode of selectedLangs) {
         for (const formatId of selectedFormats) {
-          console.log(`[demo:videos] Recording Scene ${scene.id} (${scene.slug}) | ${langCode} | ${formatId}...`);
-          const res = await runSingleVideo(browser, { scene, langCode, formatId });
+          doneCount += 1;
+          console.log(`[demo:videos] (${doneCount}/${totalJobs}) Recording Scene ${scene.id} (${scene.slug}) | ${langCode} | ${formatId}...`);
+          const res = await runSingleVideo(browser, { scene, langCode, formatId, ttsCache });
           results.push(res);
         }
       }
     }
   } finally {
-    if (browser) await browser.close();
-    if (previewChild) previewChild.kill('SIGTERM');
+    if (browser) {
+      await browser.close().catch(() => {});
+    }
+    stopLocalPreviewServer(previewChild);
   }
 
   const reportJsonPath = path.join(OUTPUT_DIR, 'video-qa-report.json');
@@ -306,6 +344,7 @@ async function main() {
     console.error(`[demo:videos] ${failed.length} video(s) failed QA after ${MAX_RETRIES} retries.`);
     process.exit(1);
   }
+  process.exit(0);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

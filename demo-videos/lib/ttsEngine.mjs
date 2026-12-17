@@ -4,6 +4,9 @@ import path from 'node:path';
 import { LANGUAGES } from './config.mjs';
 import { prepareTtsText } from './ttsPronunciation.mjs';
 
+let consecutiveEdgeFailures = 0;
+const EDGE_CIRCUIT_BREAKER_THRESHOLD = 2;
+
 function commandExists(cmd) {
   try {
     execFileSync('which', [cmd], { stdio: 'ignore' });
@@ -18,7 +21,7 @@ export function probeMediaDurationSec(filePath) {
     const out = execFileSync(
       'ffprobe',
       ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filePath],
-      { encoding: 'utf-8' }
+      { encoding: 'utf-8', timeout: 15000 }
     ).trim();
     const num = Number(out);
     return Number.isFinite(num) ? num : 0;
@@ -33,7 +36,7 @@ export function probeMediaDurationSec(filePath) {
  *   2. `piper` (if locally installed with model via PIPER_MODEL_EN / PIPER_MODEL_HI)
  *   3. `espeak-ng` (guaranteed 100% offline open-source fallback)
  *
- * Returns `{ audioPath, engineUsed, voiceUsed, spokenText, durationSec }`.
+ * Includes a fast 15s timeout & 2-failure circuit breaker so network throttling can never stall CI.
  */
 export function synthesizeVoiceover({ narrationText, langCode, outDir, basename }) {
   const langCfg = LANGUAGES[langCode];
@@ -47,7 +50,11 @@ export function synthesizeVoiceover({ narrationText, langCode, outDir, basename 
   let generatedSource = null;
 
   // 1. Primary: edge-tts (free neural voices)
-  if (commandExists('edge-tts') && process.env.FORCE_ESPEAK !== '1') {
+  if (
+    commandExists('edge-tts') &&
+    process.env.FORCE_ESPEAK !== '1' &&
+    consecutiveEdgeFailures < EDGE_CIRCUIT_BREAKER_THRESHOLD
+  ) {
     try {
       execFileSync(
         'edge-tts',
@@ -57,15 +64,22 @@ export function synthesizeVoiceover({ narrationText, langCode, outDir, basename 
           '--text', spokenText,
           '--write-media', rawMp3
         ],
-        { stdio: 'pipe', timeout: 45000 }
+        { stdio: 'pipe', timeout: 15000 }
       );
       if (fs.existsSync(rawMp3) && fs.statSync(rawMp3).size > 500) {
         engineUsed = 'edge-tts';
         voiceUsed = langCfg.edgeVoice;
         generatedSource = rawMp3;
+        consecutiveEdgeFailures = 0;
+      } else {
+        consecutiveEdgeFailures += 1;
       }
     } catch (err) {
-      console.warn(`[tts] edge-tts failed (${langCode}), falling back:`, err instanceof Error ? err.message : String(err));
+      consecutiveEdgeFailures += 1;
+      console.warn(
+        `[tts] edge-tts failed (${langCode}, streak=${consecutiveEdgeFailures}), falling back:`,
+        err instanceof Error ? err.message : String(err)
+      );
     }
   }
 
@@ -76,7 +90,7 @@ export function synthesizeVoiceover({ narrationText, langCode, outDir, basename 
       execFileSync('piper', ['--model', piperModel, '--output_file', rawWav], {
         input: spokenText,
         stdio: ['pipe', 'pipe', 'pipe'],
-        timeout: 45000
+        timeout: 20000
       });
       if (fs.existsSync(rawWav) && fs.statSync(rawWav).size > 500) {
         engineUsed = 'piper';
@@ -93,7 +107,7 @@ export function synthesizeVoiceover({ narrationText, langCode, outDir, basename 
     execFileSync(
       'espeak-ng',
       ['-v', langCfg.espeakVoice, '-s', '155', '-w', rawWav, spokenText],
-      { stdio: 'pipe', timeout: 30000 }
+      { stdio: 'pipe', timeout: 15000 }
     );
     if (fs.existsSync(rawWav) && fs.statSync(rawWav).size > 500) {
       engineUsed = 'espeak-ng';
@@ -117,7 +131,7 @@ export function synthesizeVoiceover({ narrationText, langCode, outDir, basename 
       '-ac', '2',
       finalWav
     ],
-    { stdio: 'pipe', timeout: 30000 }
+    { stdio: 'pipe', timeout: 25000 }
   );
 
   const durationSec = probeMediaDurationSec(finalWav);

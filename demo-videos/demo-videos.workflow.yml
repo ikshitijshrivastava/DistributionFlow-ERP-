@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       scenes:
-        description: 'Optional comma-separated scene IDs (e.g. 01,03) or leave blank for all 10 scenes'
+        description: 'Optional comma-separated scene IDs (e.g. 01 or 01,03) or leave blank for all 10 scenes'
         required: false
         default: ''
       languages:
@@ -16,12 +16,17 @@ on:
         required: false
         default: '9x16,16x9'
 
+concurrency:
+  group: demo-videos-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   record-demo-shard:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -57,8 +62,7 @@ jobs:
             espeak-ng \
             tesseract-ocr \
             tesseract-ocr-hin \
-            fonts-noto-core \
-            fonts-noto-extra
+            fonts-noto-core
           pip install --quiet edge-tts
 
       - name: Install Node Dependencies & Playwright Headless Chromium
@@ -106,6 +110,7 @@ jobs:
     needs: record-demo-shard
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Download All Shards
         uses: actions/download-artifact@v4
