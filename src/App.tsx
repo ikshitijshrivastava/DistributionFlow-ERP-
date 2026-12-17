@@ -638,6 +638,8 @@ export default function App() {
               setActiveTab={setActiveTab}
               user={user}
               lang={lang}
+              onChangeLang={handleChangeLang}
+              newBillSignal={newBillSignal}
               demoMode={demoMode}
               practiceMode={practiceMode}
               onStartPracticeMode={isOwnerLevelRole(user.role) ? adminHandlers.handleStartPracticeMode : undefined}

@@ -47,6 +47,13 @@ export interface AppHandlerContext extends TenantDataBag {
   setDismissedUndoId: React.Dispatch<React.SetStateAction<string | null>>;
   inFlightPaymentRef: React.MutableRefObject<boolean>;
   demoInvoiceSeqRef: React.MutableRefObject<number>;
-  pushAudit: (action: string, entityType: string, entityId: string, summary: string) => void;
+  pushAudit: (
+    action: string,
+    entityType: string,
+    entityId: string,
+    summary: string,
+    beforeSummary?: string,
+    afterSummary?: string
+  ) => void;
   buildDemoSimState: () => SimulatedTenantStoreState;
 }

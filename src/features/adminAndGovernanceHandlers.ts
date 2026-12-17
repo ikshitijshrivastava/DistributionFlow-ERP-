@@ -4,6 +4,7 @@ import {
   SupportTicketCategory, SupportTicketPriority, TenantInvite, TenantOrganisation,
   UserProfile, VendorLead, VendorMember, VendorSupportTicket
 } from '../types/domain';
+import { formatINR } from '../lib/indianFormat';
 import { generateDocumentId } from '../lib/idGenerator';
 import { isOwnerLevelRole } from '../lib/rbac';
 import {createLicenseKeyInFirestore, createSaasBillingInvoiceInFirestore, createTenantInviteInFirestore, redeemLicenseKeyInFirestore, reviewPrincipalAuthRequestInFirestore, revokeLicenseKeyInFirestore, revokeTenantInviteInFirestore, savePlatformConfigInFirestore, submitPrincipalAuthRequestInFirestore, updateTeamMemberInFirestore, updateTenantOrganisationInFirestore, upsertVendorLeadInFirestore, upsertVendorMemberInFirestore, upsertVendorTicketInFirestore} from '../lib/storageService';
