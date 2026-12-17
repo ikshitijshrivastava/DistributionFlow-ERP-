@@ -4,6 +4,7 @@
 
 html,
 body {
+  max-width: 100vw;
   overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
 }
@@ -35,12 +36,28 @@ body {
 
 /* 6-inch Android & iPhone Portrait Usability Rules (preserves tablet & desktop md:+ layout) */
 @media (max-width: 767px) {
-  /* 16px minimum input font stops iOS Safari auto-zoom on focus */
+  /* Prevent CSS grid/flex children with long <select> options from overflowing narrow phone screens */
+  main,
+  main > *,
+  .grid > *,
+  form {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* 16px minimum input font stops iOS Safari auto-zoom on focus; max-width prevents right-edge clipping */
   input:not([type='checkbox']):not([type='radio']),
   select,
   textarea {
     font-size: 16px !important;
     min-height: 44px;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  select {
+    width: 100%;
+    text-overflow: ellipsis;
   }
 
   /* Minimum 44px touch targets on phone buttons and primary links */
@@ -63,6 +80,7 @@ body {
 
   /* Keep any table smoothly horizontally scrollable on narrow phone viewports */
   .overflow-x-auto {
+    max-width: 100%;
     -webkit-overflow-scrolling: touch;
   }
 }

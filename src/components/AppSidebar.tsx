@@ -1,16 +1,25 @@
 import React, { useState } from 'react';
 import {
-  Building, ClipboardCheck, FileText, Grid, IndianRupee, LayoutDashboard,
-  MapPin, Package, PanelLeftClose, PanelLeftOpen, Search, Sliders, Truck, X
+  Building, ChevronDown, ChevronRight, ClipboardCheck, FileText, Grid,
+  IndianRupee, LayoutDashboard, MapPin, Package, PanelLeftClose,
+  PanelLeftOpen, Search, Sliders, Truck, X
 } from 'lucide-react';
 import { AppLanguage, UserProfile } from '../types/domain';
 import { AppTabId } from '../lib/helpIndex';
 import { ROLE_LABELS } from '../lib/rbac';
 import { getIndianFinancialYear } from '../lib/indianFormat';
 import { t } from '../lib/i18n';
+import {
+  getScreenMicroHelp,
+  inferGroupIdFromTitle,
+  NAV_GROUP_META,
+  NavGroupId
+} from '../lib/navigationMeta';
 
 export interface SidebarGroup {
+  id?: NavGroupId;
   title: string;
+  subtitle?: string;
   items: Array<[AppTabId, string, React.ComponentType<{ className?: string }>]>;
 }
 
@@ -31,6 +40,7 @@ interface SidebarProps {
   simpleMode: boolean;
   canToggleSimpleMode: boolean;
   onToggleSimpleMode: () => void;
+  onChangeLang?: (lang: AppLanguage) => void;
 }
 
 export const AppSidebar: React.FC<SidebarProps> = ({
@@ -49,12 +59,16 @@ export const AppSidebar: React.FC<SidebarProps> = ({
   advancedHiddenCount,
   simpleMode,
   canToggleSimpleMode,
-  onToggleSimpleMode
+  onToggleSimpleMode,
+  onChangeLang
 }) => {
   const [moreGridOpen, setMoreGridOpen] = useState(false);
   const [moreSearch, setMoreSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<NavGroupId | 'ALL'>('ALL');
+  const [collapsedDesktopGroups, setCollapsedDesktopGroups] = useState<Record<string, boolean>>({});
+  const [collapsedMobileGroups, setCollapsedMobileGroups] = useState<Record<string, boolean>>({});
 
-  // Primary 4 mobile bottom-bar tabs: Home, Bill, Stock, Collect (plus role-specific fallbacks for specialized roles) + 5th slot = "More"
+  // Primary 4 mobile bottom-bar tabs: Home, Bill, Stock, Collect (+ role fallbacks) + 5th slot = "More"
   const preferredBottomTabs: Array<[AppTabId, string, React.ComponentType<{ className?: string }>]> = [
     ['dashboard', 'Home', LayoutDashboard],
     ['billing', 'Bill', FileText],
@@ -70,38 +84,67 @@ export const AppSidebar: React.FC<SidebarProps> = ({
     .slice(0, 4);
   const primaryBottomSet = new Set<AppTabId>(primaryBottomFour.map(([id]) => id));
 
-  const fullRoleGroups = allSidebarGroups ?? displayedSidebarGroups;
-  const allRoleScreens = fullRoleGroups.flatMap((g) =>
-    g.items.map(([id, label, Icon]) => ({ id, label, Icon, groupTitle: g.title }))
-  );
-  const filteredMoreScreens = allRoleScreens.filter((item) => {
-    if (!moreSearch.trim()) return true;
-    const q = moreSearch.trim().toLowerCase();
-    return (
-      item.label.toLowerCase().includes(q) ||
-      item.groupTitle.toLowerCase().includes(q) ||
-      item.id.toLowerCase().includes(q)
-    );
+  const fullRoleGroups = (allSidebarGroups ?? displayedSidebarGroups).map((g) => {
+    const gid = g.id ?? inferGroupIdFromTitle(g.title);
+    const meta = NAV_GROUP_META[gid];
+    return {
+      ...g,
+      resolvedId: gid,
+      meta,
+      displayTitle: g.title || (lang === 'hi' ? meta.titleHi : meta.titleEn),
+      displaySubtitle: g.subtitle || (lang === 'hi' ? meta.subtitleHi : meta.subtitleEn)
+    };
   });
+
+  const totalRoleScreenCount = fullRoleGroups.reduce((sum, g) => sum + g.items.length, 0);
+
+  const filteredMobileGroups = fullRoleGroups
+    .filter((g) => selectedCategory === 'ALL' || g.resolvedId === selectedCategory)
+    .map((g) => {
+      if (!moreSearch.trim()) return g;
+      const q = moreSearch.trim().toLowerCase();
+      return {
+        ...g,
+        items: g.items.filter(([id, label]) => {
+          const help = getScreenMicroHelp(id, lang).toLowerCase();
+          return (
+            label.toLowerCase().includes(q) ||
+            help.includes(q) ||
+            g.displayTitle.toLowerCase().includes(q) ||
+            id.toLowerCase().includes(q)
+          );
+        })
+      };
+    })
+    .filter((g) => g.items.length > 0);
 
   const isMoreTabActive = !primaryBottomSet.has(activeTab);
 
+  const toggleDesktopGroup = (key: string) => {
+    setCollapsedDesktopGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const toggleMobileGroup = (key: string) => {
+    setCollapsedMobileGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   return (
     <>
-      {/* Collapsible Grouped Left Sidebar (Tablet & Desktop md:+) */}
+      {/* Collapsible Grouped Left Sidebar (Tablet & Desktop md:+) with Clear Group Header vs Subgroup Hierarchy */}
       <aside
         className={`hidden shrink-0 flex-col border-r border-slate-200 bg-white transition-all duration-200 md:flex print:hidden ${
-          sidebarCollapsed ? 'w-16' : 'w-60'
+          sidebarCollapsed ? 'w-16' : 'w-64'
         }`}
       >
         <div className="flex h-14 items-center justify-between border-b border-slate-100 px-3">
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v26.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v27.0</p>
             </div>
           )}
           <button
+            type="button"
             onClick={() => setSidebarCollapsed((v) => !v)}
             className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
             title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
@@ -139,56 +182,96 @@ export const AppSidebar: React.FC<SidebarProps> = ({
             {!sidebarCollapsed && (
               <p className="mt-1 px-1 text-[10px] text-slate-500">
                 {simpleMode
-                  ? 'Tap above to turn on Advanced Mode.'
-                  : 'All ERP modules visible. Tap to return to Simple Mode.'}
+                  ? '5 daily screens. Tap above for Advanced Mode.'
+                  : 'All modules grouped below. Tap for Simple Mode.'}
               </p>
             )}
           </div>
         )}
 
-        <nav className="flex-1 space-y-4 overflow-y-auto p-2.5">
-          {displayedSidebarGroups.map((group) => (
-            <div key={group.title} className="space-y-1">
-              {!sidebarCollapsed && (
-                <p className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  {group.title}
-                </p>
-              )}
-              {group.items.map(([id, label, Icon]) => {
-                const isActive = activeTab === id;
-                const showExcBadge = id === 'exceptions' && unresolvedExceptionsCount > 0;
-                return (
+        <nav className="flex-1 space-y-3 overflow-y-auto p-2.5">
+          {displayedSidebarGroups.map((group) => {
+            const gid = group.id ?? inferGroupIdFromTitle(group.title);
+            const meta = NAV_GROUP_META[gid];
+            const hasActiveChild = group.items.some(([id]) => id === activeTab);
+            const isCollapsed = !sidebarCollapsed && Boolean(collapsedDesktopGroups[group.title]) && !hasActiveChild;
+            const groupHasExcBadge = group.items.some(([id]) => id === 'exceptions') && unresolvedExceptionsCount > 0;
+
+            return (
+              <div key={group.title} className="space-y-1">
+                {/* Distinct Group Header Bar */}
+                {!sidebarCollapsed && (
                   <button
-                    key={id}
-                    onClick={() => setActiveTab(id)}
-                    title={sidebarCollapsed ? label : undefined}
-                    className={`relative flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium transition ${
-                      isActive
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                    } ${sidebarCollapsed ? 'justify-center' : ''}`}
+                    type="button"
+                    data-testid={`sidebar-group-header-${gid}`}
+                    onClick={() => toggleDesktopGroup(group.title)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl border-l-4 px-2.5 py-2 text-left transition ${meta.headerBg} ${meta.headerText} ${meta.accentBar}`}
                   >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    {!sidebarCollapsed && <span className="flex-1 truncate text-left">{label}</span>}
-                    {showExcBadge && (
-                      <span
-                        data-testid="exceptions-menu-badge"
-                        className={`flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white ${
-                          sidebarCollapsed ? 'absolute -right-0.5 -top-0.5 h-4 min-w-[16px] px-1 text-[9px]' : ''
-                        }`}
-                      >
-                        {unresolvedExceptionsCount}
-                      </span>
-                    )}
+                    <div className="min-w-0">
+                      <p className="truncate text-[11px] font-extrabold uppercase tracking-wide">
+                        {group.title}
+                      </p>
+                      <p className="truncate text-[9px] opacity-75">
+                        {group.subtitle || (lang === 'hi' ? meta.subtitleHi : meta.subtitleEn)}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {isCollapsed && groupHasExcBadge && (
+                        <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                          {unresolvedExceptionsCount}
+                        </span>
+                      )}
+                      {isCollapsed ? (
+                        <ChevronRight className="h-3.5 w-3.5 opacity-70" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+                      )}
+                    </div>
                   </button>
-                );
-              })}
-            </div>
-          ))}
+                )}
+
+                {/* Indented Subgroup Items */}
+                {!isCollapsed && (
+                  <div className={sidebarCollapsed ? 'space-y-1' : 'ml-2 space-y-0.5 border-l-2 border-slate-100 pl-2'}>
+                    {group.items.map(([id, label, Icon]) => {
+                      const isActive = activeTab === id;
+                      const showExcBadge = id === 'exceptions' && unresolvedExceptionsCount > 0;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setActiveTab(id)}
+                          title={sidebarCollapsed ? label : getScreenMicroHelp(id, lang)}
+                          className={`relative flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium transition ${
+                            isActive
+                              ? 'bg-indigo-600 text-white shadow-sm'
+                              : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                          } ${sidebarCollapsed ? 'justify-center' : ''}`}
+                        >
+                          <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-white' : meta.iconColor}`} />
+                          {!sidebarCollapsed && <span className="flex-1 truncate text-left">{label}</span>}
+                          {showExcBadge && (
+                            <span
+                              data-testid="exceptions-menu-badge"
+                              className={`flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white ${
+                                sidebarCollapsed ? 'absolute -right-0.5 -top-0.5 h-4 min-w-[16px] px-1 text-[9px]' : ''
+                              }`}
+                            >
+                              {unresolvedExceptionsCount}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </nav>
       </aside>
 
-      {/* Mobile Slide-Out Drawer (opened via top-left Menu icon) */}
+      {/* Mobile Slide-Out Drawer (Fallback if opened programmatically) */}
       {mobileMenuOpen && (
         <div
           className="fixed inset-0 z-50 flex bg-slate-950/60 md:hidden print:hidden"
@@ -212,52 +295,35 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                 <X className="h-5 w-5" />
               </button>
             </div>
-            {canToggleSimpleMode && (
-              <button
-                type="button"
-                onClick={onToggleSimpleMode}
-                className={`mb-3 flex min-h-[44px] w-full items-center justify-between rounded-xl border px-3 py-2 text-xs font-bold ${
-                  simpleMode
-                    ? 'border-indigo-200 bg-indigo-50 text-indigo-800'
-                    : 'border-slate-800 bg-slate-900 text-white'
-                }`}
-              >
-                <span className="flex items-center gap-1.5">
-                  <Sliders className="h-3.5 w-3.5" />
-                  {simpleMode ? 'Simple Mode (5 Screens)' : 'Advanced Mode (All)'}
-                </span>
-                <span className="text-[10px] underline">
-                  {simpleMode ? `Turn on Advanced (+${advancedHiddenCount})` : 'Simple Mode'}
-                </span>
-              </button>
-            )}
-            <div className="flex-1 space-y-4 overflow-y-auto">
-              {displayedSidebarGroups.map((group) => (
+            <div className="flex-1 space-y-3 overflow-y-auto">
+              {fullRoleGroups.map((group) => (
                 <div key={group.title} className="space-y-1">
-                  <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    {group.title}
-                  </p>
-                  {group.items.map(([id, label, Icon]) => {
-                    const showExcBadge = id === 'exceptions' && unresolvedExceptionsCount > 0;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => { setActiveTab(id); setMobileMenuOpen(false); }}
-                        className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-xs font-medium ${
-                          activeTab === id ? 'bg-indigo-600 text-white' : 'text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        <Icon className="h-4 w-4 shrink-0" />
-                        <span className="flex-1 truncate">{label}</span>
-                        {showExcBadge && (
-                          <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                            {unresolvedExceptionsCount}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
+                  <div className={`rounded-xl border-l-4 px-2.5 py-1.5 ${group.meta.headerBg} ${group.meta.headerText} ${group.meta.accentBar}`}>
+                    <p className="text-[11px] font-extrabold uppercase tracking-wide">{group.displayTitle}</p>
+                  </div>
+                  <div className="ml-2 space-y-1 border-l-2 border-slate-100 pl-2">
+                    {group.items.map(([id, label, Icon]) => {
+                      const showExcBadge = id === 'exceptions' && unresolvedExceptionsCount > 0;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => { setActiveTab(id); setMobileMenuOpen(false); }}
+                          className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-xs font-medium ${
+                            activeTab === id ? 'bg-indigo-600 text-white' : 'text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4 shrink-0" />
+                          <span className="flex-1 truncate">{label}</span>
+                          {showExcBadge && (
+                            <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                              {unresolvedExceptionsCount}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               ))}
             </div>
@@ -265,34 +331,35 @@ export const AppSidebar: React.FC<SidebarProps> = ({
         </div>
       )}
 
-      {/* Full-Screen "More" Grid Modal for Phones (All Role-Allowed Screens + Icons + Search Box) */}
+      {/* Full-Screen Categorized "Menu & All Screens" Modal for Phones (Clear Group Headers + 2-Col Subgroups with Plain-English Hints + Search) */}
       {moreGridOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="All Screens"
           data-testid="mobile-more-grid"
-          className="fixed inset-0 z-50 flex flex-col bg-slate-50 md:hidden print:hidden safe-area-top safe-area-bottom"
+          className="fixed inset-0 z-50 flex flex-col bg-slate-100 md:hidden print:hidden safe-area-top safe-area-bottom"
         >
+          {/* Sticky Top Bar */}
           <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3">
-            <div>
+            <div className="min-w-0">
               <h2 className="text-base font-bold text-slate-900">{t(lang, 'allScreensTitle')}</h2>
-              <p className="text-[11px] text-slate-500">
-                {ROLE_LABELS[user.role]} • {allRoleScreens.length} screens available
+              <p className="truncate text-[11px] text-slate-500">
+                {ROLE_LABELS[user.role]} • {totalRoleScreenCount} screens grouped by task
               </p>
             </div>
             <button
               type="button"
-              onClick={() => { setMoreGridOpen(false); setMoreSearch(''); }}
+              onClick={() => { setMoreGridOpen(false); setMoreSearch(''); setSelectedCategory('ALL'); }}
               aria-label="Close All Screens Grid"
-              className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
 
-          {/* Search Box */}
-          <div className="border-b border-slate-200 bg-white px-4 py-3">
+          {/* Search + Quick Mode & Language Bar */}
+          <div className="space-y-2.5 border-b border-slate-200 bg-white px-4 py-3">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
               <input
@@ -305,49 +372,188 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pl-10 pr-3 text-base focus:border-indigo-500 focus:bg-white focus:outline-none"
               />
             </div>
+
+            {/* Relocated 1-Tap Simple/Advanced & Quick EN/हिन्दी Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {canToggleSimpleMode && (
+                <button
+                  type="button"
+                  data-testid="mobile-menu-simple-toggle"
+                  onClick={onToggleSimpleMode}
+                  className={`flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${
+                    simpleMode
+                      ? 'border-indigo-200 bg-indigo-50 text-indigo-800'
+                      : 'border-slate-800 bg-slate-900 text-white'
+                  }`}
+                >
+                  <Sliders className="h-3.5 w-3.5" />
+                  <span>{simpleMode ? 'Simple Mode' : 'Advanced Mode'}</span>
+                </button>
+              )}
+
+              {onChangeLang && (
+                <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
+                  {([
+                    ['en', 'EN'],
+                    ['hi', 'हिन्दी']
+                  ] as const).map(([code, lbl]) => (
+                    <button
+                      key={code}
+                      type="button"
+                      data-compact-touch="true"
+                      onClick={() => onChangeLang(code)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                        lang === code ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Category Jump Chips (Only when 2+ groups exist) */}
+            {fullRoleGroups.length > 1 && (
+              <div
+                data-testid="mobile-more-category-chips"
+                className="flex gap-1.5 overflow-x-auto pb-0.5"
+              >
+                <button
+                  type="button"
+                  data-compact-touch="true"
+                  onClick={() => setSelectedCategory('ALL')}
+                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                    selectedCategory === 'ALL'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {lang === 'hi' ? 'सभी' : 'All'} ({totalRoleScreenCount})
+                </button>
+                {fullRoleGroups.map((g) => (
+                  <button
+                    key={g.resolvedId}
+                    type="button"
+                    data-compact-touch="true"
+                    data-testid={`mobile-cat-chip-${g.resolvedId}`}
+                    onClick={() => setSelectedCategory(g.resolvedId)}
+                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                      selectedCategory === g.resolvedId
+                        ? 'bg-indigo-600 text-white'
+                        : `${g.meta.headerBg} ${g.meta.headerText}`
+                    }`}
+                  >
+                    {lang === 'hi' ? g.meta.shortChipHi : g.meta.shortChipEn} ({g.items.length})
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Full-Screen Icon Grid */}
-          <div className="flex-1 overflow-y-auto p-4">
-            {filteredMoreScreens.length === 0 ? (
+          {/* Grouped Sections (Clear Group Header Banners -> 2-Column Readable Subgroup Cards) */}
+          <div className="flex-1 space-y-4 overflow-y-auto p-3.5">
+            {filteredMobileGroups.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
                 No screens match &ldquo;{moreSearch}&rdquo;.
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-3">
-                {filteredMoreScreens.map(({ id, label, Icon }) => {
-                  const isActive = activeTab === id;
-                  const showExcBadge = id === 'exceptions' && unresolvedExceptionsCount > 0;
-                  return (
+              filteredMobileGroups.map((group) => {
+                const isGroupCollapsed = Boolean(collapsedMobileGroups[group.resolvedId]) && !moreSearch.trim();
+                return (
+                  <section
+                    key={group.title}
+                    data-testid={`mobile-more-group-${group.resolvedId}`}
+                    className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                  >
+                    {/* Distinct Colored Group Header Banner */}
                     <button
-                      key={id}
                       type="button"
-                      data-testid={`more-grid-item-${id}`}
-                      onClick={() => {
-                        setActiveTab(id);
-                        setMoreGridOpen(false);
-                        setMoreSearch('');
-                      }}
-                      className={`relative flex min-h-[88px] flex-col items-center justify-center gap-2 rounded-2xl border p-3 text-center transition ${
-                        isActive
-                          ? 'border-indigo-600 bg-indigo-600 text-white shadow-md'
-                          : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-indigo-50'
-                      }`}
+                      onClick={() => toggleMobileGroup(group.resolvedId)}
+                      className={`flex w-full items-center justify-between gap-2 border-l-4 px-4 py-3 text-left ${group.meta.headerBg} ${group.meta.headerText} ${group.meta.accentBar}`}
                     >
-                      <Icon className={`h-6 w-6 ${isActive ? 'text-white' : 'text-indigo-600'}`} />
-                      <span className="line-clamp-2 text-[11px] font-bold leading-tight">{label}</span>
-                      {showExcBadge && (
-                        <span
-                          data-testid="more-grid-exceptions-badge"
-                          className="absolute right-2 top-2 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white shadow"
-                        >
-                          {unresolvedExceptionsCount}
-                        </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${group.meta.dotColor}`} />
+                          <h3 className="truncate text-xs font-extrabold uppercase tracking-wider">
+                            {group.displayTitle}
+                          </h3>
+                          <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold">
+                            {group.items.length}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate pl-4 text-[11px] opacity-80">
+                          {group.displaySubtitle}
+                        </p>
+                      </div>
+                      {isGroupCollapsed ? (
+                        <ChevronRight className="h-4 w-4 shrink-0 opacity-75" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 shrink-0 opacity-75" />
                       )}
                     </button>
-                  );
-                })}
-              </div>
+
+                    {/* 2-Column Subgroup Cards with Icon + Title + Plain-English 1-Line Subtitle */}
+                    {!isGroupCollapsed && (
+                      <div className="grid grid-cols-2 gap-2.5 p-3">
+                        {group.items.map(([id, label, Icon]) => {
+                          const isActive = activeTab === id;
+                          const showExcBadge = id === 'exceptions' && unresolvedExceptionsCount > 0;
+                          const microHelp = getScreenMicroHelp(id, lang);
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              data-testid={`more-grid-item-${id}`}
+                              onClick={() => {
+                                setActiveTab(id);
+                                setMoreGridOpen(false);
+                                setMoreSearch('');
+                                setSelectedCategory('ALL');
+                              }}
+                              className={`relative flex min-h-[92px] flex-col items-start justify-between gap-2 rounded-xl border p-3 text-left transition ${
+                                isActive
+                                  ? 'border-indigo-600 bg-indigo-600 text-white shadow-md'
+                                  : 'border-slate-200 bg-slate-50/60 text-slate-900 hover:border-indigo-300 hover:bg-indigo-50/60'
+                              }`}
+                            >
+                              <div className="flex w-full items-center justify-between gap-1">
+                                <span
+                                  className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                                    isActive ? 'bg-white/20 text-white' : `${group.meta.iconBoxBg} ${group.meta.iconColor}`
+                                  }`}
+                                >
+                                  <Icon className="h-5 w-5" />
+                                </span>
+                                {showExcBadge && (
+                                  <span
+                                    data-testid="more-grid-exceptions-badge"
+                                    className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white shadow"
+                                  >
+                                    {unresolvedExceptionsCount}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="min-w-0 w-full">
+                                <p className="text-xs font-bold leading-snug">{label}</p>
+                                {microHelp && (
+                                  <p
+                                    className={`mt-0.5 line-clamp-2 text-[10px] leading-tight ${
+                                      isActive ? 'text-indigo-100' : 'text-slate-500'
+                                    }`}
+                                  >
+                                    {microHelp}
+                                  </p>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                );
+              })
             )}
           </div>
         </div>
@@ -374,7 +580,9 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                 isActive ? 'font-bold text-indigo-600' : 'font-medium text-slate-500'
               }`}
             >
-              <Icon className="h-5 w-5" />
+              <span className={`flex h-7 w-12 items-center justify-center rounded-full ${isActive ? 'bg-indigo-50' : ''}`}>
+                <Icon className="h-5 w-5" />
+              </span>
               <span>{label}</span>
             </button>
           );
@@ -388,17 +596,17 @@ export const AppSidebar: React.FC<SidebarProps> = ({
             moreGridOpen || isMoreTabActive ? 'font-bold text-indigo-600' : 'font-medium text-slate-500'
           }`}
         >
-          <div className="relative">
+          <span className={`relative flex h-7 w-12 items-center justify-center rounded-full ${moreGridOpen || isMoreTabActive ? 'bg-indigo-50' : ''}`}>
             <Grid className="h-5 w-5" />
             {unresolvedExceptionsCount > 0 && (
               <span
                 data-testid="mobile-more-badge"
-                className="absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white"
+                className="absolute right-0.5 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white"
               >
                 {unresolvedExceptionsCount}
               </span>
             )}
-          </div>
+          </span>
           <span>{t(lang, 'moreTabLabel')}</span>
         </button>
       </nav>

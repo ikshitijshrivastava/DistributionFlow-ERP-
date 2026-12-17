@@ -330,7 +330,7 @@ describe('Phase 26: Self-Healing Exceptions, Dashboard To-Fix, Monthly Owner Sum
 
     const appSrc = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf-8');
     expect(appSrc).toContain('data-testid="floating-new-bill-btn"');
-    expect(appSrc).toContain("activeTab === 'dashboard' || activeTab === 'billing' || activeTab === 'collections'");
+    expect(appSrc).toContain("activeTab === 'dashboard' || activeTab === 'inventory' || activeTab === 'collections'");
 
     const allGroups: SidebarGroup[] = [
       {

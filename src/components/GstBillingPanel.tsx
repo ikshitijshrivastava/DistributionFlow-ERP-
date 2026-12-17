@@ -539,9 +539,9 @@ export const GstBillingPanel: React.FC<Props> = ({
           onNotify={onNotify}
         />
       ) : (
-      <div className="grid gap-6 lg:grid-cols-5 print:hidden">
+      <div className="grid min-w-0 max-w-full gap-5 lg:grid-cols-5 print:hidden">
         {/* Left 3 cols: Multi-Line Invoice Builder */}
-        <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4 lg:col-span-3">
+        <div className="min-w-0 max-w-full rounded-2xl bg-white p-4 shadow-sm space-y-4 sm:p-5 lg:col-span-3">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-semibold text-slate-900">
               <FileText className="h-4 w-4 text-indigo-600" /> {t(lang, 'billingHeader')}
@@ -701,7 +701,7 @@ export const GstBillingPanel: React.FC<Props> = ({
                   }}
                   className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
                 >
-                  <Plus className="h-3 w-3" /> {showQuickProd ? 'Cancel' : '+ Quick Item'}
+                  <Plus className="h-3.5 w-3.5" /> {showQuickProd ? 'Cancel' : 'Quick Item'}
                 </button>
               )}
             </div>
@@ -775,49 +775,132 @@ export const GstBillingPanel: React.FC<Props> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-              <select
-                value={addSkuId || products[0]?.id || ''}
-                onChange={(e) => setAddSkuId(e.target.value)}
-                disabled={products.length === 0}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs sm:col-span-6 disabled:bg-slate-100"
-              >
-                {products.length === 0 && <option value="">No items yet — create one inline above</option>}
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({formatINR(p.sellingPrice)}/{p.uom} • {p.gstRate}% GST{formatUnitConversionBadge(p) ? ` • ${formatUnitConversionBadge(p)}` : ''})
-                  </option>
-                ))}
-              </select>
-              <NumericInput
-                min={1}
-                value={addQty}
-                onChange={setAddQty}
-                placeholder="Qty"
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold sm:col-span-2"
-              />
-              <NumericInput
-                min={0}
-                max={50}
-                allowDecimal
-                value={addDiscount}
-                onChange={setAddDiscount}
-                placeholder="Disc %"
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs sm:col-span-2"
-              />
-              <button
-                type="button"
-                onClick={handleAddToCart}
-                className="flex items-center justify-center gap-1 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 sm:col-span-2"
-              >
-                <Plus className="h-3.5 w-3.5" /> Add
-              </button>
+            <div className="space-y-2.5">
+              <div className="min-w-0">
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Select Item</label>
+                <select
+                  aria-label="Select Product SKU"
+                  value={addSkuId || products[0]?.id || ''}
+                  onChange={(e) => setAddSkuId(e.target.value)}
+                  disabled={products.length === 0}
+                  className="w-full min-w-0 max-w-full truncate rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium disabled:bg-slate-100"
+                >
+                  {products.length === 0 && <option value="">No items yet — create one inline above</option>}
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({formatINR(p.sellingPrice)}/{p.uom} • {p.gstRate}% GST{formatUnitConversionBadge(p) ? ` • ${formatUnitConversionBadge(p)}` : ''})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-12 sm:items-end">
+                <div className="sm:col-span-4">
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">Quantity</label>
+                  <NumericInput
+                    min={1}
+                    value={addQty}
+                    onChange={setAddQty}
+                    placeholder="Qty"
+                    ariaLabel="Item Quantity"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">Discount %</label>
+                  <NumericInput
+                    min={0}
+                    max={50}
+                    allowDecimal
+                    value={addDiscount}
+                    onChange={setAddDiscount}
+                    placeholder="0"
+                    ariaLabel="Item Discount Percent"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddToCart}
+                  className="col-span-2 flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 sm:col-span-4"
+                >
+                  <Plus className="h-4 w-4" /> Add to Cart
+                </button>
+              </div>
             </div>
           </div>
 
           {gstPreview && gstPreview.lines.length > 0 ? (
             <div className="space-y-3">
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
+              {/* Mobile Stacked Cart Cards (< 640px) — Zero Cramped Columns */}
+              <div data-testid="mobile-invoice-cart-cards" className="space-y-2.5 sm:hidden">
+                {gstPreview.lines.map((line, idx) => {
+                  const rowId = validCartItems[idx]?.rowId ?? line.skuId;
+                  return (
+                    <div
+                      key={`mob-${rowId}`}
+                      className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs space-y-2.5 shadow-sm"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-bold text-slate-900 leading-snug">{line.skuName}</p>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            HSN {line.hsnCode} • {line.gstRate}% GST • {formatINR(line.unitPrice)}/unit
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCartRow(rowId)}
+                          aria-label={`Remove ${line.skuName}`}
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            data-compact-touch="true"
+                            onClick={() => handleUpdateCartQty(rowId, Math.max(1, line.qty - 1))}
+                            aria-label={`Decrease qty for ${line.skuName}`}
+                            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base font-bold text-slate-700"
+                          >
+                            −
+                          </button>
+                          <NumericInput
+                            min={1}
+                            value={line.qty}
+                            onChange={(v) => handleUpdateCartQty(rowId, v)}
+                            ariaLabel={`Cart Qty for ${line.skuName}`}
+                            className="w-16 rounded-xl border border-slate-200 px-2 py-1.5 text-center text-sm font-bold"
+                          />
+                          <button
+                            type="button"
+                            data-compact-touch="true"
+                            onClick={() => handleUpdateCartQty(rowId, line.qty + 1)}
+                            aria-label={`Increase qty for ${line.skuName}`}
+                            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base font-bold text-slate-700"
+                          >
+                            +
+                          </button>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[11px] text-slate-500">
+                            Taxable: {formatINR(line.taxableValue)}
+                            {line.discountPercent > 0 ? ` (${line.discountPercent}% Off)` : ''}
+                            {line.freeQty > 0 ? ` (+${line.freeQty} Free)` : ''}
+                          </p>
+                          <p className="text-sm font-bold text-slate-900">{formatINR(line.lineTotal)}</p>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Tablet & Desktop Cart Table (sm:+) */}
+              <div className="hidden overflow-x-auto rounded-xl border border-slate-200 sm:block">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr>
@@ -869,7 +952,7 @@ export const GstBillingPanel: React.FC<Props> = ({
               </div>
 
               <div className="rounded-xl bg-slate-50 p-4 text-xs space-y-1.5">
-                <div className="flex justify-between"><span>Supply Type:</span><strong>{gstPreview.supplyType}</strong></div>
+                <div className="flex flex-wrap justify-between gap-2"><span>Supply Type:</span><strong>{gstPreview.supplyType === 'INTRA_STATE' ? 'Intra-State (CGST + SGST)' : 'Inter-State (IGST)'}</strong></div>
                 <div className="flex justify-between"><span>Total Taxable Value:</span><span>{formatINR(gstPreview.totalTaxableValue)}</span></div>
                 {gstPreview.supplyType === 'INTRA_STATE' ? (
                   <>
@@ -914,7 +997,7 @@ export const GstBillingPanel: React.FC<Props> = ({
         </div>
 
         {/* Right 2 cols: Recent GST Invoices & Credit Notes */}
-        <div className="space-y-4 lg:col-span-2">
+        <div className="min-w-0 max-w-full space-y-4 lg:col-span-2">
           <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>

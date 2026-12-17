@@ -535,7 +535,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
                 }}
                 className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
               >
-                <UserPlus className="h-3.5 w-3.5" /> {showNewSupplier ? t(lang, 'cancelBtn') : t(lang, 'qpbNewSupplier')}
+                <UserPlus className="h-3.5 w-3.5" /> {showNewSupplier ? t(lang, 'cancelBtn') : t(lang, 'qpbNewSupplier').replace(/^\+\s*/, '')}
               </button>
             </div>
             <select
@@ -669,7 +669,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
               }}
               className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 font-semibold text-white hover:bg-emerald-700"
             >
-              <Plus className="h-3.5 w-3.5" /> {showNewItem ? t(lang, 'cancelBtn') : t(lang, 'qpbNewItem')}
+              <Plus className="h-3.5 w-3.5" /> {showNewItem ? t(lang, 'cancelBtn') : t(lang, 'qpbNewItem').replace(/^\+\s*/, '')}
             </button>
           </div>
         </div>

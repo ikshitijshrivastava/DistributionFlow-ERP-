@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import {
-  Activity, AlertTriangle, Bell, Cloud, HardDrive, HelpCircle, LogOut, Menu,
+  Activity, AlertTriangle, Bell, Cloud, HardDrive, HelpCircle, LogOut,
   Search, Sliders, UserCircle2, Wifi, WifiOff
 } from 'lucide-react';
 import { AppLanguage, UserProfile, UserRole } from '../types/domain';
@@ -74,7 +74,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
   alertsCount,
   profileMenuOpen,
   setProfileMenuOpen,
-  onOpenMobileMenu,
+  onOpenMobileMenu: _onOpenMobileMenu,
   onOpenGlobalSearch,
   onOpenAlerts,
   onReturnToVendor,
@@ -103,48 +103,69 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
         : 'border-emerald-200 bg-emerald-50 text-emerald-700';
 
   return (
-    <header className="sticky top-0 z-30 flex min-h-[56px] items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-1.5 sm:px-5 print:hidden safe-area-top">
-      <div className="flex min-w-0 items-center gap-2">
-        <button
-          onClick={onOpenMobileMenu}
-          className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 md:hidden"
-          aria-label="Open Navigation Menu"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-bold text-slate-900">{activeCompanyTitle}</p>
+    <header
+      data-testid="app-top-header"
+      className="sticky top-0 z-30 flex min-h-[56px] w-full max-w-full items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-1.5 sm:px-5 print:hidden safe-area-top"
+    >
+      {/* Left: Company Identity + Compact Mobile Status Indicator */}
+      <div className="flex min-w-0 flex-1 items-center gap-2 md:flex-initial">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <p className="truncate text-sm font-bold text-slate-900">{activeCompanyTitle}</p>
+            <span
+              className={`inline-block h-2 w-2 shrink-0 rounded-full md:hidden ${
+                isOnline ? 'bg-emerald-500' : 'bg-amber-500'
+              }`}
+              title={isOnline ? 'Online' : 'Offline'}
+            />
+          </div>
           <p className="truncate text-[10px] text-slate-500">
             State {stateCode || '29'} • {ROLE_LABELS[user.role]}
             {demoMode ? ' (Demo)' : ''}
+            {!isOnline ? ' • Offline' : ''}
           </p>
         </div>
       </div>
 
-      {/* Prominent Global Search / Go-To Bar */}
+      {/* Tablet / Desktop Prominent Global Search Bar (md:+) */}
       <button
+        type="button"
         onClick={onOpenGlobalSearch}
-        className="flex max-w-xs flex-1 items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 sm:max-w-sm"
+        className="hidden max-w-sm flex-1 items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 md:flex"
         title="Global Search & Go-To (Ctrl+K or Alt+G)"
       >
         <span className="flex items-center gap-2 truncate">
           <Search className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate">{t(lang, 'searchPlaceholder')}</span>
         </span>
-        <span className="hidden rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-500 sm:inline">
+        <span className="hidden rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-500 lg:inline">
           Alt+G
         </span>
       </button>
 
-      {/* Right Status Pills + Alerts + Profile Popover */}
-      <div className="flex items-center gap-1.5">
-        {/* Live Online / Offline Status Badge + Pending Items Count (5 rapid taps unlocks hidden offline test control) */}
+      {/* Right Action Cluster (Zero Right-Edge Clipping on 360px-390px Phones!) */}
+      <div className="flex shrink-0 items-center gap-1.5">
+        {/* Compact Mobile Search Icon Button (< md) */}
+        <button
+          type="button"
+          data-testid="mobile-header-search-btn"
+          onClick={onOpenGlobalSearch}
+          aria-label="Search bills, khata, stock, or screens"
+          className="flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50/80 text-indigo-700 hover:bg-indigo-100 md:hidden"
+        >
+          <Search className="h-4 w-4" />
+        </button>
+
+        {/* Live Online / Offline Status Pill (Always compact on phone when Offline/Pending; full on sm:+) */}
         <button
           type="button"
           data-testid="network-status-badge"
           onClick={handleStatusBadgeTap}
+          data-compact-touch="true"
           title={isOnline ? 'Connected — orders auto-sync when online' : 'Offline — orders saved safely on this device'}
-          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold transition ${
+          className={`${
+            !isOnline || pendingCount > 0 ? 'inline-flex' : 'hidden sm:inline-flex'
+          } items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold transition ${
             isOnline
               ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
               : 'border-amber-300 bg-amber-100 text-amber-900'
@@ -167,20 +188,23 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
           <button
             type="button"
             data-testid="header-needs-attention-badge"
+            data-compact-touch="true"
             onClick={() => onOpenOfflineOrders?.()}
-            className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[10px] font-bold text-rose-700 hover:bg-rose-100"
+            className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-700 hover:bg-rose-100"
             title="Offline orders need attention due to stock conflict"
           >
             <AlertTriangle className="h-3 w-3 shrink-0" />
-            <span>{offlineConflictCount} needs attention</span>
+            <span className="hidden sm:inline">{offlineConflictCount} needs attention</span>
+            <span className="sm:hidden">{offlineConflictCount}</span>
           </button>
         )}
 
-        {/* Hidden QA Test Control (only visible when ?testOffline=1 or unlocked via 5 rapid taps on status badge) */}
+        {/* Hidden QA Test Control */}
         {hiddenTestOfflineUnlocked && (
           <button
             type="button"
             data-testid="hidden-test-offline-toggle"
+            data-compact-touch="true"
             onClick={() => onToggleTestOffline?.(!testOfflineOverride)}
             className={`rounded-lg border px-2 py-1 text-[10px] font-bold ${
               testOfflineOverride
@@ -192,7 +216,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
           </button>
         )}
 
-        {/* Owner-Only Spark Free-Tier Daily Reads Indicator */}
+        {/* Owner-Only Spark Free-Tier Daily Reads Indicator (lg:+) */}
         {showReadsBadge && (
           <span
             data-testid="spark-daily-reads-badge"
@@ -210,19 +234,21 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
             onClick={onReturnToVendor}
             className="rounded-xl bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
           >
-            ← Vendor Console
+            ← Vendor
           </button>
         )}
 
+        {/* Alerts Bell (In-bounds badge so it never clips off screen!) */}
         <button
+          type="button"
           onClick={onOpenAlerts}
-          className="relative rounded-xl border border-slate-200 bg-slate-50 p-2 text-slate-700 hover:bg-slate-100"
+          className="relative flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 md:h-9 md:w-9"
           title="Smart Operational Alerts Center"
           aria-label="Operational Alerts"
         >
           <Bell className="h-4 w-4 text-indigo-600" />
           {alertsCount > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+            <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">
               {alertsCount}
             </span>
           )}
@@ -231,12 +257,13 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
         {/* Compact Profile Popover Trigger */}
         <div className="relative">
           <button
+            type="button"
             onClick={() => setProfileMenuOpen((v) => !v)}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            className="flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 md:h-9"
             aria-label="User Profile & Preferences"
           >
             <UserCircle2 className="h-4 w-4 text-indigo-600" />
-            <span className="hidden max-w-[90px] truncate sm:inline">{user.displayName}</span>
+            <span className="hidden max-w-[90px] truncate md:inline">{user.displayName}</span>
             <span
               className={`h-2 w-2 rounded-full ${
                 syncStatus === 'CLOUD_LIVE'
@@ -251,7 +278,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
           </button>
 
           {profileMenuOpen && (
-            <div className="absolute right-0 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl space-y-3 text-xs z-50">
+            <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl space-y-3 text-xs z-50">
               <div className="border-b border-slate-100 pb-2.5">
                 <p className="font-bold text-slate-900">{user.displayName}</p>
                 <p className="truncate text-[11px] text-slate-500">{user.email}</p>
@@ -284,6 +311,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
                   </div>
                   <button
                     type="button"
+                    data-compact-touch="true"
                     onClick={() => onToggleSimpleMode?.()}
                     className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-indigo-700"
                   >
@@ -335,8 +363,10 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
                   ] as const).map(([code, label]) => (
                     <button
                       key={code}
+                      type="button"
+                      data-compact-touch="true"
                       onClick={() => onChangeLang(code)}
-                      className={`rounded-md py-1 text-[11px] font-semibold ${lang === code ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
+                      className={`rounded-md py-1.5 text-[11px] font-semibold ${lang === code ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
                     >
                       {label}
                     </button>
@@ -364,12 +394,14 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={() => { onOpenHelp(); setProfileMenuOpen(false); }}
                   className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-100"
                 >
                   <HelpCircle className="h-4 w-4 text-indigo-600" /> Indexed Help Center
                 </button>
                 <button
+                  type="button"
                   onClick={onRequestLogout}
                   className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-rose-600 hover:bg-rose-50"
                 >

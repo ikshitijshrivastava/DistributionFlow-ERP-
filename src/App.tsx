@@ -462,46 +462,68 @@ export default function App() {
 
   const rawSidebarGroups: SidebarGroup[] = [
     {
-      title: 'Operations',
+      id: 'sales',
+      title: lang === 'hi' ? 'बिक्री और बिलिंग' : 'Daily Sales & Billing',
+      subtitle: lang === 'hi' ? 'GST बिल, क्विक सेल, ऑर्डर और स्कीम' : 'Bills, Quick Sale, customer orders & schemes',
       items: [
         ['dashboard', t(lang, 'dashboard'), LayoutDashboard],
-        ['orders', t(lang, 'orders'), ClipboardCheck],
         ['billing', t(lang, 'billing'), FileText],
-        ['procurement', t(lang, 'procurement'), ShoppingCart],
-        ['payables', t(lang, 'payables'), Wallet],
-        ['collections', t(lang, 'collections'), IndianRupee],
-        ['ledger', t(lang, 'ledger'), BookText],
-        ['cashbook', t(lang, 'cashbook'), Landmark],
-        ['accounting', t(lang, 'accounting'), BookOpen],
-        ['inventory', t(lang, 'inventory'), Package],
-        ['stockAudit', t(lang, 'stockAudit'), Scale],
+        ['orders', t(lang, 'orders'), ClipboardCheck],
         ['schemes', t(lang, 'schemes'), Percent]
       ]
     },
     {
-      title: 'Field & Logistics',
+      id: 'stock',
+      title: lang === 'hi' ? 'खरीद और गोदाम स्टॉक' : 'Purchase & Stock',
+      subtitle: lang === 'hi' ? 'खरीद बिल, e-Invoice QR, स्टॉक और गिनती' : 'Quick buy bills, e-Invoice QR, batches & rack count',
+      items: [
+        ['procurement', t(lang, 'procurement'), ShoppingCart],
+        ['inventory', t(lang, 'inventory'), Package],
+        ['stockAudit', t(lang, 'stockAudit'), Scale]
+      ]
+    },
+    {
+      id: 'money',
+      title: lang === 'hi' ? 'वसूली, खाता और हिसाब' : 'Money & Accounts',
+      subtitle: lang === 'hi' ? 'वसूली, पार्टी खाता, उधार और नफा-नुकसान' : 'Collections, party khata, payables & books',
+      items: [
+        ['collections', t(lang, 'collections'), IndianRupee],
+        ['ledger', t(lang, 'ledger'), BookText],
+        ['payables', t(lang, 'payables'), Wallet],
+        ['cashbook', t(lang, 'cashbook'), Landmark],
+        ['accounting', t(lang, 'accounting'), BookOpen]
+      ]
+    },
+    {
+      id: 'field',
+      title: lang === 'hi' ? 'फील्ड सेल्स और डिलीवरी' : 'Field Team & Delivery',
+      subtitle: lang === 'hi' ? 'दुकान विजिट, ऑफलाइन ऑर्डर और डिलीवरी' : 'Beat visits, offline orders & van POD',
       items: [
         ['sfa', t(lang, 'sfa'), MapPin],
         ['delivery', t(lang, 'delivery'), Truck]
       ]
     },
     {
-      title: 'Insights & ERP',
+      id: 'reports',
+      title: lang === 'hi' ? 'रिपोर्ट, टैली और ब्रांड' : 'Reports, GST & Brands',
+      subtitle: lang === 'hi' ? 'बिज़नेस रिपोर्ट, टैली, GSTR-1 और कंपनी क्लेम' : 'Analytics, Tally XML, GSTR-1 & principal portal',
       items: [
-        ['principal', t(lang, 'principal'), Building],
         ['analytics', t(lang, 'analytics'), BarChart3],
-        ['erp', t(lang, 'erp'), Database]
+        ['erp', t(lang, 'erp'), Database],
+        ['principal', t(lang, 'principal'), Building]
       ]
     },
     {
-      title: 'Admin',
+      id: 'setup',
+      title: lang === 'hi' ? 'मास्टर्स, नियम और मदद' : 'Setup, Controls & Help',
+      subtitle: lang === 'hi' ? 'पार्टी/आइटम, अपवाद, स्टाफ, बैकअप और मदद' : 'Parties, items, exceptions, team, settings & help',
       items: [
         ['masters', t(lang, 'masters'), Building2],
-        ['team', t(lang, 'team'), Users],
-        ['settings', t(lang, 'settings'), Settings],
-        ...(isSuperAdmin ? [['ownerConsole', t(lang, 'ownerConsole'), Crown] as [AppTabId, string, React.ComponentType<{ className?: string }>]] : []),
-        ['saas', t(lang, 'saas'), Database],
         ['exceptions', t(lang, 'exceptions'), ShieldAlert],
+        ['settings', t(lang, 'settings'), Settings],
+        ['team', t(lang, 'team'), Users],
+        ['saas', t(lang, 'saas'), Database],
+        ...(isSuperAdmin ? [['ownerConsole', t(lang, 'ownerConsole'), Crown] as [AppTabId, string, React.ComponentType<{ className?: string }>]] : []),
         ['audit', t(lang, 'audit'), ShieldCheck],
         ['help', t(lang, 'help'), HelpCircle]
       ]
@@ -2272,12 +2294,12 @@ export default function App() {
   };
 
   const showFloatingNewBill =
-    (activeTab === 'dashboard' || activeTab === 'billing' || activeTab === 'collections') &&
+    (activeTab === 'dashboard' || activeTab === 'inventory' || activeTab === 'collections') &&
     allowedTabsSet.has('billing') &&
     hasPermission(user, 'generate_gst_invoice');
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex min-h-screen w-full max-w-[100vw] overflow-x-clip bg-slate-50">
       <AppSidebar
         user={user}
         lang={lang}
@@ -2295,6 +2317,7 @@ export default function App() {
         simpleMode={simpleMode}
         canToggleSimpleMode={canToggleSimpleMode}
         onToggleSimpleMode={handleToggleSimpleMode}
+        onChangeLang={handleChangeLang}
       />
 
       {/* Main Column */}
@@ -2351,7 +2374,7 @@ export default function App() {
         />
 
         {/* Main Workspace Container */}
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4">
+        <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-hidden px-3 py-3 sm:p-4">
           {practiceMode && (
             <div
               data-testid="practice-mode-top-banner"
