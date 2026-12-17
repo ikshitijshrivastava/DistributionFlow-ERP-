@@ -216,10 +216,10 @@ export function buildDeterministicDemoDataset(): DeterministicDemoDataset {
   ];
 
   const principals: PrincipalCompany[] = [
-    { id: 'pr-demo-01', name: 'Hindustan Care & Hygiene Ltd', gstin: '27AAACH1234A1Z5', stateCode: '27', contactName: 'Vikram Mehta', phone: '9820100001', email: 'supply@hch.in', paymentTermsDays: 30, active: true },
-    { id: 'pr-demo-02', name: 'Kaveri Foods & Beverages Pvt Ltd', gstin: '29AABCK5678B1Z2', stateCode: '29', contactName: 'Nandini Rao', phone: '9845200002', email: 'orders@kaverifoods.in', paymentTermsDays: 21, active: true },
-    { id: 'pr-demo-03', name: 'Deccan Home Essentials LLP', gstin: '29AABCD9012C1Z8', stateCode: '29', contactName: 'Suresh Kulkarni', phone: '9845300003', email: 'dispatch@deccanhome.in', paymentTermsDays: 30, active: true },
-    { id: 'pr-demo-04', name: 'Sahyadri Dairy & Snacks Co', gstin: '33AABCS3456D1Z1', stateCode: '33', contactName: 'Karthik Subramanian', phone: '9840400004', email: 'billing@sahyadrico.in', paymentTermsDays: 15, active: true }
+    { id: 'pr-demo-01', name: 'Hindustan Care & Hygiene Ltd', gstin: '27AAACH1234A1Z5', stateCode: '27', contactName: 'Vikram Mehta', phone: '9820100001', paymentTermsDays: 30, active: true },
+    { id: 'pr-demo-02', name: 'Kaveri Foods & Beverages Pvt Ltd', gstin: '29AABCK5678B1Z2', stateCode: '29', contactName: 'Nandini Rao', phone: '9845200002', paymentTermsDays: 21, active: true },
+    { id: 'pr-demo-03', name: 'Deccan Home Essentials LLP', gstin: '29AABCD9012C1Z8', stateCode: '29', contactName: 'Suresh Kulkarni', phone: '9845300003', paymentTermsDays: 30, active: true },
+    { id: 'pr-demo-04', name: 'Sahyadri Dairy & Snacks Co', gstin: '33AABCS3456D1Z1', stateCode: '33', contactName: 'Karthik Subramanian', phone: '9840400004', paymentTermsDays: 15, active: true }
   ];
 
   const products: ProductSKU[] = DEMO_SKU_SEEDS.map((s) => ({
@@ -280,22 +280,18 @@ export function buildDeterministicDemoDataset(): DeterministicDemoDataset {
       id: 'sch-demo-01',
       name: 'FreshGlow 12+1 Free Box Offer',
       skuId: 'sku-demo-01',
+      type: 'FREE_QTY',
       minQty: 12,
-      discountPercent: 0,
       freeQty: 1,
-      validFrom: '2026-12-01',
-      validTo: '2027-03-31',
       active: true
     },
     {
       id: 'sch-demo-02',
       name: 'Kaveri Tea 5% Wholesale Slab',
       skuId: 'sku-demo-06',
+      type: 'SLAB_DISCOUNT',
       minQty: 20,
       discountPercent: 5,
-      freeQty: 0,
-      validFrom: '2026-12-01',
-      validTo: '2027-03-31',
       active: true
     }
   ];
@@ -479,10 +475,9 @@ export function buildDeterministicDemoDataset(): DeterministicDemoDataset {
       principalId: 'pr-demo-04',
       warehouseId: 'br-demo-01',
       orderDate: '2026-12-14',
-      expectedDate: '2026-12-17',
-      status: 'APPROVED',
-      lines: [{ skuId: 'sku-demo-25', qtyOrdered: 40, purchasePrice: 540 }],
-      totalAmount: 21600
+      status: 'ORDERED',
+      lines: [{ skuId: 'sku-demo-25', qtyOrdered: 40, purchasePrice: 540, gstRate: 5 }],
+      totalAmount: 22680
     },
     {
       id: 'po-demo-02',
@@ -490,10 +485,9 @@ export function buildDeterministicDemoDataset(): DeterministicDemoDataset {
       principalId: 'pr-demo-01',
       warehouseId: 'br-demo-01',
       orderDate: '2026-12-10',
-      expectedDate: '2026-12-13',
       status: 'RECEIVED',
-      lines: [{ skuId: 'sku-demo-01', qtyOrdered: 120, purchasePrice: 108 }],
-      totalAmount: 12960
+      lines: [{ skuId: 'sku-demo-01', qtyOrdered: 120, purchasePrice: 108, gstRate: 18 }],
+      totalAmount: 15293
     }
   ];
 
@@ -509,15 +503,15 @@ export function buildDeterministicDemoDataset(): DeterministicDemoDataset {
       supplyType: 'INTER_STATE',
       invoiceDate: '2026-12-11',
       dueDate: '2027-01-10',
-      lines: [
-        {
-          skuId: 'sku-demo-01', skuName: DEMO_SKU_SEEDS[0].name, hsnCode: '34011190',
-          qty: 120, unitPrice: 108, taxableValue: 12960, gstRate: 18,
-          cgstAmount: 0, sgstAmount: 0, igstAmount: 2332.8, lineTotal: 15292.8
-        }
-      ],
-      totalTaxableValue: 12960, totalCgst: 0, totalSgst: 0, totalIgst: 2332.8,
-      grandTotal: 15293, amountPaid: 0, balanceDue: 15293, status: 'UNPAID'
+      taxableValue: 12960,
+      cgstAmount: 0,
+      sgstAmount: 0,
+      igstAmount: 2332.8,
+      grandTotal: 15293,
+      amountPaid: 0,
+      balanceDue: 15293,
+      status: 'UNPAID',
+      mainHsnCode: '34011190'
     }
   ];
 
@@ -527,7 +521,8 @@ export function buildDeterministicDemoDataset(): DeterministicDemoDataset {
       orderNumber: 'SO/DEMO/001',
       retailerId: 'ret-demo-02',
       retailerName: 'Annapurna Kirana Stores',
-      salesRepUid: 'demo-rec-distributor_owner',
+      source: 'SFA_FIELD',
+      createdBy: 'Rajesh Sharma (Demo)',
       warehouseId: 'br-demo-01',
       orderDate: '2026-12-15',
       status: 'APPROVED',
@@ -559,7 +554,7 @@ export function buildDeterministicDemoDataset(): DeterministicDemoDataset {
         }
       ],
       totalTaxableValue: 1200, totalCgst: 108, totalSgst: 108, totalIgst: 0, totalCess: 0,
-      roundOff: 0, grandTotal: 1416, status: 'OPEN', createdBy: 'Rajesh Sharma (Demo)'
+      roundOff: 0, grandTotal: 1416, status: 'OPEN', createdBy: 'Rajesh Sharma (Demo)', createdAt: DEMO_FIXED_TIMESTAMP
     }
   ];
 
@@ -567,7 +562,7 @@ export function buildDeterministicDemoDataset(): DeterministicDemoDataset {
     {
       id: 'exp-demo-01',
       voucherNumber: 'EXP/DEMO/001',
-      category: 'DELIVERY_FUEL',
+      category: 'FUEL_FREIGHT',
       description: 'Tempo diesel for BLR-East delivery route',
       payeeName: 'IndianOil Fuel Point',
       amount: 1200,
@@ -648,7 +643,7 @@ export function buildDeterministicDemoDataset(): DeterministicDemoDataset {
       entityType: 'tenant',
       entityId: DEMO_PRACTICE_TENANT_ID,
       summary: 'Loaded fixed deterministic Practice Demo dataset (25 items, 15 customers, 4 suppliers)',
-      timestamp: DEMO_FIXED_TIMESTAMP
+      createdAt: DEMO_FIXED_TIMESTAMP
     }
   ];
 
