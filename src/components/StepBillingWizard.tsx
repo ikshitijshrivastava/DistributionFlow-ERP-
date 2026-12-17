@@ -477,10 +477,10 @@ export const StepBillingWizard: React.FC<Props> = ({
   };
 
   const stepsMeta: Array<{ num: 1 | 2 | 3 | 4; label: string }> = [
-    { num: 1, label: lang === 'hi' ? 'ग्राहक' : lang === 'hinglish' ? 'Party' : 'Customer' },
-    { num: 2, label: lang === 'hi' ? 'आइटम' : lang === 'hinglish' ? 'Items' : 'Items' },
-    { num: 3, label: lang === 'hi' ? 'रिव्यू' : lang === 'hinglish' ? 'Check' : 'Review' },
-    { num: 4, label: lang === 'hi' ? 'शेयर' : lang === 'hinglish' ? 'Share' : 'Share' }
+    { num: 1, label: lang === 'hi' ? 'ग्राहक' : lang === 'hinglish' ? 'Party चुनें' : 'Customer' },
+    { num: 2, label: lang === 'hi' ? 'आइटम' : lang === 'hinglish' ? 'Items जोड़ें' : 'Items' },
+    { num: 3, label: lang === 'hi' ? 'रिव्यू' : lang === 'hinglish' ? 'Review करें' : 'Review' },
+    { num: 4, label: lang === 'hi' ? 'शेयर' : lang === 'hinglish' ? 'Share करें' : 'Share' }
   ];
 
   return (
@@ -545,7 +545,7 @@ export const StepBillingWizard: React.FC<Props> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                {lang === 'hi' ? '1. ग्राहक चुनें' : lang === 'hinglish' ? '1. Party Chuno' : '1. Pick Customer'}
+                {lang === 'hi' ? '1. ग्राहक चुनें' : lang === 'hinglish' ? '1. Party चुनें' : '1. Pick Customer'}
               </h2>
               <p className="text-[11px] text-slate-500">
                 Choose a recent party, walk-in cash customer, or tap + New (name &amp; phone only).
@@ -569,6 +569,7 @@ export const StepBillingWizard: React.FC<Props> = ({
               <p className="font-bold text-indigo-950">New Customer (Name &amp; Phone Only)</p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <input
+                  data-testid="step-new-customer-name"
                   type="text"
                   aria-label="Step New Customer Name"
                   value={newCustName}
@@ -577,6 +578,7 @@ export const StepBillingWizard: React.FC<Props> = ({
                   className="rounded-xl border border-slate-200 bg-white px-3 py-2.5"
                 />
                 <input
+                  data-testid="step-new-customer-phone"
                   type="tel"
                   aria-label="Step New Customer Phone"
                   value={newCustPhone}
@@ -679,6 +681,8 @@ export const StepBillingWizard: React.FC<Props> = ({
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
                 <input
+                  id="step-customer-search"
+                  data-testid="step-customer-search-input"
                   type="text"
                   aria-label="Search customer"
                   value={customerSearch}
@@ -737,7 +741,7 @@ export const StepBillingWizard: React.FC<Props> = ({
               <div>
                 <p className="text-[11px] font-semibold text-indigo-700">Customer: {activeRetailer.name}</p>
                 <h2 className="text-base font-bold text-slate-900">
-                  {lang === 'hi' ? '2. आइटम जोड़ें' : lang === 'hinglish' ? '2. Items Jodo' : '2. Add Items'}
+                  {lang === 'hi' ? '2. आइटम जोड़ें' : lang === 'hinglish' ? '2. Items जोड़ें' : '2. Add Items'}
                 </h2>
               </div>
               <button
@@ -754,6 +758,8 @@ export const StepBillingWizard: React.FC<Props> = ({
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
                 <input
+                  id="step-item-search"
+                  data-testid="step-item-search-input"
                   type="text"
                   aria-label="Step search items"
                   value={itemSearch}
@@ -990,7 +996,7 @@ export const StepBillingWizard: React.FC<Props> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  {lang === 'hi' ? '3. रिव्यू और पेमेंट' : lang === 'hinglish' ? '3. Bill Check & Payment' : '3. Review & Payment'}
+                  {lang === 'hi' ? '3. रिव्यू और पेमेंट' : lang === 'hinglish' ? '3. Bill Review और Payment' : '3. Review & Payment'}
                 </h2>
                 <p className="text-[11px] text-slate-500">Party: <strong>{activeRetailer.name}</strong></p>
               </div>

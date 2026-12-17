@@ -127,6 +127,7 @@ export const TenantBackupPanel: React.FC<Props> = ({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              data-testid="backup-download-json-btn"
               onClick={handleDownloadBackup}
               className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
             >

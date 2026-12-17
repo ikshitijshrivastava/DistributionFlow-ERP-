@@ -104,3 +104,44 @@ body {
     font-size: 11px !important;
   }
 }
+
+/* Phase 31: Recording-Friendly Mode (?rec=1) — crisp >= 16px typography, zero transient clutter, visible tap rings */
+@keyframes recording-tap-pulse {
+  0% {
+    transform: translate(-50%, -50%) scale(0.45);
+    opacity: 0.95;
+  }
+  70% {
+    transform: translate(-50%, -50%) scale(1.15);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.4);
+    opacity: 0;
+  }
+}
+
+.recording-tap-circle {
+  animation: recording-tap-pulse 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+[data-recording-mode='1'] [data-recording-hide='true'] {
+  display: none !important;
+}
+
+[data-recording-mode='1'],
+[data-recording-mode='1'] body {
+  font-size: 16px !important;
+}
+
+[data-recording-mode='1'] p,
+[data-recording-mode='1'] label,
+[data-recording-mode='1'] input,
+[data-recording-mode='1'] select,
+[data-recording-mode='1'] textarea,
+[data-recording-mode='1'] button,
+[data-recording-mode='1'] a,
+[data-recording-mode='1'] td,
+[data-recording-mode='1'] th {
+  font-size: max(16px, 1em) !important;
+}

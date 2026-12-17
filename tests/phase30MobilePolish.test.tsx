@@ -81,7 +81,7 @@ describe('Phase 30: Floating "+ New Bill" Phone FAB, 3-Choice Language Setting (
     for (const [tab, lang, expectedText] of [
       ['dashboard', 'en', 'New Bill'],
       ['billing', 'hi', 'नया बिल'],
-      ['collections', 'hinglish', 'Naya Bill']
+      ['collections', 'hinglish', 'नया Bill']
     ] as Array<[AppTabId, AppLanguage, string]>) {
       act(() => {
         root.render(
@@ -120,8 +120,8 @@ describe('Phase 30: Floating "+ New Bill" Phone FAB, 3-Choice Language Setting (
   });
 
   it('supports 3 language choices (English, हिंदी, Hinglish) across Settings, Header, Bottom Bar, Navigation Groups & Step Billing', () => {
-    expect(PRIMARY_LANGUAGE_CHOICES.map((c) => c.code)).toEqual(['en', 'hi', 'hinglish']);
-    expect(PRIMARY_LANGUAGE_CHOICES.map((c) => c.label)).toEqual(['English', 'हिंदी', 'Hinglish']);
+    expect(PRIMARY_LANGUAGE_CHOICES.map((c) => c.code)).toEqual(['en', 'hinglish']);
+    expect(PRIMARY_LANGUAGE_CHOICES.map((c) => c.label)).toEqual(['English', 'Hinglish']);
 
     // Persistence works for all 3 choices
     saveLanguage('hinglish');
@@ -134,16 +134,16 @@ describe('Phase 30: Floating "+ New Bill" Phone FAB, 3-Choice Language Setting (
     // Every key in EN is translated in HI and Hinglish
     expect(t('en', 'billing')).toBe('GST Billing & Returns');
     expect(t('hi', 'billing')).toBe('GST बिलिंग और रिटर्न');
-    expect(t('hinglish', 'billing')).toBe('GST Bill & Returns');
-    expect(t('hinglish', 'qaCreateBill')).toBe('Naya GST Bill Banao');
-    expect(t('hinglish', 'ledger')).toBe('Party Khata');
-    expect(t('hinglish', 'collections')).toBe('Vasooli & Udhaar');
+    expect(t('hinglish', 'billing')).toBe('GST Bill और Returns');
+    expect(t('hinglish', 'qaCreateBill')).toBe('नया GST Bill बनाएं');
+    expect(t('hinglish', 'ledger')).toBe('Party खाता (Ledger)');
+    expect(t('hinglish', 'collections')).toBe('Payment वसूली (Collect)');
 
     // Navigation metadata translates cleanly in all 3 languages
-    expect(getGroupTitleForLang(NAV_GROUP_META.sales, 'hinglish')).toBe('Bikri & Billing');
+    expect(getGroupTitleForLang(NAV_GROUP_META.sales, 'hinglish')).toBe('रोज़ की Sales और Billing');
     expect(getGroupSubtitleForLang(NAV_GROUP_META.money, 'hinglish')).toContain('Day Close');
-    expect(getGroupChipForLang(NAV_GROUP_META.sales, 'hinglish')).toBe('Bikri');
-    expect(getScreenMicroHelp('collections', 'hinglish')).toContain('Vasooli');
+    expect(getGroupChipForLang(NAV_GROUP_META.sales, 'hinglish')).toBe('Sales');
+    expect(getScreenMicroHelp('collections', 'hinglish')).toContain('वसूली');
 
     // LanguageSettingsCard switches cleanly between English, हिंदी, and Hinglish
     const chosenLangs: AppLanguage[] = [];
@@ -156,13 +156,13 @@ describe('Phase 30: Floating "+ New Bill" Phone FAB, 3-Choice Language Setting (
       );
     });
     expect(container.querySelector('[data-testid="settings-lang-choice-en"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="settings-lang-choice-hi"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="settings-lang-choice-hinglish"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="settings-lang-choice-hi"]')).toBeNull();
     act(() => {
       (container.querySelector('[data-testid="settings-lang-choice-hinglish"]') as HTMLButtonElement).click();
-      (container.querySelector('[data-testid="settings-lang-choice-hi"]') as HTMLButtonElement).click();
+      (container.querySelector('[data-testid="settings-lang-choice-en"]') as HTMLButtonElement).click();
     });
-    expect(chosenLangs).toEqual(['hinglish', 'hi']);
+    expect(chosenLangs).toEqual(['hinglish', 'en']);
 
     // AppTopHeader Profile switcher shows English, हिंदी, Hinglish
     const headerLangs: AppLanguage[] = [];
@@ -195,8 +195,8 @@ describe('Phase 30: Floating "+ New Bill" Phone FAB, 3-Choice Language Setting (
       );
     });
     expect(container.querySelector('[data-testid="header-lang-en"]')?.textContent).toBe('English');
-    expect(container.querySelector('[data-testid="header-lang-hi"]')?.textContent).toBe('हिंदी');
-    expect(container.querySelector('[data-testid="header-lang-hinglish"]')?.textContent).toBe('Hinglish');
+    expect(container.querySelector('[data-testid="header-lang-hi"]')).toBeNull();
+    expect(container.querySelector('[data-testid="header-lang-hinglish"]')?.textContent).toBe('हिंग्लिश');
     act(() => {
       (container.querySelector('[data-testid="header-lang-hinglish"]') as HTMLButtonElement).click();
     });
@@ -239,7 +239,7 @@ describe('Phase 30: Floating "+ New Bill" Phone FAB, 3-Choice Language Setting (
     const navLabels = Array.from(
       container.querySelectorAll('[data-testid="mobile-bottom-nav"] button')
     ).map((b) => (b.textContent ?? '').trim());
-    expect(navLabels).toEqual(['Home', 'Bill', 'Stock', 'Vasooli', 'Aur']);
+    expect(navLabels).toEqual(['होम', 'Bill', 'Stock', 'वसूली', 'More']);
 
     // StepBillingWizard renders Hinglish step headers
     act(() => {
@@ -261,7 +261,7 @@ describe('Phase 30: Floating "+ New Bill" Phone FAB, 3-Choice Language Setting (
         />
       );
     });
-    expect(container.textContent).toContain('1. Party Chuno');
+    expect(container.textContent).toContain('1. Party चुनें');
   });
 
   it('keeps both src/App.tsx and src/components/GstBillingPanel.tsx cleanly under 1,200 lines via modular feature splits', () => {

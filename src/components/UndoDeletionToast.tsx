@@ -25,6 +25,7 @@ export const UndoDeletionToast: React.FC<Props> = ({
     <div
       role="status"
       data-testid="undo-deletion-toast"
+      data-recording-hide="true"
       className="fixed left-3 right-3 z-40 mx-auto flex max-w-lg flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-700 bg-slate-900 px-4 py-3 text-xs text-white shadow-2xl fab-safe-bottom md:left-auto md:right-6 print:hidden"
     >
       <div className="min-w-0 flex-1">

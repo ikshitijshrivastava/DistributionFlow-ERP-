@@ -156,13 +156,13 @@ describe('Phase 27: Mobile-First UI Rectification, Group Header vs Subgroup Hier
       });
     }
 
-    // Verify 1-tap Hindi toggle inside Mobile Menu works
+    // Verify 1-tap Hinglish toggle inside Mobile Menu works
     act(() => {
       (container.querySelector('[data-testid="mobile-bottom-more-btn"]') as HTMLButtonElement).click();
     });
-    const hiBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'हिंदी');
+    const hiBtn = container.querySelector('[data-testid="mobile-lang-hinglish"]') as HTMLButtonElement | null;
     act(() => { hiBtn?.click(); });
-    expect(langSwitched).toContain('hi');
+    expect(langSwitched).toContain('hinglish');
   });
 
   it('renders clean compact AppTopHeader on phones with zero search overlap and renders labeled Qty/Discount + Mobile Cart Cards on GstBillingPanel', () => {

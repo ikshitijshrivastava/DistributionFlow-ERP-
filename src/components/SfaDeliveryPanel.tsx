@@ -551,6 +551,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
               {queueCounts.unsyncedTotal > 0 && (
                 <button
                   type="button"
+                  data-testid="sfa-sync-now-btn"
                   onClick={() => handleSyncQueue(true)}
                   className="flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1 text-xs font-semibold text-white hover:bg-amber-700"
                 >
@@ -586,6 +587,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
             </div>
             <button
               type="button"
+              data-testid="sfa-capture-offline-order-btn"
               onClick={handleCaptureFieldOrder}
               className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
             >

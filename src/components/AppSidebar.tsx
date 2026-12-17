@@ -143,7 +143,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v30.0</p>
+              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v32.0</p>
             </div>
           )}
           <button
@@ -243,6 +243,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                         <button
                           key={id}
                           type="button"
+                          data-testid={`sidebar-nav-${id}`}
                           onClick={() => setActiveTab(id)}
                           title={sidebarCollapsed ? label : getScreenMicroHelp(id, lang)}
                           className={`relative flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium transition ${
@@ -311,6 +312,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                         <button
                           key={id}
                           type="button"
+                          data-testid={`drawer-nav-${id}`}
                           onClick={() => { setActiveTab(id); setMobileMenuOpen(false); }}
                           className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-xs font-medium ${
                             activeTab === id ? 'bg-indigo-600 text-white' : 'text-slate-700 hover:bg-slate-100'
@@ -398,13 +400,13 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                 <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
                   {([
                     ['en', 'English'],
-                    ['hi', 'हिंदी'],
-                    ['hinglish', 'Hinglish']
+                    ['hinglish', 'हिंग्लिश']
                   ] as const).map(([code, lbl]) => (
                     <button
                       key={code}
                       type="button"
                       data-compact-touch="true"
+                      data-testid={`mobile-lang-${code}`}
                       onClick={() => onChangeLang(code)}
                       className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
                         lang === code ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'
@@ -433,7 +435,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
-                  {lang === 'hi' ? 'सभी' : lang === 'hinglish' ? 'Sab' : 'All'} ({totalRoleScreenCount})
+                  {lang === 'hi' || lang === 'hinglish' ? 'सभी' : 'All'} ({totalRoleScreenCount})
                 </button>
                 {fullRoleGroups.map((g) => (
                   <button

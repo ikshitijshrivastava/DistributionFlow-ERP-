@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "30.0.3-mobile-polish",
+  "version": "32.0.0-demo-videos",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,8 @@
     "test": "vitest run --config vitest.config.ts",
     "test:watch": "vitest --config vitest.config.ts",
     "test:report": "vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json && node scripts/generate-qa-report.mjs",
-    "test:rules": "vitest run --config vitest.emulator.config.ts"
+    "test:rules": "vitest run --config vitest.emulator.config.ts",
+    "demo:videos": "node demo-videos/run-pipeline.mjs"
   },
   "dependencies": {
     "firebase": "^10.14.1",
@@ -36,7 +37,8 @@
     "vitest": "^2.1.2",
     "@types/node": "^22.10.0",
     "@firebase/rules-unit-testing": "^3.0.4",
-    "@types/qrcode": "^1.5.5"
+    "@types/qrcode": "^1.5.5",
+    "playwright": "^1.49.1"
   },
   "optionalDependencies": {
     "@rollup/rollup-linux-x64-gnu": "*"

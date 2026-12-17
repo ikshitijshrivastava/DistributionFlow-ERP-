@@ -116,6 +116,7 @@ export const DashboardPanel: React.FC<Props> = ({
     (onDownloadJsonBackup || onDownloadCsvBackup) ? (
       <div
         data-testid="dashboard-weekly-backup-reminder"
+        data-recording-hide="true"
         className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50 p-4 text-xs text-indigo-950 shadow-sm"
       >
         <div>

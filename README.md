@@ -1,4 +1,4 @@
-# DistributionFlow-ERP (`v29.0`)
+# DistributionFlow-ERP (`v32.0`)
 
 **Free-tier, zero-training Indian Distribution & GST Billing ERP** built for **12-inch Android tablets (Lenovo Tab P12)** and **6-inch Android / iPhone portrait screens** — running 100% on **Firebase Spark (Free)** + **GitHub Actions (Free)** + **Cloudflare Pages (Free)** with **no Cloud Functions, no paid plans, and no credit card**.
 
@@ -39,9 +39,9 @@
 
 ### Part 2 — Deploy Any New ZIP From Your Android Tablet or Phone (1 Minute)
 1. Open your GitHub repository in **Chrome** on your Lenovo Tab P12 or Android phone.
-2. Tap **Add file → Upload files** → pick `distributionflow-erp-phase29-voice-drafts-refactor.zip` → tap **Commit changes**.
+2. Tap **Add file → Upload files** → pick `distributionflow-erp-phase32-demo-videos.zip` → tap **Commit changes**.
 3. Open the **Actions** tab and wait ~2–3 minutes for **`extract-test-deploy`** to turn green:
-   * Automatically backs up `main`, extracts the ZIP, runs **`tsc --noEmit`**, runs **all 41 Vitest suites**, runs **all 33 live Firebase Firestore Emulator security tests**, builds the PWA, deploys to **`https://distributionflow-erp.pages.dev`**, and verifies HTTP 200 + PWA manifest.
+   * Automatically backs up `main`, extracts the ZIP, runs **`tsc --noEmit`**, runs **all 44 Vitest suites**, runs **all 33 live Firebase Firestore Emulator security tests**, builds the PWA, deploys to **`https://distributionflow-erp.pages.dev`**, and verifies HTTP 200 + PWA manifest.
 
 ### Part 3 — Install & Test as an Android App (PWA)
 1. Open **`https://distributionflow-erp.pages.dev`** in **Android Chrome**.
@@ -53,3 +53,36 @@
    * **One-Tap Backup:** Tap **Backup JSON** or **Backup CSV** on the Dashboard weekly reminder (or **Backup & Plans**) — confirm the file downloads directly into your Android **Downloads** folder.
    * **10-Minute Undo Delete:** Open **Masters**, tap the red trash icon on a sample customer or item, then tap **Undo Delete** on the dark bottom toast (or **Recently Deleted** card) within 10 minutes — confirm it restores cleanly.
    * **Exit Practice Mode:** Tap **Wipe Practice Data & Exit** on the purple top banner when ready to use live books.
+
+---
+
+## Automated Demo Recording Mode (Free Tools Only)
+
+Open the app directly in **zero-login Demo Mode** inside the isolated Practice tenant (`practice_demo_showcase`) — **real Firebase cloud data is never read or written**, and the exact same deterministic dataset loads on every visit:
+
+| Demo URL | Language | Recording Mode | Best For |
+|---|---|---|---|
+| `https://distributionflow-erp.pages.dev/?demo=1&lang=en` | English | Off | Interactive sales demos on tablet or phone |
+| `https://distributionflow-erp.pages.dev/?demo=1&lang=hinglish` | हिंग्लिश (Devanagari + English) | Off | Hindi-belt distributor demos |
+| `https://distributionflow-erp.pages.dev/?demo=1&lang=en&rec=1` | English | **On (`?rec=1`)** | Automated video recording (Playwright / Android Screen Recorder) |
+| `https://distributionflow-erp.pages.dev/?demo=1&lang=hinglish&rec=1` | हिंग्लिश (Devanagari + English) | **On (`?rec=1`)** | Hinglish video tutorials & WhatsApp promos |
+
+### What Loads Automatically (Identical Every Load)
+* **Fixed Date & Invoice Series:** `2026-12-15` • Invoices `DEMO/26-27/001` through `DEMO/26-27/004` (always identical across reloads).
+* **25 Items with Batches & Expiry:** `sku-demo-01`–`sku-demo-25` across 5 racks (`Rack A1`–`Rack E5`), including unit conversions (`BOX → PCS`), 2 near-expiry batches, and **1 zero-stock item** (`DEMO-25` — *Saffron Gold Basmati Rice 5kg*, qty `0`).
+* **15 Customers & 4 Suppliers:** Including **1 customer near credit limit** (*Sri Lakshmi Super Mart*, ₹94,500 / ₹1,00,000 = 94.5%), **1 customer with pending details** (*Quick Mart Express*), and **1 customer with saved "Set Rate Once" rates** (*Annapurna Kirana Stores*).
+* **2 Cheques & 3 Open Exceptions:** 1 Post-Dated Cheque (`CHQ-441021`), 1 Deposited Cheque (`CHQ-882914`), and 3 open unresolved exceptions (`NEGATIVE_STOCK`, `CREDIT_LIMIT_EXCEEDED`, `BELOW_COST_RATE`) that trigger the red badge and Dashboard **"To Fix"** card immediately.
+* **Persistent Ribbon:** Shows **`DEMO – sample data`** (`data-testid="demo-sample-ribbon"`) at the top at all times.
+
+### Recording-Friendly Flag (`?rec=1`) & Stable `data-testid` Selectors
+* Suppresses browser PWA install banners (`beforeinstallprompt`) and hides transient toasts/reminders (`data-recording-hide="true"`).
+* Enforces readable **minimum `16px` typography** across all screens (`[data-recording-mode="1"]`).
+* Draws a clean **animated tap circle** (`data-testid="recording-tap-indicator"`) at every touch/click coordinate so viewers follow each step clearly.
+* Key stable `data-testid` selectors for free Playwright recording scripts:
+  * Ribbon & Tap Ring: `demo-sample-ribbon`, `recording-tap-indicator`
+  * Navigation: `sidebar-nav-<tab>`, `bottom-nav-<tab>`, `mobile-bottom-more-btn`, `more-grid-item-<tab>`, `floating-new-bill-btn`
+  * Header & Language: `header-search-btn`, `header-alerts-btn`, `header-profile-btn`, `header-lang-en`, `header-lang-hinglish`, `settings-lang-choice-en`, `settings-lang-choice-hinglish`
+  * Step Billing: `step-customer-search-input`, `step-walkin-card`, `step-new-customer-btn`, `step-item-search-input`, `step-add-<skuId>`, `step-goto-review-btn`, `step-paymode-UPI`, `step-save-bill-btn`
+
+### One-Command Automated Video Generation (`npm run demo:videos`)
+See [`demo-videos/README.md`](./demo-videos/README.md) or run **Actions → Generate Automated Demo Videos (40 MP4s + SRTs)** on GitHub to download all 40 MP4s + SRTs directly on your Lenovo Tab P12.

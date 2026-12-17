@@ -23,6 +23,9 @@ import { AppTopHeader } from './components/AppTopHeader';
 import { AppWorkspaceViews } from './components/AppWorkspaceViews';
 import { AppModalsHost } from './components/AppModalsHost';
 import { FloatingNewBillButton } from './components/FloatingNewBillButton';
+import { DemoSampleRibbon } from './components/DemoSampleRibbon';
+import { RecordingModeOverlay } from './components/RecordingModeOverlay';
+import { parseDemoUrlParams } from './lib/demoRecordingEngine';
 import type { CrudModalType } from './components/MasterCrudModals';
 import type { BulkImportKind } from './components/BulkImportModal';
 import { computeGstr3bSummary } from './lib/payablesAndGstr3bEngine';
@@ -44,7 +47,7 @@ import { createAdminAndGovernanceHandlers } from './features/adminAndGovernanceH
 import type { AppHandlerContext } from './features/appHandlerContext';
 
 export default function App() {
-  const { user, loading, demoMode, demoVendorMode, vendorOriginSession, vendorRole, isSuperAdmin, companyName, switchDemoRole, switchDemoVendorRole, launchCustomerDemoFromVendor, returnToVendorConsole, logout } = useAuth();
+  const { user, loading, demoMode, urlDemoMode, demoVendorMode, vendorOriginSession, vendorRole, isSuperAdmin, companyName, switchDemoRole, switchDemoVendorRole, launchCustomerDemoFromVendor, returnToVendorConsole, logout } = useAuth();
   const [practiceMode, setPracticeMode] = useState<boolean>(false);
 
   useEffect(() => {
@@ -55,7 +58,8 @@ export default function App() {
     setPracticeMode(isPracticeModeEnabled(user.tenantId));
     setRecentDeletions(getActiveUndoDeletions(user.tenantId));
   }, [user]);
-  const tenantData = useTenantData(user, demoMode, companyName, isSuperAdmin, practiceMode);
+  const urlDemoCfg = parseDemoUrlParams();
+  const tenantData = useTenantData(user, demoMode, companyName, isSuperAdmin, practiceMode, urlDemoMode);
   const {
     branches, principals, retailers, products,
     batches, schemes, stockMovements, stockAdjustments,
@@ -83,7 +87,13 @@ export default function App() {
   const [showScanner, setShowScanner] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
-  const [lang, setLang] = useState<AppLanguage>(() => loadSavedLanguage());
+  const [lang, setLang] = useState<AppLanguage>(() => {
+    if (urlDemoCfg.lang) {
+      saveLanguage(urlDemoCfg.lang);
+      return urlDemoCfg.lang;
+    }
+    return loadSavedLanguage();
+  });
   const [simpleMode, setSimpleMode] = useState<boolean>(() => loadSimpleModePreference());
   const [hiddenTestOfflineUnlocked, setHiddenTestOfflineUnlocked] = useState<boolean>(() => {
     try {
@@ -542,7 +552,14 @@ export default function App() {
 
         {/* Main Workspace Container */}
         <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-hidden px-3 py-3 sm:p-4">
-          {practiceMode && (
+          <DemoSampleRibbon
+          visible={urlDemoMode || demoMode}
+          lang={lang}
+          recordingMode={urlDemoCfg.recordingMode}
+          onResetDemo={urlDemoMode ? adminHandlers.handleResetPracticeData : undefined}
+        />
+
+        {practiceMode && !urlDemoMode && (
             <div
               data-testid="practice-mode-top-banner"
               className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-purple-300 bg-purple-50 px-4 py-3 text-xs font-bold text-purple-950 shadow-sm print:hidden"
@@ -905,6 +922,8 @@ export default function App() {
           if (latestUndoToast) setDismissedUndoId(latestUndoToast.undoId);
         }}
       />
+
+      <RecordingModeOverlay active={urlDemoCfg.recordingMode} />
 
       <FloatingNewBillButton
         activeTab={activeTab}

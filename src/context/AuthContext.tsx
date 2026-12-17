@@ -16,11 +16,13 @@ import {
   resolveVendorAdminAccess
 } from '../lib/storageService';
 import { VENDOR_ROLE_LABELS } from '../lib/vendorConsoleEngine';
+import { buildDemoPracticeUser, parseDemoUrlParams } from '../lib/demoRecordingEngine';
 
 interface AuthContextValue {
   user: UserProfile | null;
   loading: boolean;
   demoMode: boolean;
+  urlDemoMode: boolean;
   demoVendorMode: boolean;
   vendorOriginSession: boolean;
   vendorRole: VendorRole | null;
@@ -50,9 +52,15 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState<boolean>(isFirebaseConfigured);
-  const [demoMode, setDemoMode] = useState<boolean>(false);
+  const initialUrlDemo = parseDemoUrlParams();
+  const [user, setUser] = useState<UserProfile | null>(() =>
+    initialUrlDemo.demoMode ? buildDemoPracticeUser(initialUrlDemo.role) : null
+  );
+  const [loading, setLoading] = useState<boolean>(() =>
+    initialUrlDemo.demoMode ? false : isFirebaseConfigured
+  );
+  const [demoMode, setDemoMode] = useState<boolean>(() => initialUrlDemo.demoMode);
+  const [urlDemoMode, setUrlDemoMode] = useState<boolean>(() => initialUrlDemo.demoMode);
   const [demoVendorMode, setDemoVendorMode] = useState<boolean>(false);
   const [demoVendorRole, setDemoVendorRole] = useState<VendorRole>('vendor_super_admin');
   // Tracks whether the active Distributor Demo was launched FROM an authorized Vendor session
@@ -65,10 +73,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     vendorRole: VendorRole;
   } | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [companyName, setCompanyName] = useState<string>('Sharma Distributors (BLR)');
+  const [companyName, setCompanyName] = useState<string>(() => (initialUrlDemo.demoMode ? 'Apex FMCG Distributors (Demo)' : 'Sharma Distributors (BLR)'));
   const isRegisteringRef = useRef<boolean>(false);
 
   useEffect(() => {
+    if (initialUrlDemo.demoMode) {
+      setLoading(false);
+      return;
+    }
     if (!isFirebaseConfigured || !auth) {
       setLoading(false);
       return;
@@ -374,6 +386,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async () => {
     setAuthError(null);
     setDemoMode(false);
+    setUrlDemoMode(false);
     setDemoVendorMode(false);
     setVendorOriginSession(false);
     setStashedCloudUser(null);
@@ -399,6 +412,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         loading,
         demoMode,
+        urlDemoMode,
         demoVendorMode,
         vendorOriginSession,
         vendorRole,

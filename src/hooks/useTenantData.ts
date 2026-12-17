@@ -101,6 +101,7 @@ import { isFirebaseConfigured } from '../lib/firebase';
 import { DEFAULT_PLATFORM_CONFIG } from '../lib/ownerConsoleEngine';
 import { DEFAULT_EXCEPTION_POLICIES, DEFAULT_EXCEPTION_POLICY_SETTINGS, normalizeExceptionPolicies } from '../lib/exceptionEngine';
 import { buildPracticeStarterBundle, getPracticeTenantId } from '../lib/practiceModeEngine';
+import { buildDeterministicDemoDataset, DEMO_PRACTICE_TENANT_ID } from '../lib/demoRecordingEngine';
 import {
   computeHistoryCutoffDate,
   computeHistoryCutoffIso,
@@ -118,11 +119,12 @@ export function useTenantData(
   demoMode: boolean,
   fallbackCompanyName: string,
   isSuperAdmin: boolean = false,
-  practiceMode: boolean = false
+  practiceMode: boolean = false,
+  urlDemoMode: boolean = false
 ) {
   const baseTenantId = user?.tenantId ?? 'guest';
-  const tenantId = practiceMode ? getPracticeTenantId(baseTenantId) : baseTenantId;
-  const liveCloud = Boolean(user && !demoMode && !practiceMode && isFirebaseConfigured);
+  const tenantId = urlDemoMode ? DEMO_PRACTICE_TENANT_ID : practiceMode ? getPracticeTenantId(baseTenantId) : baseTenantId;
+  const liveCloud = Boolean(user && !demoMode && !practiceMode && !urlDemoMode && isFirebaseConfigured);
 
   const [branches, setBranches] = useState<BranchWarehouse[]>(demoMode ? DEMO_BRANCHES : []);
   const [principals, setPrincipals] = useState<PrincipalCompany[]>(demoMode ? DEMO_PRINCIPALS : []);
@@ -210,6 +212,54 @@ export function useTenantData(
     setPendingSyncs(loadPendingSyncQueue(tenantId));
 
     if (!liveCloud) {
+      if (urlDemoMode) {
+        const det = buildDeterministicDemoDataset();
+        setBranches(det.branches);
+        setPrincipals(det.principals);
+        setRetailers(det.retailers);
+        setProducts(det.products);
+        setBatches(det.batches);
+        setSchemes(det.schemes);
+        setStockMovements([]);
+        setStockAdjustments([]);
+        setPurchaseOrders(det.purchaseOrders);
+        setSalesOrders(det.salesOrders);
+        setEstimates(det.estimates);
+        setInvoices(det.invoices);
+        setCreditNotes([]);
+        setPayments(det.payments);
+        setPurchaseInvoices(det.purchaseInvoices);
+        setDebitNotes([]);
+        setSupplierPayments([]);
+        setExpenses(det.expenses);
+        setManualJournals([]);
+        setBankReconciliations([]);
+        setDayCloses([]);
+        setTargets([]);
+        setVisits([]);
+        setDeliveries([]);
+        setClaims([]);
+        setPrincipalAuthRequests([]);
+        setAuditLogs(det.auditLogs);
+        setExceptions(det.exceptions);
+        setExceptionPolicySettings(DEFAULT_EXCEPTION_POLICY_SETTINGS);
+        setOrganisations([]);
+        setCurrentTenantOrg(DEMO_ORGANISATIONS[0] ?? null);
+        setLicenseKeys([]);
+        setSaasBillingInvoices([]);
+        setVendorLeads([]);
+        setVendorTickets([]);
+        setVendorTeam([]);
+        setMySupportTickets([]);
+        setPlatformConfig(DEFAULT_PLATFORM_CONFIG);
+        setInvites([]);
+        setTeamMembers([user]);
+        setCompanySettings(det.companySettings);
+        setSyncStatus('DEMO_LOCAL');
+        setSyncError(null);
+        return;
+      }
+
       const starter = practiceMode ? buildPracticeStarterBundle() : null;
       setBranches(loadLocalState(`${tenantId}_branches`, starter ? starter.branches : DEMO_BRANCHES));
       setPrincipals(loadLocalState(`${tenantId}_principals`, starter ? starter.principals : DEMO_PRINCIPALS));
@@ -523,45 +573,45 @@ export function useTenantData(
   }, [user, tenantId, liveCloud, fallbackCompanyName, isSuperAdmin, recordLimit, historyWindowDays, practiceMode]);
 
   // Persist Demo Mode changes to localStorage
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_branches`, branches); }, [user, liveCloud, tenantId, branches]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_principals`, principals); }, [user, liveCloud, tenantId, principals]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_retailers`, retailers); }, [user, liveCloud, tenantId, retailers]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_products`, products); }, [user, liveCloud, tenantId, products]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_inventory_batches`, batches); }, [user, liveCloud, tenantId, batches]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_schemes`, schemes); }, [user, liveCloud, tenantId, schemes]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_stock_movements`, stockMovements); }, [user, liveCloud, tenantId, stockMovements]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_stock_adjustments`, stockAdjustments); }, [user, liveCloud, tenantId, stockAdjustments]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_purchase_orders`, purchaseOrders); }, [user, liveCloud, tenantId, purchaseOrders]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_sales_orders`, salesOrders); }, [user, liveCloud, tenantId, salesOrders]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_estimates`, estimates); }, [user, liveCloud, tenantId, estimates]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_invoices`, invoices); }, [user, liveCloud, tenantId, invoices]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_credit_notes`, creditNotes); }, [user, liveCloud, tenantId, creditNotes]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_payments`, payments); }, [user, liveCloud, tenantId, payments]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_purchase_invoices`, purchaseInvoices); }, [user, liveCloud, tenantId, purchaseInvoices]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_debit_notes`, debitNotes); }, [user, liveCloud, tenantId, debitNotes]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_supplier_payments`, supplierPayments); }, [user, liveCloud, tenantId, supplierPayments]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_expenses`, expenses); }, [user, liveCloud, tenantId, expenses]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_journal_entries`, manualJournals); }, [user, liveCloud, tenantId, manualJournals]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_bank_reconciliations`, bankReconciliations); }, [user, liveCloud, tenantId, bankReconciliations]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_day_closes`, dayCloses); }, [user, liveCloud, tenantId, dayCloses]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_targets`, targets); }, [user, liveCloud, tenantId, targets]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_visits`, visits); }, [user, liveCloud, tenantId, visits]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_deliveries`, deliveries); }, [user, liveCloud, tenantId, deliveries]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_claims`, claims); }, [user, liveCloud, tenantId, claims]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_principal_auth_requests`, principalAuthRequests); }, [user, liveCloud, tenantId, principalAuthRequests]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_audit_logs`, auditLogs); }, [user, liveCloud, tenantId, auditLogs]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_exceptions`, exceptions); }, [user, liveCloud, tenantId, exceptions]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_exception_policies`, exceptionPolicySettings); }, [user, liveCloud, tenantId, exceptionPolicySettings]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_branches`, branches); }, [user, liveCloud, tenantId, branches]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_principals`, principals); }, [user, liveCloud, tenantId, principals]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_retailers`, retailers); }, [user, liveCloud, tenantId, retailers]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_products`, products); }, [user, liveCloud, tenantId, products]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_inventory_batches`, batches); }, [user, liveCloud, tenantId, batches]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_schemes`, schemes); }, [user, liveCloud, tenantId, schemes]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_stock_movements`, stockMovements); }, [user, liveCloud, tenantId, stockMovements]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_stock_adjustments`, stockAdjustments); }, [user, liveCloud, tenantId, stockAdjustments]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_purchase_orders`, purchaseOrders); }, [user, liveCloud, tenantId, purchaseOrders]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_sales_orders`, salesOrders); }, [user, liveCloud, tenantId, salesOrders]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_estimates`, estimates); }, [user, liveCloud, tenantId, estimates]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_invoices`, invoices); }, [user, liveCloud, tenantId, invoices]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_credit_notes`, creditNotes); }, [user, liveCloud, tenantId, creditNotes]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_payments`, payments); }, [user, liveCloud, tenantId, payments]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_purchase_invoices`, purchaseInvoices); }, [user, liveCloud, tenantId, purchaseInvoices]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_debit_notes`, debitNotes); }, [user, liveCloud, tenantId, debitNotes]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_supplier_payments`, supplierPayments); }, [user, liveCloud, tenantId, supplierPayments]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_expenses`, expenses); }, [user, liveCloud, tenantId, expenses]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_journal_entries`, manualJournals); }, [user, liveCloud, tenantId, manualJournals]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_bank_reconciliations`, bankReconciliations); }, [user, liveCloud, tenantId, bankReconciliations]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_day_closes`, dayCloses); }, [user, liveCloud, tenantId, dayCloses]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_targets`, targets); }, [user, liveCloud, tenantId, targets]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_visits`, visits); }, [user, liveCloud, tenantId, visits]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_deliveries`, deliveries); }, [user, liveCloud, tenantId, deliveries]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_claims`, claims); }, [user, liveCloud, tenantId, claims]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_principal_auth_requests`, principalAuthRequests); }, [user, liveCloud, tenantId, principalAuthRequests]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_audit_logs`, auditLogs); }, [user, liveCloud, tenantId, auditLogs]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_exceptions`, exceptions); }, [user, liveCloud, tenantId, exceptions]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_exception_policies`, exceptionPolicySettings); }, [user, liveCloud, tenantId, exceptionPolicySettings]);
   useEffect(() => { if (user && !liveCloud && isSuperAdmin && organisations.length > 0) saveLocalState(`${tenantId}_organisations`, organisations); }, [user, liveCloud, isSuperAdmin, tenantId, organisations]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_license_keys`, licenseKeys); }, [user, liveCloud, tenantId, licenseKeys]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_saas_invoices`, saasBillingInvoices); }, [user, liveCloud, tenantId, saasBillingInvoices]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_license_keys`, licenseKeys); }, [user, liveCloud, tenantId, licenseKeys]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_saas_invoices`, saasBillingInvoices); }, [user, liveCloud, tenantId, saasBillingInvoices]);
   useEffect(() => { if (user && !liveCloud && isSuperAdmin && vendorLeads.length > 0) saveLocalState('vendor_org_leads', vendorLeads); }, [user, liveCloud, isSuperAdmin, vendorLeads]);
   useEffect(() => { if (user && !liveCloud && isSuperAdmin && vendorTickets.length > 0) saveLocalState('vendor_org_tickets', vendorTickets); }, [user, liveCloud, isSuperAdmin, vendorTickets]);
   useEffect(() => { if (user && !liveCloud && isSuperAdmin && vendorTeam.length > 0) saveLocalState('vendor_org_team', vendorTeam); }, [user, liveCloud, isSuperAdmin, vendorTeam]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_my_support_tickets`, mySupportTickets); }, [user, liveCloud, tenantId, mySupportTickets]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState('platform_commercial_config', platformConfig); }, [user, liveCloud, platformConfig]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_invites`, invites); }, [user, liveCloud, tenantId, invites]);
-  useEffect(() => { if (user && !liveCloud) saveLocalState(`${tenantId}_company_settings`, companySettings); }, [user, liveCloud, tenantId, companySettings]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_my_support_tickets`, mySupportTickets); }, [user, liveCloud, tenantId, mySupportTickets]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState('platform_commercial_config', platformConfig); }, [user, liveCloud, platformConfig]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_invites`, invites); }, [user, liveCloud, tenantId, invites]);
+  useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_company_settings`, companySettings); }, [user, liveCloud, tenantId, companySettings]);
 
   const queueFailedOperations = (ops: AtomicWriteOperation[], errMsg: string) => {
     setSyncError(`Pending cloud sync (${ops.length} record(s)): ${errMsg}`);
@@ -845,6 +895,28 @@ export function useTenantData(
   };
 
   const resetPracticeSampleData = () => {
+    if (urlDemoMode) {
+      const det = buildDeterministicDemoDataset();
+      setBranches(det.branches);
+      setPrincipals(det.principals);
+      setRetailers(det.retailers);
+      setProducts(det.products);
+      setBatches(det.batches);
+      setSchemes(det.schemes);
+      setStockMovements([]);
+      setPurchaseOrders(det.purchaseOrders);
+      setSalesOrders(det.salesOrders);
+      setEstimates(det.estimates);
+      setInvoices(det.invoices);
+      setCreditNotes([]);
+      setPayments(det.payments);
+      setPurchaseInvoices(det.purchaseInvoices);
+      setExpenses(det.expenses);
+      setExceptions(det.exceptions);
+      setDayCloses([]);
+      setCompanySettings(det.companySettings);
+      return;
+    }
     const starter = buildPracticeStarterBundle();
     setBranches(starter.branches);
     setPrincipals(starter.principals);

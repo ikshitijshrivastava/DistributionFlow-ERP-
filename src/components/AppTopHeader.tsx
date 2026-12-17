@@ -130,6 +130,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
       {/* Tablet / Desktop Prominent Global Search Bar (md:+) */}
       <button
         type="button"
+        data-testid="header-search-btn"
         onClick={onOpenGlobalSearch}
         className="hidden max-w-sm flex-1 items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 md:flex"
         title="Global Search & Go-To (Ctrl+K or Alt+G)"
@@ -241,6 +242,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
         {/* Alerts Bell (In-bounds badge so it never clips off screen!) */}
         <button
           type="button"
+          data-testid="header-alerts-btn"
           onClick={onOpenAlerts}
           className="relative flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 md:h-9 md:w-9"
           title="Smart Operational Alerts Center"
@@ -258,6 +260,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
         <div className="relative">
           <button
             type="button"
+            data-testid="header-profile-btn"
             onClick={() => setProfileMenuOpen((v) => !v)}
             className="flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 md:h-9"
             aria-label="User Profile & Preferences"
@@ -354,11 +357,10 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
 
               <div className="space-y-1.5">
                 <span className="block font-medium text-slate-600">{t(lang, 'languageLabel')}</span>
-                <div data-testid="header-language-switcher" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+                <div data-testid="header-language-switcher" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
                   {([
                     ['en', 'English'],
-                    ['hi', 'हिंदी'],
-                    ['hinglish', 'Hinglish']
+                    ['hinglish', 'हिंग्लिश']
                   ] as const).map(([code, label]) => (
                     <button
                       key={code}
@@ -402,6 +404,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
                 </button>
                 <button
                   type="button"
+                  data-testid="header-signout-btn"
                   onClick={onRequestLogout}
                   className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-rose-600 hover:bg-rose-50"
                 >
