@@ -1,0 +1,161 @@
+name: Generate Automated Demo Videos (40 MP4s + SRTs)
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenes:
+        description: 'Optional comma-separated scene IDs (e.g. 01 or 01,03) or leave blank for all 10 scenes'
+        required: false
+        default: ''
+      languages:
+        description: 'Languages: EN,HI (default both)'
+        required: false
+        default: 'EN,HI'
+      formats:
+        description: 'Formats: 9x16,16x9 (default both)'
+        required: false
+        default: '9x16,16x9'
+
+concurrency:
+  group: demo-videos-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  record-demo-shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard_name: scenes-01-to-03
+            default_scenes: '01,02,03'
+          - shard_name: scenes-04-to-06
+            default_scenes: '04,05,06'
+          - shard_name: scenes-07-to-08
+            default_scenes: '07,08'
+          - shard_name: scenes-09-to-10
+            default_scenes: '09,10'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup Python 3 (for free edge-tts neural voices)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Open-Source Media, Fonts, TTS & OCR Tools (Free)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg \
+            espeak-ng \
+            tesseract-ocr \
+            tesseract-ocr-hin \
+            fonts-noto-core
+          pip install --quiet edge-tts
+
+      - name: Install Node Dependencies & Playwright Headless Chromium
+        run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund --include=optional || npm install --no-audit --no-fund --include=optional
+          else
+            npm install --no-audit --no-fund --include=optional
+          fi
+          npx playwright install --with-deps chromium
+
+      - name: Build Production App Once
+        run: npm run build
+
+      - name: Record & QA Demo Videos (${{ matrix.shard_name }})
+        env:
+          SKIP_BUILD: '1'
+          SCENES: ${{ github.event.inputs.scenes != '' && github.event.inputs.scenes || matrix.default_scenes }}
+          LANGS: ${{ github.event.inputs.languages || 'EN,HI' }}
+          FORMATS: ${{ github.event.inputs.formats || '9x16,16x9' }}
+        run: |
+          set -euo pipefail
+          if [ -n "${{ github.event.inputs.scenes }}" ] && [ "${{ matrix.shard_name }}" != "scenes-01-to-03" ]; then
+            echo "Custom scenes filter provided; skipping duplicate shard."
+            mkdir -p demo-videos/output
+            echo '{"results":[]}' > demo-videos/output/video-qa-report.json
+            exit 0
+          fi
+          npm run demo:videos
+
+      - name: Upload Shard Videos & Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-videos-${{ matrix.shard_name }}
+          path: |
+            demo-videos/output/*.mp4
+            demo-videos/output/*.srt
+            demo-videos/output/video-qa-report.json
+            demo-videos/output/video-qa-report.md
+          if-no-files-found: ignore
+
+  bundle-all-videos:
+    needs: record-demo-shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download All Shards
+        uses: actions/download-artifact@v4
+        with:
+          pattern: demo-videos-scenes-*
+          path: collected-shards
+
+      - name: Merge Videos & Unified QA Report Table
+        run: |
+          set -euo pipefail
+          mkdir -p final-demo-videos
+          find collected-shards -type f \( -name '*.mp4' -o -name '*.srt' \) -exec cp -f {} final-demo-videos/ \;
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const all = [];
+            function walk(dir) {
+              for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, ent.name);
+                if (ent.isDirectory()) walk(full);
+                else if (ent.name === "video-qa-report.json") {
+                  const data = JSON.parse(fs.readFileSync(full, "utf-8"));
+                  if (Array.isArray(data.results)) all.push(...data.results);
+                }
+              }
+            }
+            if (fs.existsSync("collected-shards")) walk("collected-shards");
+            all.sort((a, b) => `${a.sceneId}_${a.langCode}_${a.formatId}`.localeCompare(`${b.sceneId}_${b.langCode}_${b.formatId}`));
+            const lines = [
+              "# DistributionFlow-ERP — Complete Demo Videos Report",
+              "",
+              "| Scene | Language | Format | File | Size | Length | Voice | Status | Notes |",
+              "|---|---|---|---|---:|---:|---|---|---|",
+              ...all.map(r => `| ${r.sceneId} (${r.slug}) | ${r.langCode} | ${r.formatId} | \`${r.fileName}\` | ${r.sizeLabel} | ${Number(r.durationSec || 0).toFixed(1)}s | ${r.voiceUsed || "n/a"} | **${r.passed ? "PASS" : "FAIL"}** | ${r.notes} |`),
+              "",
+              `**Total Passed:** ${all.filter(r => r.passed).length} / ${all.length}`
+            ];
+            const md = lines.join("\n") + "\n";
+            fs.writeFileSync("final-demo-videos/video-qa-report.md", md);
+            if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+          '
+
+      - name: Upload Complete Downloadable Demo Videos Pack (All MP4s + SRTs + Report)
+        uses: actions/upload-artifact@v4
+        with:
+          name: distributionflow-erp-demo-videos
+          path: final-demo-videos
+          retention-days: 30
