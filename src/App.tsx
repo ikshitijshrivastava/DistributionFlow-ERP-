@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  LayoutDashboard, Building2, Lock, Package, Plus, ShieldAlert, ShieldCheck, FileText, ShoppingCart, IndianRupee, MapPin, Truck, Building, BarChart3, Database, Crown, HelpCircle, Cloud, Users, Settings, Percent, BookText, ClipboardCheck, Wallet, Landmark, Scale, Megaphone, BookOpen
-} from 'lucide-react';
+import { generateDocumentId } from './lib/idGenerator';
+import { Cloud, Megaphone, Plus } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
   AppLanguage, AuditLog, BankReconciliationRecord, BranchWarehouse, ChequeStatus, CompanySettings, CreditNote, DayCloseRecord, DebitNote, DoorstepAdjustmentReasonCode, EstimateChallan, ExceptionPolicyMap, ExceptionRecord, GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OfflineOrderItem, OperatingExpense, PaymentMode, PaymentReceipt, PaymentReceiptType, RecordExceptionFlag, PlatformCommercialConfig, PrincipalAuthRequest, PrincipalCompany, ProductSKU, PurchaseInvoice, PurchaseOrder, Retailer, SaasBillingInvoice, SalesOrder, SalesTarget, StockAdjustmentRequest, StockMovement, SupplierPayment, SupportTicketCategory, DeliveryAssignment, SupportTicketPriority, TenantInvite, TenantOrganisation, TradeScheme, UserProfile, VendorLead, VendorMember, VendorSupportTicket
@@ -24,6 +23,7 @@ import {
 } from './lib/transactionEngine';
 import {
   createCreditNoteAtomicInFirestore,
+  deleteFirestoreDoc,
   createGstInvoiceAtomicInFirestore,
   createLicenseKeyInFirestore,
   receiveGrnAtomicInFirestore,
@@ -46,33 +46,33 @@ import {
   upsertVendorTicketInFirestore
 } from './lib/storageService';
 import {
-  canAccessTab, hasPermission, isOwnerLevelRole, ROLE_HOME_TAB, TAB_FEATURE_REQUIREMENT
+  hasPermission, isOwnerLevelRole, ROLE_HOME_TAB
 } from './lib/rbac';
 import { loadSavedLanguage, saveLanguage, t } from './lib/i18n';
 import { AppTabId } from './lib/helpIndex';
 import { useTenantData } from './hooks/useTenantData';
 import { useConcurrentScreens } from './hooks/useConcurrentScreens';
 import { LoginScreen } from './components/LoginScreen';
-import { AppSidebar, SidebarGroup } from './components/AppSidebar';
+import { AppSidebar } from './components/AppSidebar';
 import { AppTopHeader } from './components/AppTopHeader';
 import { AppWorkspaceViews } from './components/AppWorkspaceViews';
 import { AppModalsHost } from './components/AppModalsHost';
 import type { CrudModalType } from './components/MasterCrudModals';
 import type { BulkImportKind } from './components/BulkImportModal';
-import { computeGstr3bSummary } from './lib/phase11Engine';
-import { buildOperationalAlerts } from './lib/phase12Engine';
+import { computeGstr3bSummary } from './lib/payablesAndGstr3bEngine';
+import { buildOperationalAlerts } from './lib/cashbookAndStockAuditEngine';
 import { SubscriptionLicenseWidget } from './components/SubscriptionLicenseWidget';
 import {
   buildFieldCollectionReceipt,
   canDirectlyReconcileCollections,
   restockCancelledInvoiceBatches
-} from './lib/phase15Engine';
+} from './lib/grnAndFieldReconciliationEngine';
 import {
   buildLiveDistributorSnapshots,
   filterAlertsForUser,
   toProductCatalogItem,
   toStockAvailabilityItem
-} from './lib/phase16Engine';
+} from './lib/stakeholderIsolationEngine';
 import {
   adjustConflictOrderQty,
   countOfflineOrderQueue,
@@ -93,9 +93,18 @@ import {
   loadSimpleModePreference,
   saveSimpleModePreference
 } from './lib/simpleModeConfig';
-import { applySameDayInvoiceEdit, calculateQuickSaleTotals } from './lib/quickSaleEngine';
+import { applySameDayInvoiceEdit } from './lib/quickSaleEngine';
+import { buildEntitledNavigationGroups } from './lib/appNavigationBuilder';
+import { buildInvoiceDraftFromSalesOrder } from './lib/invoiceWorkflowHelpers';
+import { downloadLocalCsvBackup, downloadLocalJsonBackup } from './lib/localBackupEngine';
+import {
+  consumeUndoDeletion,
+  getActiveUndoDeletions,
+  recordUndoableDeletion,
+  UndoDeletionEntry
+} from './lib/undoDeletionEngine';
+import { UndoDeletionToast } from './components/UndoDeletionToast';
 import { applyChallanDoorstepAdjustment, DoorstepLineEdit } from './lib/challanDoorstepEngine';
-import { getDefaultDocumentTypeForCompany } from './lib/partyPricingEngine';
 import {
   applyNegativeStockClearance,
   detectNegativeStockClearanceCandidates,
@@ -117,7 +126,6 @@ import {
   computeExtendedExpiry,
   evaluateTenantAccess,
   getEffectivePlans,
-  hasEffectiveFeature,
   validateLicenseKey
 } from './lib/ownerConsoleEngine';
 
@@ -132,6 +140,7 @@ export default function App() {
       return;
     }
     setPracticeMode(isPracticeModeEnabled(user.tenantId));
+    setRecentDeletions(getActiveUndoDeletions(user.tenantId));
   }, [user]);
   const {
     branches, setBranches,
@@ -219,6 +228,8 @@ export default function App() {
   const [offlineQueue, setOfflineQueue] = useState<OfflineOrderItem[]>([]);
   const [showSetupWizard, setShowSetupWizard] = useState<boolean>(false);
   const [negativeStockOffer, setNegativeStockOffer] = useState<NegativeStockClearanceOffer | null>(null);
+  const [recentDeletions, setRecentDeletions] = useState<UndoDeletionEntry[]>([]);
+  const [dismissedUndoId, setDismissedUndoId] = useState<string | null>(null);
   const setupWizardAutoCheckedRef = useRef<string | null>(null);
 
   const effectiveOnline = isOnline && !testOfflineOverride;
@@ -403,7 +414,7 @@ export default function App() {
     afterSnapshot?: string
   ) => {
     const entry: AuditLog = {
-      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      id: generateDocumentId('aud'),
       tenantId: user.tenantId,
       actorUid: user.uid,
       actorName: user.displayName,
@@ -464,97 +475,13 @@ export default function App() {
     active: true
   };
 
-  const rawSidebarGroups: SidebarGroup[] = [
-    {
-      id: 'sales',
-      title: lang === 'hi' ? 'बिक्री और बिलिंग' : 'Daily Sales & Billing',
-      subtitle: lang === 'hi' ? 'GST बिल, क्विक सेल, ऑर्डर और स्कीम' : 'Bills, Quick Sale, customer orders & schemes',
-      items: [
-        ['dashboard', t(lang, 'dashboard'), LayoutDashboard],
-        ['billing', t(lang, 'billing'), FileText],
-        ['orders', t(lang, 'orders'), ClipboardCheck],
-        ['schemes', t(lang, 'schemes'), Percent]
-      ]
-    },
-    {
-      id: 'stock',
-      title: lang === 'hi' ? 'खरीद और गोदाम स्टॉक' : 'Purchase & Stock',
-      subtitle: lang === 'hi' ? 'खरीद बिल, e-Invoice QR, स्टॉक और गिनती' : 'Quick buy bills, e-Invoice QR, batches & rack count',
-      items: [
-        ['procurement', t(lang, 'procurement'), ShoppingCart],
-        ['inventory', t(lang, 'inventory'), Package],
-        ['stockAudit', t(lang, 'stockAudit'), Scale]
-      ]
-    },
-    {
-      id: 'money',
-      title: lang === 'hi' ? 'वसूली, खाता और हिसाब' : 'Money & Accounts',
-      subtitle: lang === 'hi' ? 'वसूली, पार्टी खाता, उधार और नफा-नुकसान' : 'Collections, party khata, payables & books',
-      items: [
-        ['collections', t(lang, 'collections'), IndianRupee],
-        ['dayClose', t(lang, 'dayClose'), Lock],
-        ['ledger', t(lang, 'ledger'), BookText],
-        ['payables', t(lang, 'payables'), Wallet],
-        ['cashbook', t(lang, 'cashbook'), Landmark],
-        ['accounting', t(lang, 'accounting'), BookOpen]
-      ]
-    },
-    {
-      id: 'field',
-      title: lang === 'hi' ? 'फील्ड सेल्स और डिलीवरी' : 'Field Team & Delivery',
-      subtitle: lang === 'hi' ? 'दुकान विजिट, ऑफलाइन ऑर्डर और डिलीवरी' : 'Beat visits, offline orders & van POD',
-      items: [
-        ['sfa', t(lang, 'sfa'), MapPin],
-        ['delivery', t(lang, 'delivery'), Truck]
-      ]
-    },
-    {
-      id: 'reports',
-      title: lang === 'hi' ? 'रिपोर्ट, टैली और ब्रांड' : 'Reports, GST & Brands',
-      subtitle: lang === 'hi' ? 'बिज़नेस रिपोर्ट, टैली, GSTR-1 और कंपनी क्लेम' : 'Analytics, Tally XML, GSTR-1 & principal portal',
-      items: [
-        ['analytics', t(lang, 'analytics'), BarChart3],
-        ['erp', t(lang, 'erp'), Database],
-        ['principal', t(lang, 'principal'), Building]
-      ]
-    },
-    {
-      id: 'setup',
-      title: lang === 'hi' ? 'मास्टर्स, नियम और मदद' : 'Setup, Controls & Help',
-      subtitle: lang === 'hi' ? 'पार्टी/आइटम, अपवाद, स्टाफ, बैकअप और मदद' : 'Parties, items, exceptions, team, settings & help',
-      items: [
-        ['masters', t(lang, 'masters'), Building2],
-        ['exceptions', t(lang, 'exceptions'), ShieldAlert],
-        ['settings', t(lang, 'settings'), Settings],
-        ['team', t(lang, 'team'), Users],
-        ['saas', t(lang, 'saas'), Database],
-        ...(isSuperAdmin ? [['ownerConsole', t(lang, 'ownerConsole'), Crown] as [AppTabId, string, React.ComponentType<{ className?: string }>]] : []),
-        ['audit', t(lang, 'audit'), ShieldCheck],
-        ['help', t(lang, 'help'), HelpCircle]
-      ]
-    }
-  ];
+  const { sidebarGroups, allowedTabsSet } = buildEntitledNavigationGroups({
+    user,
+    lang,
+    isSuperAdmin,
+    currentTenantOrg
+  });
 
-  const isTabEntitled = (tabId: AppTabId): boolean => {
-    if (!canAccessTab(user, tabId, isSuperAdmin)) return false;
-    if (isSuperAdmin) return true;
-    const reqFeature = TAB_FEATURE_REQUIREMENT[tabId];
-    if (!reqFeature) return true;
-    return hasEffectiveFeature(currentTenantOrg, reqFeature);
-  };
-
-  const sidebarGroups: SidebarGroup[] = rawSidebarGroups
-    .map((group) => ({
-      ...group,
-      items: group.items.filter(([id]) => isTabEntitled(id))
-    }))
-    .filter((group) => group.items.length > 0);
-
-  const allowedTabsSet = new Set<AppTabId>(
-    sidebarGroups.flatMap((g) => g.items.map(([id]) => id))
-  );
-
-  // Simple Mode shows ONLY Dashboard, Billing, Stock, Collections & Reports with 1-tap option for Advanced Mode
   const {
     displayedGroups: displayedSidebarGroups,
     advancedHiddenCount,
@@ -1053,7 +980,7 @@ export default function App() {
     };
     const actualDelta = updatedBatch.qtyAvailable - existing.qtyAvailable;
     const movement: StockMovement = {
-      id: `mov-adj-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      id: generateDocumentId('mov-adj'),
       skuId: updatedBatch.skuId,
       batchId: updatedBatch.id,
       warehouseId: updatedBatch.warehouseId,
@@ -1564,7 +1491,7 @@ export default function App() {
   }) => {
     const today = new Date().toISOString().slice(0, 10);
     const ticket: VendorSupportTicket = {
-      id: `vtkt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      id: generateDocumentId('vtkt'),
       ticketNumber: `SUP/26-27/${String(mySupportTickets.length + vendorTickets.length + 1).padStart(3, '0')}`,
       tenantId: user.tenantId,
       companyName: activeCompanyTitle,
@@ -2273,59 +2200,19 @@ export default function App() {
       setStatusBanner('Retailer not found for this Sales Order.');
       return null;
     }
-    const docType = getDefaultDocumentTypeForCompany(companySettings);
-    const sellerState = companySettings.stateCode || sellerBranch.stateCode || '29';
-    const items = order.lines
-      .map((l) => {
-        const sku = products.find((p) => p.id === l.skuId);
-        return sku
-          ? { sku, qty: l.qty, customRate: l.unitPrice, discountPercent: l.discountPercent ?? 0 }
-          : null;
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null);
-
-    if (items.length === 0) {
-      setStatusBanner('No matching catalog items found in this Sales Order.');
+    const built = buildInvoiceDraftFromSalesOrder({
+      order,
+      retailer: ret,
+      products,
+      schemes,
+      companySettings,
+      sellerBranch
+    });
+    if (!built.ok) {
+      setStatusBanner(built.error);
       return null;
     }
-
-    const calc = calculateQuickSaleTotals({
-      items,
-      documentType: docType,
-      sellerStateCode: sellerState,
-      buyerStateCode: ret.stateCode || sellerState,
-      schemes
-    });
-    const today = new Date().toISOString().slice(0, 10);
-    const due = new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10);
-    const draft: Omit<GSTInvoice, 'invoiceNumber'> = {
-      id: `inv-so-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-      salesOrderId: order.id,
-      documentType: docType,
-      retailerId: ret.id,
-      retailerName: ret.name,
-      retailerGstin: ret.gstin,
-      sellerName: companySettings.legalName,
-      sellerGstin: docType === 'BILL_OF_SUPPLY' ? '' : (companySettings.gstin || sellerBranch.gstin || ''),
-      sellerStateCode: sellerState,
-      buyerStateCode: ret.stateCode || sellerState,
-      supplyType: calc.supplyType,
-      invoiceDate: today,
-      dueDate: due,
-      lines: calc.lines,
-      totalTaxableValue: calc.totalTaxableValue,
-      totalCgst: calc.totalCgst,
-      totalSgst: calc.totalSgst,
-      totalIgst: calc.totalIgst,
-      totalCess: calc.totalCess,
-      roundOff: calc.roundOff,
-      grandTotal: calc.grandTotal,
-      amountPaid: 0,
-      balanceDue: calc.grandTotal,
-      status: 'UNPAID'
-    };
-
-    return handleConvertOrderToInvoice(order, draft, batches, ret.id);
+    return handleConvertOrderToInvoice(order, built.draft, batches, ret.id);
   };
 
   const handleDoorstepAdjustChallan = (
@@ -2375,6 +2262,131 @@ export default function App() {
       );
     }
   };
+
+  const getBackupCollectionsMap = (): Record<string, unknown[]> => ({
+    branches, principals, retailers, products, batches, schemes,
+    purchaseOrders, salesOrders, estimates, invoices, creditNotes, payments,
+    purchaseInvoices, debitNotes, supplierPayments, expenses,
+    journalEntries: manualJournals, bankReconciliations, dayCloses,
+    targets, visits, deliveries, claims, auditLogs, exceptions
+  });
+
+  const handleDownloadJsonBackup = () => {
+    const filename = downloadLocalJsonBackup(user.tenantId, getBackupCollectionsMap());
+    pushAudit('TENANT_BACKUP_EXPORTED', 'tenant', user.tenantId, `Downloaded JSON backup ${filename}`);
+    setStatusBanner(`Downloaded JSON backup (${filename}) to Downloads.`);
+  };
+
+  const handleDownloadCsvBackup = () => {
+    const filename = downloadLocalCsvBackup(user.tenantId, getBackupCollectionsMap());
+    pushAudit('TENANT_CSV_BACKUP_EXPORTED', 'tenant', user.tenantId, `Downloaded CSV backup ${filename}`);
+    setStatusBanner(`Downloaded CSV backup (${filename}) to Downloads.`);
+  };
+
+  const handleDeleteRetailer = (r: Retailer) => {
+    if (!isOwnerLevelRole(user.role)) return;
+    recordUndoableDeletion({
+      tenantId: user.tenantId,
+      entityKind: 'retailer',
+      entityId: r.id,
+      label: r.name,
+      payload: r as unknown as Record<string, unknown>,
+      deletedBy: user.displayName
+    });
+    setRecentDeletions(getActiveUndoDeletions(user.tenantId));
+    setDismissedUndoId(null);
+    setRetailers((prev) => prev.filter((x) => x.id !== r.id));
+    if (liveCloud) void deleteFirestoreDoc(user.tenantId, 'retailers', r.id);
+    pushAudit('RETAILER_DELETED', 'retailer', r.id, `Deleted retailer ${r.name} (10-min undo available)`);
+  };
+
+  const handleDeleteProduct = (p: ProductSKU) => {
+    if (!isOwnerLevelRole(user.role)) return;
+    recordUndoableDeletion({
+      tenantId: user.tenantId,
+      entityKind: 'product',
+      entityId: p.id,
+      label: p.name,
+      payload: p as unknown as Record<string, unknown>,
+      deletedBy: user.displayName
+    });
+    setRecentDeletions(getActiveUndoDeletions(user.tenantId));
+    setDismissedUndoId(null);
+    setProducts((prev) => prev.filter((x) => x.id !== p.id));
+    if (liveCloud) {
+      void deleteFirestoreDoc(user.tenantId, 'products', p.id);
+      void deleteFirestoreDoc(user.tenantId, 'product_catalog', p.id);
+    }
+    pushAudit('PRODUCT_DELETED', 'product', p.id, `Deleted product ${p.name} (10-min undo available)`);
+  };
+
+  const handleDeleteBranch = (b: BranchWarehouse) => {
+    if (!isOwnerLevelRole(user.role) || branches.length <= 1) return;
+    recordUndoableDeletion({
+      tenantId: user.tenantId,
+      entityKind: 'branch',
+      entityId: b.id,
+      label: b.name,
+      payload: b as unknown as Record<string, unknown>,
+      deletedBy: user.displayName
+    });
+    setRecentDeletions(getActiveUndoDeletions(user.tenantId));
+    setDismissedUndoId(null);
+    setBranches((prev) => prev.filter((x) => x.id !== b.id));
+    if (liveCloud) void deleteFirestoreDoc(user.tenantId, 'branches', b.id);
+    pushAudit('BRANCH_DELETED', 'branch', b.id, `Deleted branch ${b.name} (10-min undo available)`);
+  };
+
+  const handleDeletePrincipal = (pr: PrincipalCompany) => {
+    if (!isOwnerLevelRole(user.role)) return;
+    recordUndoableDeletion({
+      tenantId: user.tenantId,
+      entityKind: 'principal',
+      entityId: pr.id,
+      label: pr.name,
+      payload: pr as unknown as Record<string, unknown>,
+      deletedBy: user.displayName
+    });
+    setRecentDeletions(getActiveUndoDeletions(user.tenantId));
+    setDismissedUndoId(null);
+    setPrincipals((prev) => prev.filter((x) => x.id !== pr.id));
+    if (liveCloud) void deleteFirestoreDoc(user.tenantId, 'principals', pr.id);
+    pushAudit('PRINCIPAL_DELETED', 'principal', pr.id, `Deleted principal ${pr.name} (10-min undo available)`);
+  };
+
+  const handleUndoDeletion = (undoId: string) => {
+    const restored = consumeUndoDeletion(user.tenantId, undoId);
+    setRecentDeletions(getActiveUndoDeletions(user.tenantId));
+    if (!restored) {
+      setStatusBanner('Undo window (10 minutes) has expired for this deletion.');
+      return;
+    }
+    if (restored.entityKind === 'retailer') {
+      const rec = restored.payload as unknown as Retailer;
+      setRetailers((prev) => [rec, ...prev.filter((x) => x.id !== rec.id)]);
+      syncDoc('retailers', rec);
+    } else if (restored.entityKind === 'product') {
+      const rec = restored.payload as unknown as ProductSKU;
+      setProducts((prev) => [rec, ...prev.filter((x) => x.id !== rec.id)]);
+      commitAtomic([
+        { collectionName: 'products', docId: rec.id, record: rec as unknown as Record<string, unknown> },
+        { collectionName: 'product_catalog', docId: rec.id, record: toProductCatalogItem(rec) as unknown as Record<string, unknown> }
+      ]);
+    } else if (restored.entityKind === 'branch') {
+      const rec = restored.payload as unknown as BranchWarehouse;
+      setBranches((prev) => [rec, ...prev.filter((x) => x.id !== rec.id)]);
+      syncDoc('branches', rec);
+    } else if (restored.entityKind === 'principal') {
+      const rec = restored.payload as unknown as PrincipalCompany;
+      setPrincipals((prev) => [rec, ...prev.filter((x) => x.id !== rec.id)]);
+      syncDoc('principals', rec);
+    }
+    pushAudit('ENTITY_DELETE_UNDONE', restored.entityKind, restored.entityId, `Restored deleted ${restored.entityKind}: ${restored.label}`);
+    setStatusBanner(`Restored ${restored.entityKind} "${restored.label}" cleanly.`);
+  };
+
+  const activeUndoList = recentDeletions.filter((e) => e.expiresAtMs > Date.now());
+  const latestUndoToast = activeUndoList[0] && activeUndoList[0].undoId !== dismissedUndoId ? activeUndoList[0] : null;
 
   const unresolvedExceptionsCount = exceptions.filter((e) => !e.resolved).length;
 
@@ -2681,6 +2693,14 @@ export default function App() {
               onSavePartyPrice={handleSaveRetailer}
               onConvertSalesOrderQuick={handleConvertSalesOrderQuick}
               onDoorstepAdjustChallan={handleDoorstepAdjustChallan}
+              onDownloadJsonBackup={handleDownloadJsonBackup}
+              onDownloadCsvBackup={handleDownloadCsvBackup}
+              onDeleteRetailer={handleDeleteRetailer}
+              onDeleteProduct={handleDeleteProduct}
+              onDeleteBranch={handleDeleteBranch}
+              onDeletePrincipal={handleDeletePrincipal}
+              recentDeletions={activeUndoList}
+              onUndoDeletion={handleUndoDeletion}
               organisations={organisations}
               currentTenantOrg={currentTenantOrg}
               licenseKeys={licenseKeys}
@@ -2853,7 +2873,17 @@ export default function App() {
         onDismissNegativeStockOffer={() => setNegativeStockOffer(null)}
       />
 
-      {/* Floating "+ New Bill" Button on Home (Dashboard), Billing & Collections */}
+      <UndoDeletionToast
+        latestEntry={latestUndoToast}
+        totalActiveCount={activeUndoList.length}
+        lang={lang}
+        onUndo={handleUndoDeletion}
+        onDismissToast={() => {
+          if (latestUndoToast) setDismissedUndoId(latestUndoToast.undoId);
+        }}
+      />
+
+      {/* Floating "+ New Bill" Button on Home (Dashboard), Stock & Collections */}
       {showFloatingNewBill && (
         <button
           type="button"

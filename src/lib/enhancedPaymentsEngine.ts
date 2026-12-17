@@ -7,6 +7,7 @@ import {
   RecordExceptionFlag,
   Retailer
 } from '../types/domain';
+import { generateDocumentId } from './idGenerator';
 import { addMoney, reconcileBalanceDue, roundMoney, subMoney, toPaise } from './moneyMath';
 import { applyPaymentToInvoices, buildPaymentIdempotencyKey, reversePaymentReceipt } from './orderToCashEngine';
 
@@ -69,7 +70,7 @@ export function buildEnhancedPaymentSettlement(input: EnhancedPaymentInput): Enh
     input.mode === 'CHEQUE' && (chequeStatus === 'POST_DATED' || chequeStatus === 'DEPOSITED');
   const nowIso = new Date().toISOString();
   const idemKey = buildPaymentIdempotencyKey(input.retailerId, cleanAmount, input.referenceNo, input.date);
-  const receiptId = `rcpt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+  const receiptId = generateDocumentId('rcpt');
 
   // Case 1: Field collection OR Post-Dated / Deposited cheque -> hold PENDING until cleared/confirmed
   if (!input.directReconcile || isUnclearedCheque) {

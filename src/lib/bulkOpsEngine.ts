@@ -9,6 +9,7 @@ import {
   Retailer,
   RetailerSegment
 } from '../types/domain';
+import { generateDocumentId } from './idGenerator';
 import { round2 } from './gstEngine';
 import { buildCsvReport } from './principalBiEngine';
 import {
@@ -146,7 +147,7 @@ export function parseRetailersCsv(csvText: string): {
     }
 
     valid.push({
-      id: `ret-imp-${Date.now()}-${i}`,
+      id: generateDocumentId('ret-imp'),
       name,
       phone,
       gstin: gstin || undefined,
@@ -220,7 +221,7 @@ export function parseProductsCsv(
     }
 
     valid.push({
-      id: `sku-imp-${Date.now()}-${i}`,
+      id: generateDocumentId('sku-imp'),
       skuCode,
       barcode,
       name,
@@ -296,7 +297,7 @@ export function parseBatchesCsv(
     }
 
     valid.push({
-      id: `bat-imp-${Date.now()}-${i}`,
+      id: generateDocumentId('bat-imp'),
       skuId: matchedSku.id,
       warehouseId: defaultWarehouseId,
       batchNumber,

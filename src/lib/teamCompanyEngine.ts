@@ -7,6 +7,7 @@ import {
   StaffInviteRole,
   TenantInvite
 } from '../types/domain';
+import { generateDocumentId } from './idGenerator';
 import { round2 } from './gstEngine';
 import { INDIAN_STATE_CODES, isValidGSTIN } from './indianFormat';
 import { generateGroupedSecureCode } from './secureCodeGenerator';
@@ -138,7 +139,7 @@ export function calculateGstCreditNote(
   const totalCredit = Math.min(rawTotal, invoice.grandTotal);
 
   return {
-    id: `cn-${Date.now()}`,
+    id: generateDocumentId('cn'),
     creditNoteNumber,
     invoiceId: invoice.id,
     invoiceNumber: invoice.invoiceNumber,
@@ -190,7 +191,7 @@ export function createCleanTenantBootstrap(
     ],
     auditLogs: [
       {
-        id: `aud-init-${Date.now()}`,
+        id: generateDocumentId('aud-init'),
         actorUid: ownerUid,
         actorName: ownerName,
         actorRole: 'distributor_owner',

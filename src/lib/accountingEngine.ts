@@ -15,8 +15,9 @@ import {
   Retailer,
   SupplierPayment
 } from '../types/domain';
+import { generateDocumentId } from './idGenerator';
 import { round2 } from './gstEngine';
-import { buildCashbookLedger, CashbookEntry } from './phase12Engine';
+import { buildCashbookLedger, CashbookEntry } from './cashbookAndStockAuditEngine';
 import { buildCsvReport } from './principalBiEngine';
 
 export interface AccountDefinition {
@@ -143,7 +144,7 @@ export function createManualJournalEntry(input: {
   return {
     ok: true,
     entry: {
-      id: `jrn-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      id: generateDocumentId('jrn'),
       voucherNumber: input.voucherNumber,
       date: input.date,
       sourceType: 'MANUAL_JOURNAL',
@@ -176,7 +177,7 @@ export function createReversalJournalEntry(
   const totalCredit = round2(reversedLines.reduce((s, l) => s + l.credit, 0));
 
   return {
-    id: `jrn-rev-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    id: generateDocumentId('jrn-rev'),
     voucherNumber,
     date,
     sourceType: 'REVERSAL_JOURNAL',

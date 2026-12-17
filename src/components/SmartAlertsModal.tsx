@@ -1,6 +1,6 @@
 import React from 'react';
 import { Bell, X, AlertTriangle, Info, ArrowRight, CheckCircle2 } from 'lucide-react';
-import { OperationalAlert } from '../lib/phase12Engine';
+import { OperationalAlert } from '../lib/cashbookAndStockAuditEngine';
 import { AppTabId } from '../lib/helpIndex';
 
 interface Props {

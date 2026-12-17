@@ -110,7 +110,7 @@ import {
   getNextHistoryWindow,
   subscribeDailyReads
 } from '../lib/sparkQuotaEngine';
-import { toProductCatalogItem, toStockAvailabilityItem } from '../lib/phase16Engine';
+import { toProductCatalogItem, toStockAvailabilityItem } from '../lib/stakeholderIsolationEngine';
 import { DEMO_VENDOR_LEADS, DEMO_VENDOR_TEAM, DEMO_VENDOR_TICKETS } from '../lib/vendorConsoleEngine';
 
 export function useTenantData(

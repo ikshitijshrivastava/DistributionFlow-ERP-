@@ -7,6 +7,7 @@ import {
   Retailer,
   StockMovement
 } from '../types/domain';
+import { generateDocumentId } from './idGenerator';
 import {
   isValidIndianMobile,
   validateOptionalGstinWithChecksum
@@ -47,7 +48,7 @@ export function createInlineSupplier(input: InlineSupplierInput): {
 
   const stateCode = gstCheck.normalized ? gstCheck.normalized.slice(0, 2) : (input.defaultStateCode || '29');
   const supplier: PrincipalCompany = {
-    id: `pr-q-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    id: generateDocumentId('pr-q'),
     name,
     gstin: gstCheck.normalized,
     stateCode,
@@ -111,7 +112,7 @@ export function createInlineProduct(input: InlineProductInput): {
   const mrp = roundMoney(purchasePrice * 1.25);
 
   const product: ProductSKU = {
-    id: `sku-q-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    id: generateDocumentId('sku-q'),
     skuCode,
     barcode: input.barcode?.trim() || '',
     name,
@@ -211,7 +212,7 @@ export function buildQuickPurchaseBillPayload(input: {
         ? ` [${cleanQty} ${selectedUom} = ${baseQtyToAdd} ${line.sku.uom}]`
         : '';
 
-    const batchId = `bat-qb-${ts}-${idx}-${Math.random().toString(36).slice(2, 5)}`;
+    const batchId = generateDocumentId('bat-qb');
     const batchNumber = line.batchNumber?.trim() || `QB-${dateCompact}-${String(idx + 1).padStart(2, '0')}`;
     const expiryDate = line.expiryDate?.trim() || defaultOptionalExpiryDate(billDate);
     const rackLocation = line.rackLocation?.trim() || line.sku.rackLocation;
@@ -232,7 +233,7 @@ export function buildQuickPurchaseBillPayload(input: {
     newBatches.push(batch);
 
     stockMovements.push({
-      id: `mov-qb-${ts}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+      id: generateDocumentId('mov-qb'),
       skuId: line.sku.id,
       batchId,
       warehouseId: input.warehouseId,
@@ -252,7 +253,7 @@ export function buildQuickPurchaseBillPayload(input: {
     .slice(0, 10);
 
   const purchaseInvoice: PurchaseInvoice = {
-    id: input.billId || `pinv-qb-${ts}-${Math.random().toString(36).slice(2, 5)}`,
+    id: input.billId || generateDocumentId('pinv-qb'),
     supplierInvoiceNo: cleanBillNo,
     poId: 'QUICK-NO-PO',
     poNumber: 'QUICK BILL (NO PO)',
@@ -300,7 +301,7 @@ export function createQuickInlineRetailer(input: {
   }
 
   const retailer: Retailer = {
-    id: `ret-q-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    id: generateDocumentId('ret-q'),
     name,
     phone,
     address: '',

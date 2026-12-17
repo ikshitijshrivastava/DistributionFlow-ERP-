@@ -16,7 +16,7 @@ import {
 } from '../lib/bulkOpsEngine';
 import { formatINR } from '../lib/indianFormat';
 import { t } from '../lib/i18n';
-import { filterRetailersForUser } from '../lib/phase16Engine';
+import { filterRetailersForUser } from '../lib/stakeholderIsolationEngine';
 
 interface Props {
   user?: UserProfile;

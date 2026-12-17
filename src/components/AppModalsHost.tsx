@@ -4,7 +4,7 @@ import {
   PrincipalCompany, ProductSKU, PurchaseOrder, Retailer
 } from '../types/domain';
 import { AppTabId } from '../lib/helpIndex';
-import { OperationalAlert } from '../lib/phase12Engine';
+import { OperationalAlert } from '../lib/cashbookAndStockAuditEngine';
 import { t } from '../lib/i18n';
 import { SetupWizardProgress, SetupWizardStepId } from '../lib/setupWizardEngine';
 import { NegativeStockClearanceOffer } from '../lib/selfHealingEngine';

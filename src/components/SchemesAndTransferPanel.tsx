@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { generateDocumentId } from '../lib/idGenerator';
 import { Percent, ArrowRightLeft, Plus, ToggleLeft, ToggleRight, History } from 'lucide-react';
 import {
   BranchWarehouse,
@@ -72,7 +73,7 @@ export const SchemesAndTransferPanel: React.FC<Props> = ({
     }
 
     const newScheme: TradeScheme = {
-      id: `sch-${Date.now()}`,
+      id: generateDocumentId('sch'),
       name: schemeName.trim(),
       skuId: targetSkuId,
       type: schemeType,

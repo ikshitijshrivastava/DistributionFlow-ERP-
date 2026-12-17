@@ -12,12 +12,13 @@ import {
 } from '../types/domain';
 import { AppTabId } from '../lib/helpIndex';
 import { AgeingBuckets } from '../lib/orderToCashEngine';
-import { Gstr3bSummary } from '../lib/phase11Engine';
+import { Gstr3bSummary } from '../lib/payablesAndGstr3bEngine';
 import { ReorderSuggestion } from '../lib/fefoEngine';
 import { LiveTenantUsage, TenantAccessDecision } from '../lib/ownerConsoleEngine';
 import type { CrudModalType } from './MasterCrudModals';
 import type { BulkImportKind } from './BulkImportModal';
 import type { DoorstepLineEdit } from '../lib/challanDoorstepEngine';
+import type { UndoDeletionEntry } from '../lib/undoDeletionEngine';
 
 const OwnerConsolePanel = lazy(() => import('./OwnerConsolePanel').then((m) => ({ default: m.OwnerConsolePanel })));
 const DashboardPanel = lazy(() => import('./DashboardPanel').then((m) => ({ default: m.DashboardPanel })));
@@ -169,6 +170,14 @@ interface WorkspaceViewsProps {
     challan: EstimateChallan,
     payload: { edits: DoorstepLineEdit[]; reasonCode: DoorstepAdjustmentReasonCode; notes: string }
   ) => void;
+  onDownloadJsonBackup: () => void;
+  onDownloadCsvBackup: () => void;
+  onDeleteRetailer: (r: Retailer) => void;
+  onDeleteProduct: (p: ProductSKU) => void;
+  onDeleteBranch: (b: BranchWarehouse) => void;
+  onDeletePrincipal: (pr: PrincipalCompany) => void;
+  recentDeletions: UndoDeletionEntry[];
+  onUndoDeletion: (undoId: string) => void;
   organisations: TenantOrganisation[];
   currentTenantOrg: TenantOrganisation | null;
   licenseKeys: LicenseKey[];
@@ -375,6 +384,14 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   onSavePartyPrice,
   onConvertSalesOrderQuick,
   onDoorstepAdjustChallan,
+  onDownloadJsonBackup,
+  onDownloadCsvBackup,
+  onDeleteRetailer,
+  onDeleteProduct,
+  onDeleteBranch,
+  onDeletePrincipal,
+  recentDeletions,
+  onUndoDeletion,
   organisations,
   currentTenantOrg,
   licenseKeys,
@@ -527,6 +544,8 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           practiceMode={practiceMode}
           onStartPracticeMode={onStartPracticeMode}
           onWipePracticeMode={onWipePracticeMode}
+          onDownloadJsonBackup={onDownloadJsonBackup}
+          onDownloadCsvBackup={onDownloadCsvBackup}
           onLoadSampleData={onLoadSampleData}
           onNotify={onNotify}
         />
@@ -939,6 +958,12 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           onEditPrincipal={onEditPrincipal}
           onAddProduct={onAddProduct}
           onEditProduct={onEditProduct}
+          onDeleteRetailer={onDeleteRetailer}
+          onDeleteProduct={onDeleteProduct}
+          onDeleteBranch={onDeleteBranch}
+          onDeletePrincipal={onDeletePrincipal}
+          recentDeletions={recentDeletions}
+          onUndoDeletion={onUndoDeletion}
         />
       )}
 

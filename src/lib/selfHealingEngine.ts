@@ -7,6 +7,7 @@ import {
   Retailer,
   StockMovement
 } from '../types/domain';
+import { generateDocumentId } from './idGenerator';
 import { AppTabId } from './helpIndex';
 import { isValidGSTIN } from './indianFormat';
 
@@ -158,7 +159,7 @@ export function applyNegativeStockClearance(input: {
 
     movements.push(
       {
-        id: `mov-heal-in-${stamp}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+        id: generateDocumentId('mov-heal-in'),
         skuId: item.skuId,
         batchId: negBatch.id,
         warehouseId: negBatch.warehouseId,
@@ -169,7 +170,7 @@ export function applyNegativeStockClearance(input: {
         createdAt: nowIso
       },
       {
-        id: `mov-heal-out-${stamp}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+        id: generateDocumentId('mov-heal-out'),
         skuId: item.skuId,
         batchId: srcBatch.id,
         warehouseId: srcBatch.warehouseId,

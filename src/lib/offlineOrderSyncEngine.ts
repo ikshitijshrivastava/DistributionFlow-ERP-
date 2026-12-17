@@ -5,6 +5,7 @@ import {
   Retailer,
   SalesOrder
 } from '../types/domain';
+import { generateDocumentId } from './idGenerator';
 import { allocateStockFEFO } from './fefoEngine';
 import { mulMoney } from './moneyMath';
 
@@ -24,7 +25,7 @@ export function generateOfflineOrderIdempotencyId(userUid: string): string {
     // Fallback below
   }
   if (!randPart) {
-    randPart = `${Math.random().toString(36).slice(2, 8)}${Math.random().toString(36).slice(2, 6)}`;
+    randPart = generateDocumentId('off').slice(4, 16);
   }
   return `off-${uidPart}-${tsPart}-${randPart}`;
 }

@@ -12,6 +12,7 @@ import {
   StockMovement,
   TradeScheme
 } from '../types/domain';
+import { generateDocumentId } from './idGenerator';
 import { allocateStockFEFO } from './fefoEngine';
 import { evaluateTradeSchemes } from './gstEngine';
 import { addMoney, mulMoney, pctMoney, roundMoney, subMoney, sumMoney, toPaise } from './moneyMath';
@@ -205,7 +206,7 @@ export function buildEstimateChallanRecord(input: {
   exceptionOverride?: RecordExceptionFlag;
 }): EstimateChallan {
   return {
-    id: `est-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    id: generateDocumentId('est'),
     estimateNumber: input.estimateNumber,
     documentLabel: input.documentLabel,
     retailerId: input.retailer.id,
@@ -291,7 +292,7 @@ export function convertEstimateToInvoiceDraft(input: {
     .slice(0, 10);
 
   return {
-    id: `inv-est-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    id: generateDocumentId('inv-est'),
     salesOrderId: input.estimate.id,
     documentType: docType,
     retailerId: input.estimate.retailerId,
@@ -459,7 +460,7 @@ export function applySameDayInvoiceEdit(input: {
     (b) => (beforeQty.get(b.id) ?? b.qtyAvailable) !== b.qtyAvailable
   );
   const movements: StockMovement[] = changedBatches.map((b, idx) => ({
-    id: `mov-edit-${stamp}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+    id: generateDocumentId('mov-edit'),
     skuId: b.skuId,
     batchId: b.id,
     warehouseId: b.warehouseId,

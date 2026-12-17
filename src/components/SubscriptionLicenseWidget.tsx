@@ -12,7 +12,7 @@ import {
   TenantAccessDecision
 } from '../lib/ownerConsoleEngine';
 import { formatINR } from '../lib/indianFormat';
-import { buildUpiPaymentLink } from '../lib/phase18Engine';
+import { buildUpiPaymentLink } from '../lib/commercialGrowthEngine';
 
 interface Props {
   org: TenantOrganisation | null;

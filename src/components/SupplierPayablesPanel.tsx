@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { generateDocumentId } from '../lib/idGenerator';
 import { Wallet, RotateCcw, IndianRupee, X, FileCheck2, Plus } from 'lucide-react';
 import {
   CreditNote,
@@ -17,7 +18,7 @@ import {
   applySupplierPaymentToBills,
   calculateGstDebitNote,
   computeGstr3bSummary
-} from '../lib/phase11Engine';
+} from '../lib/payablesAndGstr3bEngine';
 import { formatINR } from '../lib/indianFormat';
 import { reconcileBalanceDue, roundMoney, subMoney, toPaise } from '../lib/moneyMath';
 import { hasPermission } from '../lib/rbac';
@@ -223,7 +224,7 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
     const principal = principals.find((p) => p.id === activePrincipalId);
     const { updatedBills } = applySupplierPaymentToBills(purchaseInvoices, activePrincipalId, payAmount);
     const payment: SupplierPayment = {
-      id: `spay-${Date.now()}`,
+      id: generateDocumentId('spay'),
       voucherNumber: `PAY/26-27/${String(supplierPayments.length + 1).padStart(3, '0')}`,
       principalId: activePrincipalId,
       principalName: principal?.name ?? activePrincipalId,

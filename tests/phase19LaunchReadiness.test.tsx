@@ -11,7 +11,7 @@ import { SubscriptionLicenseWidget } from '../src/components/SubscriptionLicense
 import { FieldHint } from '../src/components/FieldHint';
 import { DEFAULT_PLATFORM_CONFIG, evaluateTenantAccess } from '../src/lib/ownerConsoleEngine';
 import { calculateAgeingBuckets } from '../src/lib/orderToCashEngine';
-import { computeGstr3bSummary } from '../src/lib/phase11Engine';
+import { computeGstr3bSummary } from '../src/lib/payablesAndGstr3bEngine';
 import { DEFAULT_DEMO_COMPANY_SETTINGS } from '../src/lib/teamCompanyEngine';
 import {
   DEMO_BATCHES,

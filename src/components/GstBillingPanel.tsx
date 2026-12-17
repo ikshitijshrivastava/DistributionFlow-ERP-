@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Plus, Trash2, Printer, Eye, X, FileText, RotateCcw, MessageCircle, Copy, Ban, IndianRupee, Smartphone, Download, History, UserPlus, Clock, Edit3, Zap } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { generateDocumentId } from '../lib/idGenerator';
+import { Plus, Trash2, Eye, FileText, RotateCcw, MessageCircle, Ban, IndianRupee, Smartphone, Download, History, UserPlus, Clock, Edit3, Zap } from 'lucide-react';
 import {
   AppLanguage,
   BranchWarehouse,
@@ -18,11 +19,11 @@ import {
   TradeScheme,
   UserProfile
 } from '../types/domain';
-import { calculateGSTInvoice, summarizeHSN } from '../lib/gstEngine';
+import { calculateGSTInvoice } from '../lib/gstEngine';
 import { allocateStockFEFO } from '../lib/fefoEngine';
 import { checkRetailerCreditLimit } from '../lib/orderToCashEngine';
 import { calculateGstCreditNote } from '../lib/teamCompanyEngine';
-import { buildUpiPaymentLink, buildWhatsAppInvoiceUrl } from '../lib/enterpriseOpsEngine';
+import { buildWhatsAppInvoiceUrl } from '../lib/enterpriseOpsEngine';
 import { downloadGstInvoicePdf, shareGstInvoicePdfOnWhatsApp } from '../lib/invoicePdfGenerator';
 import { formatUnitConversionBadge } from '../lib/unitConversionEngine';
 import { formatHistoryWindowLabel, formatLoadOlderButtonLabel } from '../lib/sparkQuotaEngine';
@@ -41,7 +42,10 @@ import { QuickSalePanel } from './QuickSalePanel';
 import { StepBillingWizard } from './StepBillingWizard';
 import { DoorstepLineEdit } from '../lib/challanDoorstepEngine';
 import { SameDayInvoiceEditModal } from './SameDayInvoiceEditModal';
-import { amountToIndianWords, formatINR, INDIAN_STATE_CODES } from '../lib/indianFormat';
+import { CreditNoteModal } from './CreditNoteModal';
+import { InvoicePrintPreviewModal } from './InvoicePrintPreviewModal';
+import { clearDraft, formatDraftSavedTime, loadDraft, saveDraft } from '../lib/draftPersistenceEngine';
+import { amountToIndianWords, formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
 import { t } from '../lib/i18n';
 import { NumericInput } from './NumericInput';
@@ -141,13 +145,21 @@ export const GstBillingPanel: React.FC<Props> = ({
   onSameDayEditInvoice,
   onNotify
 }) => {
-  const [selectedRetailerId, setSelectedRetailerId] = useState<string>(retailers[0]?.id ?? '');
+  const savedGstDraft = loadDraft<{ selectedRetailerId: string; invoiceDate: string; cart: CartRow[] }>(user.tenantId, 'gst_billing');
+  const [selectedRetailerId, setSelectedRetailerId] = useState<string>(
+    savedGstDraft?.data.selectedRetailerId || (retailers[0]?.id ?? '')
+  );
   const [addSkuId, setAddSkuId] = useState<string>(products[0]?.id ?? '');
   const [addQty, setAddQty] = useState<number>(10);
   const [addDiscount, setAddDiscount] = useState<number>(0);
   const [cart, setCart] = useState<CartRow[]>(() =>
-    products[0] ? [{ id: 'row-init', skuId: products[0].id, qty: 10, manualDiscountPercent: 0 }] : []
+    savedGstDraft?.data.cart && savedGstDraft.data.cart.length > 0
+      ? savedGstDraft.data.cart
+      : products[0]
+        ? [{ id: 'row-init', skuId: products[0].id, qty: 10, manualDiscountPercent: 0 }]
+        : []
   );
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(savedGstDraft?.savedAt ?? null);
   const [invoiceDate, setInvoiceDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [pendingExceptionPrompt, setPendingExceptionPrompt] = useState<DetectedExceptionPrompt | null>(null);
   const [pendingDraftId, setPendingDraftId] = useState<string>('');
@@ -213,6 +225,20 @@ export const GstBillingPanel: React.FC<Props> = ({
     }
   };
 
+  useEffect(() => {
+    if (cart.length === 0) {
+      clearDraft(user.tenantId, 'gst_billing');
+      setDraftSavedAt(null);
+      return;
+    }
+    const env = saveDraft(user.tenantId, 'gst_billing', {
+      selectedRetailerId,
+      invoiceDate,
+      cart
+    });
+    setDraftSavedAt(env.savedAt);
+  }, [user.tenantId, selectedRetailerId, invoiceDate, cart]);
+
   const pendingDetailsRetailers = getPendingDetailsRetailers(retailers);
 
   const handleQuickCreateCustomer = () => {
@@ -259,7 +285,7 @@ export const GstBillingPanel: React.FC<Props> = ({
     setAddSkuId(res.product.id);
     setCart((prev) => [
       ...prev,
-      { id: `row-${Date.now()}`, skuId: res.product.id, qty: 1, manualDiscountPercent: 0 }
+      { id: generateDocumentId('row'), skuId: res.product.id, qty: 1, manualDiscountPercent: 0 }
     ]);
     setQuickProdName('');
     setQuickProdHsn('');
@@ -283,7 +309,7 @@ export const GstBillingPanel: React.FC<Props> = ({
             : r
         );
       }
-      return [...prev, { id: `row-${Date.now()}`, skuId: sku.id, qty: cleanQty, manualDiscountPercent: cleanDisc }];
+      return [...prev, { id: generateDocumentId('row'), skuId: sku.id, qty: cleanQty, manualDiscountPercent: cleanDisc }];
     });
   };
 
@@ -358,7 +384,7 @@ export const GstBillingPanel: React.FC<Props> = ({
       const due = new Date(baseMs + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
       const draftInv: Omit<GSTInvoice, 'invoiceNumber'> = {
-        id: forcedInvoiceId || `inv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        id: forcedInvoiceId || generateDocumentId('inv'),
         salesOrderId: `so-${Date.now()}`,
         retailerId: selectedRetailer.id,
         retailerName: selectedRetailer.name,
@@ -389,6 +415,8 @@ export const GstBillingPanel: React.FC<Props> = ({
         return;
       }
       setPrintInvoice(created);
+      clearDraft(user.tenantId, 'gst_billing');
+      setDraftSavedAt(null);
       setCart([]);
       onNotify(
         `Multi-line GST Invoice ${created.invoiceNumber} (${gstPreview.lines.length} SKU(s), ${formatINR(created.grandTotal)}) created${exceptionFlag ? ` [Exception: ${EXCEPTION_META[exceptionFlag.type].shortLabel}]` : ''}.`
@@ -401,7 +429,7 @@ export const GstBillingPanel: React.FC<Props> = ({
   const handleGenerateInvoice = async () => {
     if (isGenerating || !selectedRetailer || !gstPreview || gstPreview.lines.length === 0) return;
     const effectiveDate = invoiceDate || new Date().toISOString().slice(0, 10);
-    const draftId = `inv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const draftId = generateDocumentId('inv');
 
     const detected = detectInvoiceExceptions({
       invoiceId: draftId,
@@ -603,9 +631,19 @@ export const GstBillingPanel: React.FC<Props> = ({
             <h2 className="flex items-center gap-2 font-semibold text-slate-900">
               <FileText className="h-4 w-4 text-indigo-600" /> {t(lang, 'billingHeader')}
             </h2>
-            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
-              {cart.length} SKU(s) in Cart
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {draftSavedAt && cart.length > 0 && (
+                <span
+                  data-testid="gst-billing-draft-badge"
+                  className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700"
+                >
+                  {t(lang, 'draftRestoredBadge')} ({formatDraftSavedTime(draftSavedAt)})
+                </span>
+              )}
+              <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
+                {cart.length} SKU(s) in Cart
+              </span>
+            </div>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
@@ -1247,91 +1285,19 @@ export const GstBillingPanel: React.FC<Props> = ({
       </div>
       )}
 
-      {/* Create GST Credit Note / Sales Return Modal */}
-      {cnTargetInvoice && cnPreview && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 print:hidden"
-          onClick={() => setCnTargetInvoice(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4 text-xs"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Issue GST Credit Note</h3>
-              <button onClick={() => setCnTargetInvoice(null)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <p className="text-slate-600">
-              Original Invoice: <strong>{cnTargetInvoice.invoiceNumber}</strong> ({cnTargetInvoice.retailerName}) • Max Taxable: <strong>{formatINR(cnTargetInvoice.totalTaxableValue)}</strong>
-            </p>
-            <div className="space-y-3">
-              <div>
-                <label className="mb-1 block font-medium text-slate-700">Credit Note Reason</label>
-                <select
-                  value={cnReason}
-                  onChange={(e) => setCnReason(e.target.value as CreditNote['reason'])}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2"
-                >
-                  <option value="SALES_RETURN">Sales Return (Goods Returned)</option>
-                  <option value="RATE_DIFFERENCE">Rate / Scheme Difference</option>
-                  <option value="DAMAGE_CLAIM">Transit / Expiry Damage Claim</option>
-                </select>
-              </div>
-              <div>
-                <div className="mb-1 flex justify-between">
-                  <label className="font-medium text-slate-700">Taxable Return Value (INR)</label>
-                  <button
-                    type="button"
-                    onClick={() => setCnTaxableAmount(cnTargetInvoice.totalTaxableValue)}
-                    className="font-semibold text-indigo-600 hover:underline"
-                  >
-                    Full Invoice
-                  </button>
-                </div>
-                <NumericInput
-                  min={1}
-                  max={cnTargetInvoice.totalTaxableValue}
-                  allowDecimal
-                  value={cnTaxableAmount}
-                  onChange={setCnTaxableAmount}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
-                />
-              </div>
-              <input
-                type="text"
-                value={cnNotes}
-                onChange={(e) => setCnNotes(e.target.value)}
-                placeholder="Optional remarks (e.g., 2 damaged boxes returned)"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2"
-              />
-              <div className="rounded-xl bg-amber-50 p-3 space-y-1">
-                <div className="flex justify-between"><span>Taxable Reversal:</span><span>{formatINR(cnPreview.taxableAmount)}</span></div>
-                {cnTargetInvoice.supplyType === 'INTRA_STATE' ? (
-                  <>
-                    <div className="flex justify-between"><span>CGST Reversal:</span><span>{formatINR(cnPreview.cgstAmount)}</span></div>
-                    <div className="flex justify-between"><span>SGST Reversal:</span><span>{formatINR(cnPreview.sgstAmount)}</span></div>
-                  </>
-                ) : (
-                  <div className="flex justify-between"><span>IGST Reversal:</span><span>{formatINR(cnPreview.igstAmount)}</span></div>
-                )}
-                <div className="flex justify-between border-t border-amber-200 pt-1.5 text-sm font-bold text-slate-900">
-                  <span>Total Credit Note:</span><span>{formatINR(cnPreview.totalCredit)}</span>
-                </div>
-              </div>
-            </div>
-            <button
-              onClick={() => void handleConfirmCreditNote()}
-              className="w-full rounded-xl bg-amber-600 py-2.5 text-sm font-semibold text-white hover:bg-amber-700"
-            >
-              Confirm &amp; Issue Credit Note ({cnPreview.creditNoteNumber})
-            </button>
-          </div>
-        </div>
-      )}
+      <CreditNoteModal
+        targetInvoice={cnTargetInvoice}
+        preview={cnPreview}
+        reason={cnReason}
+        setReason={setCnReason}
+        taxableAmount={cnTaxableAmount}
+        setTaxableAmount={setCnTaxableAmount}
+        notes={cnNotes}
+        setNotes={setCnNotes}
+        onConfirm={handleConfirmCreditNote}
+        onClose={() => setCnTargetInvoice(null)}
+      />
 
-      {/* Print-Ready Official Indian GST Tax Invoice Modal */}
       {editingInvoice && onSameDayEditInvoice && (
         <SameDayInvoiceEditModal
           invoice={editingInvoice}
@@ -1353,242 +1319,19 @@ export const GstBillingPanel: React.FC<Props> = ({
         onClose={() => setPendingExceptionPrompt(null)}
       />
 
-      {printInvoice && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/70 p-4 print:static print:bg-white print:p-0">
-          <div className={`print-only-container w-full rounded-2xl bg-white p-6 shadow-2xl ${printFormat === 'THERMAL' ? 'max-w-sm print-thermal-80mm' : 'max-w-3xl'}`}>
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 print:hidden">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-slate-900">Tax Invoice</span>
-                <div className="flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => setPrintFormat('A4')}
-                    className={`rounded-md px-2.5 py-1 ${printFormat === 'A4' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
-                  >
-                    A4 GST
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPrintFormat('THERMAL')}
-                    className={`rounded-md px-2.5 py-1 ${printFormat === 'THERMAL' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
-                  >
-                    80mm POS
-                  </button>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {companySettings.upiId && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const link = buildUpiPaymentLink(
-                        companySettings.upiId,
-                        companySettings.legalName,
-                        printInvoice.balanceDue || printInvoice.grandTotal,
-                        printInvoice.invoiceNumber
-                      );
-                      if (link && typeof navigator !== 'undefined' && navigator.clipboard) {
-                        void navigator.clipboard.writeText(link);
-                        onNotify(`Copied NPCI UPI Pay link for ${printInvoice.invoiceNumber}.`);
-                      }
-                    }}
-                    className="flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
-                  >
-                    <Copy className="h-3.5 w-3.5" /> Copy UPI Link
-                  </button>
-                )}
-                {companySettings.upiId && printInvoice.balanceDue > 0 && (
-                  <a
-                    href={buildUpiPaymentLink(
-                      companySettings.upiId,
-                      companySettings.legalName,
-                      printInvoice.balanceDue,
-                      printInvoice.invoiceNumber
-                    )}
-                    className="flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-                  >
-                    <Smartphone className="h-3.5 w-3.5" /> Initiate UPI Payment
-                  </a>
-                )}
-                <a
-                  href={buildWhatsAppInvoiceUrl(
-                    retailers.find((r) => r.id === printInvoice.retailerId)?.phone ?? '',
-                    printInvoice,
-                    companySettings
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" /> Share on WhatsApp
-                </a>
-                <button
-                  type="button"
-                  disabled={downloadingPdfId === printInvoice.id}
-                  onClick={() => void handleSharePdfWhatsApp(printInvoice)}
-                  className="flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
-                >
-                  <MessageCircle className="h-4 w-4" /> {t(lang, 'qsSharePdfWhatsapp')}
-                </button>
-                <button
-                  type="button"
-                  disabled={downloadingPdfId === printInvoice.id}
-                  onClick={() => void handleDownloadPdf(printInvoice)}
-                  className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-                >
-                  <Download className="h-4 w-4" /> {downloadingPdfId === printInvoice.id ? 'Building PDF...' : 'Download PDF'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-                >
-                  <Printer className="h-4 w-4" /> Print
-                </button>
-                <button
-                  onClick={() => setPrintInvoice(null)}
-                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-                  aria-label="Close Preview"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-4 text-xs text-slate-800">
-              <div className="flex flex-wrap justify-between border-b-2 border-slate-900 pb-3">
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">TAX INVOICE</p>
-                  <h3 className="text-lg font-bold text-slate-900">{printInvoice.sellerName || companySettings.legalName}</h3>
-                  {companySettings.address && (
-                    <p>{companySettings.address}{companySettings.city ? `, ${companySettings.city}` : ''}{companySettings.pincode ? ` - ${companySettings.pincode}` : ''}</p>
-                  )}
-                  <p>GSTIN: <span className="font-mono font-semibold">{printInvoice.sellerGstin || companySettings.gstin || 'Unregistered'}</span></p>
-                  <p>State: {INDIAN_STATE_CODES[printInvoice.sellerStateCode] ?? printInvoice.sellerStateCode} ({printInvoice.sellerStateCode})</p>
-                </div>
-                <div className="text-right">
-                  <p className="font-mono text-sm font-bold text-slate-900">{printInvoice.invoiceNumber}</p>
-                  <p>Date: <strong>{printInvoice.invoiceDate}</strong></p>
-                  <p>Due Date: <strong>{printInvoice.dueDate}</strong></p>
-                  <p>Supply: <strong>{printInvoice.supplyType}</strong></p>
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-slate-200 p-3">
-                <p className="text-[11px] font-semibold uppercase text-slate-500">Bill To (Buyer)</p>
-                <p className="text-sm font-bold text-slate-900">{printInvoice.retailerName}</p>
-                <p>GSTIN: <span className="font-mono">{printInvoice.retailerGstin || 'Unregistered (URP)'}</span></p>
-                <p>Place of Supply: {INDIAN_STATE_CODES[printInvoice.buyerStateCode] ?? printInvoice.buyerStateCode} ({printInvoice.buyerStateCode})</p>
-              </div>
-
-              <div className="overflow-x-auto"><table className="w-full border-collapse border border-slate-300 text-left text-[11px]">
-                <thead className="bg-slate-100">
-                  <tr>
-                    <th className="border border-slate-300 p-2">#</th>
-                    <th className="border border-slate-300 p-2">Description of Goods</th>
-                    <th className="border border-slate-300 p-2">HSN</th>
-                    <th className="border border-slate-300 p-2 text-right">Qty (+Free)</th>
-                    <th className="border border-slate-300 p-2 text-right">Rate</th>
-                    <th className="border border-slate-300 p-2 text-right">Disc</th>
-                    <th className="border border-slate-300 p-2 text-right">Taxable</th>
-                    <th className="border border-slate-300 p-2 text-right">GST %</th>
-                    <th className="border border-slate-300 p-2 text-right">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {printInvoice.lines.length > 0 ? (
-                    printInvoice.lines.map((l, i) => (
-                      <tr key={`${l.skuId}-${i}`}>
-                        <td className="border border-slate-300 p-2">{i + 1}</td>
-                        <td className="border border-slate-300 p-2 font-medium">{l.skuName}</td>
-                        <td className="border border-slate-300 p-2 font-mono">{l.hsnCode}</td>
-                        <td className="border border-slate-300 p-2 text-right">{l.qty}{l.freeQty > 0 ? ` (+${l.freeQty})` : ''}</td>
-                        <td className="border border-slate-300 p-2 text-right">{formatINR(l.unitPrice)}</td>
-                        <td className="border border-slate-300 p-2 text-right">{formatINR(l.discountAmount)}</td>
-                        <td className="border border-slate-300 p-2 text-right">{formatINR(l.taxableValue)}</td>
-                        <td className="border border-slate-300 p-2 text-right">{l.gstRate}%</td>
-                        <td className="border border-slate-300 p-2 text-right font-semibold">{formatINR(l.lineTotal)}</td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={9} className="border border-slate-300 p-3 text-center text-slate-500">
-                        Opening summary invoice ({formatINR(printInvoice.totalTaxableValue)} taxable)
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table></div>
-
-              {printInvoice.lines.length > 0 && (
-                <div>
-                  <p className="mb-1 text-[11px] font-bold uppercase text-slate-600">HSN / SAC Tax Summary</p>
-                  <div className="overflow-x-auto"><table className="w-full border-collapse border border-slate-300 text-right text-[11px]">
-                    <thead className="bg-slate-100">
-                      <tr>
-                        <th className="border border-slate-300 p-1.5 text-left">HSN Code</th>
-                        <th className="border border-slate-300 p-1.5">Taxable Value</th>
-                        <th className="border border-slate-300 p-1.5">CGST</th>
-                        <th className="border border-slate-300 p-1.5">SGST</th>
-                        <th className="border border-slate-300 p-1.5">IGST</th>
-                        <th className="border border-slate-300 p-1.5">Total Tax</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {summarizeHSN(printInvoice.lines).map((row) => (
-                        <tr key={`${row.hsnCode}-${row.gstRate}`}>
-                          <td className="border border-slate-300 p-1.5 text-left font-mono">{row.hsnCode} ({row.gstRate}%)</td>
-                          <td className="border border-slate-300 p-1.5">{formatINR(row.taxableValue)}</td>
-                          <td className="border border-slate-300 p-1.5">{formatINR(row.cgstAmount)}</td>
-                          <td className="border border-slate-300 p-1.5">{formatINR(row.sgstAmount)}</td>
-                          <td className="border border-slate-300 p-1.5">{formatINR(row.igstAmount)}</td>
-                          <td className="border border-slate-300 p-1.5 font-semibold">{formatINR(row.totalTax)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table></div>
-                </div>
-              )}
-
-              <div className="grid gap-4 border-t border-slate-300 pt-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <p className="text-[11px] font-semibold uppercase text-slate-500">Amount Chargeable (In Words)</p>
-                  <p className="font-semibold text-slate-900">{amountToIndianWords(printInvoice.grandTotal)}</p>
-                  {(companySettings.bankName || companySettings.upiId) && (
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-[11px]">
-                      <p className="font-bold text-slate-700">Bank &amp; UPI Payment Details</p>
-                      {companySettings.bankName && (
-                        <p>{companySettings.bankName} • A/C: <span className="font-mono">{companySettings.accountNumber}</span> • IFSC: <span className="font-mono">{companySettings.ifscCode}</span></p>
-                      )}
-                      {companySettings.upiId && (
-                        <p>UPI ID: <span className="font-mono font-semibold text-indigo-700">{companySettings.upiId}</span> <span className="text-[10px] text-slate-500">(Share UTR after payment; UPI initiation is not auto-verified)</span></p>
-                      )}
-                    </div>
-                  )}
-                  <p className="text-[10px] text-slate-500">{companySettings.termsAndConditions}</p>
-                </div>
-                <div className="space-y-1 text-right">
-                  <div className="flex justify-between"><span>Taxable Total:</span><span>{formatINR(printInvoice.totalTaxableValue)}</span></div>
-                  {printInvoice.supplyType === 'INTRA_STATE' ? (
-                    <>
-                      <div className="flex justify-between"><span>CGST:</span><span>{formatINR(printInvoice.totalCgst)}</span></div>
-                      <div className="flex justify-between"><span>SGST:</span><span>{formatINR(printInvoice.totalSgst)}</span></div>
-                    </>
-                  ) : (
-                    <div className="flex justify-between"><span>IGST:</span><span>{formatINR(printInvoice.totalIgst)}</span></div>
-                  )}
-                  <div className="flex justify-between"><span>Round Off:</span><span>{formatINR(printInvoice.roundOff)}</span></div>
-                  <div className="flex justify-between border-t border-slate-900 pt-1 text-sm font-bold text-slate-900">
-                    <span>Grand Total:</span><span>{formatINR(printInvoice.grandTotal)}</span>
-                  </div>
-                  <p className="pt-6 text-[11px] font-semibold">For {printInvoice.sellerName || companySettings.legalName}</p>
-                  <p className="text-[10px] text-slate-500">Authorised Signatory</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <InvoicePrintPreviewModal
+        invoice={printInvoice}
+        lang={lang}
+        companySettings={companySettings}
+        retailers={retailers}
+        printFormat={printFormat}
+        setPrintFormat={setPrintFormat}
+        downloadingPdfId={downloadingPdfId}
+        onDownloadPdf={(inv) => void handleDownloadPdf(inv)}
+        onSharePdfWhatsApp={(inv) => void handleSharePdfWhatsApp(inv)}
+        onNotify={onNotify}
+        onClose={() => setPrintInvoice(null)}
+      />
     </div>
   );
 };

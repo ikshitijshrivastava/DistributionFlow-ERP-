@@ -1419,3 +1419,20 @@ export async function upsertExceptionRecordInFirestore(
     return { ok: false, error: err instanceof Error ? err.message : 'Failed to save exception record.' };
   }
 }
+
+export async function deleteFirestoreDoc(
+  tenantId: string,
+  collectionName: string,
+  docId: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await deleteDoc(doc(db, 'tenants', tenantId, collectionName, docId));
+    return { ok: true };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Delete blocked by Firestore rules.'
+    };
+  }
+}

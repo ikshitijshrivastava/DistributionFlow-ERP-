@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { generateDocumentId } from '../lib/idGenerator';
 import {
   AlertTriangle, CheckCircle2, FileCheck2, Plus, QrCode, ScanBarcode, Search, Trash2, UserPlus, Zap
 } from 'lucide-react';
@@ -42,6 +43,8 @@ import {
 import { addMoney, mulMoney, pctMoney, sumMoney } from '../lib/moneyMath';
 import { NumericInput } from './NumericInput';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { VoiceSearchButton } from './VoiceSearchButton';
+import { clearDraft, formatDraftSavedTime, loadDraft, saveDraft } from '../lib/draftPersistenceEngine';
 import { EInvoiceQrScannerModal } from './EInvoiceQrScannerModal';
 import {
   findDuplicateEInvoiceBill,
@@ -96,10 +99,11 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
   onRecordException,
   onNotify
 }) => {
-  const [supplierId, setSupplierId] = useState<string>(principals[0]?.id ?? '');
-  const [warehouseId, setWarehouseId] = useState<string>(branches[0]?.id ?? 'br-hq-01');
-  const [billNumber, setBillNumber] = useState<string>('');
-  const [billDate, setBillDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const savedQpbDraft = loadDraft<{ supplierId: string; warehouseId: string; billNumber: string; billDate: string; lines: DraftQuickLine[] }>(user.tenantId, 'quick_purchase');
+  const [supplierId, setSupplierId] = useState<string>(savedQpbDraft?.data.supplierId || (principals[0]?.id ?? ''));
+  const [warehouseId, setWarehouseId] = useState<string>(savedQpbDraft?.data.warehouseId || (branches[0]?.id ?? 'br-hq-01'));
+  const [billNumber, setBillNumber] = useState<string>(savedQpbDraft?.data.billNumber || '');
+  const [billDate, setBillDate] = useState<string>(() => savedQpbDraft?.data.billDate || new Date().toISOString().slice(0, 10));
 
   const [showNewSupplier, setShowNewSupplier] = useState<boolean>(principals.length === 0);
   const [newSupName, setNewSupName] = useState<string>('');
@@ -121,11 +125,28 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
   const [newItemError, setNewItemError] = useState<string | null>(null);
   const [inlineProducts, setInlineProducts] = useState<ProductSKU[]>([]);
 
-  const [lines, setLines] = useState<DraftQuickLine[]>([]);
+  const [lines, setLines] = useState<DraftQuickLine[]>(() => savedQpbDraft?.data.lines ?? []);
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(savedQpbDraft?.data.lines?.length ? savedQpbDraft.savedAt : null);
   const [pendingException, setPendingException] = useState<DetectedExceptionPrompt | null>(null);
   const [pendingBillId, setPendingBillId] = useState<string>('');
   const [showEInvoiceModal, setShowEInvoiceModal] = useState<boolean>(initialOpenEInvoiceScanner);
   const [linkedEInvoice, setLinkedEInvoice] = useState<ParsedEInvoiceQr | null>(null);
+
+  useEffect(() => {
+    if (lines.length === 0 && !billNumber.trim()) {
+      clearDraft(user.tenantId, 'quick_purchase');
+      setDraftSavedAt(null);
+      return;
+    }
+    const env = saveDraft(user.tenantId, 'quick_purchase', {
+      supplierId,
+      warehouseId,
+      billNumber,
+      billDate,
+      lines
+    });
+    setDraftSavedAt(env.savedAt);
+  }, [user.tenantId, supplierId, warehouseId, billNumber, billDate, lines]);
 
   const allSuppliers = createdInlineSupplier
     ? [createdInlineSupplier, ...principals.filter((p) => p.id !== createdInlineSupplier.id)]
@@ -169,7 +190,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
       return [
         ...prev,
         {
-          rowId: `qrow-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          rowId: generateDocumentId('qrow'),
           sku,
           qty: hasUnitConversion(sku) ? 2 : 10,
           enteredUom: defaultBuyUom,
@@ -363,6 +384,8 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
       inlineProducts: inlineProducts.length > 0 ? inlineProducts : undefined
     });
 
+    clearDraft(user.tenantId, 'quick_purchase');
+    setDraftSavedAt(null);
     setLines([]);
     setBillNumber('');
     setCreatedInlineSupplier(null);
@@ -383,7 +406,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
       return;
     }
 
-    const billId = `pinv-qb-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const billId = generateDocumentId('pinv-qb');
     const cleanBillNo = billNumber.trim() || `QPB/${String(purchaseInvoices.length + 1).padStart(3, '0')}`;
     const todayIso = new Date().toISOString().slice(0, 10);
 
@@ -455,7 +478,14 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
           <div className="flex items-center gap-2">
             <Zap className="h-5 w-5 text-amber-500" />
             <div>
-              <h2 className="text-base font-bold text-slate-900">{t(lang, 'qpbTitle')}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold text-slate-900">{t(lang, 'qpbTitle')}</h2>
+                {draftSavedAt && (
+                  <span data-testid="qpb-draft-badge" className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                    {t(lang, 'draftRestoredBadge')} ({formatDraftSavedTime(draftSavedAt)})
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] text-slate-500">
                 Scan a supplier GST e-Invoice QR or type items inline to auto-update both Stock and Supplier Payables.
               </p>
@@ -674,15 +704,24 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            aria-label="Search item to add to purchase bill"
-            value={itemSearch}
-            onChange={(e) => setItemSearch(e.target.value)}
-            placeholder="Type item name, SKU, HSN, or barcode to add..."
-            className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-xs"
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              aria-label="Search item to add to purchase bill"
+              value={itemSearch}
+              onChange={(e) => setItemSearch(e.target.value)}
+              placeholder="Type or speak item name, SKU, HSN, or barcode..."
+              className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-xs"
+            />
+          </div>
+          <VoiceSearchButton
+            lang={lang}
+            testId="qpb-item-voice-btn"
+            ariaLabel="Voice search purchase item"
+            onResult={setItemSearch}
+            onError={onNotify}
           />
         </div>
 

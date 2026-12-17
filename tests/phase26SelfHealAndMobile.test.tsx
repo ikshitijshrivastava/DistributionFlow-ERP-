@@ -16,7 +16,7 @@ import { ExceptionOverrideDialog } from '../src/components/ExceptionOverrideDial
 import { AppSidebar, SidebarGroup } from '../src/components/AppSidebar';
 import { NumericInput } from '../src/components/NumericInput';
 import { DEFAULT_EXCEPTION_POLICIES } from '../src/lib/exceptionEngine';
-import { computeGstr3bSummary } from '../src/lib/phase11Engine';
+import { computeGstr3bSummary } from '../src/lib/payablesAndGstr3bEngine';
 import { createCleanCompanySettings } from '../src/lib/teamCompanyEngine';
 import {
   DEMO_BATCHES,

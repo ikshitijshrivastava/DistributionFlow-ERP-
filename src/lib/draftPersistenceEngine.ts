@@ -1,0 +1,85 @@
+export type DraftKind =
+  | 'step_billing'
+  | 'gst_billing'
+  | 'quick_sale'
+  | 'quick_purchase';
+
+export interface SavedDraftEnvelope<T> {
+  kind: DraftKind;
+  tenantId: string;
+  savedAt: string;
+  data: T;
+}
+
+const DRAFT_STORAGE_PREFIX = 'distflow_draft_v1_';
+const memoryDraftStore = new Map<string, string>();
+
+function makeDraftKey(tenantId: string, kind: DraftKind): string {
+  return `${DRAFT_STORAGE_PREFIX}${tenantId || 'guest'}_${kind}`;
+}
+
+export function saveDraft<T>(tenantId: string, kind: DraftKind, data: T): SavedDraftEnvelope<T> {
+  const envelope: SavedDraftEnvelope<T> = {
+    kind,
+    tenantId: tenantId || 'guest',
+    savedAt: new Date().toISOString(),
+    data
+  };
+  const key = makeDraftKey(tenantId, kind);
+  const serialized = JSON.stringify(envelope);
+  memoryDraftStore.set(key, serialized);
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(key, serialized);
+    }
+  } catch {
+    // ignore
+  }
+  return envelope;
+}
+
+export function loadDraft<T>(tenantId: string, kind: DraftKind): SavedDraftEnvelope<T> | null {
+  const key = makeDraftKey(tenantId, kind);
+  let raw: string | null = null;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      raw = window.localStorage.getItem(key);
+    }
+  } catch {
+    // fallback
+  }
+  if (!raw) raw = memoryDraftStore.get(key) ?? null;
+  if (!raw) return null;
+
+  try {
+    const parsed = JSON.parse(raw) as SavedDraftEnvelope<T>;
+    if (!parsed || typeof parsed !== 'object' || !('data' in parsed)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearDraft(tenantId: string, kind: DraftKind): void {
+  const key = makeDraftKey(tenantId, kind);
+  memoryDraftStore.delete(key);
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function formatDraftSavedTime(savedAtIso: string, nowMs: number = Date.now()): string {
+  const savedMs = new Date(savedAtIso).getTime();
+  if (!Number.isFinite(savedMs)) return 'just now';
+  const diffSec = Math.max(0, Math.floor((nowMs - savedMs) / 1000));
+  if (diffSec < 60) return 'just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  return savedAtIso.slice(0, 10);
+}

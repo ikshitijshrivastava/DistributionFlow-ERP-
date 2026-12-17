@@ -8,12 +8,12 @@ import {
   filterAlertsForUser,
   filterRetailersForUser,
   filterSalesOrdersForUser
-} from '../src/lib/phase16Engine';
+} from '../src/lib/stakeholderIsolationEngine';
 import { DEFAULT_PLATFORM_CONFIG, evaluateTenantAccess } from '../src/lib/ownerConsoleEngine';
 import { filterAuthorizedDistributors } from '../src/lib/principalBiEngine';
 import { calculateAgeingBuckets } from '../src/lib/orderToCashEngine';
-import { computeGstr3bSummary } from '../src/lib/phase11Engine';
-import { buildOperationalAlerts } from '../src/lib/phase12Engine';
+import { computeGstr3bSummary } from '../src/lib/payablesAndGstr3bEngine';
+import { buildOperationalAlerts } from '../src/lib/cashbookAndStockAuditEngine';
 import { AppTabId } from '../src/lib/helpIndex';
 import { TenantBackupPanel } from '../src/components/TenantBackupPanel';
 import { HelpCenterPanel } from '../src/components/HelpCenterPanel';

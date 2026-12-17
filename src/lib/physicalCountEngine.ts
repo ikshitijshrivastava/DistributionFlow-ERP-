@@ -6,6 +6,7 @@ import {
   StockMovement,
   StockMovementType
 } from '../types/domain';
+import { generateDocumentId } from './idGenerator';
 import { mulMoney } from './moneyMath';
 
 export interface PhysicalCountReasonMeta {
@@ -103,7 +104,7 @@ export function computeSingleBatchPhysicalAdjustment(input: {
   };
 
   const movement: StockMovement = {
-    id: `mov-pc-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    id: generateDocumentId('mov-pc'),
     skuId: input.batch.skuId,
     batchId: input.batch.id,
     warehouseId: input.batch.warehouseId,

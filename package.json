@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "28.0.1-phone-billing-dayclose",
+  "version": "29.0.0-voice-drafts-refactor",
   "type": "module",
   "scripts": {
     "dev": "vite",

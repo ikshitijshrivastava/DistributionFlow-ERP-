@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { generateDocumentId } from '../lib/idGenerator';
 import { ClipboardCheck, Plus, Trash2, CheckCircle2, XCircle, ArrowRight, Smartphone, FileText } from 'lucide-react';
 import {
   BranchWarehouse,
@@ -11,15 +12,15 @@ import {
   TradeScheme,
   UserProfile
 } from '../types/domain';
-import { buildSalesOrderDraft } from '../lib/phase11Engine';
+import { buildSalesOrderDraft } from '../lib/payablesAndGstr3bEngine';
 import { calculateGSTInvoice } from '../lib/gstEngine';
 import { allocateStockFEFO } from '../lib/fefoEngine';
 import { checkRetailerCreditLimit } from '../lib/orderToCashEngine';
 import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
-import { filterRetailersForUser, filterSalesOrdersForUser } from '../lib/phase16Engine';
+import { filterRetailersForUser, filterSalesOrdersForUser } from '../lib/stakeholderIsolationEngine';
 import { NumericInput } from './NumericInput';
-import { buildUpiPaymentLink } from '../lib/phase18Engine';
+import { buildUpiPaymentLink } from '../lib/commercialGrowthEngine';
 
 interface OrderCartRow {
   skuId: string;
@@ -191,7 +192,7 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
       const due = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
       const draftInv: Omit<GSTInvoice, 'invoiceNumber'> = {
-        id: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        id: generateDocumentId('inv'),
         salesOrderId: order.id,
         retailerId: ret.id,
         retailerName: ret.name,

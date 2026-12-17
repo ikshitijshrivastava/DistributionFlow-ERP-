@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { generateDocumentId } from '../lib/idGenerator';
 import {
   AlertTriangle, ArrowRightLeft, BookmarkCheck, CheckCircle2, Download, Edit3, FileText,
   MessageCircle, Plus, Printer, ScanBarcode, Search, Trash2, UserCheck, Zap
@@ -49,6 +50,8 @@ import {
 import { formatINR } from '../lib/indianFormat';
 import { NumericInput } from './NumericInput';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { VoiceSearchButton } from './VoiceSearchButton';
+import { clearDraft, formatDraftSavedTime, loadDraft, saveDraft } from '../lib/draftPersistenceEngine';
 import { ExceptionOverrideDialog } from './ExceptionOverrideDialog';
 import { ChallanDoorstepEditModal } from './ChallanDoorstepEditModal';
 import { DoorstepLineEdit } from '../lib/challanDoorstepEngine';
@@ -136,7 +139,9 @@ export const QuickSalePanel: React.FC<Props> = ({
   const [saleDate, setSaleDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [itemSearch, setItemSearch] = useState<string>('');
   const [showScanner, setShowScanner] = useState<boolean>(false);
-  const [cart, setCart] = useState<QuickCartLine[]>([]);
+  const savedQsDraft = loadDraft<{ useWalkIn: boolean; selectedRetailerId: string; walkInName: string; walkInPhone: string; documentType: QuickSaleDocumentType; paymentMode: 'CASH' | 'UPI' | 'CREDIT'; saleDate: string; cart: QuickCartLine[] }>(user.tenantId, 'quick_sale');
+  const [cart, setCart] = useState<QuickCartLine[]>(() => savedQsDraft?.data.cart ?? []);
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(savedQsDraft?.data.cart?.length ? savedQsDraft.savedAt : null);
   const [useManualRoundOff, setUseManualRoundOff] = useState<boolean>(false);
   const [manualRoundOff, setManualRoundOff] = useState<number>(0);
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -144,6 +149,25 @@ export const QuickSalePanel: React.FC<Props> = ({
   const [pendingException, setPendingException] = useState<DetectedExceptionPrompt | null>(null);
   const [pendingDraftId, setPendingDraftId] = useState<string>('');
   const [downloadingPdf, setDownloadingPdf] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (cart.length === 0) {
+      clearDraft(user.tenantId, 'quick_sale');
+      setDraftSavedAt(null);
+      return;
+    }
+    const env = saveDraft(user.tenantId, 'quick_sale', {
+      useWalkIn,
+      selectedRetailerId,
+      walkInName,
+      walkInPhone,
+      documentType,
+      paymentMode,
+      saleDate,
+      cart
+    });
+    setDraftSavedAt(env.savedAt);
+  }, [user.tenantId, useWalkIn, selectedRetailerId, walkInName, walkInPhone, documentType, paymentMode, saleDate, cart]);
 
   const existingWalkIn = retailers.find((r) => r.id === WALKIN_RETAILER_ID);
   const activeRetailer: Retailer = useWalkIn
@@ -178,7 +202,7 @@ export const QuickSalePanel: React.FC<Props> = ({
       return [
         ...prev,
         {
-          rowId: `qsc-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          rowId: generateDocumentId('qsc'),
           sku,
           qty: 1,
           selectedUom: sku.uom,
@@ -228,6 +252,8 @@ export const QuickSalePanel: React.FC<Props> = ({
           exceptionOverride: exceptionFlag
         });
         onSaveEstimate(estRecord, walkInToEnsure);
+        clearDraft(user.tenantId, 'quick_sale');
+        setDraftSavedAt(null);
         setCart([]);
         onNotify(`Saved ${estimateSubLabel === 'ESTIMATE' ? 'Estimate' : 'Delivery Challan'} ${estNo} (${formatINR(estRecord.grandTotal)}). Tap "Convert to Invoice" anytime.`);
         return;
@@ -273,6 +299,8 @@ export const QuickSalePanel: React.FC<Props> = ({
         walkInRetailer: walkInToEnsure
       });
       if (!created) return;
+      clearDraft(user.tenantId, 'quick_sale');
+      setDraftSavedAt(null);
       setLastCreatedInvoice(created);
       setCart([]);
       setUseManualRoundOff(false);
@@ -284,7 +312,7 @@ export const QuickSalePanel: React.FC<Props> = ({
 
   const handlePrimarySubmit = async () => {
     if (cart.length === 0 || isSaving) return;
-    const draftId = `inv-qs-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const draftId = generateDocumentId('inv-qs');
     const effectiveDate = saleDate || new Date().toISOString().slice(0, 10);
     const todayIso = new Date().toISOString().slice(0, 10);
 
@@ -482,7 +510,14 @@ export const QuickSalePanel: React.FC<Props> = ({
           <div className="flex items-center gap-2">
             <Zap className="h-5 w-5 text-amber-500" />
             <div>
-              <h2 className="text-base font-bold text-slate-900">{t(lang, 'qsTitle')}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold text-slate-900">{t(lang, 'qsTitle')}</h2>
+                {draftSavedAt && (
+                  <span data-testid="qs-draft-badge" className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                    {t(lang, 'draftRestoredBadge')} ({formatDraftSavedTime(draftSavedAt)})
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] text-slate-500">
                 {t(lang, 'qsSubtitle')}
               </p>
@@ -644,6 +679,13 @@ export const QuickSalePanel: React.FC<Props> = ({
                 className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-xs"
               />
             </div>
+            <VoiceSearchButton
+              lang={lang}
+              testId="qs-item-voice-btn"
+              ariaLabel="Voice search items"
+              onResult={setItemSearch}
+              onError={onNotify}
+            />
             <button
               type="button"
               onClick={() => setShowScanner(true)}

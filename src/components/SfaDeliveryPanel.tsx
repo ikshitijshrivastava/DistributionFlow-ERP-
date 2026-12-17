@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { generateDocumentId } from '../lib/idGenerator';
 import {
   AlertTriangle, MapPin, Wifi, WifiOff, RefreshCw, Truck, CheckCircle2, XCircle, Target, Clock, Phone, MessageCircle, ClipboardList, Printer, Plus, Trash2, X
 } from 'lucide-react';
@@ -105,7 +106,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
     const ret = retailers.find((r) => r.id === (newVisitRetailerId || retailers[0]?.id));
     if (!ret) return;
     const visit: FieldVisit = {
-      id: `vis-${Date.now()}`,
+      id: generateDocumentId('vis'),
       retailerId: ret.id,
       retailerName: ret.name,
       territory: ret.territory,
@@ -124,7 +125,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
     e.preventDefault();
     if (!onSaveTarget || !targetRepName.trim() || targetAmt <= 0) return;
     const target: SalesTarget = {
-      id: `tgt-${Date.now()}`,
+      id: generateDocumentId('tgt'),
       salespersonUid: `rep-${Date.now().toString(36)}`,
       salespersonName: targetRepName.trim(),
       month: new Date().toISOString().slice(0, 7),
@@ -696,7 +697,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
       'Delivery Executive';
 
     const assignment: DeliveryAssignment = {
-      id: `del-${Date.now()}`,
+      id: generateDocumentId('del'),
       invoiceId: inv.id,
       invoiceNumber: inv.invoiceNumber,
       retailerId: inv.retailerId,

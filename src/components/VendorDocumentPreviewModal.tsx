@@ -6,7 +6,7 @@ import {
   SubscriptionPlan
 } from '../types/domain';
 import { PlanPricingQuote } from '../lib/ownerConsoleEngine';
-import { buildSaasGstTaxSplit, buildUpiPaymentLink } from '../lib/phase18Engine';
+import { buildSaasGstTaxSplit, buildUpiPaymentLink } from '../lib/commercialGrowthEngine';
 import { amountToIndianWords, formatINR } from '../lib/indianFormat';
 
 export type VendorDocModalState =

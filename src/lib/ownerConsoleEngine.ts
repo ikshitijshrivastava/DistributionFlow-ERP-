@@ -8,6 +8,7 @@ import {
   SubscriptionPlanId,
   TenantOrganisation
 } from '../types/domain';
+import { generateDocumentId } from './idGenerator';
 import { SAAS_PLANS } from './saasEngine';
 import { generateGroupedSecureCode } from './secureCodeGenerator';
 import { round2 } from './gstEngine';
@@ -372,7 +373,7 @@ export function createSaasBillingInvoice(input: {
   const base = round2(Math.max(0, input.baseAmountINR));
   const gst = round2(base * 0.18); // 18% GST for Indian SaaS (SAC 998314)
   return {
-    id: `subinv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    id: generateDocumentId('subinv'),
     invoiceNumber: input.invoiceNumber,
     tenantId: input.tenantId,
     companyName: input.companyName,

@@ -6,7 +6,7 @@ import {
   computeGstr3bSummary,
   createPurchaseInvoiceFromPO,
   validateAndParseTenantBackup
-} from '../src/lib/phase11Engine';
+} from '../src/lib/payablesAndGstr3bEngine';
 import { buildTenantBackupPayload } from '../src/lib/saasEngine';
 import {
   DEMO_INVOICES,

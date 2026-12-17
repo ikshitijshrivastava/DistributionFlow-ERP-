@@ -15,6 +15,7 @@ import {
   UserProfile,
   UserRole
 } from '../types/domain';
+import { generateDocumentId } from './idGenerator';
 import { allocateStockFEFO } from './fefoEngine';
 import { buildCsvReport } from './principalBiEngine';
 import { formatINR, isValidGSTIN } from './indianFormat';
@@ -405,7 +406,7 @@ export function buildExceptionRecordAndFlag(input: {
   nowIso?: string;
 }): { record: ExceptionRecord; flag: RecordExceptionFlag } {
   const nowIso = input.nowIso ?? new Date().toISOString();
-  const id = `exc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const id = generateDocumentId('exc');
   const isApproved = input.decision.canProceedImmediately;
   const status = isApproved ? ('APPROVED' as const) : ('PENDING_APPROVAL' as const);
   const approvedBy =

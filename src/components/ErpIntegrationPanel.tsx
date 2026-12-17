@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { generateDocumentId } from '../lib/idGenerator';
 import { Download, RefreshCw, CheckCircle2, AlertTriangle, Database, FileCode2, FileSpreadsheet, Truck } from 'lucide-react';
 import {
   CompanySettings,
@@ -33,7 +34,7 @@ import {
   isValidIndianVehicleNumber
 } from '../lib/bulkOpsEngine';
 import { hasPermission } from '../lib/rbac';
-import { filterInvoicesByDateRange } from '../lib/phase15Engine';
+import { filterInvoicesByDateRange } from '../lib/grnAndFieldReconciliationEngine';
 import { NumericInput } from './NumericInput';
 
 interface Props {
@@ -94,7 +95,7 @@ export const ErpIntegrationPanel: React.FC<Props> = ({
     recordCount: number
   ) => {
     const entry: IntegrationLogEntry = {
-      id: `int-${Date.now()}`,
+      id: generateDocumentId('int'),
       targetSystem,
       direction,
       recordCount,

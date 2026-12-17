@@ -23,7 +23,7 @@ import {
   UserProfile
 } from '../types/domain';
 import { AgeingBuckets } from '../lib/orderToCashEngine';
-import { canDirectlyReconcileCollections } from '../lib/phase15Engine';
+import { canDirectlyReconcileCollections } from '../lib/grnAndFieldReconciliationEngine';
 import { buildWhatsAppPaymentReminderUrl, computeOverdueParties } from '../lib/enterpriseOpsEngine';
 import { formatINR } from '../lib/indianFormat';
 import { hasPermission, isOwnerLevelRole } from '../lib/rbac';

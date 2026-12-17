@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { generateDocumentId } from '../lib/idGenerator';
 import {
   Briefcase, Headphones, Users, Plus, MessageCircle, CheckCircle2,
   Clock, AlertTriangle, Calculator, UserCheck, UserX, ShieldCheck
@@ -77,7 +78,7 @@ export const VendorSalesCrmView: React.FC<SalesCrmProps> = ({
     const quote = calculatePlanPrice(plan, 365, extraUsers, extraScreens);
 
     const lead: VendorLead = {
-      id: `vlead-${Date.now()}`,
+      id: generateDocumentId('vlead'),
       companyName: companyName.trim(),
       contactName: contactName.trim(),
       phone: phone.trim(),
@@ -328,7 +329,7 @@ export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
     const org = organisations.find((o) => o.tenantId === (tenantId || organisations[0]?.tenantId));
     const today = new Date().toISOString().slice(0, 10);
     const ticket: VendorSupportTicket = {
-      id: `vtkt-${Date.now()}`,
+      id: generateDocumentId('vtkt'),
       ticketNumber: `SUP/26-27/${String(tickets.length + 1).padStart(3, '0')}`,
       tenantId: org?.tenantId ?? 'general',
       companyName: org?.companyName ?? 'Prospective / General Customer',
@@ -545,7 +546,7 @@ export const VendorTeamView: React.FC<VendorTeamProps> = ({
     e.preventDefault();
     if (!name.trim() || !email.trim()) return;
     const member: VendorMember = {
-      id: `vm-${Date.now()}`,
+      id: generateDocumentId('vm'),
       uid: uid.trim() || undefined,
       displayName: name.trim(),
       email: email.trim(),

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Search, X, ArrowRight, BookOpen, Compass } from 'lucide-react';
+import { AppLanguage } from '../types/domain';
+import { VoiceSearchButton } from './VoiceSearchButton';
 import {
   AppTabId,
   GlobalSearchResult,
@@ -11,12 +13,13 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   data: SearchableData;
+  lang?: AppLanguage;
   allowedTabs?: Set<AppTabId>;
   onNavigate: (tab: AppTabId, helpArticleId?: string) => void;
 }
 
 export const GlobalSearchModal: React.FC<Props> = ({
-  isOpen, onClose, data, allowedTabs, onNavigate
+  isOpen, onClose, data, lang = 'en', allowedTabs, onNavigate
 }) => {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -87,6 +90,13 @@ export const GlobalSearchModal: React.FC<Props> = ({
             onKeyDown={handleKeyDown}
             placeholder="Go-To screen, search Retailers, SKUs, Invoices, or Help (e.g. Tally, FEFO, GST)..."
             className="flex-1 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+          />
+          <VoiceSearchButton
+            lang={lang}
+            compact
+            testId="global-search-voice-btn"
+            ariaLabel="Voice search across ERP"
+            onResult={setQuery}
           />
           <button
             onClick={onClose}

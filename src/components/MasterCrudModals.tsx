@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { generateDocumentId } from '../lib/idGenerator';
 import { X } from 'lucide-react';
 import {
   BranchWarehouse,
@@ -221,7 +222,7 @@ export const MasterCrudModals: React.FC<Props> = ({
       const base = qty * sku.purchasePrice;
       const totalWithGst = Math.round(base + (base * sku.gstRate) / 100);
       onSavePO({
-        id: `po-${Date.now()}`,
+        id: generateDocumentId('po'),
         poNumber: `PO/26-27/${String(Date.now()).slice(-3)}`,
         principalId: activePrincipal,
         warehouseId: activeWarehouse,

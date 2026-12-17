@@ -5,9 +5,9 @@ import {
   TenantOrganisation,
   UserProfile
 } from '../types/domain';
-import { buildTenantBackupPayload } from '../lib/saasEngine';
+import { downloadLocalCsvBackup, downloadLocalJsonBackup, getWeeklyBackupReminder } from '../lib/localBackupEngine';
 import { hasPermission } from '../lib/rbac';
-import { ParsedTenantBackup, validateAndParseTenantBackup } from '../lib/phase11Engine';
+import { ParsedTenantBackup, validateAndParseTenantBackup } from '../lib/payablesAndGstr3bEngine';
 import { LiveTenantUsage, TenantAccessDecision } from '../lib/ownerConsoleEngine';
 import { SubscriptionLicenseWidget } from './SubscriptionLicenseWidget';
 
@@ -49,17 +49,22 @@ export const TenantBackupPanel: React.FC<Props> = ({
     );
   }
 
+  const [backupTick, setBackupTick] = useState(0);
+  void backupTick;
+  const backupStatus = getWeeklyBackupReminder(user.tenantId);
+
   const handleDownloadBackup = () => {
-    const json = buildTenantBackupPayload(user.tenantId, backupCollections);
-    const blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `distributionflow-backup-${user.tenantId}-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    onAudit('TENANT_BACKUP_EXPORTED', 'tenant', user.tenantId, 'Exported full tenant JSON backup archive');
-    onNotify('Full workspace JSON backup downloaded.');
+    const filename = downloadLocalJsonBackup(user.tenantId, backupCollections);
+    setBackupTick((n) => n + 1);
+    onAudit('TENANT_BACKUP_EXPORTED', 'tenant', user.tenantId, `Exported full tenant JSON backup (${filename})`);
+    onNotify(`Full workspace JSON backup saved to Downloads (${filename}).`);
+  };
+
+  const handleDownloadCsvBackup = () => {
+    const filename = downloadLocalCsvBackup(user.tenantId, backupCollections);
+    setBackupTick((n) => n + 1);
+    onAudit('TENANT_CSV_BACKUP_EXPORTED', 'tenant', user.tenantId, `Exported workspace CSV summary backup (${filename})`);
+    onNotify(`Workspace CSV backup saved to Downloads (${filename}).`);
   };
 
   const handleBackupFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -127,6 +132,17 @@ export const TenantBackupPanel: React.FC<Props> = ({
             >
               <Download className="h-4 w-4" /> Export Full JSON Backup
             </button>
+            <button
+              type="button"
+              data-testid="backup-download-csv-btn"
+              onClick={handleDownloadCsvBackup}
+              className="flex min-h-[44px] items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+            >
+              <Download className="h-4 w-4" /> Download CSV Backup
+            </button>
+            <span className="self-center text-[11px] font-medium text-slate-500">
+              {backupStatus.message}
+            </span>
             <label className="flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 font-semibold text-white hover:bg-slate-800">
               <Upload className="h-4 w-4" /> Restore from JSON
               <input type="file" accept=".json,application/json" onChange={handleBackupFileSelect} className="hidden" />

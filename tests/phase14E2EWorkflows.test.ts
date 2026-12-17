@@ -12,7 +12,7 @@ import {
   computeGstr3bSummary,
   createPurchaseInvoiceFromPO,
   validateAndParseTenantBackup
-} from '../src/lib/phase11Engine';
+} from '../src/lib/payablesAndGstr3bEngine';
 import { buildDoubleEntryLedger, computeBalanceSheet, computeTrialBalance } from '../src/lib/accountingEngine';
 import { buildTenantBackupPayload } from '../src/lib/saasEngine';
 import { enqueuePendingSyncItems } from '../src/lib/storageService';

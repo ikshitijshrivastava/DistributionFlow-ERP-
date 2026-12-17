@@ -1,7 +1,7 @@
 import React from 'react';
 import { BarChart3 } from 'lucide-react';
 import { AgeingBuckets } from '../lib/orderToCashEngine';
-import { Gstr3bSummary } from '../lib/phase11Engine';
+import { Gstr3bSummary } from '../lib/payablesAndGstr3bEngine';
 import { formatINR } from '../lib/indianFormat';
 
 interface Props {

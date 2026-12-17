@@ -19,10 +19,10 @@ import {
   calculateAgeingBuckets,
   reversePaymentReceipt
 } from '../src/lib/orderToCashEngine';
-import { toProductCatalogItem, toStockAvailabilityItem } from '../src/lib/phase16Engine';
+import { toProductCatalogItem, toStockAvailabilityItem } from '../src/lib/stakeholderIsolationEngine';
 import { buildDoubleEntryLedger, computeTrialBalance } from '../src/lib/accountingEngine';
-import { buildCashbookLedger, computeProfitAndLoss } from '../src/lib/phase12Engine';
-import { computeGstr3bSummary } from '../src/lib/phase11Engine';
+import { buildCashbookLedger, computeProfitAndLoss } from '../src/lib/cashbookAndStockAuditEngine';
+import { computeGstr3bSummary } from '../src/lib/payablesAndGstr3bEngine';
 import { buildGstr1B2BCsv, buildGstr1Summary } from '../src/lib/enterpriseOpsEngine';
 import { generateTallyReceiptXml, generateTallySalesVoucherXml } from '../src/lib/erpIntegrationEngine';
 import { buildRetailerLedger } from '../src/lib/bulkOpsEngine';

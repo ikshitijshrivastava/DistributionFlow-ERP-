@@ -15,12 +15,13 @@ import {
   StockAvailabilityItem,
   StockMovement
 } from '../types/domain';
+import { generateDocumentId } from './idGenerator';
 import { allocateStockFEFO } from './fefoEngine';
 import { addMoney, reconcileBalanceDue, roundMoney, subMoney, toPaise } from './moneyMath';
 import { applyPaymentToInvoices, buildPaymentIdempotencyKey } from './orderToCashEngine';
-import { buildBatchesFromGrn } from './phase15Engine';
-import { toStockAvailabilityItem } from './phase16Engine';
-import { createPurchaseInvoiceFromPO } from './phase11Engine';
+import { buildBatchesFromGrn } from './grnAndFieldReconciliationEngine';
+import { toStockAvailabilityItem } from './stakeholderIsolationEngine';
+import { createPurchaseInvoiceFromPO } from './payablesAndGstr3bEngine';
 
 /**
  * Abstract transactional store adapter implemented by both:
@@ -199,7 +200,7 @@ export async function executeInvoiceTransactionCore(
   };
 
   const movements: StockMovement[] = changedBatches.map((b, idx) => ({
-    id: `mov-sale-${stamp}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+    id: generateDocumentId('mov-sale'),
     skuId: b.skuId,
     batchId: b.id,
     warehouseId: b.warehouseId,
@@ -309,7 +310,7 @@ export async function executeGrnTransactionCore(
   const grnIso = new Date().toISOString();
   const grnTs = Date.now();
   const movements: StockMovement[] = newBatches.map((b, idx) => ({
-    id: `mov-grn-${grnTs}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+    id: generateDocumentId('mov-grn'),
     skuId: b.skuId,
     batchId: b.id,
     warehouseId: b.warehouseId,
@@ -446,7 +447,7 @@ export async function executePaymentTransactionCore(
 
   if (!params.directReconcile) {
     const receipt: PaymentReceipt = {
-      id: `rcpt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      id: generateDocumentId('rcpt'),
       receiptNumber: params.receiptNumber,
       retailerId: params.retailerId,
       invoiceId: params.preferredInvoiceId,
@@ -492,7 +493,7 @@ export async function executePaymentTransactionCore(
   };
 
   const receipt: PaymentReceipt = {
-    id: `rcpt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    id: generateDocumentId('rcpt'),
     receiptNumber: params.receiptNumber,
     retailerId: params.retailerId,
     invoiceId: allocatedInvoiceIds[0] ?? params.preferredInvoiceId,

@@ -9,7 +9,7 @@ import {
   buildWhatsAppRenewalNudgeUrl,
   computeOnboardingChecklist,
   computeTenantHealthAndRadar
-} from '../src/lib/phase18Engine';
+} from '../src/lib/commercialGrowthEngine';
 import {
   calculatePlanPrice,
   createSaasBillingInvoice,

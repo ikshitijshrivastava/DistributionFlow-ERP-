@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { generateDocumentId } from '../lib/idGenerator';
 import {
   AlertTriangle, ArrowLeft, ArrowRight, BookmarkCheck, CheckCircle2,
   Download, FileText, MessageCircle, Minus, Plus, Printer,
@@ -56,6 +57,9 @@ import { downloadGstInvoicePdf, shareGstInvoicePdfOnWhatsApp } from '../lib/invo
 import { formatINR } from '../lib/indianFormat';
 import { NumericInput } from './NumericInput';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { VoiceSearchButton } from './VoiceSearchButton';
+import { clearDraft, formatDraftSavedTime, loadDraft, saveDraft } from '../lib/draftPersistenceEngine';
+import { t } from '../lib/i18n';
 
 interface StepCartRow {
   rowId: string;
@@ -117,13 +121,26 @@ export const StepBillingWizard: React.FC<Props> = ({
   const defaultDocType = getDefaultDocumentTypeForCompany(companySettings);
   const taxDisclaimer = getTaxSchemeDisclaimer(companySettings);
 
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  interface StepDraftPayload {
+    step: 1 | 2 | 3;
+    useWalkIn: boolean;
+    selectedRetailerId: string;
+    walkInName: string;
+    walkInPhone: string;
+    documentType: QuickSaleDocumentType;
+    paymentMode: 'CASH' | 'UPI' | 'CREDIT';
+    billDate: string;
+    cart: StepCartRow[];
+  }
+  const initialDraft = loadDraft<StepDraftPayload>(user.tenantId, 'step_billing');
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(initialDraft?.data.cart?.length ? initialDraft.data.step : 1);
   // Step 1: Customer
   const [customerSearch, setCustomerSearch] = useState('');
-  const [useWalkIn, setUseWalkIn] = useState(retailers.length === 0);
-  const [selectedRetailerId, setSelectedRetailerId] = useState<string>(retailers[0]?.id ?? '');
-  const [walkInName, setWalkInName] = useState('Walk-in / Cash Party');
-  const [walkInPhone, setWalkInPhone] = useState('');
+  const [useWalkIn, setUseWalkIn] = useState(initialDraft ? initialDraft.data.useWalkIn : retailers.length === 0);
+  const [selectedRetailerId, setSelectedRetailerId] = useState<string>(initialDraft?.data.selectedRetailerId || (retailers[0]?.id ?? ''));
+  const [walkInName, setWalkInName] = useState(initialDraft?.data.walkInName || 'Walk-in / Cash Party');
+  const [walkInPhone, setWalkInPhone] = useState(initialDraft?.data.walkInPhone || '');
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(initialDraft?.data.cart?.length ? initialDraft.savedAt : null);
   const [showNewCustomer, setShowNewCustomer] = useState(false);
   const [newCustName, setNewCustName] = useState('');
   const [newCustPhone, setNewCustPhone] = useState('');
@@ -132,12 +149,12 @@ export const StepBillingWizard: React.FC<Props> = ({
   // Step 2: Items
   const [itemSearch, setItemSearch] = useState('');
   const [showScanner, setShowScanner] = useState(false);
-  const [cart, setCart] = useState<StepCartRow[]>([]);
+  const [cart, setCart] = useState<StepCartRow[]>(() => initialDraft?.data.cart ?? []);
 
   // Step 3: Review
-  const [documentType, setDocumentType] = useState<QuickSaleDocumentType>(defaultDocType);
-  const [paymentMode, setPaymentMode] = useState<'CASH' | 'UPI' | 'CREDIT'>('CASH');
-  const [billDate, setBillDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [documentType, setDocumentType] = useState<QuickSaleDocumentType>(initialDraft?.data.documentType ?? defaultDocType);
+  const [paymentMode, setPaymentMode] = useState<'CASH' | 'UPI' | 'CREDIT'>(initialDraft?.data.paymentMode ?? 'CASH');
+  const [billDate, setBillDate] = useState<string>(() => initialDraft?.data.billDate || new Date().toISOString().slice(0, 10));
   const [useManualRoundOff, setUseManualRoundOff] = useState(false);
   const [manualRoundOff, setManualRoundOff] = useState(0);
   const [inlineExceptionReason, setInlineExceptionReason] = useState('');
@@ -214,7 +231,7 @@ export const StepBillingWizard: React.FC<Props> = ({
       return [
         ...prev,
         {
-          rowId: `sbw-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          rowId: generateDocumentId('sbw'),
           sku,
           qty: 1,
           selectedUom: sku.uom,
@@ -367,6 +384,8 @@ export const StepBillingWizard: React.FC<Props> = ({
           exceptionOverride: exceptionFlag
         });
         onSaveEstimate(est, walkInToEnsure);
+        clearDraft(user.tenantId, 'step_billing');
+        setDraftSavedAt(null);
         setSavedEstimate(est);
         setSavedInvoice(null);
         setStep(4);
@@ -379,7 +398,7 @@ export const StepBillingWizard: React.FC<Props> = ({
         .slice(0, 10);
 
       const draftInv: Omit<GSTInvoice, 'invoiceNumber'> = {
-        id: `inv-sw-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        id: generateDocumentId('inv-sw'),
         salesOrderId: `sw-${Date.now()}`,
         documentType: documentType === 'BILL_OF_SUPPLY' ? 'BILL_OF_SUPPLY' : 'TAX_INVOICE',
         paymentMode,
@@ -413,6 +432,8 @@ export const StepBillingWizard: React.FC<Props> = ({
         walkInRetailer: walkInToEnsure
       });
       if (!created) return;
+      clearDraft(user.tenantId, 'step_billing');
+      setDraftSavedAt(null);
       setSavedInvoice(created);
       setSavedEstimate(null);
       setInlineExceptionReason('');
@@ -422,7 +443,30 @@ export const StepBillingWizard: React.FC<Props> = ({
     }
   };
 
+  useEffect(() => {
+    if (step === 4) return;
+    if (cart.length === 0) {
+      clearDraft(user.tenantId, 'step_billing');
+      setDraftSavedAt(null);
+      return;
+    }
+    const env = saveDraft<StepDraftPayload>(user.tenantId, 'step_billing', {
+      step: step === 1 || step === 2 || step === 3 ? step : 2,
+      useWalkIn,
+      selectedRetailerId,
+      walkInName,
+      walkInPhone,
+      documentType,
+      paymentMode,
+      billDate,
+      cart
+    });
+    setDraftSavedAt(env.savedAt);
+  }, [user.tenantId, step, useWalkIn, selectedRetailerId, walkInName, walkInPhone, documentType, paymentMode, billDate, cart]);
+
   const resetForNextBill = () => {
+    clearDraft(user.tenantId, 'step_billing');
+    setDraftSavedAt(null);
     setCart([]);
     setSavedInvoice(null);
     setSavedEstimate(null);
@@ -470,6 +514,23 @@ export const StepBillingWizard: React.FC<Props> = ({
           );
         })}
       </div>
+
+      {draftSavedAt && step < 4 && (
+        <div
+          data-testid="step-billing-draft-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-[11px] font-semibold text-emerald-900"
+        >
+          <span>{t(lang, 'draftRestoredBadge')} ({formatDraftSavedTime(draftSavedAt)}) — safe across calls &amp; app switches</span>
+          <button
+            type="button"
+            data-compact-touch="true"
+            onClick={resetForNextBill}
+            className="rounded-lg bg-white px-2.5 py-1 text-[10px] font-bold text-slate-700 hover:bg-slate-100"
+          >
+            {t(lang, 'clearDraftBtn')}
+          </button>
+        </div>
+      )}
 
       {/* Composition / Unregistered Tax Scheme Banner */}
       {taxDisclaimer && (
@@ -614,15 +675,24 @@ export const StepBillingWizard: React.FC<Props> = ({
 
           {/* Customer Search Box */}
           <div className="space-y-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                aria-label="Search customer"
-                value={customerSearch}
-                onChange={(e) => setCustomerSearch(e.target.value)}
-                placeholder="Search customer by name, phone, or city..."
-                className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3"
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  aria-label="Search customer"
+                  value={customerSearch}
+                  onChange={(e) => setCustomerSearch(e.target.value)}
+                  placeholder="Search customer by name, phone, or city..."
+                  className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3"
+                />
+              </div>
+              <VoiceSearchButton
+                lang={lang}
+                testId="step-customer-voice-btn"
+                ariaLabel="Voice search customer"
+                onResult={setCustomerSearch}
+                onError={onNotify}
               />
             </div>
             <div className="max-h-64 space-y-1.5 overflow-y-auto">
@@ -692,6 +762,13 @@ export const StepBillingWizard: React.FC<Props> = ({
                   className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3"
                 />
               </div>
+              <VoiceSearchButton
+                lang={lang}
+                testId="step-item-voice-btn"
+                ariaLabel="Voice search items"
+                onResult={setItemSearch}
+                onError={onNotify}
+              />
               <button
                 type="button"
                 onClick={() => setShowScanner(true)}

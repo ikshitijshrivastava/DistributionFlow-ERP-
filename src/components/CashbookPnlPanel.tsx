@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { generateDocumentId } from '../lib/idGenerator';
 import {
   Landmark, Plus, Download, Printer, FileCode2, TrendingUp, TrendingDown
 } from 'lucide-react';
@@ -21,10 +22,10 @@ import {
   computeProfitAndLoss,
   EXPENSE_CATEGORY_LABELS,
   generateTallyPaymentVouchersXml
-} from '../lib/phase12Engine';
+} from '../lib/cashbookAndStockAuditEngine';
 import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
-import { filterExpensesByDateRange, filterInvoicesByDateRange } from '../lib/phase15Engine';
+import { filterExpensesByDateRange, filterInvoicesByDateRange } from '../lib/grnAndFieldReconciliationEngine';
 import { NumericInput } from './NumericInput';
 
 interface Props {
@@ -91,7 +92,7 @@ export const CashbookPnlPanel: React.FC<Props> = ({
     }
 
     const exp: OperatingExpense = {
-      id: `exp-${Date.now()}`,
+      id: generateDocumentId('exp'),
       voucherNumber: `EXP/26-27/${String(expenses.length + 1).padStart(3, '0')}`,
       category,
       description: description.trim(),

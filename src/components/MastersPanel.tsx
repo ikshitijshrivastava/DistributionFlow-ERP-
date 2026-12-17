@@ -1,5 +1,5 @@
-import React from 'react';
-import { Upload, Plus, Edit3, Phone, MessageCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { Upload, Plus, Edit3, Phone, MessageCircle, Search, Trash2, RotateCcw } from 'lucide-react';
 import {
   AppLanguage,
   BranchWarehouse,
@@ -8,11 +8,13 @@ import {
   Retailer,
   UserProfile
 } from '../types/domain';
-import { hasPermission } from '../lib/rbac';
+import { hasPermission, isOwnerLevelRole } from '../lib/rbac';
 import { t } from '../lib/i18n';
-import { filterRetailersForUser } from '../lib/phase16Engine';
+import { filterRetailersForUser } from '../lib/stakeholderIsolationEngine';
 import { formatINR, normalizeIndianPhoneForLinks } from '../lib/indianFormat';
 import { BulkImportKind } from './BulkImportModal';
+import { VoiceSearchButton } from './VoiceSearchButton';
+import { formatUndoRemainingMinutes, UndoDeletionEntry } from '../lib/undoDeletionEngine';
 
 interface Props {
   user: UserProfile;
@@ -30,6 +32,12 @@ interface Props {
   onEditPrincipal: (pr: PrincipalCompany) => void;
   onAddProduct: () => void;
   onEditProduct: (p: ProductSKU) => void;
+  onDeleteRetailer?: (r: Retailer) => void;
+  onDeleteProduct?: (p: ProductSKU) => void;
+  onDeleteBranch?: (b: BranchWarehouse) => void;
+  onDeletePrincipal?: (pr: PrincipalCompany) => void;
+  recentDeletions?: UndoDeletionEntry[];
+  onUndoDeletion?: (undoId: string) => void;
 }
 
 export const MastersPanel: React.FC<Props> = ({
@@ -47,11 +55,19 @@ export const MastersPanel: React.FC<Props> = ({
   onAddPrincipal,
   onEditPrincipal,
   onAddProduct,
-  onEditProduct
+  onEditProduct,
+  onDeleteRetailer,
+  onDeleteProduct,
+  onDeleteBranch,
+  onDeletePrincipal,
+  recentDeletions = [],
+  onUndoDeletion
 }) => {
+  const [masterSearch, setMasterSearch] = useState('');
+  const isOwner = isOwnerLevelRole(user.role);
   const isSalesRep = user.role === 'sales_rep';
   const canViewPrincipals = !isSalesRep && (
-    user.role === 'distributor_owner' ||
+    isOwnerLevelRole(user.role) ||
     user.role === 'accountant' ||
     user.role === 'sales_manager' ||
     user.role === 'warehouse_manager'
@@ -60,10 +76,72 @@ export const MastersPanel: React.FC<Props> = ({
   const canBulkImport = !isSalesRep && (hasPermission(user, 'manage_retailers') || hasPermission(user, 'manage_products'));
 
   // Sales Reps see only their assigned territory retailers (zero cross-territory / supplier leaks!)
-  const visibleRetailers = filterRetailersForUser(retailers, user, isSalesRep);
+  const scopedRetailers = filterRetailersForUser(retailers, user, isSalesRep);
+  const q = masterSearch.trim().toLowerCase();
+  const visibleRetailers = q
+    ? scopedRetailers.filter((r) => r.name.toLowerCase().includes(q) || r.phone.toLowerCase().includes(q) || (r.city ?? '').toLowerCase().includes(q))
+    : scopedRetailers;
+  const visiblePrincipals = q
+    ? principals.filter((p) => p.name.toLowerCase().includes(q) || p.gstin.toLowerCase().includes(q) || p.phone.toLowerCase().includes(q))
+    : principals;
+  const visibleProducts = q
+    ? products.filter((p) => p.name.toLowerCase().includes(q) || p.skuCode.toLowerCase().includes(q) || p.hsnCode.toLowerCase().includes(q))
+    : products;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Unified Party & Item Search with Free Hindi/English Voice Input */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-white p-3.5 shadow-sm">
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+          <input
+            type="text"
+            aria-label="Search parties and items"
+            value={masterSearch}
+            onChange={(e) => setMasterSearch(e.target.value)}
+            placeholder="Search retailers, suppliers, or items (type or speak Hindi/English)..."
+            className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-xs"
+          />
+        </div>
+        <VoiceSearchButton
+          lang={lang}
+          testId="masters-voice-search-btn"
+          ariaLabel="Voice search parties and items"
+          onResult={setMasterSearch}
+        />
+      </div>
+
+      {recentDeletions.length > 0 && onUndoDeletion && (
+        <div
+          data-testid="masters-recent-deletions-card"
+          className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs space-y-2"
+        >
+          <p className="font-bold text-amber-950">{t(lang, 'recentlyDeletedTitle')}</p>
+          <div className="space-y-1.5">
+            {recentDeletions.slice(0, 5).map((entry) => (
+              <div
+                key={entry.undoId}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white px-3 py-2"
+              >
+                <div>
+                  <p className="font-bold text-slate-900">
+                    {entry.label} <span className="text-[10px] font-normal uppercase text-slate-500">({entry.entityKind})</span>
+                  </p>
+                  <p className="text-[10px] text-amber-800">{formatUndoRemainingMinutes(entry.expiresAtMs)}</p>
+                </div>
+                <button
+                  type="button"
+                  data-testid={`masters-undo-${entry.undoId}`}
+                  onClick={() => onUndoDeletion(entry.undoId)}
+                  className="flex min-h-[38px] items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-amber-400"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> {t(lang, 'undoDeleteBtn')}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {canBulkImport && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs">
           <div>
@@ -107,11 +185,24 @@ export const MastersPanel: React.FC<Props> = ({
                   <p className="font-medium">{b.name} ({b.code})</p>
                   <p className="text-xs text-slate-500">{b.city} • State {b.stateCode} {b.gstin ? `• ${b.gstin}` : ''}</p>
                 </div>
-                {hasPermission(user, 'manage_branches') && (
-                  <button onClick={() => onEditBranch(b)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Edit Branch">
-                    <Edit3 className="h-4 w-4" />
-                  </button>
-                )}
+                <div className="flex items-center gap-1">
+                  {hasPermission(user, 'manage_branches') && (
+                    <button onClick={() => onEditBranch(b)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Edit Branch">
+                      <Edit3 className="h-4 w-4" />
+                    </button>
+                  )}
+                  {isOwner && onDeleteBranch && branches.length > 1 && (
+                    <button
+                      type="button"
+                      data-testid={`delete-branch-${b.id}`}
+                      onClick={() => onDeleteBranch(b)}
+                      className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                      title="Delete Branch (10-min Undo)"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -160,6 +251,17 @@ export const MastersPanel: React.FC<Props> = ({
                           <Edit3 className="h-3.5 w-3.5" />
                         </button>
                       )}
+                      {isOwner && onDeleteRetailer && (
+                        <button
+                          type="button"
+                          data-testid={`delete-retailer-${r.id}`}
+                          onClick={() => onDeleteRetailer(r)}
+                          className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                          title="Delete Retailer (10-min Undo)"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -187,7 +289,7 @@ export const MastersPanel: React.FC<Props> = ({
             <p className="text-xs text-slate-500">No principal suppliers added yet.</p>
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
-              {principals.map((pr) => (
+              {visiblePrincipals.map((pr) => (
                 <div key={pr.id} className="flex items-center justify-between rounded-xl border border-slate-100 p-3 text-xs">
                   <div>
                     <p className="font-semibold text-slate-900">{pr.name}</p>
@@ -195,11 +297,24 @@ export const MastersPanel: React.FC<Props> = ({
                       GSTIN: <span className="font-mono">{pr.gstin}</span> • {pr.contactName} ({pr.phone}) • {pr.paymentTermsDays}d Terms
                     </p>
                   </div>
-                  {hasPermission(user, 'manage_principals') && (
-                    <button onClick={() => onEditPrincipal(pr)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Edit Principal">
-                      <Edit3 className="h-4 w-4" />
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1">
+                    {hasPermission(user, 'manage_principals') && (
+                      <button onClick={() => onEditPrincipal(pr)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Edit Principal">
+                        <Edit3 className="h-4 w-4" />
+                      </button>
+                    )}
+                    {isOwner && onDeletePrincipal && (
+                      <button
+                        type="button"
+                        data-testid={`delete-principal-${pr.id}`}
+                        onClick={() => onDeletePrincipal(pr)}
+                        className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                        title="Delete Principal (10-min Undo)"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -224,7 +339,7 @@ export const MastersPanel: React.FC<Props> = ({
           <p className="text-xs text-slate-500">No product SKUs added yet.</p>
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
-            {products.map((p) => (
+            {visibleProducts.map((p) => (
               <div key={p.id} className="flex items-center justify-between rounded-xl border border-slate-100 p-3 text-xs">
                 <div>
                   <p className="font-semibold text-slate-900">{p.name}</p>
@@ -232,11 +347,24 @@ export const MastersPanel: React.FC<Props> = ({
                     {p.skuCode} • HSN {p.hsnCode} • {p.gstRate}% GST • Sell: {formatINR(p.sellingPrice)}
                   </p>
                 </div>
-                {hasPermission(user, 'manage_products') && (
-                  <button onClick={() => onEditProduct(p)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Edit SKU">
-                    <Edit3 className="h-4 w-4" />
-                  </button>
-                )}
+                <div className="flex items-center gap-1">
+                  {hasPermission(user, 'manage_products') && (
+                    <button onClick={() => onEditProduct(p)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Edit SKU">
+                      <Edit3 className="h-4 w-4" />
+                    </button>
+                  )}
+                  {isOwner && onDeleteProduct && (
+                    <button
+                      type="button"
+                      data-testid={`delete-product-${p.id}`}
+                      onClick={() => onDeleteProduct(p)}
+                      className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                      title="Delete SKU (10-min Undo)"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

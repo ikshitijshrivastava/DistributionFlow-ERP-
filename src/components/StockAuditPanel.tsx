@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { generateDocumentId } from '../lib/idGenerator';
 import {
   AlertTriangle, Bell, CheckCircle2, ClipboardCheck, Clock, Layers, Package,
   ScanBarcode, Search, XCircle
@@ -19,7 +20,7 @@ import {
   applyStockAuditAdjustments,
   computeStockAuditVariances,
   computeWarehouseValuation
-} from '../lib/phase12Engine';
+} from '../lib/cashbookAndStockAuditEngine';
 import { formatINR } from '../lib/indianFormat';
 import { t } from '../lib/i18n';
 import { formatStockWithConversion } from '../lib/unitConversionEngine';
@@ -43,6 +44,7 @@ import {
 } from '../lib/physicalCountEngine';
 import { NumericInput } from './NumericInput';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { VoiceSearchButton } from './VoiceSearchButton';
 import { ExceptionOverrideDialog } from './ExceptionOverrideDialog';
 
 interface Props {
@@ -198,7 +200,7 @@ export const StockAuditPanel: React.FC<Props> = ({
 
     if (onSubmitAdjustmentRequest) {
       const req: StockAdjustmentRequest = {
-        id: `sadj-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        id: generateDocumentId('sadj'),
         warehouseId: batch.warehouseId,
         requestedByUid: user.uid,
         requestedByName: user.displayName,
@@ -271,7 +273,7 @@ export const StockAuditPanel: React.FC<Props> = ({
 
     if (!canApproveAdjustment && onSubmitAdjustmentRequest) {
       const req: StockAdjustmentRequest = {
-        id: `sadj-${Date.now()}`,
+        id: generateDocumentId('sadj'),
         warehouseId: warehouseFilter,
         requestedByUid: user.uid,
         requestedByName: user.displayName,
@@ -511,6 +513,13 @@ export const StockAuditPanel: React.FC<Props> = ({
                   className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-xs"
                 />
               </div>
+              <VoiceSearchButton
+                lang={lang}
+                testId="stock-audit-voice-btn"
+                ariaLabel="Voice search stock item"
+                onResult={setItemSearch}
+                onError={onNotify}
+              />
               <button
                 type="button"
                 onClick={() => setShowScanner(true)}

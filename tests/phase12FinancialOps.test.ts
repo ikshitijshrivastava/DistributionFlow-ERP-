@@ -8,7 +8,7 @@ import {
   computeStockAuditVariances,
   computeWarehouseValuation,
   generateTallyPaymentVouchersXml
-} from '../src/lib/phase12Engine';
+} from '../src/lib/cashbookAndStockAuditEngine';
 import { t } from '../src/lib/i18n';
 import {
   DEMO_BATCHES,

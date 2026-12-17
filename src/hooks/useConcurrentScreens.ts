@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
+import { generateDocumentId } from '../lib/idGenerator';
 import { ActiveScreenSession, UserProfile } from '../types/domain';
 import {
   deleteActiveScreenSession,
   subscribeActiveScreenSessions,
   upsertActiveScreenSession
 } from '../lib/storageService';
-import { countFreshActiveSessions, CROSS_DEVICE_SESSION_STALE_MS } from '../lib/phase15Engine';
+import { countFreshActiveSessions, CROSS_DEVICE_SESSION_STALE_MS } from '../lib/grnAndFieldReconciliationEngine';
 
 const STORAGE_KEY_PREFIX = 'distflow_active_screens_';
 const LOCAL_STALE_MS = 12000;
@@ -48,7 +49,7 @@ export function useConcurrentScreens(
       return;
     }
 
-    const sessionId = `scr-${uid.slice(0, 6)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    const sessionId = generateDocumentId(`scr-${uid.slice(0, 6)}`);
     const deviceLabel = detectDeviceLabel();
 
     if (liveCloud) {

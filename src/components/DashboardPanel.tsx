@@ -19,16 +19,17 @@ import {
   UserProfile
 } from '../types/domain';
 import { AgeingBuckets } from '../lib/orderToCashEngine';
-import { Gstr3bSummary } from '../lib/phase11Engine';
+import { Gstr3bSummary } from '../lib/payablesAndGstr3bEngine';
 import { ReorderSuggestion } from '../lib/fefoEngine';
 import { AppTabId } from '../lib/helpIndex';
 import { formatINR } from '../lib/indianFormat';
 import { isOwnerLevelRole } from '../lib/rbac';
 import { t } from '../lib/i18n';
 import { VisualChartsWidget } from './VisualChartsWidget';
-import { computeOnboardingChecklist } from '../lib/phase18Engine';
+import { computeOnboardingChecklist } from '../lib/commercialGrowthEngine';
 import { getWeeklyStockCountReminder, snoozeWeeklyStockCountReminder } from '../lib/physicalCountEngine';
 import { computeDashboardToFixItems } from '../lib/selfHealingEngine';
+import { getWeeklyBackupReminder, snoozeWeeklyBackupReminder } from '../lib/localBackupEngine';
 import { FieldHint } from './FieldHint';
 
 interface Props {
@@ -58,6 +59,8 @@ interface Props {
   practiceMode?: boolean;
   onStartPracticeMode?: () => void;
   onWipePracticeMode?: () => void;
+  onDownloadJsonBackup?: () => void;
+  onDownloadCsvBackup?: () => void;
   onLoadSampleData: () => Promise<void>;
   onNotify: (msg: string) => void;
 }
@@ -97,12 +100,69 @@ export const DashboardPanel: React.FC<Props> = ({
   practiceMode = false,
   onStartPracticeMode,
   onWipePracticeMode,
+  onDownloadJsonBackup,
+  onDownloadCsvBackup,
   onLoadSampleData,
   onNotify
 }) => {
   const [reminderRefresh, setReminderRefresh] = useState<number>(0);
   void reminderRefresh;
   const weeklyCountReminder = getWeeklyStockCountReminder(user.tenantId);
+  const weeklyBackupReminder = getWeeklyBackupReminder(user.tenantId);
+
+  const WeeklyBackupBanner =
+    (isOwnerLevelRole(user.role) || user.role === 'accountant') &&
+    weeklyBackupReminder.isDue &&
+    (onDownloadJsonBackup || onDownloadCsvBackup) ? (
+      <div
+        data-testid="dashboard-weekly-backup-reminder"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50 p-4 text-xs text-indigo-950 shadow-sm"
+      >
+        <div>
+          <p className="font-bold">{t(lang, 'backupNowTitle')}</p>
+          <p className="text-[11px] text-indigo-800">{weeklyBackupReminder.message}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {onDownloadJsonBackup && (
+            <button
+              type="button"
+              data-testid="dashboard-backup-json-btn"
+              onClick={() => {
+                onDownloadJsonBackup();
+                setReminderRefresh((n) => n + 1);
+              }}
+              className="min-h-[44px] rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white hover:bg-indigo-700"
+            >
+              {t(lang, 'backupJsonBtn')}
+            </button>
+          )}
+          {onDownloadCsvBackup && (
+            <button
+              type="button"
+              data-testid="dashboard-backup-csv-btn"
+              onClick={() => {
+                onDownloadCsvBackup();
+                setReminderRefresh((n) => n + 1);
+              }}
+              className="min-h-[44px] rounded-xl border border-indigo-300 bg-white px-4 py-2 font-bold text-indigo-800 hover:bg-indigo-100"
+            >
+              {t(lang, 'backupCsvBtn')}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              snoozeWeeklyBackupReminder(user.tenantId, 7);
+              setReminderRefresh((n) => n + 1);
+              onNotify('Weekly backup reminder snoozed for 7 days.');
+            }}
+            className="min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-600 hover:bg-slate-100"
+          >
+            {t(lang, 'pscRemindNextWeek')}
+          </button>
+        </div>
+      </div>
+    ) : null;
 
   const WeeklyCountBanner =
     (isOwnerLevelRole(user.role) || user.role === 'warehouse_manager') &&
@@ -374,6 +434,7 @@ export const DashboardPanel: React.FC<Props> = ({
       {/* Zero-Training Primary Quick Actions */}
       {QuickActionsStrip}
       {ToFixCard}
+      {WeeklyBackupBanner}
       {WeeklyCountBanner}
 
       {isOwnerLevelRole(user.role) && !practiceMode && onStartPracticeMode && (

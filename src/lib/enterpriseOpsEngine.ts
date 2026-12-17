@@ -6,6 +6,7 @@ import {
   Retailer,
   StockMovement
 } from '../types/domain';
+import { generateDocumentId } from './idGenerator';
 import { round2, summarizeHSN } from './gstEngine';
 import { buildCsvReport } from './principalBiEngine';
 import { formatINR, isValidGSTIN, normalizeIndianPhoneForLinks } from './indianFormat';
@@ -82,7 +83,7 @@ export function executeWarehouseTransfer(
   } else {
     updatedDest = {
       ...source,
-      id: `bat-tr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: generateDocumentId('bat-tr'),
       warehouseId: targetWarehouseId,
       qtyAvailable: qty
     };
