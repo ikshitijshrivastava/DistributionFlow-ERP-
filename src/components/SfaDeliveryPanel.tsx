@@ -378,6 +378,9 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
   if (mode === 'sfa') {
     const queueCounts = countOfflineOrderQueue(activeOfflineQueue);
     const conflictOrders = activeOfflineQueue.filter((q) => getEffectiveSyncStatus(q) === 'CONFLICT');
+    const visibleVisits = onlyMyTerritory && user.territoryIds.length > 0
+      ? visits.filter((v) => user.territoryIds.includes(v.territory))
+      : visits;
     return (
       <div className="space-y-6">
         {/* Field Attendance & Live Network Status */}

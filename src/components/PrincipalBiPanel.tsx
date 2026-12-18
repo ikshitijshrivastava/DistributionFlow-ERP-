@@ -16,6 +16,7 @@ import {
 } from '../lib/principalBiEngine';
 import { hasPermission } from '../lib/rbac';
 import { aggregateSalesQtyBySku } from '../lib/grnAndFieldReconciliationEngine';
+import { PrincipalClaimsModule } from './PrincipalClaimsModule';
 
 interface Props {
   mode: 'principal' | 'analytics';
