@@ -702,4 +702,99 @@ describe('Phase 28 Real Firebase Emulator Security, Concurrency, Exceptions & Da
       grandTotal: 1227, doorstepAdjustmentReason: 'DAMAGED_AT_DOOR: 2 boxes damaged in transit'
     }));
   });
+
+  it('34. Enforces /beats route-plan RBAC (Owner/Sales Manager write; Sales Rep read-only; validates weekday & FOS)', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const repA = testEnv.authenticatedContext('rep-a').firestore();
+
+    // Sales Rep cannot create beat plan -> DENIED
+    await assertFails(setDoc(doc(repA, 'tenants', TENANT_A, 'beats', 'beat-rep-denied'), {
+      id: 'beat-rep-denied', name: 'Unauthorized Beat', dayOfWeek: 'MON',
+      retailerIds: ['ret-01'], assignedFosUid: 'rep-a', assignedFosName: 'Rep A', active: true
+    }));
+
+    // Owner with invalid weekday -> DENIED
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'beats', 'beat-bad-day'), {
+      id: 'beat-bad-day', name: 'Bad Day Beat', dayOfWeek: 'FUNDAY',
+      retailerIds: ['ret-01'], assignedFosUid: 'rep-a', assignedFosName: 'Rep A', active: true
+    }));
+
+    // Owner creates valid beat plan -> ALLOWED
+    await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'beats', 'beat-mon-1'), {
+      id: 'beat-mon-1', name: 'Indiranagar Monday', dayOfWeek: 'MON',
+      retailerIds: ['ret-01', 'ret-02'], assignedFosUid: 'rep-a', assignedFosName: 'Rep A', active: true
+    }));
+
+    // Sales Rep can read beat plan -> ALLOWED, cannot delete -> DENIED
+    await assertSucceeds(getDoc(doc(repA, 'tenants', TENANT_A, 'beats', 'beat-mon-1')));
+    await assertFails(deleteDoc(doc(repA, 'tenants', TENANT_A, 'beats', 'beat-mon-1')));
+  });
+
+  it('35. Enforces /attendance self-service isolation (FOS marks own Day Start/End/Leave; blocked from others & deletes)', async () => {
+    const repA = testEnv.authenticatedContext('rep-a').firestore();
+    const attRef = doc(repA, 'tenants', TENANT_A, 'attendance', 'att_rep-a_2026-12-18');
+
+    // FOS marks own Day Start -> ALLOWED
+    await assertSucceeds(setDoc(attRef, {
+      id: 'att_rep-a_2026-12-18', salespersonUid: 'rep-a', salespersonName: 'Rep A',
+      date: '2026-12-18', status: 'PRESENT', dayStartTime: '09:05', gpsSkipped: true, updatedAt: '2026-12-18T09:05:00Z'
+    }));
+
+    // FOS marks own Day End -> ALLOWED
+    await assertSucceeds(updateDoc(attRef, { dayEndTime: '18:10', updatedAt: '2026-12-18T18:10:00Z' }));
+
+    // FOS cannot forge another FOS attendance -> DENIED
+    await assertFails(setDoc(doc(repA, 'tenants', TENANT_A, 'attendance', 'att_other_2026-12-18'), {
+      id: 'att_other_2026-12-18', salespersonUid: 'other-fos', salespersonName: 'Other',
+      date: '2026-12-18', status: 'LEAVE', leaveReason: 'Forged', updatedAt: '2026-12-18T09:00:00Z'
+    }));
+
+    // Attendance records are append-only (delete DENIED)
+    await assertFails(deleteDoc(attRef));
+  });
+
+  it('36. Supports extended /principal_claims types (Freight/Display), metadata notes, settledAmount bounds & rejectionReason', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const prinA = testEnv.authenticatedContext('prin-a').firestore();
+    const claimRef = doc(ownerA, 'tenants', TENANT_A, 'principal_claims', 'clm-freight-1');
+
+    // Owner raises FREIGHT_CLAIM with period, schemeReference & expectedDate -> ALLOWED
+    await assertSucceeds(setDoc(claimRef, {
+      id: 'clm-freight-1', claimNumber: 'CLM/FRT/001', principalId: 'pr-01', tenantId: TENANT_A,
+      distributorName: 'Sharma Distributors', type: 'FREIGHT_CLAIM', amount: 8000,
+      date: '2026-12-18', submittedDate: '2026-12-18', expectedDate: '2027-01-10',
+      period: '2026-12', schemeReference: 'FRT-DEC', supportingDocNote: 'LR copies attached', status: 'SUBMITTED'
+    }));
+
+    // Owner updates supportingDocNote while SUBMITTED -> ALLOWED
+    await assertSucceeds(updateDoc(claimRef, { supportingDocNote: 'LR #101-#108 verified' }));
+
+    // Principal Admin verifies -> approves -> blocks over-settlement -> settles within amount -> ALLOWED
+    const prinClaimRef = doc(prinA, 'tenants', TENANT_A, 'principal_claims', 'clm-freight-1');
+    await assertSucceeds(updateDoc(prinClaimRef, { status: 'VERIFIED', reviewedBy: 'ASM' }));
+    await assertSucceeds(updateDoc(prinClaimRef, { status: 'APPROVED', approvedBy: 'RSM' }));
+    await assertFails(updateDoc(prinClaimRef, { status: 'SETTLED', settledAmount: 9500 }));
+    await assertSucceeds(updateDoc(prinClaimRef, { status: 'SETTLED', settledAmount: 7600 }));
+  });
+
+  it('37. Allows Sales Rep to update retailer lastVisitDate/outletClass/channel while locking creditLimit & outstandingBalance', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const repA = testEnv.authenticatedContext('rep-a').firestore();
+    const retRef = doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-p33-1');
+
+    await assertSucceeds(setDoc(retRef, {
+      id: 'ret-p33-1', name: 'Test Mart', phone: '9845011001', address: 'MG Road', city: 'Bengaluru',
+      stateCode: '29', territory: 'BLR-East', segment: 'B_REGULAR', creditLimit: 50000, outstandingBalance: 10000, active: true
+    }));
+
+    // Sales Rep updates outletClass, channel & lastVisitDate -> ALLOWED
+    await assertSucceeds(updateDoc(doc(repA, 'tenants', TENANT_A, 'retailers', 'ret-p33-1'), {
+      outletClass: 'A', channel: 'SUPERMARKET', lastVisitDate: '2026-12-18', lastOrderDate: '2026-12-18'
+    }));
+
+    // Sales Rep attempting to tamper creditLimit -> DENIED
+    await assertFails(updateDoc(doc(repA, 'tenants', TENANT_A, 'retailers', 'ret-p33-1'), {
+      creditLimit: 999999
+    }));
+  });
 });

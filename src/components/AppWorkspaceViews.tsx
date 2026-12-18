@@ -1,7 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import {
-  AppLanguage, AuditLog, BankReconciliationRecord, BranchWarehouse, CompanySettings,
-  ChequeStatus, CreditNote, DayCloseRecord, DebitNote, DeliveryAssignment, DoorstepAdjustmentReasonCode, DistributorSnapshot, EstimateChallan, ExceptionPolicyMap, ExceptionRecord, FieldVisit,
+  AppLanguage, AuditLog, BankReconciliationRecord, BeatPlan, BranchWarehouse, CompanySettings,
+  ChequeStatus, CreditNote, DayCloseRecord, DebitNote, DeliveryAssignment, DoorstepAdjustmentReasonCode, DistributorSnapshot, EstimateChallan, ExceptionPolicyMap, ExceptionRecord, FieldVisit, FosAttendanceRecord,
   GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OfflineOrderItem, OperatingExpense,
   PaymentMode, PaymentReceipt, PaymentReceiptType, PlatformCommercialConfig, RecordExceptionFlag, PrincipalAuthRequest,
   PrincipalClaim, PrincipalCompany, ProductSKU, PurchaseInvoice, PurchaseOrder,
@@ -102,6 +102,12 @@ interface WorkspaceViewsProps {
   manualJournals: JournalEntry[];
   bankReconciliations: BankReconciliationRecord[];
   dayCloses: DayCloseRecord[];
+  beats: BeatPlan[];
+  attendance: FosAttendanceRecord[];
+  onSaveBeat: (beat: BeatPlan) => void;
+  onDeleteBeat: (beat: BeatPlan) => void;
+  onSaveAttendance: (record: FosAttendanceRecord) => void;
+  onLogVisitAndUpdateRetailer: (visit: FieldVisit) => void;
   targets: SalesTarget[];
   visits: FieldVisit[];
   setVisits: React.Dispatch<React.SetStateAction<FieldVisit[]>>;
@@ -354,6 +360,12 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   manualJournals,
   bankReconciliations,
   dayCloses,
+  beats,
+  attendance,
+  onSaveBeat,
+  onDeleteBeat,
+  onSaveAttendance,
+  onLogVisitAndUpdateRetailer,
   targets,
   visits,
   setVisits,
@@ -695,6 +707,8 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         <PrincipalBiPanel
           mode={activeTab}
           user={user}
+          lang={lang}
+          companyName={activeCompanyTitle}
           principals={principals}
           snapshots={livePrincipalSnapshots}
           claims={claims}
@@ -740,6 +754,8 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
             journalEntries: manualJournals,
             bankReconciliations,
             stockAdjustments,
+            beats,
+            attendance,
             targets,
             visits,
             deliveries,
@@ -772,6 +788,13 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         <SfaDeliveryPanel
           mode={activeTab}
           user={user}
+          lang={lang}
+          beats={beats}
+          onSaveBeat={onSaveBeat}
+          onDeleteBeat={onDeleteBeat}
+          attendance={attendance}
+          onSaveAttendance={onSaveAttendance}
+          onLogVisitAndUpdateRetailer={onLogVisitAndUpdateRetailer}
           retailers={retailers}
           products={products}
           batches={batches}

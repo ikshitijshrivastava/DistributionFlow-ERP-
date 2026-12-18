@@ -1,5 +1,5 @@
 import {
-  BankReconciliationRecord, BranchWarehouse, CompanySettings, DebitNote, GrnLineInput,
+  BankReconciliationRecord, BeatPlan, BranchWarehouse, CompanySettings, DebitNote, FieldVisit, FosAttendanceRecord, GrnLineInput,
   InventoryBatch, JournalEntry, OperatingExpense, PrincipalCompany, ProductSKU,
   PurchaseInvoice, PurchaseOrder, Retailer, SalesOrder, SalesTarget,
   StockAdjustmentRequest, StockMovement, SupplierPayment, TradeScheme
@@ -10,6 +10,7 @@ import { isOwnerLevelRole } from '../lib/rbac';
 import { executeGrnTransactionCore, runSimulatedTransaction } from '../lib/transactionEngine';
 import { deleteFirestoreDoc, receiveGrnAtomicInFirestore } from '../lib/storageService';
 import { toProductCatalogItem, toStockAvailabilityItem } from '../lib/stakeholderIsolationEngine';
+import { applyVisitToRetailer } from '../lib/fieldForceEngine';
 import {
   applyNegativeStockClearance,
   detectNegativeStockClearanceCandidates,
@@ -62,6 +63,8 @@ export function createInventoryAndMastersHandlers(ctx: AppHandlerContext) {
     setManualJournals,
     setBankReconciliations,
     targets,
+    setBeats,
+    setAttendance,
     setTargets,
     exceptions,
     setExceptions,
@@ -464,6 +467,38 @@ export function createInventoryAndMastersHandlers(ctx: AppHandlerContext) {
     pushAudit('EXPENSE_RECORDED', 'expense', expense.id, `Recorded ${expense.voucherNumber}: ${expense.payeeName} (${formatINR(expense.amount)})`);
   };
 
+  const handleSaveBeat = (beat: BeatPlan) => {
+    setBeats((prev) => [beat, ...prev.filter((b) => b.id !== beat.id)]);
+    syncDoc('beats', beat);
+    pushAudit('BEAT_PLAN_SAVED', 'beat', beat.id, `Saved beat ${beat.name} (${beat.dayOfWeek}, ${beat.retailerIds.length} stops, FOS: ${beat.assignedFosName})`);
+  };
+
+  const handleDeleteBeat = (beat: BeatPlan) => {
+    setBeats((prev) => prev.filter((b) => b.id !== beat.id));
+    if (liveCloud) {
+      void deleteFirestoreDoc(user.tenantId, 'beats', beat.id);
+    }
+    pushAudit('BEAT_PLAN_DELETED', 'beat', beat.id, `Deleted beat plan ${beat.name}`);
+  };
+
+  const handleSaveAttendance = (record: FosAttendanceRecord) => {
+    setAttendance((prev) => [record, ...prev.filter((a) => a.id !== record.id)]);
+    syncDoc('attendance', record);
+    pushAudit('FOS_ATTENDANCE_SAVED', 'attendance', record.id, `${record.salespersonName} marked ${record.status} (${record.date})`);
+  };
+
+  const handleLogVisitAndUpdateRetailer = (visit: FieldVisit) => {
+    syncDoc('visits', visit);
+    const targetRetailer = retailers.find((r) => r.id === visit.retailerId);
+    if (targetRetailer) {
+      const updated = applyVisitToRetailer(targetRetailer, visit);
+      if (updated.lastVisitDate !== targetRetailer.lastVisitDate || updated.lastOrderDate !== targetRetailer.lastOrderDate) {
+        setRetailers((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+        syncDoc('retailers', updated);
+      }
+    }
+  };
+
   const handleSaveTarget = (target: SalesTarget) => {
     setTargets((prev) => [target, ...prev]);
     syncDoc('targets', target);
@@ -688,6 +723,10 @@ export function createInventoryAndMastersHandlers(ctx: AppHandlerContext) {
     handleSaveScheme,
     handleSaveSalesOrder,
     handleRecordExpense,
+    handleSaveBeat,
+    handleDeleteBeat,
+    handleSaveAttendance,
+    handleLogVisitAndUpdateRetailer,
     handleSaveTarget,
     handleAddManualJournal,
     handleToggleBankCleared,

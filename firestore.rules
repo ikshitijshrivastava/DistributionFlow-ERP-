@@ -527,16 +527,28 @@ service cloud.firestore {
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
           && request.resource.data.status == 'SUBMITTED'
           && request.resource.data.amount is number
-          && request.resource.data.amount > 0;
-        allow update: if isSaasSuperAdmin() || (
-          resource.data.status in ['SUBMITTED', 'VERIFIED', 'APPROVED']
-          && hasActiveRole(tenantId, ['principal_admin'])
-          && request.resource.data.amount == resource.data.amount
-          && request.resource.data.claimNumber == resource.data.claimNumber
-          && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['status', 'reviewedBy', 'approvedBy', 'approvalHistory'])
-          && validClaimStateTransition(resource.data.status, request.resource.data.status)
-        );
+          && request.resource.data.amount > 0
+          && request.resource.data.type in ['SCHEME_REIMBURSEMENT', 'DAMAGE_CLAIM', 'EXPIRY_RETURN', 'FREIGHT_CLAIM', 'DISPLAY_CLAIM'];
+        allow update: if isSaasSuperAdmin()
+          || (
+            resource.data.status in ['SUBMITTED', 'VERIFIED', 'APPROVED']
+            && hasActiveRole(tenantId, ['principal_admin'])
+            && request.resource.data.amount == resource.data.amount
+            && request.resource.data.claimNumber == resource.data.claimNumber
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'reviewedBy', 'approvedBy', 'approvalHistory', 'settledAmount', 'rejectionReason'])
+            && validClaimStateTransition(resource.data.status, request.resource.data.status)
+            && (!('settledAmount' in request.resource.data) || (request.resource.data.settledAmount is number && request.resource.data.settledAmount >= 0 && request.resource.data.settledAmount <= resource.data.amount))
+          )
+          || (
+            resource.data.status == 'SUBMITTED'
+            && hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
+            && request.resource.data.status == resource.data.status
+            && request.resource.data.amount == resource.data.amount
+            && request.resource.data.claimNumber == resource.data.claimNumber
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['period', 'schemeReference', 'supportingDocNote', 'expectedDate'])
+          );
         allow delete: if false;
       }
 
@@ -947,7 +959,7 @@ service cloud.firestore {
       }
 
       match /visits/{visitId} {
-        allow read: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep']) || isSaasSuperAdmin();
+        allow read: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep', 'accountant']) || isSaasSuperAdmin();
         allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager'])
           || (hasActiveRole(tenantId, ['sales_rep']) && request.resource.data.salespersonUid == request.auth.uid);
         allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager'])
@@ -960,8 +972,43 @@ service cloud.firestore {
       }
 
       match /targets/{targetId} {
-        allow read: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep']) || isSaasSuperAdmin();
+        allow read: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep', 'accountant']) || isSaasSuperAdmin();
         allow write: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager']);
+      }
+
+      // Phase 33: Beat / Route Plans (assigned per FOS + weekday + ordered retailer list)
+      match /beats/{beatId} {
+        allow read: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep', 'accountant']) || isSaasSuperAdmin();
+        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 2
+          && request.resource.data.dayOfWeek in ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
+          && request.resource.data.retailerIds is list
+          && request.resource.data.assignedFosUid is string
+          && request.resource.data.assignedFosUid.size() > 0;
+        allow delete: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager']);
+      }
+
+      // Phase 33: FOS Daily Attendance (Day Start, Day End, Leave with optional reason; append-only delete=false)
+      match /attendance/{attendanceId} {
+        allow read: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep', 'accountant']) || isSaasSuperAdmin();
+        allow create: if (
+            hasActiveRole(tenantId, ['distributor_owner', 'sales_manager'])
+            || (hasActiveRole(tenantId, ['sales_rep']) && request.resource.data.salespersonUid == request.auth.uid)
+          )
+          && request.resource.data.date is string
+          && request.resource.data.status in ['PRESENT', 'LEAVE'];
+        allow update: if (
+            hasActiveRole(tenantId, ['distributor_owner', 'sales_manager'])
+            || (
+              hasActiveRole(tenantId, ['sales_rep'])
+              && resource.data.salespersonUid == request.auth.uid
+              && request.resource.data.salespersonUid == resource.data.salespersonUid
+            )
+          )
+          && request.resource.data.date == resource.data.date
+          && request.resource.data.status in ['PRESENT', 'LEAVE'];
+        allow delete: if false;
       }
 
       match /deliveries/{deliveryId} {

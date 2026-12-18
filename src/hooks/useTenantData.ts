@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AuditLog,
   BankReconciliationRecord,
+  BeatPlan,
   BranchWarehouse,
   CompanySettings,
   CreditNote,
@@ -13,6 +14,7 @@ import {
   ExceptionPolicySettings,
   ExceptionRecord,
   FieldVisit,
+  FosAttendanceRecord,
   GSTInvoice,
   InventoryBatch,
   JournalEntry,
@@ -103,6 +105,13 @@ import { DEFAULT_EXCEPTION_POLICIES, DEFAULT_EXCEPTION_POLICY_SETTINGS, normaliz
 import { buildPracticeStarterBundle, getPracticeTenantId } from '../lib/practiceModeEngine';
 import { buildDeterministicDemoDataset, DEMO_PRACTICE_TENANT_ID } from '../lib/demoRecordingEngine';
 import {
+  DEMO_ATTENDANCE,
+  DEMO_BEATS,
+  DEMO_EXTENDED_CLAIMS,
+  DEMO_FIELD_VISITS_P33,
+  DEMO_MULTI_KPI_TARGETS
+} from '../lib/fieldForceEngine';
+import {
   computeHistoryCutoffDate,
   computeHistoryCutoffIso,
   DailyReadsSnapshot,
@@ -147,8 +156,10 @@ export function useTenantData(
   const [manualJournals, setManualJournals] = useState<JournalEntry[]>([]);
   const [bankReconciliations, setBankReconciliations] = useState<BankReconciliationRecord[]>([]);
   const [dayCloses, setDayCloses] = useState<DayCloseRecord[]>([]);
-  const [targets, setTargets] = useState<SalesTarget[]>(demoMode ? DEMO_TARGETS : []);
-  const [visits, setVisits] = useState<FieldVisit[]>(demoMode ? DEMO_VISITS : []);
+  const [beats, setBeats] = useState<BeatPlan[]>(demoMode ? DEMO_BEATS : []);
+  const [attendance, setAttendance] = useState<FosAttendanceRecord[]>(demoMode ? DEMO_ATTENDANCE : []);
+  const [targets, setTargets] = useState<SalesTarget[]>(demoMode ? DEMO_MULTI_KPI_TARGETS : []);
+  const [visits, setVisits] = useState<FieldVisit[]>(demoMode ? DEMO_FIELD_VISITS_P33 : []);
   const [deliveries, setDeliveries] = useState<DeliveryAssignment[]>(demoMode ? DEMO_DELIVERIES : []);
   const [claims, setClaims] = useState<PrincipalClaim[]>(demoMode ? DEMO_PRINCIPAL_CLAIMS : []);
   const [principalAuthRequests, setPrincipalAuthRequests] = useState<PrincipalAuthRequest[]>([]);
@@ -235,10 +246,12 @@ export function useTenantData(
         setManualJournals([]);
         setBankReconciliations([]);
         setDayCloses([]);
-        setTargets([]);
-        setVisits([]);
+        setBeats(det.beats);
+        setAttendance(det.attendance);
+        setTargets(det.targets);
+        setVisits(det.visits);
         setDeliveries([]);
-        setClaims([]);
+        setClaims(det.claims);
         setPrincipalAuthRequests([]);
         setAuditLogs(det.auditLogs);
         setExceptions(det.exceptions);
@@ -282,10 +295,12 @@ export function useTenantData(
       setManualJournals(loadLocalState(`${tenantId}_journal_entries`, []));
       setBankReconciliations(loadLocalState(`${tenantId}_bank_reconciliations`, []));
       setDayCloses(loadLocalState(`${tenantId}_day_closes`, []));
-      setTargets(loadLocalState(`${tenantId}_targets`, DEMO_TARGETS));
-      setVisits(loadLocalState(`${tenantId}_visits`, DEMO_VISITS));
+      setBeats(loadLocalState(`${tenantId}_beats`, DEMO_BEATS));
+      setAttendance(loadLocalState(`${tenantId}_attendance`, DEMO_ATTENDANCE));
+      setTargets(loadLocalState(`${tenantId}_targets`, DEMO_MULTI_KPI_TARGETS.length > 0 ? DEMO_MULTI_KPI_TARGETS : DEMO_TARGETS));
+      setVisits(loadLocalState(`${tenantId}_visits`, DEMO_FIELD_VISITS_P33.length > 0 ? DEMO_FIELD_VISITS_P33 : DEMO_VISITS));
       setDeliveries(loadLocalState(`${tenantId}_deliveries`, DEMO_DELIVERIES));
-      setClaims(loadLocalState(`${tenantId}_claims`, DEMO_PRINCIPAL_CLAIMS));
+      setClaims(loadLocalState(`${tenantId}_claims`, DEMO_EXTENDED_CLAIMS.length > 0 ? DEMO_EXTENDED_CLAIMS : DEMO_PRINCIPAL_CLAIMS));
       setPrincipalAuthRequests(loadLocalState(`${tenantId}_principal_auth_requests`, []));
       setAuditLogs(loadLocalState(`${tenantId}_audit_logs`, DEMO_AUDIT_LOGS));
       setExceptions(loadLocalState(`${tenantId}_exceptions`, []));
@@ -330,6 +345,8 @@ export function useTenantData(
     setManualJournals([]);
     setBankReconciliations([]);
     setDayCloses([]);
+    setBeats([]);
+    setAttendance([]);
     setTargets([]);
     setVisits([]);
     setDeliveries([]);
@@ -461,10 +478,13 @@ export function useTenantData(
       );
     }
 
-    if (isSuperAdmin || user.role === 'distributor_owner' || user.role === 'sales_manager' || user.role === 'sales_rep') {
+    const historyCutoffMonth = historyCutoffDate ? historyCutoffDate.slice(0, 7) : null;
+    if (isSuperAdmin || user.role === 'distributor_owner' || user.role === 'owner_accountant' || user.role === 'sales_manager' || user.role === 'sales_rep' || user.role === 'accountant') {
       unsubs.push(
-        subscribeFirestoreCollection<SalesTarget>(tenantId, 'targets', setTargets, onErr),
-        subscribeFirestoreCollection<FieldVisit>(tenantId, 'visits', setVisits, onErr)
+        subscribeFirestoreCollection<BeatPlan>(tenantId, 'beats', setBeats, onErr),
+        subscribeFirestoreCollectionSince<SalesTarget>(tenantId, 'targets', 'month', historyCutoffMonth, recordLimit, setTargets, onErr),
+        subscribeFirestoreCollectionSince<FieldVisit>(tenantId, 'visits', 'date', historyCutoffDate, recordLimit, setVisits, onErr),
+        subscribeFirestoreCollectionSince<FosAttendanceRecord>(tenantId, 'attendance', 'date', historyCutoffDate, recordLimit, setAttendance, onErr)
       );
     }
 
@@ -494,7 +514,9 @@ export function useTenantData(
     }
 
     if (canReadClaims) {
-      unsubs.push(subscribeFirestoreCollection<PrincipalClaim>(tenantId, 'principal_claims', setClaims, onErr));
+      unsubs.push(
+        subscribeFirestoreCollectionSince<PrincipalClaim>(tenantId, 'principal_claims', 'date', historyCutoffDate, recordLimit, setClaims, onErr)
+      );
     }
 
     if (canReadProcurementAndPrincipals) {
@@ -914,6 +936,11 @@ export function useTenantData(
       setExpenses(det.expenses);
       setExceptions(det.exceptions);
       setDayCloses([]);
+      setBeats(det.beats);
+      setAttendance(det.attendance);
+      setVisits(det.visits);
+      setTargets(det.targets);
+      setClaims(det.claims);
       setCompanySettings(det.companySettings);
       return;
     }
@@ -962,6 +989,8 @@ export function useTenantData(
     manualJournals, setManualJournals,
     bankReconciliations, setBankReconciliations,
     dayCloses, setDayCloses,
+    beats, setBeats,
+    attendance, setAttendance,
     targets, setTargets,
     visits, setVisits,
     deliveries, setDeliveries,

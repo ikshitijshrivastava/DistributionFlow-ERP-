@@ -1,25 +1,39 @@
 import {
   AppLanguage,
   AuditLog,
+  BeatPlan,
   BranchWarehouse,
   CompanySettings,
   EstimateChallan,
   ExceptionRecord,
+  FieldVisit,
+  FosAttendanceRecord,
   GSTInvoice,
   InventoryBatch,
   OperatingExpense,
   PaymentReceipt,
+  PrincipalClaim,
   PrincipalCompany,
   ProductSKU,
   PurchaseInvoice,
   PurchaseOrder,
   Retailer,
+  RetailerChannel,
+  RetailerOutletClass,
   SalesOrder,
+  SalesTarget,
   TradeScheme,
   UserProfile,
   UserRole
 } from '../types/domain';
 import { DEFAULT_DEMO_COMPANY_SETTINGS } from './teamCompanyEngine';
+import {
+  DEMO_ATTENDANCE,
+  DEMO_BEATS,
+  DEMO_EXTENDED_CLAIMS,
+  DEMO_FIELD_VISITS_P33,
+  DEMO_MULTI_KPI_TARGETS
+} from './fieldForceEngine';
 
 export const DEMO_PRACTICE_TENANT_ID = 'practice_demo_showcase';
 export const DEMO_FIXED_DATE = '2026-12-15';
@@ -106,6 +120,11 @@ export interface DeterministicDemoDataset {
   expenses: OperatingExpense[];
   exceptions: ExceptionRecord[];
   auditLogs: AuditLog[];
+  beats: BeatPlan[];
+  attendance: FosAttendanceRecord[];
+  visits: FieldVisit[];
+  targets: SalesTarget[];
+  claims: PrincipalClaim[];
 }
 
 interface DemoSkuSeed {
@@ -272,7 +291,11 @@ export function buildDeterministicDemoDataset(): DeterministicDemoDataset {
     active: true,
     ...(c.detailsPending ? { detailsPending: true } : {}),
     ...(c.customPrices ? { customPrices: { ...c.customPrices } } : {}),
-    ...(typeof c.defaultDiscountPercent === 'number' ? { defaultDiscountPercent: c.defaultDiscountPercent } : {})
+    ...(typeof c.defaultDiscountPercent === 'number' ? { defaultDiscountPercent: c.defaultDiscountPercent } : {}),
+    outletClass: (c.segment === 'A_KEY' || c.segment === 'WHOLESALE' ? 'A' : c.segment === 'B_REGULAR' ? 'B' : 'C') as RetailerOutletClass,
+    channel: (c.segment === 'WHOLESALE' ? 'WHOLESALE' : c.name.includes('Super') || c.name.includes('Mart') || c.name.includes('Hyper') ? 'SUPERMARKET' : c.name.includes('Kirana') ? 'KIRANA' : 'GENERAL_STORE') as RetailerChannel,
+    lastVisitDate: c.idx <= 6 ? '2026-12-15' : '2026-12-12',
+    ...(c.idx <= 10 ? { lastOrderDate: c.idx <= 3 ? '2026-12-15' : '2026-12-10' } : {})
   }));
 
   const schemes: TradeScheme[] = [
@@ -665,6 +688,11 @@ export function buildDeterministicDemoDataset(): DeterministicDemoDataset {
     purchaseInvoices,
     expenses,
     exceptions,
-    auditLogs
+    auditLogs,
+    beats: DEMO_BEATS.map((b) => ({ ...b, retailerIds: [...b.retailerIds] })),
+    attendance: DEMO_ATTENDANCE.map((a) => ({ ...a })),
+    visits: DEMO_FIELD_VISITS_P33.map((v) => ({ ...v })),
+    targets: DEMO_MULTI_KPI_TARGETS.map((t) => ({ ...t })),
+    claims: DEMO_EXTENDED_CLAIMS.map((c) => ({ ...c }))
   };
 }

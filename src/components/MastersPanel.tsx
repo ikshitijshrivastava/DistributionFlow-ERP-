@@ -10,6 +10,7 @@ import {
 } from '../types/domain';
 import { hasPermission, isOwnerLevelRole } from '../lib/rbac';
 import { t } from '../lib/i18n';
+import { getChannelLabel } from '../lib/fieldForceEngine';
 import { filterRetailersForUser } from '../lib/stakeholderIsolationEngine';
 import { formatINR, normalizeIndianPhoneForLinks } from '../lib/indianFormat';
 import { BulkImportKind } from './BulkImportModal';
@@ -233,6 +234,22 @@ export const MastersPanel: React.FC<Props> = ({
                     <div>
                       <p className="font-medium text-slate-900">{r.name}</p>
                       <p className="text-xs text-slate-500">{r.territory} • {r.city} (State {r.stateCode}) • {r.phone}</p>
+                      {(r.outletClass || r.channel || r.lastVisitDate || r.lastOrderDate) && (
+                        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                          {r.outletClass && (
+                            <span className="rounded-full bg-indigo-50 px-2 py-0.5 font-bold text-indigo-800">
+                              Class {r.outletClass}
+                            </span>
+                          )}
+                          {r.channel && (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+                              {getChannelLabel(r.channel, lang)}
+                            </span>
+                          )}
+                          {r.lastVisitDate && <span>Visit: {r.lastVisitDate}</span>}
+                          {r.lastOrderDate && <span>• Order: {r.lastOrderDate}</span>}
+                        </p>
+                      )}
                       {!isSalesRep && (
                         <p className="text-xs font-medium text-slate-700">
                           Due: {formatINR(r.outstandingBalance)} / Limit: {formatINR(r.creditLimit)}

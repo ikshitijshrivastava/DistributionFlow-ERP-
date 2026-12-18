@@ -44,6 +44,15 @@ export interface PrincipalCompany {
 }
 
 export type RetailerSegment = 'A_KEY' | 'B_REGULAR' | 'C_SMALL' | 'WHOLESALE';
+export type RetailerOutletClass = 'A' | 'B' | 'C';
+export type RetailerChannel =
+  | 'KIRANA'
+  | 'SUPERMARKET'
+  | 'WHOLESALE'
+  | 'CHEMIST'
+  | 'HORECA'
+  | 'GENERAL_STORE'
+  | 'OTHER';
 
 export interface Retailer {
   id: string;
@@ -61,6 +70,11 @@ export interface Retailer {
   detailsPending?: boolean;
   customPrices?: Record<string, number>;
   defaultDiscountPercent?: number;
+  // Phase 33: Field-force productivity retailer classification & recency
+  outletClass?: RetailerOutletClass;
+  channel?: RetailerChannel;
+  lastVisitDate?: string;   // YYYY-MM-DD
+  lastOrderDate?: string;   // YYYY-MM-DD
 }
 
 export interface ProductSKU {
@@ -317,20 +331,77 @@ export interface PaymentReceipt {
 
 export type VisitStatus = 'PLANNED' | 'CHECKED_IN' | 'ORDER_BOOKED' | 'NO_ORDER';
 
+export type BeatDayOfWeek = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
+
+export interface BeatPlan {
+  id: string;
+  name: string;
+  dayOfWeek: BeatDayOfWeek;
+  retailerIds: string[];
+  assignedFosUid: string;
+  assignedFosName: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export type VisitOutcome =
+  | 'ORDER_TAKEN'
+  | 'NO_ORDER'
+  | 'PAYMENT_COLLECTED'
+  | 'COMPLAINT'
+  | 'NOT_VISITED';
+
+export type NoOrderReason =
+  | 'STOCK_AVAILABLE'
+  | 'OWES_PAYMENT'
+  | 'SHOP_CLOSED'
+  | 'COMPETITOR'
+  | 'PRICE_ISSUE';
+
 export interface FieldVisit {
   id: string;
   retailerId: string;
   retailerName: string;
   territory: string;
   salespersonUid: string;
+  salespersonName?: string;
+  beatId?: string;
+  beatName?: string;
   date: string;
   status: VisitStatus;
   gpsConsent: boolean;
+  gpsSkipped?: boolean;
   lat?: number;
   lng?: number;
   checkInTime?: string;
+  outcome?: VisitOutcome;
+  noOrderReason?: NoOrderReason;
   orderAmount?: number;
+  collectionAmount?: number;
+  linesCount?: number;
+  complaintNote?: string;
   notes?: string;
+  offlineQueued?: boolean;
+  syncedAt?: string;
+}
+
+export type AttendanceStatus = 'PRESENT' | 'LEAVE';
+
+export interface FosAttendanceRecord {
+  id: string;
+  salespersonUid: string;
+  salespersonName: string;
+  date: string;
+  status: AttendanceStatus;
+  dayStartTime?: string;
+  dayEndTime?: string;
+  gpsSkipped?: boolean;
+  startLat?: number;
+  startLng?: number;
+  leaveReason?: string;
+  offlineQueued?: boolean;
+  updatedAt: string;
 }
 
 export interface SalesTarget {
@@ -341,6 +412,13 @@ export interface SalesTarget {
   targetAmount: number;
   achievedAmount: number;
   baseIncentivePercent: number;
+  collectionTargetAmount?: number;
+  collectionAchievedAmount?: number;
+  newRetailersTarget?: number;
+  newRetailersAchieved?: number;
+  linesPerCallTarget?: number;
+  linesPerCallAchieved?: number;
+  updatedAt?: string;
 }
 
 export type OfflineOrderSyncStatus = 'PENDING' | 'SYNCED' | 'CONFLICT';
@@ -405,16 +483,30 @@ export interface DistributorSnapshot {
 
 export type ClaimStatus = 'SUBMITTED' | 'VERIFIED' | 'APPROVED' | 'SETTLED' | 'REJECTED';
 
+export type PrincipalClaimType =
+  | 'SCHEME_REIMBURSEMENT'
+  | 'DAMAGE_CLAIM'
+  | 'EXPIRY_RETURN'
+  | 'FREIGHT_CLAIM'
+  | 'DISPLAY_CLAIM';
+
 export interface PrincipalClaim {
   id: string;
   claimNumber: string;
   principalId: string;
   tenantId: string;
   distributorName: string;
-  type: 'SCHEME_REIMBURSEMENT' | 'EXPIRY_RETURN' | 'DAMAGE_CLAIM';
+  type: PrincipalClaimType;
   amount: number;
   date: string;
   status: ClaimStatus;
+  period?: string;
+  schemeReference?: string;
+  supportingDocNote?: string;
+  submittedDate?: string;
+  expectedDate?: string;
+  settledAmount?: number;
+  rejectionReason?: string;
   submittedBy?: string;
   reviewedBy?: string;
   approvedBy?: string;

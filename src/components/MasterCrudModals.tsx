@@ -2,20 +2,25 @@ import React, { useState } from 'react';
 import { generateDocumentId } from '../lib/idGenerator';
 import { X } from 'lucide-react';
 import {
+  AppLanguage,
   BranchWarehouse,
   PrincipalCompany,
   ProductSKU,
   PurchaseOrder,
   Retailer,
+  RetailerChannel,
+  RetailerOutletClass,
   RetailerSegment
 } from '../types/domain';
 import { INDIAN_STATE_CODES, isValidGSTIN, isValidIndianMobile } from '../lib/indianFormat';
 import { NumericInput } from './NumericInput';
+import { OUTLET_CLASSES, pickLabel, RETAILER_CHANNELS } from '../lib/fieldForceEngine';
 
 export type CrudModalType = 'retailer' | 'product' | 'branch' | 'principal' | 'po';
 
 interface Props {
   type: CrudModalType;
+  lang?: AppLanguage;
   editingRetailer?: Retailer | null;
   editingProduct?: ProductSKU | null;
   editingBranch?: BranchWarehouse | null;
@@ -33,6 +38,7 @@ interface Props {
 
 export const MasterCrudModals: React.FC<Props> = ({
   type,
+  lang = 'en',
   editingRetailer,
   editingProduct,
   editingBranch,
@@ -58,6 +64,10 @@ export const MasterCrudModals: React.FC<Props> = ({
   const [rState, setRState] = useState(editingRetailer?.stateCode ?? '29');
   const [rTerritory, setRTerritory] = useState(editingRetailer?.territory ?? 'BLR-East');
   const [rSegment, setRSegment] = useState<RetailerSegment>(editingRetailer?.segment ?? 'B_REGULAR');
+  const [rOutletClass, setROutletClass] = useState<RetailerOutletClass>(editingRetailer?.outletClass ?? 'B');
+  const [rChannel, setRChannel] = useState<RetailerChannel>(editingRetailer?.channel ?? 'KIRANA');
+  const [rLastVisitDate, setRLastVisitDate] = useState<string>(editingRetailer?.lastVisitDate ?? '');
+  const [rLastOrderDate, setRLastOrderDate] = useState<string>(editingRetailer?.lastOrderDate ?? '');
   const [rCredit, setRCredit] = useState(editingRetailer?.creditLimit ?? 100000);
   const [rDefaultDisc, setRDefaultDisc] = useState<number>(editingRetailer?.defaultDiscountPercent ?? 0);
   const [rCustomPrices, setRCustomPrices] = useState<Record<string, number>>(editingRetailer?.customPrices ?? {});
@@ -126,6 +136,10 @@ export const MasterCrudModals: React.FC<Props> = ({
         stateCode: rState,
         territory: rTerritory.trim(),
         segment: rSegment,
+        outletClass: rOutletClass,
+        channel: rChannel,
+        ...(rLastVisitDate ? { lastVisitDate: rLastVisitDate } : {}),
+        ...(rLastOrderDate ? { lastOrderDate: rLastOrderDate } : {}),
         creditLimit: Math.max(0, rCredit),
         outstandingBalance: editingRetailer?.outstandingBalance ?? 0,
         active: true,
@@ -288,6 +302,66 @@ export const MasterCrudModals: React.FC<Props> = ({
                   <option value="WHOLESALE">Wholesale</option>
                 </select>
                 <NumericInput min={0} value={rCredit} onChange={setRCredit} placeholder="Credit Limit ₹" className="rounded-xl border border-slate-200 px-3 py-2.5" />
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">Outlet Class (A / B / C)</label>
+                  <select
+                    data-testid="retailer-outlet-class-select"
+                    aria-label="Outlet Class"
+                    value={rOutletClass}
+                    onChange={(e) => setROutletClass(e.target.value as RetailerOutletClass)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base"
+                  >
+                    {OUTLET_CLASSES.map((oc) => (
+                      <option key={oc.code} value={oc.code}>{pickLabel(lang, oc)}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    {lang === 'hinglish' || lang === 'hi' ? 'Channel (दुकान का प्रकार)' : 'Channel'}
+                  </label>
+                  <select
+                    data-testid="retailer-channel-select"
+                    aria-label="Retailer Channel"
+                    value={rChannel}
+                    onChange={(e) => setRChannel(e.target.value as RetailerChannel)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base"
+                  >
+                    {RETAILER_CHANNELS.map((ch) => (
+                      <option key={ch.code} value={ch.code}>{pickLabel(lang, ch)}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    {lang === 'hinglish' || lang === 'hi' ? 'Last Visit तारीख' : 'Last Visit Date'}
+                  </label>
+                  <input
+                    type="date"
+                    data-testid="retailer-last-visit-input"
+                    aria-label="Last Visit Date"
+                    value={rLastVisitDate}
+                    onChange={(e) => setRLastVisitDate(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    {lang === 'hinglish' || lang === 'hi' ? 'Last Order तारीख' : 'Last Order Date'}
+                  </label>
+                  <input
+                    type="date"
+                    data-testid="retailer-last-order-input"
+                    aria-label="Last Order Date"
+                    value={rLastOrderDate}
+                    onChange={(e) => setRLastOrderDate(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base"
+                  />
+                </div>
               </div>
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-2 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">

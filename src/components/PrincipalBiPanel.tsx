@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import {
-  Building, BarChart3, Download, Printer, CheckCircle2, XCircle, TrendingUp
+  Building, BarChart3, Download, Printer, TrendingUp
 } from 'lucide-react';
 import {
+  AppLanguage,
   DistributorSnapshot, GSTInvoice, InventoryBatch, PrincipalAuthRequest, PrincipalClaim,
   PrincipalCompany, ProductSKU, UserProfile
 } from '../types/domain';
@@ -19,6 +20,8 @@ import { aggregateSalesQtyBySku } from '../lib/grnAndFieldReconciliationEngine';
 interface Props {
   mode: 'principal' | 'analytics';
   user: UserProfile;
+  lang?: AppLanguage;
+  companyName?: string;
   principals: PrincipalCompany[];
   snapshots: DistributorSnapshot[];
   claims: PrincipalClaim[];
@@ -35,7 +38,7 @@ interface Props {
 }
 
 export const PrincipalBiPanel: React.FC<Props> = ({
-  mode, user, principals, snapshots, claims, setClaims, authRequests = [], onSubmitAuthRequest, onReviewAuthRequest, onSyncClaim,
+  mode, user, lang = 'en', companyName = 'Distributor Workspace', principals, snapshots, claims, setClaims, authRequests = [], onSubmitAuthRequest, onReviewAuthRequest, onSyncClaim,
   products, batches, invoices = [], onAudit, onNotify
 }) => {
   const [selectedPrincipalId, setSelectedPrincipalId] = useState<string>(principals[0]?.id ?? 'pr-01');
@@ -68,43 +71,7 @@ export const PrincipalBiPanel: React.FC<Props> = ({
       : (principals[0]?.id ?? selectedPrincipalId);
     const authorized = filterAuthorizedDistributors(snapshots, activePrincipalId);
     const summary = summarizePrincipalNetwork(authorized);
-    const principalClaims = claims.filter((c) => c.principalId === activePrincipalId);
-
     const canApproveClaims = hasPermission(user, 'approve_principal_claims');
-
-    const handleClaimAction = (
-      claim: PrincipalClaim,
-      status: 'VERIFIED' | 'APPROVED' | 'REJECTED' | 'SETTLED'
-    ) => {
-      const allowedNext: Record<string, string[]> = {
-        SUBMITTED: ['VERIFIED', 'REJECTED'],
-        VERIFIED: ['APPROVED', 'REJECTED'],
-        APPROVED: ['SETTLED', 'REJECTED']
-      };
-      if (!canApproveClaims || !(allowedNext[claim.status] ?? []).includes(status)) return;
-      const historyEntry = {
-        status,
-        actorName: user.displayName,
-        actorRole: user.role,
-        timestamp: new Date().toISOString()
-      };
-      const updated: PrincipalClaim = {
-        ...claim,
-        status,
-        reviewedBy: status === 'VERIFIED' ? user.displayName : claim.reviewedBy,
-        approvedBy: status === 'APPROVED' || status === 'SETTLED' ? user.displayName : claim.approvedBy,
-        approvalHistory: [...(claim.approvalHistory ?? []), historyEntry]
-      };
-      setClaims((prev) => prev.map((c) => (c.id === claim.id ? updated : c)));
-      onSyncClaim?.(updated);
-      onAudit(
-        `CLAIM_${status}`,
-        'principal_claim',
-        claim.id,
-        `${claim.claimNumber} (${claim.distributorName}, ${formatINR(claim.amount)}) marked ${status}`
-      );
-      onNotify(`Claim ${claim.claimNumber} marked ${status} (recorded in permanent approval history).`);
-    };
 
     return (
       <div className="space-y-6">
@@ -244,68 +211,18 @@ export const PrincipalBiPanel: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Distributor Claims Management */}
-        <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
-          <h2 className="font-semibold text-slate-900">Scheme &amp; Expiry Claims Queue</h2>
-          {principalClaims.length === 0 ? (
-            <p className="text-xs text-slate-500">No pending claims for this principal.</p>
-          ) : (
-            principalClaims.map((c) => (
-              <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-3 text-xs">
-                <div>
-                  <p className="font-semibold text-slate-900">{c.claimNumber} — {c.distributorName}</p>
-                  <p className="text-slate-500">{c.type} • {c.date} • <strong>{formatINR(c.amount)}</strong> • Status: <strong>{c.status}</strong></p>
-                </div>
-                {canApproveClaims && c.status !== 'SETTLED' && c.status !== 'REJECTED' ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {c.status === 'SUBMITTED' && (
-                      <button
-                        onClick={() => handleClaimAction(c, 'VERIFIED')}
-                        className="rounded-lg bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-700"
-                      >
-                        Verify
-                      </button>
-                    )}
-                    {c.status === 'VERIFIED' && (
-                      <button
-                        onClick={() => handleClaimAction(c, 'APPROVED')}
-                        className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Approve
-                      </button>
-                    )}
-                    {c.status === 'APPROVED' && (
-                      <button
-                        onClick={() => handleClaimAction(c, 'SETTLED')}
-                        className="rounded-lg bg-slate-900 px-3 py-1.5 font-semibold text-white"
-                      >
-                        Mark Settled
-                      </button>
-                    )}
-                    <button
-                      onClick={() => handleClaimAction(c, 'REJECTED')}
-                      className="flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 font-semibold text-white"
-                    >
-                      <XCircle className="h-3.5 w-3.5" /> Reject
-                    </button>
-                  </div>
-                ) : (
-                  <span
-                    className={`rounded-lg px-2.5 py-1 font-semibold ${
-                      c.status === 'APPROVED' || c.status === 'SETTLED'
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : c.status === 'REJECTED'
-                          ? 'bg-rose-50 text-rose-700'
-                          : 'bg-amber-50 text-amber-800'
-                    }`}
-                  >
-                    {c.status}
-                  </span>
-                )}
-              </div>
-            ))
-          )}
-        </div>
+        <PrincipalClaimsModule
+          user={user}
+          lang={lang}
+          activePrincipalId={activePrincipalId}
+          principals={principals}
+          companyName={companyName}
+          claims={claims}
+          setClaims={setClaims}
+          onSyncClaim={onSyncClaim}
+          onAudit={onAudit}
+          onNotify={onNotify}
+        />
       </div>
     );
   }

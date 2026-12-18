@@ -66,7 +66,7 @@ export default function App() {
     purchaseOrders, salesOrders, setSalesOrders, estimates,
     invoices, creditNotes, payments, purchaseInvoices,
     debitNotes, supplierPayments, expenses, manualJournals,
-    bankReconciliations, dayCloses, targets, visits,
+    bankReconciliations, dayCloses, beats, attendance, targets, visits,
     setVisits, deliveries, setDeliveries, claims,
     setClaims, principalAuthRequests, auditLogs, setAuditLogs,
     exceptions, exceptionPolicies, organisations, currentTenantOrg,
@@ -701,6 +701,12 @@ export default function App() {
               manualJournals={manualJournals}
               bankReconciliations={bankReconciliations}
               dayCloses={dayCloses}
+              beats={beats}
+              attendance={attendance}
+              onSaveBeat={inventoryHandlers.handleSaveBeat}
+              onDeleteBeat={inventoryHandlers.handleDeleteBeat}
+              onSaveAttendance={inventoryHandlers.handleSaveAttendance}
+              onLogVisitAndUpdateRetailer={inventoryHandlers.handleLogVisitAndUpdateRetailer}
               targets={targets}
               visits={visits}
               setVisits={setVisits}

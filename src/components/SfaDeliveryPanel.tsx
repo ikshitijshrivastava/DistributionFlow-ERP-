@@ -1,15 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { generateDocumentId } from '../lib/idGenerator';
 import {
-  AlertTriangle, MapPin, Wifi, WifiOff, RefreshCw, Truck, CheckCircle2, XCircle, Target, Clock, Phone, MessageCircle, ClipboardList, Printer, Plus, Trash2, X
+  AlertTriangle, MapPin, Wifi, WifiOff, RefreshCw, Truck, CheckCircle2, XCircle, Clock, Phone, MessageCircle, ClipboardList, Printer, Plus, Trash2, X
 } from 'lucide-react';
 import {
-  DeliveryAssignment, FieldVisit, GSTInvoice, InventoryBatch, OfflineOrderItem,
+  AppLanguage, BeatPlan, DeliveryAssignment, FieldVisit, FosAttendanceRecord, GSTInvoice, InventoryBatch, OfflineOrderItem,
   ProductSKU, Retailer, SalesTarget, UserProfile
 } from '../types/domain';
 import { formatINR, normalizeIndianPhoneForLinks } from '../lib/indianFormat';
 import {
-  calculateSalesIncentive,
   isValidPodSignatureDataUrl,
   reconcileDeliveryRun
 } from '../lib/sfaDeliveryEngine';
@@ -28,10 +27,28 @@ import { hasPermission } from '../lib/rbac';
 import { SignaturePad } from './SignaturePad';
 import { NumericInput } from './NumericInput';
 import { buildVanLoadSheet } from '../lib/bulkOpsEngine';
+import {
+  enqueueOfflineVisit,
+  loadOfflineVisitQueue,
+  saveOfflineVisitQueue
+} from '../lib/fieldForceEngine';
+import {
+  BeatRoutePlanCard,
+  EnhancedVisitLogCard,
+  FosAttendanceCard,
+  MonthlyFosTargetsCard
+} from './FieldForceProductivityModules';
 
 interface Props {
   mode: 'sfa' | 'delivery';
   user: UserProfile;
+  lang?: AppLanguage;
+  beats?: BeatPlan[];
+  onSaveBeat?: (beat: BeatPlan) => void;
+  onDeleteBeat?: (beat: BeatPlan) => void;
+  attendance?: FosAttendanceRecord[];
+  onSaveAttendance?: (record: FosAttendanceRecord) => void;
+  onLogVisitAndUpdateRetailer?: (visit: FieldVisit) => void;
   retailers: Retailer[];
   products: ProductSKU[];
   batches?: InventoryBatch[];
@@ -61,7 +78,7 @@ interface Props {
 }
 
 export const SfaDeliveryPanel: React.FC<Props> = ({
-  mode, user, retailers, products, batches = [], sellerBranchId = 'br-blr-01',
+  mode, user, lang = 'en', beats = [], onSaveBeat, onDeleteBeat, attendance = [], onSaveAttendance, onLogVisitAndUpdateRetailer, retailers, products, batches = [], sellerBranchId = 'br-blr-01',
   isOnline = true, hiddenTestOfflineUnlocked = false, testOfflineOverride = false, onToggleTestOffline,
   offlineQueue: externalOfflineQueue, onCaptureOfflineOrder, onSyncOfflineOrders, onAdjustConflictQty, onDismissConflictOrder,
   visits, setVisits, targets, onSaveTarget, teamMembers = [], invoices = [], deliveries, setDeliveries,
@@ -86,10 +103,61 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
   const [onlyMyTerritory, setOnlyMyTerritory] = useState<boolean>(user.role === 'sales_rep');
   const [onlyMyDeliveries, setOnlyMyDeliveries] = useState<boolean>(user.role === 'delivery_exec');
   const [newVisitRetailerId, setNewVisitRetailerId] = useState<string>(retailers[0]?.id ?? '');
-  const [targetRepName, setTargetRepName] = useState<string>('');
-  const [targetAmt, setTargetAmt] = useState<number>(250000);
-  const [targetAchieved, setTargetAchieved] = useState<number>(0);
-  const [targetBasePct, setTargetBasePct] = useState<number>(2);
+  const [activeBeatForVisit, setActiveBeatForVisit] = useState<BeatPlan | null>(null);
+  const [offlineVisitQueue, setOfflineVisitQueue] = useState<FieldVisit[]>(() =>
+    loadOfflineVisitQueue(user.tenantId)
+  );
+  const [localBeats, setLocalBeats] = useState<BeatPlan[]>(beats);
+  const [localAttendance, setLocalAttendance] = useState<FosAttendanceRecord[]>(attendance);
+
+  useEffect(() => { setLocalBeats(beats); }, [beats]);
+  useEffect(() => { setLocalAttendance(attendance); }, [attendance]);
+  useEffect(() => { saveOfflineVisitQueue(user.tenantId, offlineVisitQueue); }, [user.tenantId, offlineVisitQueue]);
+
+  const handleLogEnhancedVisit = (visit: FieldVisit) => {
+    setVisits((prev) => [visit, ...prev]);
+    if (!isOnline) {
+      setOfflineVisitQueue((prev) => enqueueOfflineVisit(prev, visit));
+    } else {
+      if (onLogVisitAndUpdateRetailer) onLogVisitAndUpdateRetailer(visit);
+      else onSyncVisit?.(visit);
+    }
+    onAudit('SFA_VISIT_LOGGED', 'visit', visit.id, `${visit.retailerName} (${visit.outcome ?? visit.status})${!isOnline ? ' [Offline]' : ''}`);
+  };
+
+  const handleSyncOfflineVisitsNow = () => {
+    if (!isOnline || offlineVisitQueue.length === 0) return;
+    const syncedAt = new Date().toISOString();
+    const toSync = offlineVisitQueue.map((v) => ({ ...v, offlineQueued: false, syncedAt }));
+    toSync.forEach((v) => {
+      if (onLogVisitAndUpdateRetailer) onLogVisitAndUpdateRetailer(v);
+      else onSyncVisit?.(v);
+    });
+    const syncedMap = new Map(toSync.map((v) => [v.id, v]));
+    setVisits((prev) => prev.map((v) => syncedMap.get(v.id) ?? v));
+    setOfflineVisitQueue([]);
+    onNotify(`Synced ${toSync.length} offline visit log(s) cleanly.`);
+  };
+
+  useEffect(() => {
+    if (isOnline && offlineVisitQueue.length > 0) {
+      handleSyncOfflineVisitsNow();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOnline]);
+
+  const handleSaveBeatUnified = (beat: BeatPlan) => {
+    if (onSaveBeat) onSaveBeat(beat);
+    else setLocalBeats((prev) => [beat, ...prev.filter((b) => b.id !== beat.id)]);
+  };
+  const handleDeleteBeatUnified = (beat: BeatPlan) => {
+    if (onDeleteBeat) onDeleteBeat(beat);
+    else setLocalBeats((prev) => prev.filter((b) => b.id !== beat.id));
+  };
+  const handleSaveAttendanceUnified = (rec: FosAttendanceRecord) => {
+    if (onSaveAttendance) onSaveAttendance(rec);
+    else setLocalAttendance((prev) => [rec, ...prev.filter((a) => a.id !== rec.id)]);
+  };
   const [showPickSheet, setShowPickSheet] = useState<boolean>(false);
   const [pickSheetRoute, setPickSheetRoute] = useState<string>('ALL');
 
@@ -121,22 +189,6 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
     onNotify(`Scheduled beat visit for ${ret.name}.`);
   };
 
-  const handleCreateTarget = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!onSaveTarget || !targetRepName.trim() || targetAmt <= 0) return;
-    const target: SalesTarget = {
-      id: generateDocumentId('tgt'),
-      salespersonUid: `rep-${Date.now().toString(36)}`,
-      salespersonName: targetRepName.trim(),
-      month: new Date().toISOString().slice(0, 7),
-      targetAmount: targetAmt,
-      achievedAmount: targetAchieved,
-      baseIncentivePercent: Math.max(0.5, targetBasePct)
-    };
-    onSaveTarget(target);
-    setTargetRepName('');
-    onNotify(`Saved monthly target (${formatINR(target.targetAmount)}) for ${target.salespersonName}.`);
-  };
 
   const handleCheckIn = (visit: FieldVisit) => {
     const completeCheckIn = (lat?: number, lng?: number) => {
@@ -458,6 +510,46 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
           </div>
         )}
 
+        <FosAttendanceCard
+          user={user}
+          lang={lang}
+          isOnline={isOnline}
+          attendance={localAttendance}
+          onSaveAttendance={handleSaveAttendanceUnified}
+          onNotify={onNotify}
+        />
+
+        <BeatRoutePlanCard
+          user={user}
+          lang={lang}
+          beats={localBeats}
+          retailers={retailers}
+          teamMembers={teamMembers}
+          canManageBeats={canManageTeamPlans}
+          onSaveBeat={handleSaveBeatUnified}
+          onDeleteBeat={handleDeleteBeatUnified}
+          onSelectRetailerForVisit={(rid, beat) => {
+            setNewVisitRetailerId(rid);
+            setActiveBeatForVisit(beat ?? null);
+          }}
+          onNotify={onNotify}
+        />
+
+        <EnhancedVisitLogCard
+          user={user}
+          lang={lang}
+          isOnline={isOnline}
+          retailers={retailers}
+          selectedRetailerId={newVisitRetailerId}
+          setSelectedRetailerId={setNewVisitRetailerId}
+          activeBeat={activeBeatForVisit}
+          visits={visibleVisits}
+          offlineVisitsCount={offlineVisitQueue.length}
+          onLogVisit={handleLogEnhancedVisit}
+          onSyncOfflineVisits={handleSyncOfflineVisitsNow}
+          onNotify={onNotify}
+        />
+
         <div className="grid gap-6 md:grid-cols-2">
           {/* Daily Beat Plan */}
           <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
@@ -626,54 +718,14 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Target vs Achievement & Incentives */}
-        <div className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
-          <h2 className="flex items-center gap-2 font-semibold text-slate-900">
-            <Target className="h-4 w-4 text-indigo-600" /> Sales Targets &amp; Incentive Tracker
-          </h2>
-          {canManageTeamPlans && onSaveTarget && (
-            <form onSubmit={handleCreateTarget} className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs sm:grid-cols-5">
-              <input
-                required
-                value={targetRepName}
-                onChange={(e) => setTargetRepName(e.target.value)}
-                placeholder="Salesperson Name *"
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
-              />
-              <NumericInput min={1000} value={targetAmt} onChange={setTargetAmt} placeholder="Target ₹" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold" />
-              <NumericInput min={0} value={targetAchieved} onChange={setTargetAchieved} placeholder="Achieved ₹" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold" />
-              <NumericInput min={1} max={20} allowDecimal value={targetBasePct} onChange={setTargetBasePct} placeholder="Inc %" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold" />
-              <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700">
-                Set Target
-              </button>
-            </form>
-          )}
-          <div className="grid gap-3 md:grid-cols-2">
-            {targets.map((t) => {
-              const inc = calculateSalesIncentive(t);
-              return (
-                <div key={t.id} className="rounded-xl border border-slate-100 p-4 text-xs space-y-1.5">
-                  <div className="flex justify-between font-semibold text-slate-900">
-                    <span>{t.salespersonName}</span>
-                    <span>{inc.achievementPercent}% Achieved</span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full bg-indigo-600"
-                      style={{ width: `${Math.min(100, inc.achievementPercent)}%` }}
-                    />
-                  </div>
-                  <div className="flex justify-between text-slate-600">
-                    <span>{formatINR(t.achievedAmount)} / {formatINR(t.targetAmount)}</span>
-                    <span className="font-semibold text-emerald-700">
-                      Incentive ({inc.tier}): {formatINR(inc.incentiveAmount)}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <MonthlyFosTargetsCard
+          lang={lang}
+          targets={targets}
+          teamMembers={teamMembers}
+          canManageTargets={canManageTeamPlans}
+          onSaveTarget={onSaveTarget}
+          onNotify={onNotify}
+        />
       </div>
     );
   }

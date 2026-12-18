@@ -133,6 +133,7 @@ export const AppModalsHost: React.FC<ModalsHostProps> = ({
       {crudModal && (
         <MasterCrudModals
           type={crudModal}
+          lang={lang}
           editingRetailer={editingRetailer}
           editingProduct={editingProduct}
           editingBranch={editingBranch}
