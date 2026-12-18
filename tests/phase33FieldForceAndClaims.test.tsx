@@ -327,6 +327,8 @@ describe('Phase 33: Field-Force Productivity Data (Beats, Visit Log, Multi-KPI T
     expect(container.querySelector('[data-testid="visit-no-order-reasons"]')).not.toBeNull();
     act(() => {
       (container.querySelector('[data-testid="no-order-reason-SHOP_CLOSED"]') as HTMLButtonElement).click();
+    });
+    act(() => {
       (container.querySelector('[data-testid="save-visit-log-btn"]') as HTMLButtonElement).click();
     });
     expect(loggedVisits).toHaveLength(1);
@@ -411,5 +413,6 @@ describe('Phase 33: Field-Force Productivity Data (Beats, Visit Log, Multi-KPI T
     expect(rulesSrc).toContain('match /attendance/{attendanceId}');
     expect(rulesSrc).toContain('FREIGHT_CLAIM');
     expect(rulesSrc).toContain('DISPLAY_CLAIM');
+    expect(rulesSrc).toContain("'beat', 'attendance'");
   });
 });

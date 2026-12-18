@@ -96,7 +96,7 @@ export const FosAttendanceCard: React.FC<AttendanceProps> = ({
       );
     };
 
-    if (!skipGps && typeof navigator !== 'undefined' && navigator.geolocation) {
+    if (!skipGps && typeof navigator !== 'undefined' && typeof navigator.geolocation?.getCurrentPosition === 'function') {
       navigator.geolocation.getCurrentPosition(
         (pos) => finish(pos.coords.latitude, pos.coords.longitude, false),
         () => finish(undefined, undefined, true),
@@ -667,7 +667,7 @@ export const EnhancedVisitLogCard: React.FC<VisitLogProps> = ({
       );
     };
 
-    if (!skipGps && outcome !== 'NOT_VISITED' && typeof navigator !== 'undefined' && navigator.geolocation) {
+    if (!skipGps && outcome !== 'NOT_VISITED' && typeof navigator !== 'undefined' && typeof navigator.geolocation?.getCurrentPosition === 'function') {
       navigator.geolocation.getCurrentPosition(
         (pos) => finalize(pos.coords.latitude, pos.coords.longitude, false),
         () => finalize(undefined, undefined, true),

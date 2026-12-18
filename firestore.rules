@@ -255,7 +255,7 @@ service cloud.firestore {
         'debit_note', 'supplier_payment', 'sales_order', 'invoice', 'credit_note',
         'payment', 'expense', 'journal_entry', 'bank_reconciliation', 'visit',
         'target', 'delivery', 'integration', 'license_key', 'subscription_invoice',
-        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close'
+        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close', 'beat', 'attendance'
       ];
     }
 

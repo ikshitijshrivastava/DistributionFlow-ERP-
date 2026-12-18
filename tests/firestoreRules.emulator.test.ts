@@ -106,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 28 Real Firebase Emulator Security, Concurrency, Exceptions & Day Close Suite (33 Live Tests)', () => {
+describe('Phase 33 Real Firebase Emulator Security, Concurrency, Exceptions, Day Close & Field Force Suite (37 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
