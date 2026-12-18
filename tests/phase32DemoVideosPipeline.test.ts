@@ -7,8 +7,10 @@ import {
   FINAL_CUE_HOLD_SEC,
   AUDIO_BITRATE,
   AUDIO_SAMPLE_RATE,
+  DEFAULT_FORMAT_IDS,
   FORMATS,
   INTRO_DURATION_SEC,
+  POINTER_STYLE,
   LANGUAGES,
   VIDEO_CRF,
   XFADE_DURATION_SEC,
@@ -33,6 +35,7 @@ import {
   verifyExpectedTextPresence
 } from '../demo-videos/lib/qaValidator.mjs';
 import { ALL_SCENES } from '../demo-videos/scenes/index.mjs';
+import { buildAdaptivePlayerHtml, pickAdaptiveVideoFormat } from '../demo-videos/lib/adaptivePlayer.mjs';
 
 describe('Phase 32.1: Per-Cue Synced Demo-Video Pipeline (10 Scenes, Calm Speed, Natural Pronunciation, Exact A/V Alignment & QA)', () => {
   it('defines all 10 scenes with lockstep runCue sync, valid EN cues, and Devanagari Hinglish cues (zero Roman Hindi)', () => {
@@ -109,8 +112,36 @@ describe('Phase 32.1: Per-Cue Synced Demo-Video Pipeline (10 Scenes, Calm Speed,
   });
 
   it('uses calmer speech rates, breath pauses, 9x16 & 16x9 specs, <= 30s timing, and exact end cards', () => {
-    expect(FORMATS['9x16']).toMatchObject({ width: 390, height: 844, outputWidth: 780, outputHeight: 1688, deviceScaleFactor: 2, isPhone: true });
-    expect(FORMATS['16x9']).toMatchObject({ width: 1280, height: 800, outputWidth: 1920, outputHeight: 1200, deviceScaleFactor: 1.5, isPhone: false });
+    expect(DEFAULT_FORMAT_IDS).toEqual(['9x16', '16x9']);
+    expect(FORMATS['9x16']).toMatchObject({
+      width: 390,
+      height: 844,
+      captureWidth: 780,
+      captureHeight: 1688,
+      outputWidth: 1080,
+      outputHeight: 1920,
+      aspectRatio: '9/16',
+      deviceScaleFactor: 2,
+      isPhone: true,
+      adaptiveAmbientFill: true
+    });
+    expect(FORMATS['16x9']).toMatchObject({
+      width: 1280,
+      height: 720,
+      captureWidth: 1920,
+      captureHeight: 1080,
+      outputWidth: 1920,
+      outputHeight: 1080,
+      aspectRatio: '16/9',
+      deviceScaleFactor: 1.5,
+      isPhone: false,
+      adaptiveAmbientFill: false
+    });
+    expect(FORMATS['1x1']).toMatchObject({
+      outputWidth: 1080,
+      outputHeight: 1080,
+      aspectRatio: '1/1'
+    });
     expect(AUDIO_SAMPLE_RATE).toBe(48000);
     expect(AUDIO_BITRATE).toBe('192k');
     expect(VIDEO_CRF).toBe('17');
@@ -218,5 +249,45 @@ describe('Phase 32.1: Per-Cue Synced Demo-Video Pipeline (10 Scenes, Calm Speed,
     expect(wf).toContain('espeak-ng');
     expect(wf).toContain('distributionflow-erp-demo-videos');
     expect(wf).not.toContain('\t');
+  });
+
+  it('uses larger transparent glass pointers and auto-adapts video playback across phones, tablets, laptops, portrait & landscape', () => {
+    // 1. Larger & transparent pointer configuration
+    expect(POINTER_STYLE.phoneDiameterPx).toBeGreaterThanOrEqual(38);
+    expect(POINTER_STYLE.desktopDiameterPx).toBeGreaterThanOrEqual(46);
+    expect(POINTER_STYLE.fillRgba).toContain('0.18');
+    expect(POINTER_STYLE.ringRgba).toContain('0.55');
+
+    const overlaySrc = readFileSync(resolve(process.cwd(), 'src/components/RecordingModeOverlay.tsx'), 'utf-8');
+    expect(overlaySrc).toContain('h-16 w-16');
+    expect(overlaySrc).toContain('bg-indigo-500/15');
+    expect(overlaySrc).toContain('border-indigo-500/50');
+
+    const helpersSrc = readFileSync(resolve(process.cwd(), 'demo-videos/lib/browserHelpers.mjs'), 'utf-8');
+    expect(helpersSrc).toContain('demo-transparent-pointer');
+    expect(helpersSrc).toContain('POINTER_STYLE');
+
+    // 2. Adaptive ambient blurred fill & BT.709 color tagging in videoAssembler
+    const assemblerSrc = readFileSync(resolve(process.cwd(), 'demo-videos/lib/videoAssembler.mjs'), 'utf-8');
+    expect(assemblerSrc).toContain('buildAdaptiveBodyFilter');
+    expect(assemblerSrc).toContain('boxblur=26:4');
+    expect(assemblerSrc).toContain('bt709');
+
+    // 3. Auto-adapting format selection across all device shapes
+    expect(pickAdaptiveVideoFormat({ width: 390, height: 844 })).toBe('9x16');     // Phone portrait
+    expect(pickAdaptiveVideoFormat({ width: 844, height: 390 })).toBe('16x9');     // Phone landscape
+    expect(pickAdaptiveVideoFormat({ width: 800, height: 1280 })).toBe('9x16');    // Tablet portrait
+    expect(pickAdaptiveVideoFormat({ width: 1280, height: 800 })).toBe('16x9');    // Lenovo Tab P12 landscape
+    expect(pickAdaptiveVideoFormat({ width: 1440, height: 900 })).toBe('16x9');    // Laptop
+    expect(pickAdaptiveVideoFormat({ width: 900, height: 900, availableFormats: ['9x16', '16x9', '1x1'] })).toBe('1x1');
+
+    // 4. Generated adaptive HTML5 player supports orientationchange, resize & seamless timestamp resume
+    const html = buildAdaptivePlayerHtml([
+      { id: '01', slug: 'phone-billing', titleEN: '3-Step Billing', titleHI: '3-Step बिलिंग' }
+    ]);
+    expect(html).toContain('orientationchange');
+    expect(html).toContain('object-fit: contain');
+    expect(html).toContain('videoEl.currentTime = resumeAt');
+    expect(existsSync(resolve(process.cwd(), 'public/demo-player.html'))).toBe(true);
   });
 });

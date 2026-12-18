@@ -12,7 +12,7 @@ on:
         required: false
         default: 'EN,HI'
       formats:
-        description: 'Formats: 9x16,16x9 (default both)'
+        description: 'Formats: 9x16,16x9 or 9x16,16x9,1x1 (default 9x16,16x9)'
         required: false
         default: '9x16,16x9'
 
@@ -102,6 +102,7 @@ jobs:
           path: |
             demo-videos/output/*.mp4
             demo-videos/output/*.srt
+            demo-videos/output/demo-player.html
             demo-videos/output/video-qa-report.json
             demo-videos/output/video-qa-report.md
           if-no-files-found: ignore
@@ -122,7 +123,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p final-demo-videos
-          find collected-shards -type f \( -name '*.mp4' -o -name '*.srt' \) -exec cp -f {} final-demo-videos/ \;
+          find collected-shards -type f \( -name '*.mp4' -o -name '*.srt' -o -name 'demo-player.html' \) -exec cp -f {} final-demo-videos/ \;
           node -e '
             const fs = require("node:fs");
             const path = require("node:path");

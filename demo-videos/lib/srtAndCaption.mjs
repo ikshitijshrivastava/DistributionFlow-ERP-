@@ -103,7 +103,8 @@ export function parseSrtCueCount(srtText) {
 export async function renderTitleCardPng(browser, { width, height, deviceScaleFactor = 1, kind, title, subtitle, badge, outputPngPath }) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor });
   const page = await context.newPage();
-  const isPhone = width < 700;
+  const isPortrait = height > width;
+  const isSquare = Math.abs(width - height) < 40;
 
   const html = `<!doctype html>
 <html>
@@ -120,62 +121,63 @@ export async function renderTitleCardPng(browser, { width, height, deviceScaleFa
       font-family: 'Noto Sans Devanagari', 'Noto Sans', system-ui, -apple-system, sans-serif;
       background: ${
         kind === 'intro'
-          ? 'linear-gradient(145deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%)'
-          : 'linear-gradient(145deg, #064e3b 0%, #0f172a 60%, #1e1b4b 100%)'
+          ? 'radial-gradient(circle at 22% 18%, #312e81 0%, #1e1b4b 48%, #0f172a 100%)'
+          : 'radial-gradient(circle at 78% 22%, #065f46 0%, #0f172a 55%, #1e1b4b 100%)'
       };
       color: #ffffff;
-      padding: ${isPhone ? '32px 24px' : '48px 72px'};
+      padding: ${isPortrait ? '10% 8%' : isSquare ? '9% 9%' : '8% 10%'};
       text-align: center;
     }
     .card {
       width: 100%;
-      max-width: ${isPhone ? '342px' : '920px'};
+      max-width: ${isPortrait ? '84%' : '86%'};
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: ${isPhone ? '20px' : '24px'};
+      gap: ${isPortrait ? '28px' : '24px'};
     }
     .logo-box {
-      width: ${isPhone ? '84px' : '96px'};
-      height: ${isPhone ? '84px' : '96px'};
-      border-radius: 24px;
+      width: ${isPortrait ? '132px' : '116px'};
+      height: ${isPortrait ? '132px' : '116px'};
+      border-radius: 30px;
       background: linear-gradient(135deg, #6366f1, #10b981);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: ${isPhone ? '36px' : '42px'};
+      font-size: ${isPortrait ? '56px' : '48px'};
       font-weight: 900;
       letter-spacing: -1px;
-      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 24px 55px rgba(0, 0, 0, 0.42);
     }
     .brand {
-      font-size: ${isPhone ? '22px' : '28px'};
+      font-size: ${isPortrait ? '36px' : '32px'};
       font-weight: 800;
       letter-spacing: 0.4px;
       color: #c7d2fe;
     }
     .badge {
       display: inline-block;
-      padding: 8px 18px;
+      padding: 10px 24px;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.14);
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      font-size: 16px;
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      font-size: ${isPortrait ? '24px' : '22px'};
       font-weight: 700;
       color: #fde68a;
     }
     .headline {
-      font-size: ${isPhone ? '28px' : '44px'};
+      font-size: ${isPortrait ? '52px' : '58px'};
       font-weight: 900;
-      line-height: 1.3;
+      line-height: 1.28;
       color: #ffffff;
+      text-wrap: balance;
     }
     .subline {
-      font-size: ${isPhone ? '17px' : '21px'};
+      font-size: ${isPortrait ? '28px' : '26px'};
       font-weight: 500;
       line-height: 1.45;
       color: #cbd5e1;
-      max-width: 760px;
+      max-width: 92%;
     }
   </style>
 </head>

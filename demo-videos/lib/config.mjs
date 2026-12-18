@@ -26,28 +26,76 @@ export const FRAME_EXTRACT_INTERVAL_SEC = 2;
 export const DEFAULT_PREVIEW_PORT = Number(process.env.DEMO_PREVIEW_PORT || 4173);
 export const DEFAULT_BASE_URL = process.env.DEMO_BASE_URL || `http://127.0.0.1:${DEFAULT_PREVIEW_PORT}`;
 
+/**
+ * Larger, translucent glass touch-pointer styling so viewers easily follow every action
+ * without the pointer ever obscuring button text or numbers underneath.
+ */
+export const POINTER_STYLE = {
+  phoneDiameterPx: 40,
+  desktopDiameterPx: 48,
+  centerDotPx: 8,
+  fillRgba: 'rgba(79, 70, 229, 0.18)',
+  pressedFillRgba: 'rgba(79, 70, 229, 0.30)',
+  ringRgba: 'rgba(79, 70, 229, 0.55)',
+  haloRgba: 'rgba(255, 255, 255, 0.48)',
+  centerDotRgba: 'rgba(79, 70, 229, 0.42)',
+  restingOpacity: 0.92
+};
+
+/**
+ * Universal broadcast-standard device formats:
+ * - `9x16`: True Full HD 1080x1920 Portrait (phones, vertical tablets, Reels/Shorts/WhatsApp Status)
+ *           Captures crisp 390x844 @ 2x DPR mobile UI framed over a soft ambient blurred backdrop (zero black bars).
+ * - `16x9`: True Full HD 1920x1080 Landscape (tablets landscape, laptops, desktops, rotated phones, YouTube)
+ *           Captures crisp 1280x720 @ 1.5x DPR = pixel-exact 1920x1080 full-bleed (zero bars, zero scaling).
+ * - `1x1`:  Optional Universal Square 1080x1080 (mixed portrait/landscape social feeds; enabled via FORMATS=9x16,16x9,1x1).
+ */
 export const FORMATS = {
   '9x16': {
     id: '9x16',
     width: 390,
     height: 844,
-    outputWidth: 780,          // 2x Retina HiDPI phone portrait (crisp on modern phones & tablets)
-    outputHeight: 1688,
+    captureWidth: 780,
+    captureHeight: 1688,
+    outputWidth: 1080,
+    outputHeight: 1920,
+    aspectRatio: '9/16',
     deviceScaleFactor: 2,
     isPhone: true,
-    label: 'Phone Portrait (390x844 @ 2x HD)'
+    adaptiveAmbientFill: true,
+    label: 'Phone & Portrait Tablet (1080x1920 Full HD 9:16)'
   },
   '16x9': {
     id: '16x9',
     width: 1280,
-    height: 800,
-    outputWidth: 1920,         // 1.5x Full-HD 1200p tablet landscape (razor-sharp on 12-inch tablets)
-    outputHeight: 1200,
+    height: 720,
+    captureWidth: 1920,
+    captureHeight: 1080,
+    outputWidth: 1920,
+    outputHeight: 1080,
+    aspectRatio: '16/9',
     deviceScaleFactor: 1.5,
     isPhone: false,
-    label: 'Tablet Landscape (1280x800 @ 1.5x Full HD)'
+    adaptiveAmbientFill: false,
+    label: 'Tablet & Laptop Landscape (1920x1080 Full HD 16:9)'
+  },
+  '1x1': {
+    id: '1x1',
+    width: 540,
+    height: 540,
+    captureWidth: 1080,
+    captureHeight: 1080,
+    outputWidth: 1080,
+    outputHeight: 1080,
+    aspectRatio: '1/1',
+    deviceScaleFactor: 2,
+    isPhone: true,
+    adaptiveAmbientFill: false,
+    label: 'Universal Square Feed (1080x1080 1:1)'
   }
 };
+
+export const DEFAULT_FORMAT_IDS = ['9x16', '16x9'];
 
 export const LANGUAGES = {
   EN: {
@@ -55,7 +103,7 @@ export const LANGUAGES = {
     urlLang: 'en',
     label: 'English',
     edgeVoice: 'en-IN-NeerjaNeural',
-    edgeRate: '-8%',           // Calm, unhurried presenter pace for effortless comprehension
+    edgeRate: '-8%',
     espeakVoice: 'en-in',
     espeakSpeed: '132',
     subtitleLang: 'eng',
@@ -68,7 +116,7 @@ export const LANGUAGES = {
     urlLang: 'hinglish',
     label: 'Hinglish',
     edgeVoice: 'hi-IN-SwaraNeural',
-    edgeRate: '-7%',           // Calm natural Hindi + English mixed narration pace
+    edgeRate: '-7%',
     espeakVoice: 'hi',
     espeakSpeed: '132',
     subtitleLang: 'hin',

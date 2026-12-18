@@ -18,14 +18,32 @@ export const FRAME_EXTRACT_INTERVAL_SEC: number;
 export const DEFAULT_PREVIEW_PORT: number;
 export const DEFAULT_BASE_URL: string;
 
+export interface PointerStyleConfig {
+  phoneDiameterPx: number;
+  desktopDiameterPx: number;
+  centerDotPx: number;
+  fillRgba: string;
+  pressedFillRgba: string;
+  ringRgba: string;
+  haloRgba: string;
+  centerDotRgba: string;
+  restingOpacity: number;
+}
+
+export const POINTER_STYLE: PointerStyleConfig;
+
 export interface FormatSpec {
-  id: '9x16' | '16x9';
+  id: '9x16' | '16x9' | '1x1';
   width: number;
   height: number;
+  captureWidth: number;
+  captureHeight: number;
   outputWidth: number;
   outputHeight: number;
+  aspectRatio: string;
   deviceScaleFactor: number;
   isPhone: boolean;
+  adaptiveAmbientFill: boolean;
   label: string;
 }
 
@@ -43,7 +61,8 @@ export interface LanguageSpec {
   endCardSubline: string;
 }
 
-export const FORMATS: Record<'9x16' | '16x9', FormatSpec>;
+export const FORMATS: Record<'9x16' | '16x9' | '1x1', FormatSpec>;
+export const DEFAULT_FORMAT_IDS: Array<'9x16' | '16x9'>;
 export const LANGUAGES: Record<'EN' | 'HI', LanguageSpec>;
 export function buildOutputBasename(sceneId: string, slug: string, langCode: string, formatId: string): string;
 export const ALLOWED_DEMO_EMAILS: Set<string>;

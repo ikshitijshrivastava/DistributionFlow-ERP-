@@ -38,7 +38,7 @@ export const RecordingModeOverlay: React.FC<Props> = ({ active }) => {
       setTaps((prev) => [...prev.slice(-4), { id, x, y }]);
       const timer = window.setTimeout(() => {
         setTaps((prev) => prev.filter((item) => item.id !== id));
-      }, 700);
+      }, 740);
       timers.push(timer);
     };
 
@@ -85,7 +85,7 @@ export const RecordingModeOverlay: React.FC<Props> = ({ active }) => {
           key={tap.id}
           data-testid="recording-tap-indicator"
           style={{ left: `${tap.x}px`, top: `${tap.y}px` }}
-          className="recording-tap-circle fixed block h-10 w-10 rounded-full border-4 border-indigo-600 bg-indigo-500/25 shadow-md"
+          className="recording-tap-circle fixed block h-16 w-16 rounded-full border-[3px] border-indigo-500/50 bg-indigo-500/15 shadow-sm"
         />
       ))}
     </div>

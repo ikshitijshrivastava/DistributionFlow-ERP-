@@ -2,7 +2,8 @@ import {
   CUE_AUDIO_LEAD_SEC,
   CUE_PAUSE_SEC,
   DEFAULT_BASE_URL,
-  FINAL_CUE_HOLD_SEC
+  FINAL_CUE_HOLD_SEC,
+  POINTER_STYLE
 } from './config.mjs';
 
 export function buildDemoUrl({ langCode, role = 'distributor_owner', extraParams = {} }) {
@@ -28,7 +29,7 @@ export async function humanPause(page, ms = 850) {
  * 3. Bottom scroll clearance so captions never hide primary buttons on Step Billing, Purchase, or Day Close.
  */
 export async function installCaptionBar(page, isPhone) {
-  await page.evaluate((phone) => {
+  await page.evaluate(({ phone, ptr }) => {
     if (!document.getElementById('__demo_caption_pad_style__')) {
       const style = document.createElement('style');
       style.id = '__demo_caption_pad_style__';
@@ -72,25 +73,40 @@ export async function installCaptionBar(page, isPhone) {
     }
 
     if (!document.getElementById('__demo_cursor__')) {
+      const size = phone ? ptr.phoneDiameterPx : ptr.desktopDiameterPx;
       const cursor = document.createElement('div');
       cursor.id = '__demo_cursor__';
       cursor.setAttribute('aria-hidden', 'true');
+      cursor.setAttribute('data-testid', 'demo-transparent-pointer');
       Object.assign(cursor.style, {
         position: 'fixed',
-        left: '-40px',
-        top: '-40px',
-        width: '20px',
-        height: '20px',
+        left: '-80px',
+        top: '-80px',
+        width: `${size}px`,
+        height: `${size}px`,
         borderRadius: '9999px',
-        background: 'rgba(79, 70, 229, 0.9)',
-        border: '3px solid #ffffff',
-        boxShadow: '0 4px 14px rgba(15, 23, 42, 0.45)',
+        background: ptr.fillRgba,
+        border: `2.5px solid ${ptr.ringRgba}`,
+        boxShadow: `0 0 0 2px ${ptr.haloRgba}, 0 6px 18px rgba(15, 23, 42, 0.16)`,
         transform: 'translate(-50%, -50%)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
         pointerEvents: 'none',
         zIndex: '10001',
-        transition: 'transform 120ms ease, opacity 180ms ease',
+        transition: 'transform 130ms ease, opacity 180ms ease, background 130ms ease',
         opacity: '0'
       });
+
+      const dot = document.createElement('span');
+      Object.assign(dot.style, {
+        width: `${ptr.centerDotPx}px`,
+        height: `${ptr.centerDotPx}px`,
+        borderRadius: '9999px',
+        background: ptr.centerDotRgba,
+        display: 'block'
+      });
+      cursor.appendChild(dot);
       document.body.appendChild(cursor);
 
       window.addEventListener(
@@ -98,14 +114,15 @@ export async function installCaptionBar(page, isPhone) {
         (ev) => {
           cursor.style.left = `${ev.clientX}px`;
           cursor.style.top = `${ev.clientY}px`;
-          cursor.style.opacity = '0.92';
+          cursor.style.opacity = String(ptr.restingOpacity);
         },
         true
       );
       window.addEventListener(
         'mousedown',
         () => {
-          cursor.style.transform = 'translate(-50%, -50%) scale(0.78)';
+          cursor.style.transform = 'translate(-50%, -50%) scale(0.82)';
+          cursor.style.background = ptr.pressedFillRgba;
         },
         true
       );
@@ -113,11 +130,12 @@ export async function installCaptionBar(page, isPhone) {
         'mouseup',
         () => {
           cursor.style.transform = 'translate(-50%, -50%) scale(1)';
+          cursor.style.background = ptr.fillRgba;
         },
         true
       );
     }
-  }, isPhone);
+  }, { phone: isPhone, ptr: POINTER_STYLE });
 }
 
 export async function showCaption(page, text, stepLabel = '') {

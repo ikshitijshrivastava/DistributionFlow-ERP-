@@ -50,15 +50,49 @@ function buildStaticCardVideo({ pngPath, durationSec, width, height, outMp4 }) {
     '-level', '4.1',
     '-preset', 'fast',
     '-crf', VIDEO_CRF,
+    '-colorspace', 'bt709',
+    '-color_primaries', 'bt709',
+    '-color_trc', 'bt709',
     outMp4
   ]);
 }
 
 /**
- * Studio-grade video assembly:
- *   [2.0s HiDPI Logo Intro + Chime] --(0.35s fade)--> [Synced HiDPI Body + Per-Cue Mastered Voice] --(0.35s fade)--> [2.0s End Card + Chime]
+ * Builds the adaptive framing filter chain for the recorded app body:
+ * - When `adaptiveAmbientFill` is true (e.g. modern 19.5:9 phone capture framed into universal 9:16 1080x1920):
+ *   composites the razor-sharp centered UI over a soft, subtly darkened blurred ambient fill of the exact
+ *   same live frame — zero harsh black pillarboxes on any phone, tablet, or laptop!
+ * - When `adaptiveAmbientFill` is false (e.g. pixel-exact 1920x1080 16:9 or 1080x1080 1:1):
+ *   direct full-bleed `lanczos` scale with zero bars.
+ */
+export function buildAdaptiveBodyFilter({
+  inputLabel,
+  outputLabel,
+  videoPtsExpr,
+  width,
+  height,
+  finalBodyDur,
+  adaptiveAmbientFill = false
+}) {
+  const durStr = Number(finalBodyDur).toFixed(3);
+  if (adaptiveAmbientFill) {
+    return [
+      `[${inputLabel}]setpts=${videoPtsExpr},fps=30,tpad=stop_mode=clone:stop_duration=15,trim=duration=${durStr},setpts=PTS-STARTPTS,split=2[ambsrc][fgsrc]`,
+      `[ambsrc]scale=${width}:${height}:flags=bicubic:force_original_aspect_ratio=increase,crop=${width}:${height},boxblur=26:4,eq=brightness=-0.16:saturation=0.85,setsar=1[ambbg]`,
+      `[fgsrc]scale=${width}:${height}:flags=lanczos:force_original_aspect_ratio=decrease,setsar=1[fgsharp]`,
+      `[ambbg][fgsharp]overlay=(W-w)/2:(H-h)/2:shortest=1,format=yuv420p,setsar=1[${outputLabel}]`
+    ];
+  }
+  return [
+    `[${inputLabel}]setpts=${videoPtsExpr},scale=${width}:${height}:flags=lanczos:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#f8fafc,fps=30,format=yuv420p,setsar=1,tpad=stop_mode=clone:stop_duration=15,trim=duration=${durStr},setpts=PTS-STARTPTS[${outputLabel}]`
+  ];
+}
+
+/**
+ * Studio-grade adaptive video assembly:
+ *   [2.0s Full-HD Logo Intro + Chime] --(0.35s fade)--> [Synced Adaptive Body + Mastered Voice] --(0.35s fade)--> [2.0s Full-HD End Card + Chime]
  *
- * Video duration === Audio duration === INTRO_DURATION_SEC + finalBodyDur + OUTRO_DURATION_SEC (exact 0.00s drift!).
+ * Output is broadcast BT.709 H.264 High Profile + 48kHz/192k stereo AAC + embedded soft subtitles (`mov_text`).
  */
 export function assembleFinalDemoVideo({
   introPngPath,
@@ -71,6 +105,7 @@ export function assembleFinalDemoVideo({
   langCode = 'EN',
   width,
   height,
+  adaptiveAmbientFill = false,
   tmpDir,
   basename,
   finalMp4Path
@@ -82,7 +117,6 @@ export function assembleFinalDemoVideo({
   const mergedMp4 = path.join(tmpDir, `${basename}_merged.mp4`);
 
   const fade = XFADE_DURATION_SEC;
-  // Add `fade` overlap to intro & outro video clips so xfade preserves exact INTRO_DURATION_SEC & OUTRO_DURATION_SEC!
   buildStaticCardVideo({ pngPath: introPngPath, durationSec: INTRO_DURATION_SEC + fade, width, height, outMp4: introVid });
   buildStaticCardVideo({ pngPath: outroPngPath, durationSec: OUTRO_DURATION_SEC + fade, width, height, outMp4: outroVid });
   buildBrandChimeWav({ kind: 'intro', durationSec: INTRO_DURATION_SEC, outWav: introChime });
@@ -104,13 +138,22 @@ export function assembleFinalDemoVideo({
   const introXfadeOffset = INTRO_DURATION_SEC;
   const outroXfadeOffset = Math.max(INTRO_DURATION_SEC + 1.0, INTRO_DURATION_SEC + finalBodyDur - fade);
 
-  // Video graph: [0]=introVid, [1]=rawWebm, [2]=outroVid; Audio graph: [3]=introChime, [4]=alignedBodyWav, [5]=outroChime
+  const bodyFilterParts = buildAdaptiveBodyFilter({
+    inputLabel: '1:v',
+    outputLabel: 'v1',
+    videoPtsExpr,
+    width,
+    height,
+    finalBodyDur,
+    adaptiveAmbientFill
+  });
+
   const filterComplex = [
     `[0:v]scale=${width}:${height}:flags=lanczos:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#0f172a,fps=30,format=yuv420p,setsar=1,setpts=PTS-STARTPTS[v0]`,
-    `[1:v]setpts=${videoPtsExpr},scale=${width}:${height}:flags=lanczos:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#f8fafc,fps=30,format=yuv420p,setsar=1,tpad=stop_mode=clone:stop_duration=15,trim=duration=${finalBodyDur.toFixed(3)},setpts=PTS-STARTPTS[v1]`,
+    ...bodyFilterParts,
     `[2:v]scale=${width}:${height}:flags=lanczos:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=#0f172a,fps=30,format=yuv420p,setsar=1,setpts=PTS-STARTPTS[v2]`,
     `[v0][v1]xfade=transition=fade:duration=${fade.toFixed(2)}:offset=${introXfadeOffset.toFixed(3)}[v01]`,
-    `[v01][v2]xfade=transition=fade:duration=${fade.toFixed(2)}:offset=${outroXfadeOffset.toFixed(3)},format=yuv420p[vout]`,
+    `[v01][v2]xfade=transition=fade:duration=${fade.toFixed(2)}:offset=${outroXfadeOffset.toFixed(3)},format=yuv420p,setsar=1[vout]`,
     `[3:a]aresample=${AUDIO_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_dur=${INTRO_DURATION_SEC.toFixed(3)},atrim=duration=${INTRO_DURATION_SEC.toFixed(3)},asetpts=PTS-STARTPTS[a0]`,
     `[4:a]${audioSpeedExpr}aresample=${AUDIO_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_dur=${finalBodyDur.toFixed(3)},atrim=duration=${finalBodyDur.toFixed(3)},asetpts=PTS-STARTPTS[a1]`,
     `[5:a]aresample=${AUDIO_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_dur=${OUTRO_DURATION_SEC.toFixed(3)},atrim=duration=${OUTRO_DURATION_SEC.toFixed(3)},asetpts=PTS-STARTPTS[a2]`,
@@ -133,6 +176,9 @@ export function assembleFinalDemoVideo({
     '-level', '4.1',
     '-preset', 'fast',
     '-crf', VIDEO_CRF,
+    '-colorspace', 'bt709',
+    '-color_primaries', 'bt709',
+    '-color_trc', 'bt709',
     '-c:a', 'aac',
     '-b:a', AUDIO_BITRATE,
     '-ar', String(AUDIO_SAMPLE_RATE),

@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import {
   buildOutputBasename,
   DEFAULT_BASE_URL,
+  DEFAULT_FORMAT_IDS,
   DEFAULT_PREVIEW_PORT,
   FORMATS,
   LANGUAGES,
@@ -18,6 +19,7 @@ import { buildAlignedBodyAudioTrack, synthesizeCueTracks } from './lib/ttsEngine
 import { buildSrtContent, renderTitleCardPng, writeSrtFile } from './lib/srtAndCaption.mjs';
 import { createCueController } from './lib/browserHelpers.mjs';
 import { assembleFinalDemoVideo } from './lib/videoAssembler.mjs';
+import { writeAdaptivePlayerHtml } from './lib/adaptivePlayer.mjs';
 import { runVideoQualityChecks } from './lib/qaValidator.mjs';
 
 function parseFilterList(envVal, allValues) {
@@ -140,11 +142,16 @@ async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) 
     );
   }
 
-  // 2. Render 2s Intro Logo Card & 2s End Card PNGs via Chromium
+  const outW = format.outputWidth || format.width;
+  const outH = format.outputHeight || format.height;
+  const capW = format.captureWidth || outW;
+  const capH = format.captureHeight || outH;
+
+  // 2. Render 2s Intro Logo Card & 2s End Card PNGs at exact broadcast output dimensions
   await renderTitleCardPng(browser, {
-    width: format.width,
-    height: format.height,
-    deviceScaleFactor: format.deviceScaleFactor || 1,
+    width: outW,
+    height: outH,
+    deviceScaleFactor: 1,
     kind: 'intro',
     badge: `${langCfg.label} • ${format.id}`,
     title: scene.title[langCode],
@@ -153,9 +160,9 @@ async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) 
   });
 
   await renderTitleCardPng(browser, {
-    width: format.width,
-    height: format.height,
-    deviceScaleFactor: format.deviceScaleFactor || 1,
+    width: outW,
+    height: outH,
+    deviceScaleFactor: 1,
     kind: 'outro',
     badge: 'DistributionFlow-ERP',
     title: langCfg.endCardHeadline,
@@ -172,14 +179,12 @@ async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) 
     const pageErrors = [];
     const checkpoints = [];
 
-    const outW = format.outputWidth || format.width;
-    const outH = format.outputHeight || format.height;
     const context = await browser.newContext({
       viewport: { width: format.width, height: format.height },
       deviceScaleFactor: format.deviceScaleFactor || 1,
       recordVideo: {
         dir: rawVideoDir,
-        size: { width: outW, height: outH }
+        size: { width: capW, height: capH }
       },
       acceptDownloads: true
     });
@@ -265,6 +270,7 @@ async function runSingleVideo(browser, { scene, langCode, formatId, ttsCache }) 
       langCode,
       width: outW,
       height: outH,
+      adaptiveAmbientFill: Boolean(format.adaptiveAmbientFill),
       tmpDir: workSubdir,
       basename: `${basename}_a${attempt}`,
       finalMp4Path
@@ -355,7 +361,7 @@ async function main() {
     ALL_SCENES.map((s) => s.id)
   );
   const selectedLangs = parseFilterList(process.env.LANGS, Object.keys(LANGUAGES));
-  const selectedFormats = parseFilterList(process.env.FORMATS, Object.keys(FORMATS));
+  const selectedFormats = parseFilterList(process.env.FORMATS, process.env.FORMATS ? Object.keys(FORMATS) : DEFAULT_FORMAT_IDS);
   const scenesToRun = ALL_SCENES.filter((s) => selectedSceneIds.includes(s.id));
   const totalJobs = scenesToRun.length * selectedLangs.length * selectedFormats.length;
 
@@ -391,6 +397,7 @@ async function main() {
     stopLocalPreviewServer(previewChild);
   }
 
+  writeAdaptivePlayerHtml(path.join(OUTPUT_DIR, 'demo-player.html'), ALL_SCENES);
   const reportJsonPath = path.join(OUTPUT_DIR, 'video-qa-report.json');
   const reportMdPath = path.join(OUTPUT_DIR, 'video-qa-report.md');
   fs.writeFileSync(reportJsonPath, JSON.stringify({ generatedAt: new Date().toISOString(), results }, null, 2), 'utf-8');
