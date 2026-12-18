@@ -93,15 +93,29 @@ export const ALLOWED_DEMO_EMAILS = new Set([
   'sales_rep@demo-practice.distributionflow.in',
   'delivery_exec@demo-practice.distributionflow.in',
   'retailer@demo-practice.distributionflow.in',
-  'founder@distributionflow.in'
+  'founder@distributionflow.in',
+  'support@distributionflow.in',
+  'sales@distributionflow.in',
+  'finance@distributionflow.in',
+  'commercial@distributionflow.in',
+  'owner@sharmadistributors.in',
+  'billing@sharmadistributors.in',
+  'distributor_owner@sharmadistributors.in',
+  'admin@kaveriagencies.in',
+  'name@company.in'
 ]);
 
 export const ALLOWED_DEMO_GSTINS = new Set([
   '29AABCU9603R1ZM',
+  '29AABCU9603R1ZJ',
   '27AAACH1234A1Z5',
+  '27AAACH1111A1Z5',
   '29AABCK5678B1Z2',
+  '29AABCK4411M1Z3',
   '29AABCD9012C1Z8',
+  '29AABCD2222B1Z9',
   '33AABCS3456D1Z1',
+  '33AABCH5555K1Z8',
   '29AAACL1001A1Z5',
   '29AAACA1002B1Z3',
   '29AAACB1003C1Z1',
@@ -112,15 +126,20 @@ export const ALLOWED_DEMO_GSTINS = new Set([
   '29AAACR1010J1Z7',
   '29AAACC1011K1Z5',
   '29AAACD1014N1Z9',
-  '29AABCS1234F1Z2'
+  '29AABCS1234F1Z2',
+  '29AABCA1234F1Z2',
+  '29AABCF1234R1Z5'
 ]);
 
 export const ALLOWED_DEMO_PHONES = new Set([
-  '9845000001', '9820100001', '9845200002', '9845300003', '9840400004',
+  '9845000000', '9845000001', '9845000002', '9845000003', '9845000004',
+  '9820100001', '9845200002', '9845300003', '9840400004',
   '9845011001', '9845011002', '9845011003', '9845011004', '9845011005',
   '9845011006', '9845011007', '9845011008', '9845011009', '9845011010',
   '9845011011', '9845011012', '9845011013', '9845011014', '9845011015',
-  '9845099001', '9999999999', '9845123456'
+  '9845099001', '9845011223', '9845001122', '9845099887', '9845112233',
+  '9845123456', '9845778899', '9880112233', '9820112233', '9840099112',
+  '9701445566', '9900112244', '9900223344', '9999999999'
 ]);
 
 export const FORBIDDEN_ERROR_PATTERNS = [

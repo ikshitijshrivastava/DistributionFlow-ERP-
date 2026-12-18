@@ -1,4 +1,4 @@
-export function scanTextForRealDataLeaks(text: string): string[];
+export function scanTextForRealDataLeaks(text: string, options?: { ocrFuzzy?: boolean }): string[];
 export function scanTextForErrorScreens(text: string): string[];
 export function verifyExpectedTextPresence(
   expectedTokens: string[],

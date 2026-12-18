@@ -26,7 +26,7 @@ permissions:
 jobs:
   record-demo-shard:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:

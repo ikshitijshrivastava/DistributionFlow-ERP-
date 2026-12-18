@@ -48,7 +48,7 @@ function buildStaticCardVideo({ pngPath, durationSec, width, height, outMp4 }) {
     '-c:v', 'libx264',
     '-profile:v', 'high',
     '-level', '4.1',
-    '-preset', 'medium',
+    '-preset', 'fast',
     '-crf', VIDEO_CRF,
     outMp4
   ]);
@@ -131,7 +131,7 @@ export function assembleFinalDemoVideo({
     '-c:v', 'libx264',
     '-profile:v', 'high',
     '-level', '4.1',
-    '-preset', 'medium',
+    '-preset', 'fast',
     '-crf', VIDEO_CRF,
     '-c:a', 'aac',
     '-b:a', AUDIO_BITRATE,

@@ -175,6 +175,13 @@ describe('Phase 32.1: Per-Cue Synced Demo-Video Pipeline (10 Scenes, Calm Speed,
     ).toEqual([]);
     expect(scanTextForRealDataLeaks('Contact real.person@gmail.com or 9988776655 GSTIN 29ZZZZZ9999Z1Z9')).toHaveLength(3);
 
+    // Exact regression guard: Tesseract OCR misreading 8 -> 3 on whitelisted `9845011004` -> `9345011004`
+    // MUST still fail on exact DOM/SRT text, but pass in OCR-fuzzy mode while real leaks still fail!
+    expect(scanTextForRealDataLeaks('Customer phone 9345011004', { ocrFuzzy: false })).toEqual(['Unapproved phone: 9345011004']);
+    expect(scanTextForRealDataLeaks('Customer phone 9345011004', { ocrFuzzy: true })).toEqual([]);
+    expect(scanTextForRealDataLeaks('Barcode split 8901234560 001', { ocrFuzzy: true })).toEqual([]);
+    expect(scanTextForRealDataLeaks('Leak 9988776655 real.person@gmail.com 29ZZZZZ9999Z1Z9', { ocrFuzzy: true })).toHaveLength(3);
+
     expect(scanTextForErrorScreens('All invoices loaded cleanly')).toEqual([]);
     expect(scanTextForErrorScreens('Something went wrong: Cannot read properties of undefined').length).toBeGreaterThanOrEqual(2);
     expect(verifyExpectedTextPresence(['DEMO – sample data', 'Cheque Register'], 'DEMO – sample data | Cheque Register').ok).toBe(true);
