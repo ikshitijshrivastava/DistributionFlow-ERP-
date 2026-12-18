@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       scenes:
-        description: 'Optional comma-separated scene IDs (e.g. 01,03) or leave blank for all 10 scenes'
+        description: 'Optional comma-separated scene IDs (e.g. 01 or 01,03) or leave blank for all 10 scenes'
         required: false
         default: ''
       languages:
@@ -12,9 +12,13 @@ on:
         required: false
         default: 'EN,HI'
       formats:
-        description: 'Formats: 9x16,16x9 (default both)'
+        description: 'Formats: 9x16,16x9 or 9x16,16x9,1x1 (default 9x16,16x9)'
         required: false
         default: '9x16,16x9'
+
+concurrency:
+  group: demo-videos-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -22,6 +26,7 @@ permissions:
 jobs:
   record-demo-shard:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -57,8 +62,7 @@ jobs:
             espeak-ng \
             tesseract-ocr \
             tesseract-ocr-hin \
-            fonts-noto-core \
-            fonts-noto-extra
+            fonts-noto-core
           pip install --quiet edge-tts
 
       - name: Install Node Dependencies & Playwright Headless Chromium
@@ -98,6 +102,7 @@ jobs:
           path: |
             demo-videos/output/*.mp4
             demo-videos/output/*.srt
+            demo-videos/output/demo-player.html
             demo-videos/output/video-qa-report.json
             demo-videos/output/video-qa-report.md
           if-no-files-found: ignore
@@ -106,6 +111,7 @@ jobs:
     needs: record-demo-shard
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Download All Shards
         uses: actions/download-artifact@v4
@@ -117,7 +123,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p final-demo-videos
-          find collected-shards -type f \( -name '*.mp4' -o -name '*.srt' \) -exec cp -f {} final-demo-videos/ \;
+          find collected-shards -type f \( -name '*.mp4' -o -name '*.srt' -o -name 'demo-player.html' \) -exec cp -f {} final-demo-videos/ \;
           node -e '
             const fs = require("node:fs");
             const path = require("node:path");
@@ -137,9 +143,9 @@ jobs:
             const lines = [
               "# DistributionFlow-ERP — Complete Demo Videos Report",
               "",
-              "| Scene | Language | Format | File | Size | Length | Voice | Status | Notes |",
-              "|---|---|---|---|---:|---:|---|---|---|",
-              ...all.map(r => `| ${r.sceneId} (${r.slug}) | ${r.langCode} | ${r.formatId} | \`${r.fileName}\` | ${r.sizeLabel} | ${Number(r.durationSec || 0).toFixed(1)}s | ${r.voiceUsed || "n/a"} | **${r.passed ? "PASS" : "FAIL"}** | ${r.notes} |`),
+              "| Scene | Language | Format | Resolution | File | Size | Length | A/V Drift | Voice | Status | Notes |",
+              "|---|---|---|---|---|---:|---:|---:|---|---|---|",
+              ...all.map(r => `| ${r.sceneId} (${r.slug}) | ${r.langCode} | ${r.formatId} | ${r.resolution || "HD"} | \`${r.fileName}\` | ${r.sizeLabel} | ${Number(r.durationSec || 0).toFixed(1)}s | ${Number(r.avDriftSec || 0).toFixed(2)}s | ${r.voiceUsed || "n/a"} | **${r.passed ? "PASS" : "FAIL"}** | ${r.notes} |`),
               "",
               `**Total Passed:** ${all.filter(r => r.passed).length} / ${all.length}`
             ];
@@ -154,4 +160,3 @@ jobs:
           name: distributionflow-erp-demo-videos
           path: final-demo-videos
           retention-days: 30
-          
