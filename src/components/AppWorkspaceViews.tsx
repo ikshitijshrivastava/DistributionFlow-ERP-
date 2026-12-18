@@ -47,6 +47,7 @@ const ExceptionsRegisterPanel = lazy(() => import('./ExceptionsRegisterPanel').t
 const ExceptionPoliciesCard = lazy(() => import('./ExceptionPoliciesCard').then((m) => ({ default: m.ExceptionPoliciesCard })));
 const DayClosePanel = lazy(() => import('./DayClosePanel').then((m) => ({ default: m.DayClosePanel })));
 const LanguageSettingsCard = lazy(() => import('./LanguageSettingsCard').then((m) => ({ default: m.LanguageSettingsCard })));
+const ReportsHubPanel = lazy(() => import('./reports/ReportsHubPanel').then((m) => ({ default: m.ReportsHubPanel })));
 
 const PanelLoadingFallback: React.FC = () => (
   <div className="flex items-center justify-center rounded-2xl bg-white p-10 text-xs font-medium text-slate-500 shadow-sm">
@@ -703,9 +704,9 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         </div>
       )}
 
-      {(activeTab === 'principal' || activeTab === 'analytics') && (
+      {activeTab === 'principal' && (
         <PrincipalBiPanel
-          mode={activeTab}
+          mode="principal"
           user={user}
           lang={lang}
           companyName={activeCompanyTitle}
@@ -721,6 +722,41 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           batches={batches}
           invoices={invoices}
           onAudit={onAudit}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'analytics' && (
+        <ReportsHubPanel
+          dataset={{
+            companySettings,
+            user,
+            teamMembers,
+            principals,
+            retailers,
+            products,
+            batches,
+            schemes,
+            purchaseOrders,
+            purchaseInvoices,
+            salesOrders,
+            invoices,
+            creditNotes,
+            payments,
+            beats,
+            attendance,
+            visits,
+            targets,
+            deliveries,
+            claims,
+            exceptions,
+            dayCloses,
+            stockMovements,
+            stockAdjustments
+          }}
+          lang={lang}
+          companyName={activeCompanyTitle}
+          onNavigateTab={setActiveTab}
           onNotify={onNotify}
         />
       )}

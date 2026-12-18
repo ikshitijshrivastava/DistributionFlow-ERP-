@@ -232,7 +232,7 @@ export function useTenantData(
         setBatches(det.batches);
         setSchemes(det.schemes);
         setStockMovements([]);
-        setStockAdjustments([]);
+        setStockAdjustments(det.stockAdjustments);
         setPurchaseOrders(det.purchaseOrders);
         setSalesOrders(det.salesOrders);
         setEstimates(det.estimates);
@@ -245,12 +245,12 @@ export function useTenantData(
         setExpenses(det.expenses);
         setManualJournals([]);
         setBankReconciliations([]);
-        setDayCloses([]);
+        setDayCloses(det.dayCloses);
         setBeats(det.beats);
         setAttendance(det.attendance);
         setTargets(det.targets);
         setVisits(det.visits);
-        setDeliveries([]);
+        setDeliveries(det.deliveries);
         setClaims(det.claims);
         setPrincipalAuthRequests([]);
         setAuditLogs(det.auditLogs);

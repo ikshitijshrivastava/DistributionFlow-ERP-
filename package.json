@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "33.0.2-field-force-data",
+  "version": "34.0.0-reports-hub",
   "type": "module",
   "scripts": {
     "dev": "vite",

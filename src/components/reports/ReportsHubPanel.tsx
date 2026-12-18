@@ -1,0 +1,767 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BarChart3,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  FileText,
+  Filter,
+  HelpCircle,
+  Lightbulb,
+  MessageCircle,
+  Moon,
+  Phone,
+  Search,
+  Star,
+  Sun,
+  X
+} from 'lucide-react';
+import { AppLanguage, RetailerOutletClass } from '../../types/domain';
+import { AppTabId } from '../../lib/helpIndex';
+import { hasPermission } from '../../lib/rbac';
+import { normalizeIndianPhoneForLinks } from '../../lib/indianFormat';
+import {
+  biText,
+  loadFavoriteReports,
+  REPORT_CATEGORIES,
+  ReportDataset,
+  ReportFilters,
+  ReportId,
+  ReportSortOrder,
+  saveFavoriteReports,
+  toggleFavoriteReport
+} from '../../lib/reports/reportTypes';
+import {
+  computeReport,
+  DEFAULT_REPORT_FILTERS,
+  getReportFilterOptions,
+  REPORT_CATALOG
+} from '../../lib/reports/reportsEngine';
+import {
+  downloadReportPdfWithChart,
+  shareReportOnWhatsAppAsImage,
+  triggerReportCsvDownload
+} from '../../lib/reports/reportExportEngine';
+import { MiniSparkline, ReportChartRenderer } from './ReportCharts';
+
+interface Props {
+  dataset: ReportDataset;
+  lang: AppLanguage;
+  companyName: string;
+  onNavigateTab: (tab: AppTabId) => void;
+  onNotify: (msg: string) => void;
+  initialReportId?: ReportId;
+}
+
+export const ReportsHubPanel: React.FC<Props> = ({
+  dataset,
+  lang,
+  companyName,
+  onNavigateTab,
+  onNotify,
+  initialReportId = 'owner_morning_brief'
+}) => {
+  const isHi = lang === 'hinglish' || lang === 'hi';
+  const [selectedReportId, setSelectedReportId] = useState<ReportId>(initialReportId);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [favorites, setFavorites] = useState<ReportId[]>(() => loadFavoriteReports(dataset.user.tenantId));
+  const [filters, setFilters] = useState<ReportFilters>(DEFAULT_REPORT_FILTERS);
+  const [showFiltersMobile, setShowFiltersMobile] = useState(false);
+  const [showCatalogMobile, setShowCatalogMobile] = useState(false);
+  const [showFormula, setShowFormula] = useState(false);
+  const [drillKey, setDrillKey] = useState<string | null>(null);
+  const [drillLabel, setDrillLabel] = useState<string>('');
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    return false;
+  });
+  const [busyExport, setBusyExport] = useState<'pdf' | 'wa' | null>(null);
+
+  const mainSvgRef = useRef<SVGSVGElement>(null);
+  const secondarySvgRef = useRef<SVGSVGElement>(null);
+
+  useEffect(() => {
+    saveFavoriteReports(dataset.user.tenantId, favorites);
+  }, [dataset.user.tenantId, favorites]);
+
+  const filterOptions = useMemo(() => getReportFilterOptions(dataset), [dataset]);
+
+  const report = useMemo(
+    () => computeReport(selectedReportId, dataset, filters, lang),
+    [selectedReportId, dataset, filters, lang]
+  );
+
+  const displayedRows = useMemo(() => {
+    if (!drillKey || drillKey === '__others__') return report.rows;
+    const matched = report.rows.filter((r) => r.drillKey === drillKey);
+    return matched.length > 0 ? matched : report.rows;
+  }, [report.rows, drillKey]);
+
+  const filteredCatalog = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return REPORT_CATALOG;
+    return REPORT_CATALOG.filter(
+      (item) =>
+        item.titleEn.toLowerCase().includes(q) ||
+        item.titleHinglish.toLowerCase().includes(q) ||
+        String(item.number) === q ||
+        item.keywords.some((k) => k.toLowerCase().includes(q))
+    );
+  }, [searchQuery]);
+
+  if (!hasPermission(dataset.user, 'view_bi_analytics')) {
+    return (
+      <div className="rounded-2xl bg-white p-6 text-sm text-rose-600 shadow-sm">
+        {biText(
+          lang,
+          'Access Denied: Reports Hub requires Owner, Sales Manager, Accountant, or Principal Admin role.',
+          'अनुमति नहीं: Reports Hub के लिए Owner, Sales Manager या Accountant रोल आवश्यक है।'
+        )}
+      </div>
+    );
+  }
+
+  const handleSelectReport = (id: ReportId) => {
+    setSelectedReportId(id);
+    setDrillKey(null);
+    setDrillLabel('');
+    setShowCatalogMobile(false);
+  };
+
+  const handleToggleFav = (id: ReportId, ev?: React.MouseEvent) => {
+    ev?.stopPropagation();
+    setFavorites((prev) => toggleFavoriteReport(prev, id));
+  };
+
+  const handleExportCsv = () => {
+    const fn = triggerReportCsvDownload(report);
+    onNotify(biText(lang, `Downloaded CSV: ${fn}`, `CSV डाउनलोड हो गई: ${fn}`));
+  };
+
+  const handleExportPdf = async () => {
+    setBusyExport('pdf');
+    try {
+      const fn = await downloadReportPdfWithChart({
+        report,
+        companyName,
+        mainChartSvg: mainSvgRef.current,
+        secondaryChartSvg: secondarySvgRef.current
+      });
+      onNotify(biText(lang, `Downloaded PDF with chart: ${fn}`, `Chart सहित PDF डाउनलोड हो गई: ${fn}`));
+    } catch {
+      onNotify(biText(lang, 'Could not generate PDF on this device.', 'PDF बनाने में दिक्कत आई।'));
+    } finally {
+      setBusyExport(null);
+    }
+  };
+
+  const handleShareWhatsApp = async () => {
+    setBusyExport('wa');
+    try {
+      const res = await shareReportOnWhatsAppAsImage({
+        report,
+        companyName,
+        mainChartSvg: mainSvgRef.current
+      });
+      onNotify(
+        res.sharedNative
+          ? biText(lang, 'Shared report image via system share sheet.', 'रिपोर्ट इमेज शेयर हो गई।')
+          : biText(lang, `Saved ${res.filename} & opened WhatsApp summary.`, `${res.filename} सेव हुई और WhatsApp खुला।`)
+      );
+    } finally {
+      setBusyExport(null);
+    }
+  };
+
+  const isFav = favorites.includes(selectedReportId);
+  const themeShell = darkMode ? 'bg-slate-950 text-slate-100' : 'bg-transparent text-slate-900';
+  const cardSurface = darkMode ? 'border-slate-800 bg-slate-900 text-slate-100' : 'border-slate-200 bg-white text-slate-900';
+
+  const renderCatalogList = () => (
+    <div className="space-y-3">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-slate-400" />
+        <input
+          type="text"
+          data-testid="reports-search-input"
+          aria-label="Search reports"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder={biText(lang, 'Search 31 reports (GST, FOS, Beat, Ageing...)', '31 Reports में खोजें (GST, FOS, Beat, Ageing...)')}
+          className={`w-full rounded-xl border py-2.5 pl-9 pr-3 text-base ${
+            darkMode ? 'border-slate-700 bg-slate-800 text-white' : 'border-slate-200 bg-slate-50 text-slate-900'
+          }`}
+        />
+      </div>
+
+      {/* Pinned Favourites Strip */}
+      {favorites.length > 0 && !searchQuery.trim() && (
+        <div data-testid="reports-favorites-section" className="space-y-1.5">
+          <p className="flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-600">
+            <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
+            {biText(lang, 'Pinned Favourites', 'पिन किए Reports')} ({favorites.length})
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {favorites.map((fid) => {
+              const item = REPORT_CATALOG.find((c) => c.id === fid);
+              if (!item) return null;
+              const active = selectedReportId === fid;
+              return (
+                <button
+                  key={fid}
+                  type="button"
+                  data-testid={`fav-report-chip-${fid}`}
+                  onClick={() => handleSelectReport(fid)}
+                  className={`min-h-[40px] rounded-xl border px-3 py-1.5 text-left text-xs font-bold transition ${
+                    active
+                      ? 'border-indigo-600 bg-indigo-600 text-white'
+                      : darkMode
+                        ? 'border-amber-700/60 bg-amber-950/40 text-amber-200'
+                        : 'border-amber-200 bg-amber-50 text-amber-950'
+                  }`}
+                >
+                  ★ {item.number}. {isHi ? item.titleHinglish : item.titleEn}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* 6 Categories A-F */}
+      <div className="space-y-3 max-h-[62vh] overflow-y-auto pr-1">
+        {REPORT_CATEGORIES.map((cat) => {
+          const items = filteredCatalog.filter((c) => c.categoryId === cat.id);
+          if (items.length === 0) return null;
+          return (
+            <div key={cat.id} data-testid={`report-category-${cat.id}`} className="space-y-1">
+              <p className={`text-[11px] font-extrabold uppercase tracking-wider ${darkMode ? 'text-indigo-300' : 'text-indigo-700'}`}>
+                {cat.letter}. {isHi ? cat.titleHinglish : cat.titleEn} ({items.length})
+              </p>
+              <div className="space-y-1">
+                {items.map((item) => {
+                  const active = selectedReportId === item.id;
+                  const pinned = favorites.includes(item.id);
+                  return (
+                    <div
+                      key={item.id}
+                      className={`flex items-center gap-1 rounded-xl border transition ${
+                        active
+                          ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                          : darkMode
+                            ? 'border-slate-800 bg-slate-800/60 text-slate-100 hover:border-indigo-500'
+                            : 'border-slate-100 bg-slate-50/70 text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/50'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        data-testid={`report-nav-${item.id}`}
+                        onClick={() => handleSelectReport(item.id)}
+                        className="flex min-h-[44px] flex-1 items-center gap-2 px-3 py-2 text-left text-xs font-bold"
+                      >
+                        <span className="shrink-0 opacity-75">{item.number}.</span>
+                        <span className="leading-snug">{isHi ? item.titleHinglish : item.titleEn}</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`report-star-${item.id}`}
+                        aria-label={pinned ? `Unpin ${item.titleEn}` : `Pin ${item.titleEn}`}
+                        onClick={(ev) => handleToggleFav(item.id, ev)}
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+                      >
+                        <Star
+                          className={`h-4 w-4 ${
+                            pinned
+                              ? 'fill-amber-400 text-amber-400'
+                              : active
+                                ? 'text-indigo-200'
+                                : 'text-slate-400'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      data-testid="reports-hub-panel"
+      data-report-theme={darkMode ? 'dark' : 'light'}
+      className={`min-w-0 max-w-full rounded-2xl p-1 transition-colors space-y-4 ${themeShell}`}
+    >
+      {/* Top Hub Header */}
+      <div className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border p-4 shadow-sm ${cardSurface}`}>
+        <div className="flex items-center gap-2.5">
+          <BarChart3 className="h-6 w-6 text-indigo-600 shrink-0" />
+          <div>
+            <h1 className="text-base font-extrabold">
+              {biText(lang, 'Reports Hub (31 FMCG Reports)', 'Reports Hub (31 FMCG Reports)')}
+            </h1>
+            <p className={`text-xs ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              {biText(lang, 'Tap any bar or slice to drill down • Export CSV, PDF (with chart) or WhatsApp Image', 'किसी भी बार पर tap करके डिटेल देखें • CSV, PDF (Chart सहित) या WhatsApp पर शेयर करें')}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="mobile-toggle-report-list"
+            onClick={() => setShowCatalogMobile((v) => !v)}
+            className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white lg:hidden"
+          >
+            <Search className="h-4 w-4" />
+            {showCatalogMobile ? biText(lang, 'Close List', 'लिस्ट बंद करें') : biText(lang, 'All 31 Reports', 'सभी 31 Reports')}
+          </button>
+          <button
+            type="button"
+            data-testid="reports-theme-toggle"
+            onClick={() => setDarkMode((v) => !v)}
+            aria-label="Toggle dark/light chart screen"
+            className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold ${
+              darkMode ? 'border-slate-700 bg-slate-800 text-amber-300' : 'border-slate-200 bg-slate-50 text-slate-700'
+            }`}
+          >
+            {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {darkMode ? biText(lang, 'Light', 'लाइट') : biText(lang, 'Dark', 'डार्क')}
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile collapsible searchable catalog */}
+      {showCatalogMobile && (
+        <div className={`rounded-2xl border p-4 shadow-sm lg:hidden ${cardSurface}`}>
+          {renderCatalogList()}
+        </div>
+      )}
+
+      {/* Desktop 2-column layout (Catalog Left + Active Report Right); Full-width stacked on phones */}
+      <div className="grid gap-4 lg:grid-cols-12">
+        <aside className={`hidden rounded-2xl border p-4 shadow-sm lg:col-span-4 lg:block xl:col-span-3 ${cardSurface}`}>
+          {renderCatalogList()}
+        </aside>
+
+        <section className="min-w-0 space-y-4 lg:col-span-8 xl:col-span-9">
+          {/* Active Report Title + Star + Export Bar */}
+          <div className={`rounded-2xl border p-4 shadow-sm space-y-3 ${cardSurface}`}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="rounded-lg bg-indigo-600 px-2 py-0.5 text-xs font-extrabold text-white">
+                    #{report.number}
+                  </span>
+                  <h2 data-testid="active-report-title" className="text-base font-extrabold leading-snug">
+                    {report.title}
+                  </h2>
+                </div>
+                <p className={`mt-1 text-xs ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                  {report.subtitle}
+                </p>
+              </div>
+              <button
+                type="button"
+                data-testid="active-report-star-btn"
+                onClick={() => handleToggleFav(report.id)}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold ${
+                  isFav
+                    ? 'border-amber-400 bg-amber-50 text-amber-900'
+                    : darkMode
+                      ? 'border-slate-700 bg-slate-800 text-slate-200'
+                      : 'border-slate-200 bg-slate-50 text-slate-700'
+                }`}
+              >
+                <Star className={`h-4 w-4 ${isFav ? 'fill-amber-500 text-amber-500' : ''}`} />
+                {isFav ? biText(lang, 'Pinned', 'पिन है') : biText(lang, 'Pin', 'पिन करें')}
+              </button>
+            </div>
+
+            {/* Export & Filter Action Strip */}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                data-testid="toggle-report-filters-btn"
+                onClick={() => setShowFiltersMobile((v) => !v)}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                  darkMode ? 'border-slate-700 bg-slate-800 text-white' : 'border-slate-200 bg-slate-50 text-slate-800'
+                }`}
+              >
+                <Filter className="h-4 w-4" />
+                {biText(lang, 'Filters & Sort', 'फ़िल्टर और Sort')}
+                {showFiltersMobile ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </button>
+              <button
+                type="button"
+                data-testid="report-export-csv-btn"
+                onClick={handleExportCsv}
+                className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800"
+              >
+                <Download className="h-4 w-4" /> CSV
+              </button>
+              <button
+                type="button"
+                data-testid="report-export-pdf-btn"
+                disabled={busyExport !== null}
+                onClick={() => void handleExportPdf()}
+                className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                <FileText className="h-4 w-4" /> {busyExport === 'pdf' ? '...' : biText(lang, 'PDF (with Chart)', 'PDF (Chart सहित)')}
+              </button>
+              <button
+                type="button"
+                data-testid="report-share-wa-img-btn"
+                disabled={busyExport !== null}
+                onClick={() => void handleShareWhatsApp()}
+                className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                <MessageCircle className="h-4 w-4" /> {busyExport === 'wa' ? '...' : biText(lang, 'WhatsApp Image', 'WhatsApp इमेज')}
+              </button>
+            </div>
+
+            {/* Universal Filter Bar (Date, FOS, Beat, Retailer Class, Product Category, Sort) */}
+            {showFiltersMobile && (
+              <div data-testid="report-filters-panel" className={`grid grid-cols-1 gap-2.5 rounded-xl border p-3 sm:grid-cols-2 md:grid-cols-3 ${darkMode ? 'border-slate-700 bg-slate-800/60' : 'border-slate-200 bg-slate-50'}`}>
+                <div>
+                  <label className="mb-1 block text-xs font-bold">{biText(lang, 'From Date', 'शुरू तारीख')}</label>
+                  <input
+                    type="date"
+                    data-testid="report-filter-from-date"
+                    value={filters.fromDate}
+                    onChange={(e) => setFilters((f) => ({ ...f, fromDate: e.target.value }))}
+                    className={`w-full rounded-xl border px-3 py-2 text-base ${darkMode ? 'border-slate-600 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold">{biText(lang, 'To Date', 'आखिरी तारीख')}</label>
+                  <input
+                    type="date"
+                    data-testid="report-filter-to-date"
+                    value={filters.toDate}
+                    onChange={(e) => setFilters((f) => ({ ...f, toDate: e.target.value }))}
+                    className={`w-full rounded-xl border px-3 py-2 text-base ${darkMode ? 'border-slate-600 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold">FOS</label>
+                  <select
+                    data-testid="report-filter-fos"
+                    value={filters.fosUid}
+                    onChange={(e) => setFilters((f) => ({ ...f, fosUid: e.target.value }))}
+                    className={`w-full rounded-xl border px-3 py-2 text-base ${darkMode ? 'border-slate-600 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}
+                  >
+                    <option value="ALL">{biText(lang, 'All FOS', 'सभी FOS')}</option>
+                    {filterOptions.fosOptions.map((o) => (
+                      <option key={o.uid} value={o.uid}>{o.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold">Beat</label>
+                  <select
+                    data-testid="report-filter-beat"
+                    value={filters.beatId}
+                    onChange={(e) => setFilters((f) => ({ ...f, beatId: e.target.value }))}
+                    className={`w-full rounded-xl border px-3 py-2 text-base ${darkMode ? 'border-slate-600 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}
+                  >
+                    <option value="ALL">{biText(lang, 'All Beats', 'सभी Beats')}</option>
+                    {filterOptions.beatOptions.map((o) => (
+                      <option key={o.id} value={o.id}>{o.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold">{biText(lang, 'Retailer Class', 'Retailer Class')}</label>
+                  <select
+                    data-testid="report-filter-class"
+                    value={filters.retailerClass}
+                    onChange={(e) => setFilters((f) => ({ ...f, retailerClass: e.target.value as 'ALL' | RetailerOutletClass }))}
+                    className={`w-full rounded-xl border px-3 py-2 text-base ${darkMode ? 'border-slate-600 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}
+                  >
+                    <option value="ALL">{biText(lang, 'All Classes (A/B/C)', 'सभी Class (A/B/C)')}</option>
+                    <option value="A">Class A</option>
+                    <option value="B">Class B</option>
+                    <option value="C">Class C</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold">{biText(lang, 'Product Category', 'Product श्रेणी')}</label>
+                  <select
+                    data-testid="report-filter-category"
+                    value={filters.category}
+                    onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value }))}
+                    className={`w-full rounded-xl border px-3 py-2 text-base ${darkMode ? 'border-slate-600 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}
+                  >
+                    <option value="ALL">{biText(lang, 'All Categories', 'सभी श्रेणियाँ')}</option>
+                    {filterOptions.categoryOptions.map((cat) => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold">{biText(lang, 'Sort Order', 'क्रम (Sort)')}</label>
+                  <select
+                    data-testid="report-filter-sort"
+                    value={filters.sortBy}
+                    onChange={(e) => setFilters((f) => ({ ...f, sortBy: e.target.value as ReportSortOrder }))}
+                    className={`w-full rounded-xl border px-3 py-2 text-base ${darkMode ? 'border-slate-600 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}
+                  >
+                    <option value="VALUE_DESC">{biText(lang, 'Highest First', 'सबसे ज़्यादा पहले')}</option>
+                    <option value="VALUE_ASC">{biText(lang, 'Lowest First', 'सबसे कम पहले')}</option>
+                    <option value="LABEL_ASC">{biText(lang, 'Name A–Z', 'नाम A–Z')}</option>
+                  </select>
+                </div>
+                <div className="flex items-end">
+                  <button
+                    type="button"
+                    data-testid="report-filters-reset-btn"
+                    onClick={() => {
+                      setFilters(DEFAULT_REPORT_FILTERS);
+                      setDrillKey(null);
+                    }}
+                    className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700"
+                  >
+                    {biText(lang, 'Reset Filters', 'फ़िल्टर रीसेट करें')}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Summary KPI Cards on Top */}
+          <div data-testid="report-summary-cards" className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+            {report.summaryCards.map((card) => {
+              const toneBorder =
+                card.tone === 'bad'
+                  ? 'border-rose-300 bg-rose-50/70 text-rose-950'
+                  : card.tone === 'watch'
+                    ? 'border-amber-300 bg-amber-50/70 text-amber-950'
+                    : card.tone === 'good'
+                      ? 'border-emerald-300 bg-emerald-50/70 text-emerald-950'
+                      : darkMode
+                        ? 'border-slate-700 bg-slate-900 text-slate-100'
+                        : 'border-slate-200 bg-white text-slate-900';
+              return (
+                <div key={card.label} className={`rounded-2xl border p-3.5 shadow-sm ${darkMode && card.tone ? 'border-slate-700 bg-slate-900 text-white' : toneBorder}`}>
+                  <p className="text-[11px] font-bold opacity-80">{card.label}</p>
+                  <p className="mt-1 truncate text-lg font-extrabold sm:text-xl">{card.value}</p>
+                  {card.sublabel && <p className="mt-0.5 text-[11px] opacity-75">{card.sublabel}</p>}
+                  {card.sparkline && <MiniSparkline values={card.sparkline} darkMode={darkMode} />}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Plain-English "What to do" Action Line */}
+          <div
+            data-testid="report-what-to-do"
+            className={`flex items-start gap-2.5 rounded-2xl border p-3.5 text-xs font-semibold ${
+              darkMode
+                ? 'border-indigo-800 bg-indigo-950/60 text-indigo-100'
+                : 'border-indigo-200 bg-indigo-50/80 text-indigo-950'
+            }`}
+          >
+            <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+            <div>
+              <span className="font-extrabold">{biText(lang, 'What to do: ', 'क्या करें: ')}</span>
+              <span>{report.whatToDo}</span>
+            </div>
+          </div>
+
+          {/* Charts: Strictly Max 1 Main Chart + Optional 1 Small Chart */}
+          <div className={`grid gap-4 ${report.secondaryChart ? 'md:grid-cols-12' : ''}`}>
+            <div className={report.secondaryChart ? 'md:col-span-7' : ''}>
+              <ReportChartRenderer
+                spec={report.mainChart}
+                lang={lang}
+                darkMode={darkMode}
+                activeDrillKey={drillKey}
+                onSelectDrill={(key, lbl) => {
+                  setDrillKey(key);
+                  setDrillLabel(lbl || '');
+                }}
+                emptyStateMessage={report.emptyStateMessage}
+                emptyStateActionLabel={report.emptyStateActionLabel}
+                onEmptyAction={() => onNavigateTab(report.emptyStateTargetTab)}
+                svgRef={mainSvgRef}
+              />
+            </div>
+            {report.secondaryChart && (
+              <div className="md:col-span-5">
+                <ReportChartRenderer
+                  spec={report.secondaryChart}
+                  lang={lang}
+                  darkMode={darkMode}
+                  compact
+                  activeDrillKey={drillKey}
+                  onSelectDrill={(key, lbl) => {
+                    setDrillKey(key);
+                    setDrillLabel(lbl || '');
+                  }}
+                  emptyStateMessage={report.emptyStateMessage}
+                  emptyStateActionLabel={report.emptyStateActionLabel}
+                  onEmptyAction={() => onNavigateTab(report.emptyStateTargetTab)}
+                  svgRef={secondarySvgRef}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Drill-Down Filter Pill */}
+          {drillKey && (
+            <div data-testid="report-drilldown-banner" className="flex items-center justify-between gap-2 rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-950">
+              <span>
+                {biText(lang, `Drill-down active: ${drillLabel || drillKey} (${displayedRows.length} row(s))`, `Drill-down चालू: ${drillLabel || drillKey} (${displayedRows.length} एंट्री)`)}
+              </span>
+              <button
+                type="button"
+                data-testid="clear-drilldown-btn"
+                onClick={() => {
+                  setDrillKey(null);
+                  setDrillLabel('');
+                }}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-indigo-700 shadow-sm"
+              >
+                <X className="h-3.5 w-3.5" /> {biText(lang, 'Show All', 'सभी दिखाएँ')}
+              </button>
+            </div>
+          )}
+
+          {/* Responsive Data View: Desktop Table (md:block) + Phone Stacked Cards (md:hidden) */}
+          <div className={`rounded-2xl border p-4 shadow-sm space-y-3 ${cardSurface}`}>
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold">
+                {biText(lang, 'Detailed Breakdown', 'विस्तृत विवरण')} ({displayedRows.length})
+              </h3>
+            </div>
+
+            {displayedRows.length === 0 ? (
+              <p className={`text-xs ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                {report.emptyStateMessage}
+              </p>
+            ) : (
+              <>
+                {/* Phone Stacked Cards (< md) */}
+                <div data-testid="report-phone-cards" className="space-y-2.5 md:hidden">
+                  {displayedRows.map((row) => (
+                    <div
+                      key={row.id}
+                      className={`rounded-xl border p-3 text-xs space-y-1.5 ${
+                        darkMode ? 'border-slate-700 bg-slate-800/70' : 'border-slate-200 bg-slate-50/70'
+                      }`}
+                    >
+                      {report.columns.map((col, ci) => (
+                        <div key={col.key} className="flex items-center justify-between gap-2">
+                          <span className={darkMode ? 'text-slate-400' : 'text-slate-500'}>{col.label}</span>
+                          <span className={ci === 0 ? 'font-extrabold text-right' : 'font-semibold text-right'}>
+                            {row.cells[col.key] ?? '—'}
+                          </span>
+                        </div>
+                      ))}
+                      {row.phoneForCall && (
+                        <div className="grid grid-cols-2 gap-2 pt-1.5">
+                          <a
+                            href={`tel:+${normalizeIndianPhoneForLinks(row.phoneForCall)}`}
+                            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white"
+                          >
+                            <Phone className="h-3.5 w-3.5" /> {biText(lang, 'Call', 'कॉल करें')}
+                          </a>
+                          <a
+                            href={`https://wa.me/${normalizeIndianPhoneForLinks(row.phoneForCall)}?text=${encodeURIComponent(row.whatsappText || '')}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Tablet / Desktop Table (md:+) */}
+                <div data-testid="report-desktop-table" className="hidden overflow-x-auto md:block">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className={`border-b ${darkMode ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-500'}`}>
+                        {report.columns.map((col) => (
+                          <th key={col.key} className={`px-3 py-2 font-bold ${col.align === 'right' ? 'text-right' : 'text-left'}`}>
+                            {col.label}
+                          </th>
+                        ))}
+                        {displayedRows.some((r) => r.phoneForCall) && (
+                          <th className="px-3 py-2 text-right font-bold">{biText(lang, 'Follow-Up', 'संपर्क')}</th>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody className={`divide-y ${darkMode ? 'divide-slate-800' : 'divide-slate-100'}`}>
+                      {displayedRows.map((row) => (
+                        <tr key={row.id}>
+                          {report.columns.map((col) => (
+                            <td key={col.key} className={`px-3 py-2.5 font-medium ${col.align === 'right' ? 'text-right' : 'text-left'}`}>
+                              {row.cells[col.key] ?? '—'}
+                            </td>
+                          ))}
+                          {displayedRows.some((r) => r.phoneForCall) && (
+                            <td className="px-3 py-2 text-right">
+                              {row.phoneForCall && (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <a
+                                    href={`tel:+${normalizeIndianPhoneForLinks(row.phoneForCall)}`}
+                                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-800 hover:bg-slate-200"
+                                  >
+                                    <Phone className="h-3.5 w-3.5" /> Call
+                                  </a>
+                                  <a
+                                    href={`https://wa.me/${normalizeIndianPhoneForLinks(row.phoneForCall)}?text=${encodeURIComponent(row.whatsappText || '')}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                                  >
+                                    <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                                  </a>
+                                </div>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* "How is this calculated?" Documented Formula Note */}
+          <div className={`rounded-2xl border p-4 shadow-sm ${cardSurface}`}>
+            <button
+              type="button"
+              data-testid="report-formula-toggle"
+              onClick={() => setShowFormula((v) => !v)}
+              className="flex min-h-[44px] w-full items-center justify-between gap-2 text-left text-xs font-bold"
+            >
+              <span className="flex items-center gap-2">
+                <HelpCircle className="h-4 w-4 text-indigo-600" />
+                {biText(lang, 'How is this calculated?', 'यह रिपोर्ट कैसे निकाली गई?')}
+              </span>
+              {showFormula ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </button>
+            {showFormula && (
+              <p data-testid="report-formula-text" className={`mt-2 border-t pt-2.5 text-xs leading-relaxed ${darkMode ? 'border-slate-800 text-slate-300' : 'border-slate-100 text-slate-600'}`}>
+                {report.howCalculated}
+              </p>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};
