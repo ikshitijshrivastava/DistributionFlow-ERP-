@@ -30,6 +30,7 @@ import {
   parseSrtCueCount
 } from '../demo-videos/lib/srtAndCaption.mjs';
 import {
+  isDeadGreyRgbBuffer,
   scanTextForErrorScreens,
   scanTextForRealDataLeaks,
   verifyExpectedTextPresence
@@ -114,29 +115,35 @@ describe('Phase 32.1: Per-Cue Synced Demo-Video Pipeline (10 Scenes, Calm Speed,
   it('uses calmer speech rates, breath pauses, 9x16 & 16x9 specs, <= 30s timing, and exact end cards', () => {
     expect(DEFAULT_FORMAT_IDS).toEqual(['9x16', '16x9']);
     expect(FORMATS['9x16']).toMatchObject({
-      width: 390,
-      height: 844,
-      captureWidth: 780,
-      captureHeight: 1688,
+      width: 450,
+      height: 800,
+      captureWidth: 450,
+      captureHeight: 800,
       outputWidth: 1080,
       outputHeight: 1920,
       aspectRatio: '9/16',
-      deviceScaleFactor: 2,
+      deviceScaleFactor: 1,
       isPhone: true,
-      adaptiveAmbientFill: true
+      adaptiveAmbientFill: false
     });
     expect(FORMATS['16x9']).toMatchObject({
-      width: 1280,
-      height: 720,
-      captureWidth: 1920,
-      captureHeight: 1080,
+      width: 1440,
+      height: 810,
+      captureWidth: 1440,
+      captureHeight: 810,
       outputWidth: 1920,
       outputHeight: 1080,
       aspectRatio: '16/9',
-      deviceScaleFactor: 1.5,
+      deviceScaleFactor: 1,
       isPhone: false,
       adaptiveAmbientFill: false
     });
+    // Guard against Playwright recordVideo grey-border bug: capture dimensions MUST match 1x viewport!
+    for (const fmt of Object.values(FORMATS)) {
+      expect(fmt.deviceScaleFactor).toBe(1);
+      expect(fmt.captureWidth).toBe(fmt.width);
+      expect(fmt.captureHeight).toBe(fmt.height);
+    }
     expect(FORMATS['1x1']).toMatchObject({
       outputWidth: 1080,
       outputHeight: 1080,
@@ -236,8 +243,15 @@ describe('Phase 32.1: Per-Cue Synced Demo-Video Pipeline (10 Scenes, Calm Speed,
 
     const appSrc = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf-8');
     expect(appSrc).toContain('data-recording-hide="true"');
+    expect(appSrc).toContain('data-testid="sticky-top-shell"');
     const ribbonSrc = readFileSync(resolve(process.cwd(), 'src/components/DemoSampleRibbon.tsx'), 'utf-8');
-    expect(ribbonSrc).toContain('sticky top-[56px]');
+    expect(ribbonSrc).not.toContain('top-[56px]');
+
+    // Dead-grey-border QA detector catches solid unrendered Playwright grey slabs, passes bright app UI!
+    const deadGreySlab = new Uint8Array(16 * 16 * 3).fill(118);
+    expect(isDeadGreyRgbBuffer(deadGreySlab)).toBe(true);
+    const cleanLightUi = new Uint8Array(16 * 16 * 3).fill(248);
+    expect(isDeadGreyRgbBuffer(cleanLightUi)).toBe(false);
 
     const githubWfPath = resolve(process.cwd(), '.github/workflows/demo-videos.yml');
     const templateWfPath = resolve(process.cwd(), 'demo-videos/demo-videos.workflow.yml');

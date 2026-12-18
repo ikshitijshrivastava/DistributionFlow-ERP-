@@ -499,6 +499,7 @@ export default function App() {
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col safe-area-main-bottom">
+        <div data-testid="sticky-top-shell" className="sticky top-0 z-30 w-full print:hidden">
         <AppTopHeader
           user={user}
           lang={lang}
@@ -550,14 +551,16 @@ export default function App() {
           }}
         />
 
+          <DemoSampleRibbon
+            visible={urlDemoMode || demoMode}
+            lang={lang}
+            recordingMode={urlDemoCfg.recordingMode}
+            onResetDemo={urlDemoMode ? adminHandlers.handleResetPracticeData : undefined}
+          />
+        </div>
+
         {/* Main Workspace Container */}
         <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-hidden px-3 py-3 sm:p-4">
-          <DemoSampleRibbon
-          visible={urlDemoMode || demoMode}
-          lang={lang}
-          recordingMode={urlDemoCfg.recordingMode}
-          onResetDemo={urlDemoMode ? adminHandlers.handleResetPracticeData : undefined}
-        />
 
         {practiceMode && !urlDemoMode && (
             <div

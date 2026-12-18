@@ -4,3 +4,4 @@ export function verifyExpectedTextPresence(
   expectedTokens: string[],
   combinedText: string
 ): { ok: boolean; missing: string[] };
+export function isDeadGreyRgbBuffer(rgbBytes: Uint8Array): boolean;

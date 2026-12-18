@@ -117,6 +117,57 @@ export function verifyExpectedTextPresence(expectedTokens, combinedText) {
 /**
  * Extracts frames every 2 seconds (`fps=0.5`) and runs sampled Tesseract OCR across key frames.
  */
+
+/**
+ * Detects Playwright's dead-grey border bug (where viewport < recordVideo.size leaves an unrendered
+ * solid grey L-shaped region on the right & bottom of the frame).
+ * Inspects a 16x16 RGB sample of the bottom-right corner quadrant (x: 78%..98%, y: 78%..98%).
+ */
+export function isDeadGreyRgbBuffer(rgbBytes) {
+  if (!rgbBytes || rgbBytes.length < 48) return false;
+  const pixels = Math.floor(rgbBytes.length / 3);
+  let greyCount = 0;
+  let sumLuma = 0;
+  const lumas = [];
+  for (let i = 0; i < pixels * 3; i += 3) {
+    const r = rgbBytes[i];
+    const g = rgbBytes[i + 1];
+    const b = rgbBytes[i + 2];
+    const maxDiff = Math.max(Math.abs(r - g), Math.abs(g - b), Math.abs(r - b));
+    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    sumLuma += luma;
+    lumas.push(luma);
+    if (maxDiff <= 8 && luma >= 45 && luma <= 185) {
+      greyCount += 1;
+    }
+  }
+  const mean = sumLuma / pixels;
+  let varSum = 0;
+  for (const l of lumas) varSum += (l - mean) * (l - mean);
+  const stdev = Math.sqrt(varSum / pixels);
+  return greyCount / pixels >= 0.92 && stdev < 3.5;
+}
+
+export function checkFrameForDeadGreyBorder(framePngPath) {
+  try {
+    const raw = execFileSync(
+      'ffmpeg',
+      [
+        '-v', 'error',
+        '-i', framePngPath,
+        '-vf', 'crop=iw*0.20:ih*0.20:iw*0.78:ih*0.78,scale=16:16',
+        '-f', 'rawvideo',
+        '-pix_fmt', 'rgb24',
+        '-'
+      ],
+      { stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000 }
+    );
+    return isDeadGreyRgbBuffer(raw);
+  } catch {
+    return false;
+  }
+}
+
 export function extractFramesAndOcr({ mp4Path, framesDir, langCode }) {
   fs.mkdirSync(framesDir, { recursive: true });
   for (const existing of fs.readdirSync(framesDir)) {
@@ -176,7 +227,8 @@ export function extractFramesAndOcr({ mp4Path, framesDir, langCode }) {
     }
   }
 
-  return { frameCount: frameFiles.length, hasTesseract, ocrText };
+  const midFramePath = frameFiles.length >= 3 ? frameFiles[Math.floor(frameFiles.length / 2)] : frameFiles[0] || null;
+  return { frameCount: frameFiles.length, hasTesseract, ocrText, midFramePath };
 }
 
 export function probeStreams(mp4Path) {
@@ -253,7 +305,10 @@ export function runVideoQualityChecks({
   }
 
   // 4. Extract frames every 2 seconds + OCR + Expected On-Screen Text Verification
-  const { frameCount, hasTesseract, ocrText } = extractFramesAndOcr({ mp4Path, framesDir, langCode });
+  const { frameCount, hasTesseract, ocrText, midFramePath } = extractFramesAndOcr({ mp4Path, framesDir, langCode });
+  if (midFramePath && checkFrameForDeadGreyBorder(midFramePath)) {
+    failures.push('Dead grey unrendered border detected in video frame (viewport/canvas mismatch)');
+  }
   if (frameCount < 3) {
     failures.push(`Expected >= 3 extracted frames (every 2s), got ${frameCount}`);
   }

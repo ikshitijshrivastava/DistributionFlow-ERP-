@@ -22,7 +22,7 @@ export const DemoSampleRibbon: React.FC<Props> = ({
     <div
       role="status"
       data-testid="demo-sample-ribbon"
-      className="sticky top-[56px] z-20 flex flex-wrap items-center justify-between gap-2 bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm sm:px-5 print:hidden"
+      className="flex w-full flex-wrap items-center justify-between gap-2 bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm sm:px-5 print:hidden"
     >
       <span className="flex items-center gap-1.5">
         <Sparkles className="h-4 w-4 shrink-0" />

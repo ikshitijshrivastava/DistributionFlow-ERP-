@@ -105,7 +105,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
   return (
     <header
       data-testid="app-top-header"
-      className="sticky top-0 z-30 flex min-h-[56px] w-full max-w-full items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-1.5 sm:px-5 print:hidden safe-area-top"
+      className="relative z-30 flex min-h-[56px] w-full max-w-full items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-1.5 sm:px-5 print:hidden safe-area-top"
     >
       {/* Left: Company Identity + Compact Mobile Status Indicator */}
       <div className="flex min-w-0 flex-1 items-center gap-2 md:flex-initial">
@@ -139,7 +139,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
           <Search className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate">{t(lang, 'searchPlaceholder')}</span>
         </span>
-        <span className="hidden rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-500 lg:inline">
+        <span data-recording-hide="true" className="hidden rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-500 lg:inline">
           Alt+G
         </span>
       </button>
@@ -221,6 +221,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
         {showReadsBadge && (
           <span
             data-testid="spark-daily-reads-badge"
+            data-recording-hide="true"
             title={`Estimated Firestore reads today (${dailyReads.date}): ${dailyReads.reads.toLocaleString('en-IN')} of ${dailyReads.limit.toLocaleString('en-IN')} Spark free daily quota (${dailyReads.percentUsed}%)`}
             className={`hidden items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold lg:inline-flex ${readsTone}`}
           >

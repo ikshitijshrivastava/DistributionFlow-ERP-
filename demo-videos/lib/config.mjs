@@ -53,45 +53,45 @@ export const POINTER_STYLE = {
 export const FORMATS = {
   '9x16': {
     id: '9x16',
-    width: 390,
-    height: 844,
-    captureWidth: 780,
-    captureHeight: 1688,
+    width: 450,
+    height: 800,
+    captureWidth: 450,
+    captureHeight: 800,
     outputWidth: 1080,
     outputHeight: 1920,
     aspectRatio: '9/16',
-    deviceScaleFactor: 2,
+    deviceScaleFactor: 1,
     isPhone: true,
-    adaptiveAmbientFill: true,
-    label: 'Phone & Portrait Tablet (1080x1920 Full HD 9:16)'
+    adaptiveAmbientFill: false,
+    label: 'Phone & Portrait Tablet (1080x1920 Full-Bleed 9:16)'
   },
   '16x9': {
     id: '16x9',
-    width: 1280,
-    height: 720,
-    captureWidth: 1920,
-    captureHeight: 1080,
+    width: 1440,
+    height: 810,
+    captureWidth: 1440,
+    captureHeight: 810,
     outputWidth: 1920,
     outputHeight: 1080,
     aspectRatio: '16/9',
-    deviceScaleFactor: 1.5,
+    deviceScaleFactor: 1,
     isPhone: false,
     adaptiveAmbientFill: false,
-    label: 'Tablet & Laptop Landscape (1920x1080 Full HD 16:9)'
+    label: 'Tablet & Laptop Landscape (1920x1080 Full-Bleed 16:9)'
   },
   '1x1': {
     id: '1x1',
-    width: 540,
-    height: 540,
-    captureWidth: 1080,
-    captureHeight: 1080,
+    width: 640,
+    height: 640,
+    captureWidth: 640,
+    captureHeight: 640,
     outputWidth: 1080,
     outputHeight: 1080,
     aspectRatio: '1/1',
-    deviceScaleFactor: 2,
+    deviceScaleFactor: 1,
     isPhone: true,
     adaptiveAmbientFill: false,
-    label: 'Universal Square Feed (1080x1080 1:1)'
+    label: 'Universal Square Feed (1080x1080 Full-Bleed 1:1)'
   }
 };
 
