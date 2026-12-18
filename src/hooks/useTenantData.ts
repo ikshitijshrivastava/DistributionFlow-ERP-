@@ -935,7 +935,9 @@ export function useTenantData(
       setPurchaseInvoices(det.purchaseInvoices);
       setExpenses(det.expenses);
       setExceptions(det.exceptions);
-      setDayCloses([]);
+      setDayCloses(det.dayCloses);
+      setDeliveries(det.deliveries);
+      setStockAdjustments(det.stockAdjustments);
       setBeats(det.beats);
       setAttendance(det.attendance);
       setVisits(det.visits);

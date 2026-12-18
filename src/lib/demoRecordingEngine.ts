@@ -87,184 +87,6 @@ export function parseDemoUrlParams(search?: string): DemoUrlConfig {
 
   const role: UserRole = VALID_DEMO_ROLES.includes(roleRaw) ? roleRaw : 'distributor_owner';
 
-  const deliveries: DeliveryAssignment[] = [
-    {
-      id: 'del-demo-01',
-      invoiceId: 'inv-demo-01',
-      invoiceNumber: 'DEMO/26-27/001',
-      retailerId: 'ret-demo-01',
-      retailerName: 'Sri Lakshmi Super Mart',
-      routeName: 'Indiranagar Morning Van',
-      assignedTo: 'Ramesh Delivery',
-      assignedUid: 'demo-delivery_exec',
-      invoiceAmount: 44604,
-      status: 'DELIVERED',
-      podReceiverName: 'Venkatesh (Store Mgr)',
-      cashCollected: 0,
-      updatedAt: '2026-12-02T14:20:00.000Z'
-    },
-    {
-      id: 'del-demo-02',
-      invoiceId: 'inv-demo-02',
-      invoiceNumber: 'DEMO/26-27/002',
-      retailerId: 'ret-demo-01',
-      retailerName: 'Sri Lakshmi Super Mart',
-      routeName: 'Indiranagar Morning Van',
-      assignedTo: 'Ramesh Delivery',
-      assignedUid: 'demo-delivery_exec',
-      invoiceAmount: 51660,
-      status: 'PARTIAL',
-      podReceiverName: 'Venkatesh (Store Mgr)',
-      failureReason: '2 cartons short loaded',
-      cashCollected: 1764,
-      updatedAt: '2026-12-09T15:10:00.000Z'
-    },
-    {
-      id: 'del-demo-03',
-      invoiceId: 'inv-demo-03',
-      invoiceNumber: 'DEMO/26-27/003',
-      retailerId: 'ret-demo-02',
-      retailerName: 'Annapurna Kirana Stores',
-      routeName: 'East Express Tempo',
-      assignedTo: 'Ramesh Delivery',
-      assignedUid: 'demo-delivery_exec',
-      invoiceAmount: 13860,
-      status: 'DELIVERED',
-      podReceiverName: 'Prakash Owner',
-      cashCollected: 0,
-      updatedAt: '2026-12-12T17:00:00.000Z'
-    },
-    {
-      id: 'del-demo-04',
-      invoiceId: 'inv-demo-04',
-      invoiceNumber: 'DEMO/26-27/004',
-      retailerId: 'ret-demo-03',
-      retailerName: 'Balaji Provision & General',
-      routeName: 'South Van Route',
-      assignedTo: 'Suresh Van Driver',
-      assignedUid: 'demo-delivery_exec',
-      invoiceAmount: 10762,
-      status: 'FAILED',
-      failureReason: 'Damaged outer carton returned at shop',
-      cashCollected: 0,
-      updatedAt: '2026-12-14T18:10:00.000Z'
-    }
-  ];
-
-  const dayCloses: DayCloseRecord[] = [
-    {
-      id: 'dayclose-2026-12-12',
-      date: '2026-12-12',
-      systemCashINR: 8200,
-      cashInHandINR: 8200,
-      cashVarianceINR: 0,
-      upiTotalINR: 13860,
-      bankChequeTotalINR: 0,
-      creditGivenINR: 0,
-      totalSalesINR: 13860,
-      invoiceCount: 1,
-      pendingExceptionsCount: 1,
-      locked: true,
-      lockedAt: '2026-12-12T20:15:00.000Z',
-      lockedBy: 'Rajesh Sharma (Demo)',
-      lockedByUid: 'demo-rec-distributor_owner',
-      ownerNote: 'Exact cash match'
-    },
-    {
-      id: 'dayclose-2026-12-13',
-      date: '2026-12-13',
-      systemCashINR: 5600,
-      cashInHandINR: 5450,
-      cashVarianceINR: -150,
-      upiTotalINR: 4200,
-      bankChequeTotalINR: 15000,
-      creditGivenINR: 0,
-      totalSalesINR: 9800,
-      invoiceCount: 1,
-      pendingExceptionsCount: 2,
-      locked: true,
-      lockedAt: '2026-12-13T20:10:00.000Z',
-      lockedBy: 'Rajesh Sharma (Demo)',
-      lockedByUid: 'demo-rec-distributor_owner',
-      ownerNote: 'Minor loading tea petty cash unentered'
-    },
-    {
-      id: 'dayclose-2026-12-14',
-      date: '2026-12-14',
-      systemCashINR: 7100,
-      cashInHandINR: 7180,
-      cashVarianceINR: 80,
-      upiTotalINR: 6400,
-      bankChequeTotalINR: 25000,
-      creditGivenINR: 10762,
-      totalSalesINR: 10762,
-      invoiceCount: 1,
-      pendingExceptionsCount: 3,
-      locked: true,
-      lockedAt: '2026-12-14T20:20:00.000Z',
-      lockedBy: 'Rajesh Sharma (Demo)',
-      lockedByUid: 'demo-rec-distributor_owner',
-      ownerNote: 'Verified evening cash box'
-    }
-  ];
-
-  const stockAdjustments: StockAdjustmentRequest[] = [
-    {
-      id: 'sadj-demo-01',
-      warehouseId: 'br-demo-01',
-      requestedByUid: 'demo-rec-distributor_owner',
-      requestedByName: 'Rajesh Sharma (Demo)',
-      requestedAt: '2026-12-13T16:30:00.000Z',
-      note: 'Weekly physical rack count adjustment',
-      status: 'APPROVED',
-      variances: [
-        {
-          batchId: 'bat-demo-01',
-          skuId: 'sku-demo-01',
-          skuCode: 'DEMO-01',
-          skuName: DEMO_SKU_SEEDS[0].name,
-          warehouseId: 'br-demo-01',
-          batchNumber: 'D26-001',
-          systemQty: 185,
-          physicalQty: 180,
-          varianceQty: -5,
-          unitCost: 108,
-          varianceValueINR: -540
-        },
-        {
-          batchId: 'bat-demo-06',
-          skuId: 'sku-demo-06',
-          skuCode: 'DEMO-06',
-          skuName: DEMO_SKU_SEEDS[5].name,
-          warehouseId: 'br-demo-01',
-          batchNumber: 'D26-006',
-          systemQty: 118,
-          physicalQty: 120,
-          varianceQty: 2,
-          unitCost: 215,
-          varianceValueINR: 430
-        },
-        {
-          batchId: 'bat-demo-14',
-          skuId: 'sku-demo-14',
-          skuCode: 'DEMO-14',
-          skuName: DEMO_SKU_SEEDS[13].name,
-          warehouseId: 'br-demo-01',
-          batchNumber: 'D26-014',
-          systemQty: 136,
-          physicalQty: 132,
-          varianceQty: -4,
-          unitCost: 96,
-          varianceValueINR: -384
-        }
-      ],
-      netVarianceUnits: -7,
-      netVarianceValueINR: -494,
-      reviewedByName: 'Rajesh Sharma (Demo)',
-      reviewedAt: '2026-12-13T17:00:00.000Z'
-    }
-  ];
-
   return { demoMode, recordingMode, lang, role };
 }
 
@@ -851,6 +673,184 @@ export function buildDeterministicDemoDataset(): DeterministicDemoDataset {
       entityId: DEMO_PRACTICE_TENANT_ID,
       summary: 'Loaded fixed deterministic Practice Demo dataset (25 items, 15 customers, 4 suppliers)',
       createdAt: DEMO_FIXED_TIMESTAMP
+    }
+  ];
+
+  const deliveries: DeliveryAssignment[] = [
+    {
+      id: 'del-demo-01',
+      invoiceId: 'inv-demo-01',
+      invoiceNumber: 'DEMO/26-27/001',
+      retailerId: 'ret-demo-01',
+      retailerName: 'Sri Lakshmi Super Mart',
+      routeName: 'Indiranagar Morning Van',
+      assignedTo: 'Ramesh Delivery',
+      assignedUid: 'demo-delivery_exec',
+      invoiceAmount: 44604,
+      status: 'DELIVERED',
+      podReceiverName: 'Venkatesh (Store Mgr)',
+      cashCollected: 0,
+      updatedAt: '2026-12-02T14:20:00.000Z'
+    },
+    {
+      id: 'del-demo-02',
+      invoiceId: 'inv-demo-02',
+      invoiceNumber: 'DEMO/26-27/002',
+      retailerId: 'ret-demo-01',
+      retailerName: 'Sri Lakshmi Super Mart',
+      routeName: 'Indiranagar Morning Van',
+      assignedTo: 'Ramesh Delivery',
+      assignedUid: 'demo-delivery_exec',
+      invoiceAmount: 51660,
+      status: 'PARTIAL',
+      podReceiverName: 'Venkatesh (Store Mgr)',
+      failureReason: '2 cartons short loaded',
+      cashCollected: 1764,
+      updatedAt: '2026-12-09T15:10:00.000Z'
+    },
+    {
+      id: 'del-demo-03',
+      invoiceId: 'inv-demo-03',
+      invoiceNumber: 'DEMO/26-27/003',
+      retailerId: 'ret-demo-02',
+      retailerName: 'Annapurna Kirana Stores',
+      routeName: 'East Express Tempo',
+      assignedTo: 'Ramesh Delivery',
+      assignedUid: 'demo-delivery_exec',
+      invoiceAmount: 13860,
+      status: 'DELIVERED',
+      podReceiverName: 'Prakash Owner',
+      cashCollected: 0,
+      updatedAt: '2026-12-12T17:00:00.000Z'
+    },
+    {
+      id: 'del-demo-04',
+      invoiceId: 'inv-demo-04',
+      invoiceNumber: 'DEMO/26-27/004',
+      retailerId: 'ret-demo-03',
+      retailerName: 'Balaji Provision & General',
+      routeName: 'South Van Route',
+      assignedTo: 'Suresh Van Driver',
+      assignedUid: 'demo-delivery_exec',
+      invoiceAmount: 10762,
+      status: 'FAILED',
+      failureReason: 'Damaged outer carton returned at shop',
+      cashCollected: 0,
+      updatedAt: '2026-12-14T18:10:00.000Z'
+    }
+  ];
+
+  const dayCloses: DayCloseRecord[] = [
+    {
+      id: 'dayclose-2026-12-12',
+      date: '2026-12-12',
+      systemCashINR: 8200,
+      cashInHandINR: 8200,
+      cashVarianceINR: 0,
+      upiTotalINR: 13860,
+      bankChequeTotalINR: 0,
+      creditGivenINR: 0,
+      totalSalesINR: 13860,
+      invoiceCount: 1,
+      pendingExceptionsCount: 1,
+      locked: true,
+      lockedAt: '2026-12-12T20:15:00.000Z',
+      lockedBy: 'Rajesh Sharma (Demo)',
+      lockedByUid: 'demo-rec-distributor_owner',
+      ownerNote: 'Exact cash match'
+    },
+    {
+      id: 'dayclose-2026-12-13',
+      date: '2026-12-13',
+      systemCashINR: 5600,
+      cashInHandINR: 5450,
+      cashVarianceINR: -150,
+      upiTotalINR: 4200,
+      bankChequeTotalINR: 15000,
+      creditGivenINR: 0,
+      totalSalesINR: 9800,
+      invoiceCount: 1,
+      pendingExceptionsCount: 2,
+      locked: true,
+      lockedAt: '2026-12-13T20:10:00.000Z',
+      lockedBy: 'Rajesh Sharma (Demo)',
+      lockedByUid: 'demo-rec-distributor_owner',
+      ownerNote: 'Minor loading tea petty cash unentered'
+    },
+    {
+      id: 'dayclose-2026-12-14',
+      date: '2026-12-14',
+      systemCashINR: 7100,
+      cashInHandINR: 7180,
+      cashVarianceINR: 80,
+      upiTotalINR: 6400,
+      bankChequeTotalINR: 25000,
+      creditGivenINR: 10762,
+      totalSalesINR: 10762,
+      invoiceCount: 1,
+      pendingExceptionsCount: 3,
+      locked: true,
+      lockedAt: '2026-12-14T20:20:00.000Z',
+      lockedBy: 'Rajesh Sharma (Demo)',
+      lockedByUid: 'demo-rec-distributor_owner',
+      ownerNote: 'Verified evening cash box'
+    }
+  ];
+
+  const stockAdjustments: StockAdjustmentRequest[] = [
+    {
+      id: 'sadj-demo-01',
+      warehouseId: 'br-demo-01',
+      requestedByUid: 'demo-rec-distributor_owner',
+      requestedByName: 'Rajesh Sharma (Demo)',
+      requestedAt: '2026-12-13T16:30:00.000Z',
+      note: 'Weekly physical rack count adjustment',
+      status: 'APPROVED',
+      variances: [
+        {
+          batchId: 'bat-demo-01',
+          skuId: 'sku-demo-01',
+          skuCode: 'DEMO-01',
+          skuName: DEMO_SKU_SEEDS[0].name,
+          warehouseId: 'br-demo-01',
+          batchNumber: 'D26-001',
+          systemQty: 185,
+          physicalQty: 180,
+          varianceQty: -5,
+          unitCost: 108,
+          varianceValueINR: -540
+        },
+        {
+          batchId: 'bat-demo-06',
+          skuId: 'sku-demo-06',
+          skuCode: 'DEMO-06',
+          skuName: DEMO_SKU_SEEDS[5].name,
+          warehouseId: 'br-demo-01',
+          batchNumber: 'D26-006',
+          systemQty: 118,
+          physicalQty: 120,
+          varianceQty: 2,
+          unitCost: 215,
+          varianceValueINR: 430
+        },
+        {
+          batchId: 'bat-demo-14',
+          skuId: 'sku-demo-14',
+          skuCode: 'DEMO-14',
+          skuName: DEMO_SKU_SEEDS[13].name,
+          warehouseId: 'br-demo-01',
+          batchNumber: 'D26-014',
+          systemQty: 136,
+          physicalQty: 132,
+          varianceQty: -4,
+          unitCost: 96,
+          varianceValueINR: -384
+        }
+      ],
+      netVarianceUnits: -7,
+      netVarianceValueINR: -494,
+      reviewedByName: 'Rajesh Sharma (Demo)',
+      reviewedAt: '2026-12-13T17:00:00.000Z'
     }
   ];
 

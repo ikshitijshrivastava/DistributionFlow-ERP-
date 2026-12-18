@@ -167,7 +167,7 @@ export function computeStockAndOwnerReport(
     }
 
     const totalNear = round2(valLt1 + val1to3 + val3to6);
-    const stackedBar: ChartDatum[] = [
+    const stackedBar: ChartDatum[] = totalNear > 0 ? [
       {
         id: 'near-expiry-stack',
         label: biText(lang, 'Near-Expiry Value', 'जल्दी Expire Stock'),
@@ -181,7 +181,7 @@ export function computeStockAndOwnerReport(
           { key: '3–6m', label: '3–6m', value: val3to6, tone: 'info', patternIndex: 2 }
         ]
       }
-    ];
+    ] : [];
 
     return {
       id: 'expiry_near_expiry',
@@ -262,7 +262,7 @@ export function computeStockAndOwnerReport(
     const totalDel = delivs.length;
     const fillRatePct = totalDel > 0 ? round2(((delivered + partial * 0.5) / totalDel) * 100) : 0;
 
-    const gaugeData: ChartDatum[] = [
+    const gaugeData: ChartDatum[] = totalDel > 0 ? [
       {
         id: 'fill-rate',
         label: biText(lang, 'Delivery Fill Rate', 'डिलीवरी Fill Rate'),
@@ -273,7 +273,7 @@ export function computeStockAndOwnerReport(
         tone: fillRatePct >= 85 ? 'good' : fillRatePct >= 65 ? 'watch' : 'bad',
         drillKey: biText(lang, 'Delivered', 'डिलीवर हुआ')
       }
-    ];
+    ] : [];
 
     const donutData: ChartDatum[] = [
       { id: 'del', label: biText(lang, 'Delivered', 'डिलीवर हुआ'), value: delivered, tone: 'good' as const, drillKey: biText(lang, 'Delivered', 'डिलीवर हुआ') },

@@ -125,7 +125,6 @@ export const ReportChartRenderer: React.FC<ChartProps> = ({
   const hasRenderableData =
     spec.data.length > 0 &&
     (spec.data.some((d) => d.value !== 0 || (d.secondaryValue ?? 0) !== 0) ||
-      spec.type === 'progress_gauge' ||
       spec.type === 'line');
 
   const handleTap = (datum: ChartDatum) => {
