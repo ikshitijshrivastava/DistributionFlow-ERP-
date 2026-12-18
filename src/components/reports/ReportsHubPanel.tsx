@@ -82,7 +82,13 @@ export const ReportsHubPanel: React.FC<Props> = ({
   const mainSvgRef = useRef<SVGSVGElement>(null);
   const secondarySvgRef = useRef<SVGSVGElement>(null);
 
+  const prevTenantRef = useRef(dataset.user.tenantId);
   useEffect(() => {
+    if (prevTenantRef.current !== dataset.user.tenantId) {
+      prevTenantRef.current = dataset.user.tenantId;
+      setFavorites(loadFavoriteReports(dataset.user.tenantId));
+      return;
+    }
     saveFavoriteReports(dataset.user.tenantId, favorites);
   }, [dataset.user.tenantId, favorites]);
 
@@ -578,6 +584,7 @@ export const ReportsHubPanel: React.FC<Props> = ({
           <div className={`grid gap-4 ${report.secondaryChart ? 'md:grid-cols-12' : ''}`}>
             <div className={report.secondaryChart ? 'md:col-span-7' : ''}>
               <ReportChartRenderer
+                key={report.mainChart.id}
                 spec={report.mainChart}
                 lang={lang}
                 darkMode={darkMode}
@@ -595,6 +602,7 @@ export const ReportsHubPanel: React.FC<Props> = ({
             {report.secondaryChart && (
               <div className="md:col-span-5">
                 <ReportChartRenderer
+                  key={report.secondaryChart.id}
                   spec={report.secondaryChart}
                   lang={lang}
                   darkMode={darkMode}

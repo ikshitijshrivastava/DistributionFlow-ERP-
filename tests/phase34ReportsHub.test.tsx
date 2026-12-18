@@ -312,7 +312,12 @@ describe('Phase 34: Reports Hub (All 31 FMCG Reports, 5 Accessible Chart Types, 
     });
     expect(container.querySelector('[data-testid="report-drilldown-banner"]')).toBeNull();
 
-    // Pin/unpin report with Star button
+    // Unpin (since fos_daily_scorecard is pinned by default) and then re-pin with Star button
+    expect(loadFavoriteReports(demoDataset.user.tenantId)).toContain('fos_daily_scorecard');
+    act(() => {
+      (container.querySelector('[data-testid="active-report-star-btn"]') as HTMLButtonElement).click();
+    });
+    expect(loadFavoriteReports(demoDataset.user.tenantId)).not.toContain('fos_daily_scorecard');
     act(() => {
       (container.querySelector('[data-testid="active-report-star-btn"]') as HTMLButtonElement).click();
     });
