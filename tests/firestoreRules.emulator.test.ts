@@ -106,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 35 Real Firebase Emulator Security, Concurrency, Field Force & Custom Reports Suite (39 Live Tests)', () => {
+describe('Phase 36 Real Firebase Emulator Security, Concurrency, Custom Reports & Module Switch Suite (41 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -848,5 +848,48 @@ describe('Phase 35 Real Firebase Emulator Security, Concurrency, Field Force & C
       charts: [{ id: 'c1', type: 'bar' }], allowedRoles: ['OWNER', 'ACCOUNTANT'], containsCostOrMargin: true
     }));
     await assertFails(getDoc(doc(repA, 'tenants', TENANT_A, 'custom_reports', 'crpt-owner-margin')));
+  });
+
+  it('40. Enforces vendor featureOverrides switches at DB layer (switched-off SFA_MOBILE & STOCK_AUDIT deny reads/writes)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        featureOverrides: { SFA_MOBILE: false, STOCK_AUDIT: false }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    // SFA_MOBILE is switched off -> creating beat, visit or attendance MUST be DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'beats', 'beat-locked-1'), {
+      id: 'beat-locked-1', name: 'Blocked Beat', dayOfWeek: 'MON',
+      retailerIds: ['ret-01'], assignedFosUid: 'rep-a', assignedFosName: 'Rep A', active: true
+    }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'attendance', 'att-locked-1'), {
+      id: 'att-locked-1', salespersonUid: 'owner-a', salespersonName: 'Owner',
+      date: '2026-12-19', status: 'PRESENT', updatedAt: '2026-12-19T09:00:00Z'
+    }));
+    // STOCK_AUDIT is switched off -> creating stock_adjustment MUST be DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'stock_adjustments', 'sadj-locked-1'), {
+      id: 'sadj-locked-1', warehouseId: 'br-blr-01', requestedByUid: 'owner-a', status: 'PENDING'
+    }));
+  });
+
+  it('41. Enforces CUSTOM_REPORT_BUILDER & PRINCIPAL_PORTAL switches at DB layer when toggled off by vendor', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        featureOverrides: { CUSTOM_REPORT_BUILDER: false, PRINCIPAL_PORTAL: false }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    // CUSTOM_REPORT_BUILDER is switched off -> creating custom report MUST be DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'custom_reports', 'crpt-locked-1'), {
+      id: 'crpt-locked-1', name: 'Blocked Custom', source: 'SALES',
+      charts: [{ id: 'c1', type: 'bar' }], allowedRoles: ['OWNER'], containsCostOrMargin: false
+    }));
+    // PRINCIPAL_PORTAL is switched off -> creating principal claim MUST be DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'principal_claims', 'clm-locked-1'), {
+      id: 'clm-locked-1', claimNumber: 'CLM/LOCK/01', principalId: 'pr-01',
+      type: 'SCHEME_REIMBURSEMENT', amount: 1000, status: 'SUBMITTED'
+    }));
   });
 });

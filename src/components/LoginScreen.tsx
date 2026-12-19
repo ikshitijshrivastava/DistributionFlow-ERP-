@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Lock, Mail, User, Building2, Eye, EyeOff, ShieldCheck, KeyRound, Crown } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { isVendorPortalUrl } from '../lib/vendorConsoleEngine';
+import { APP_VERSION_INFO } from '../lib/appVersion';
 
 type AuthMode = 'signin' | 'signup' | 'reset';
 
@@ -76,7 +77,10 @@ export const LoginScreen: React.FC = () => {
           <p className="mt-1 text-xs text-slate-500">
             {vendorPortalMode
               ? 'Parent Company Internal Operations • Multi-Role Console'
-              : 'Enterprise Indian Distribution Management ERP • v35.0'}
+              : 'Enterprise Indian Distribution Management ERP'}
+          </p>
+          <p data-testid="login-version-badge" className="mt-1 font-mono text-[11px] font-semibold text-indigo-600">
+            {APP_VERSION_INFO.fullLabel}
           </p>
         </div>
 

@@ -1,4 +1,5 @@
 import { buildCsvReport } from '../principalBiEngine';
+import { APP_VERSION_INFO } from '../appVersion';
 import { ComputedReport } from './reportTypes';
 
 export function buildReportCsv(report: ComputedReport): string {
@@ -185,6 +186,13 @@ export async function downloadReportPdfWithChart(input: {
     }
   }
 
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    doc.setFontSize(7);
+    doc.setTextColor(100, 116, 139);
+    doc.text(`${APP_VERSION_INFO.exportFooter} • Page ${p}/${totalPages}`, 12, 291);
+  }
   doc.save(filename);
   return filename;
 }

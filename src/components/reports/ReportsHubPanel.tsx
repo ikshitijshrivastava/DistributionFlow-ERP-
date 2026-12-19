@@ -11,6 +11,7 @@ import {
   Filter,
   HelpCircle,
   Lightbulb,
+  Lock,
   MessageCircle,
   Moon,
   Phone,
@@ -19,7 +20,7 @@ import {
   Sun,
   X
 } from 'lucide-react';
-import { AppLanguage, RetailerOutletClass } from '../../types/domain';
+import { AppLanguage, RetailerOutletClass, SaasFeatureFlag, TenantOrganisation } from '../../types/domain';
 import { AppTabId } from '../../lib/helpIndex';
 import { hasPermission } from '../../lib/rbac';
 import { normalizeIndianPhoneForLinks } from '../../lib/indianFormat';
@@ -38,8 +39,11 @@ import {
   computeReport,
   DEFAULT_REPORT_FILTERS,
   getReportFilterOptions,
+  isReportLockedForTenant,
   REPORT_CATALOG
 } from '../../lib/reports/reportsEngine';
+import { hasEffectiveFeature } from '../../lib/ownerConsoleEngine';
+import { LockedModuleGate } from '../LockedModuleGate';
 import {
   downloadReportPdfWithChart,
   shareReportOnWhatsAppAsImage,
@@ -63,6 +67,11 @@ interface Props {
   lang: AppLanguage;
   companyName: string;
   customReports?: CustomReportDefinition[];
+  currentTenantOrg?: TenantOrganisation | null;
+  isSuperAdmin?: boolean;
+  canAddSavedReport?: boolean;
+  canAddScheduledReport?: boolean;
+  onAskVendorToEnable?: (feature: SaasFeatureFlag, moduleTitle: string) => Promise<void> | void;
   onSaveCustomReport?: (report: CustomReportDefinition) => void;
   onDeleteCustomReport?: (report: CustomReportDefinition) => void;
   historyWindowDays?: number | null;
@@ -81,6 +90,11 @@ export const ReportsHubPanel: React.FC<Props> = ({
   lang,
   companyName,
   customReports = EMPTY_CUSTOM_REPORTS,
+  currentTenantOrg = null,
+  isSuperAdmin = false,
+  canAddSavedReport = true,
+  canAddScheduledReport = true,
+  onAskVendorToEnable,
   onSaveCustomReport,
   onDeleteCustomReport,
   historyWindowDays = 90,
@@ -114,6 +128,8 @@ export const ReportsHubPanel: React.FC<Props> = ({
   }, [initialCustomReportId, customReports]);
 
   const canDesignCustom = canUserDesignCustomReports(dataset.user);
+  const builderFeatureUnlocked = isSuperAdmin || hasEffectiveFeature(currentTenantOrg, 'CUSTOM_REPORT_BUILDER');
+  const [lockedBuilderGate, setLockedBuilderGate] = useState(false);
   const visibleCustomReports = useMemo(
     () => localCustomReports.filter((r) => canUserViewCustomReport(dataset.user, r)),
     [localCustomReports, dataset.user]
@@ -129,6 +145,29 @@ export const ReportsHubPanel: React.FC<Props> = ({
   );
 
   const handleSaveCustomUnified = (rep: CustomReportDefinition) => {
+    const isNew = !localCustomReports.some((r) => r.id === rep.id);
+    if (isNew && !canAddSavedReport) {
+      onNotify(
+        biText(
+          lang,
+          'Saved custom report limit (100%) reached for your plan. Upgrade or delete an old report.',
+          'आपके प्लान की Saved Custom Report सीमा (100%) पूरी हो गई है।'
+        )
+      );
+      return;
+    }
+    const existing = localCustomReports.find((r) => r.id === rep.id);
+    const enablingNewReminder = Boolean(rep.reminder?.enabled) && !existing?.reminder?.enabled;
+    if (enablingNewReminder && !canAddScheduledReport) {
+      onNotify(
+        biText(
+          lang,
+          'Scheduled report reminder limit (100%) reached for your plan.',
+          'आपके प्लान की Scheduled Report रिमाइंडर सीमा (100%) पूरी हो गई है।'
+        )
+      );
+      return;
+    }
     if (onSaveCustomReport) onSaveCustomReport(rep);
     else setLocalCustomReports((prev) => [rep, ...prev.filter((r) => r.id !== rep.id)]);
   };
@@ -260,6 +299,23 @@ export const ReportsHubPanel: React.FC<Props> = ({
     }
   };
 
+  if (lockedBuilderGate || (builderDraft && !builderFeatureUnlocked)) {
+    return (
+      <LockedModuleGate
+        feature="CUSTOM_REPORT_BUILDER"
+        moduleTitle={biText(lang, 'No-Code Custom Report Builder', 'No-Code कस्टम रिपोर्ट बिल्डर')}
+        lang={lang}
+        onAskVendorToEnable={(feat, title) =>
+          onAskVendorToEnable ? onAskVendorToEnable(feat, title) : onNotify(`Requested vendor to enable ${title}.`)
+        }
+        onGoBack={() => {
+          setLockedBuilderGate(false);
+          setBuilderDraft(null);
+        }}
+      />
+    );
+  }
+
   if (builderDraft) {
     return (
       <CustomReportBuilder
@@ -376,6 +432,7 @@ export const ReportsHubPanel: React.FC<Props> = ({
                 {items.map((item) => {
                   const active = selectedReportId === item.id;
                   const pinned = favorites.includes(item.id);
+                  const lockedFeat = isReportLockedForTenant(item.id, currentTenantOrg, isSuperAdmin);
                   return (
                     <div
                       key={item.id}
@@ -394,7 +451,10 @@ export const ReportsHubPanel: React.FC<Props> = ({
                         className="flex min-h-[44px] flex-1 items-center gap-2 px-3 py-2 text-left text-xs font-bold"
                       >
                         <span className="shrink-0 opacity-75">{item.number}.</span>
-                        <span className="leading-snug">{isHi ? item.titleHinglish : item.titleEn}</span>
+                        <span className="flex-1 leading-snug">{isHi ? item.titleHinglish : item.titleEn}</span>
+                        {lockedFeat && (
+                          <Lock data-testid={`report-lock-${item.id}`} className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-label="Locked report" />
+                        )}
                       </button>
                       <button
                         type="button"
@@ -448,7 +508,7 @@ export const ReportsHubPanel: React.FC<Props> = ({
             <button
               type="button"
               data-testid="open-custom-report-builder-btn"
-              onClick={() => setBuilderDraft(createBlankCustomReport(dataset.user, 'SALES'))}
+              onClick={() => (builderFeatureUnlocked ? setBuilderDraft(createBlankCustomReport(dataset.user, 'SALES')) : setLockedBuilderGate(true))}
               className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
             >
               <Plus className="h-4 w-4" />
@@ -516,6 +576,23 @@ export const ReportsHubPanel: React.FC<Props> = ({
         </aside>
 
         <section className="min-w-0 space-y-4 lg:col-span-8 xl:col-span-9">
+          {(() => {
+            const activeLockedFeat = isReportLockedForTenant(selectedReportId, currentTenantOrg, isSuperAdmin);
+            if (!activeLockedFeat) return null;
+            return (
+              <LockedModuleGate
+                feature={activeLockedFeat}
+                moduleTitle={report.title}
+                lang={lang}
+                onAskVendorToEnable={(feat, title) =>
+                  onAskVendorToEnable ? onAskVendorToEnable(feat, title) : onNotify(`Requested vendor to enable ${title}.`)
+                }
+              />
+            );
+          })()}
+
+          {!isReportLockedForTenant(selectedReportId, currentTenantOrg, isSuperAdmin) && (
+          <>
           {/* Active Report Title + Star + Export Bar */}
           <div className={`rounded-2xl border p-4 shadow-sm space-y-3 ${cardSurface}`}>
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -584,7 +661,7 @@ export const ReportsHubPanel: React.FC<Props> = ({
                 <button
                   type="button"
                   data-testid="customize-default-report-btn"
-                  onClick={() => setBuilderDraft(createCustomReportFromTemplate(report.id, report.title, dataset.user))}
+                  onClick={() => (builderFeatureUnlocked ? setBuilderDraft(createCustomReportFromTemplate(report.id, report.title, dataset.user)) : setLockedBuilderGate(true))}
                   className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
                 >
                   <Sliders className="h-4 w-4" /> {biText(lang, 'Customize in Builder', 'Builder में बदलें')}
@@ -965,6 +1042,8 @@ export const ReportsHubPanel: React.FC<Props> = ({
               </p>
             )}
           </div>
+          </>
+          )}
         </section>
       </div>
     </div>

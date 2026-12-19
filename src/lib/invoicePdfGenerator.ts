@@ -2,6 +2,7 @@ import { CompanySettings, GSTInvoice, Retailer } from '../types/domain';
 import { HSNSummaryRow, summarizeHSN } from './gstEngine';
 import { amountToIndianWords, formatINR, INDIAN_STATE_CODES } from './indianFormat';
 import { buildUpiPaymentLink, buildWhatsAppInvoicePdfShareUrl } from './enterpriseOpsEngine';
+import { APP_VERSION_INFO } from './appVersion';
 
 export interface GstInvoicePdfModel {
   filename: string;
@@ -382,6 +383,9 @@ export async function generateGstInvoicePdfBlob(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   doc.text('Authorised Signatory (Computer Generated Tax Invoice)', pageWidth - margin, y + 11, { align: 'right' });
+  doc.setFontSize(6.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(APP_VERSION_INFO.exportFooter, margin, 290);
 
   const blob = doc.output('blob');
   return { blob, filename: model.filename, model };

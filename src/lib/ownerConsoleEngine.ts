@@ -27,7 +27,9 @@ export const ALL_FEATURE_FLAGS: Array<{ id: SaasFeatureFlag; label: string }> = 
   { id: 'CASHBOOK_PNL', label: 'Cashbook, Expenses & P&L' },
   { id: 'STOCK_AUDIT', label: 'Physical Stock Audit & Valuation' },
   { id: 'BULK_CSV_IMPORT', label: 'Bulk CSV Master Importer' },
-  { id: 'SAP_ADAPTER', label: 'SAP B1 / S/4HANA Adapter' }
+  { id: 'SAP_ADAPTER', label: 'SAP B1 / S/4HANA Adapter' },
+  { id: 'REPORTS_HUB', label: '31 FMCG Reports Hub' },
+  { id: 'CUSTOM_REPORT_BUILDER', label: 'No-Code Custom Report Builder' }
 ];
 
 export const DEFAULT_PLATFORM_CONFIG: PlatformCommercialConfig = {
@@ -105,6 +107,20 @@ export interface LiveTenantUsage {
   activeScreens?: number;
   warehouses: number;
   monthlyInvoices: number;
+  savedReports?: number;
+  scheduledReports?: number;
+}
+
+export type QuotaMetricKey = 'users' | 'warehouses' | 'invoices' | 'savedReports' | 'scheduledReports';
+
+export interface QuotaWarningItem {
+  key: QuotaMetricKey;
+  labelEn: string;
+  labelHinglish: string;
+  used: number;
+  limit: number;
+  percent: number;
+  severity: 'WARNING_80' | 'LIMIT_100';
 }
 
 export interface TenantAccessDecision {
@@ -119,16 +135,23 @@ export interface TenantAccessDecision {
     maxConcurrentScreens: number;
     maxWarehouses: number;
     maxMonthlyInvoices: number;
+    maxSavedReports: number;
+    maxScheduledReports: number;
   };
   usagePercent: {
     users: number;
     screens: number;
     warehouses: number;
     invoices: number;
+    savedReports: number;
+    scheduledReports: number;
   };
+  quotaWarnings: QuotaWarningItem[];
   canAddUser: boolean;
   canAddWarehouse: boolean;
   canCreateInvoice: boolean;
+  canAddSavedReport: boolean;
+  canAddScheduledReport: boolean;
   withinScreenLimit: boolean;
 }
 
@@ -237,7 +260,11 @@ export function evaluateTenantAccess(
   const maxConcurrentScreens = effectiveOrg.customMaxConcurrentScreens ?? plan.maxConcurrentScreens;
   const maxWarehouses = effectiveOrg.customMaxWarehouses ?? plan.maxWarehouses;
   const maxMonthlyInvoices = effectiveOrg.customMaxMonthlyInvoices ?? plan.maxMonthlyInvoices;
+  const maxSavedReports = effectiveOrg.customMaxSavedReports ?? plan.maxSavedReports ?? 25;
+  const maxScheduledReports = effectiveOrg.customMaxScheduledReports ?? plan.maxScheduledReports ?? 10;
   const activeScreens = usage.activeScreens ?? 1;
+  const savedReports = usage.savedReports ?? 0;
+  const scheduledReports = usage.scheduledReports ?? 0;
 
   const expiryDate =
     effectiveOrg.planId === 'TRIAL'
@@ -277,6 +304,37 @@ export function evaluateTenantAccess(
   const pct = (used: number, max: number) =>
     max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
 
+  const usagePercent = {
+    users: pct(usage.activeUsers, maxUsers),
+    screens: pct(activeScreens, maxConcurrentScreens),
+    warehouses: pct(usage.warehouses, maxWarehouses),
+    invoices: pct(usage.monthlyInvoices, maxMonthlyInvoices),
+    savedReports: pct(savedReports, maxSavedReports),
+    scheduledReports: pct(scheduledReports, maxScheduledReports)
+  };
+
+  const quotaSpecs: Array<{
+    key: QuotaMetricKey;
+    labelEn: string;
+    labelHinglish: string;
+    used: number;
+    limit: number;
+    percent: number;
+  }> = [
+    { key: 'users', labelEn: 'Active Users', labelHinglish: 'Active Users', used: usage.activeUsers, limit: maxUsers, percent: usagePercent.users },
+    { key: 'warehouses', labelEn: 'Warehouses / Branches', labelHinglish: 'गोदाम / Branches', used: usage.warehouses, limit: maxWarehouses, percent: usagePercent.warehouses },
+    { key: 'invoices', labelEn: 'Monthly GST Invoices', labelHinglish: 'मासिक GST Bills', used: usage.monthlyInvoices, limit: maxMonthlyInvoices, percent: usagePercent.invoices },
+    { key: 'savedReports', labelEn: 'Saved Custom Reports', labelHinglish: 'Saved Custom Reports', used: savedReports, limit: maxSavedReports, percent: usagePercent.savedReports },
+    { key: 'scheduledReports', labelEn: 'Scheduled Report Reminders', labelHinglish: 'Scheduled Report रिमाइंडर', used: scheduledReports, limit: maxScheduledReports, percent: usagePercent.scheduledReports }
+  ];
+
+  const quotaWarnings: QuotaWarningItem[] = quotaSpecs
+    .filter((q) => q.limit > 0 && q.percent >= 80)
+    .map((q) => ({
+      ...q,
+      severity: q.used >= q.limit || q.percent >= 100 ? 'LIMIT_100' : 'WARNING_80'
+    }));
+
   return {
     allowed,
     blockReason,
@@ -284,16 +342,14 @@ export function evaluateTenantAccess(
     expiryDate,
     daysRemaining,
     effectivePlan: plan,
-    limits: { maxUsers, maxConcurrentScreens, maxWarehouses, maxMonthlyInvoices },
-    usagePercent: {
-      users: pct(usage.activeUsers, maxUsers),
-      screens: pct(activeScreens, maxConcurrentScreens),
-      warehouses: pct(usage.warehouses, maxWarehouses),
-      invoices: pct(usage.monthlyInvoices, maxMonthlyInvoices)
-    },
+    limits: { maxUsers, maxConcurrentScreens, maxWarehouses, maxMonthlyInvoices, maxSavedReports, maxScheduledReports },
+    usagePercent,
+    quotaWarnings,
     canAddUser: allowed && usage.activeUsers < maxUsers,
     canAddWarehouse: allowed && usage.warehouses < maxWarehouses,
     canCreateInvoice: allowed && usage.monthlyInvoices < maxMonthlyInvoices,
+    canAddSavedReport: allowed && savedReports < maxSavedReports,
+    canAddScheduledReport: allowed && scheduledReports < maxScheduledReports,
     withinScreenLimit
   };
 }
@@ -444,4 +500,21 @@ export function buildWhatsAppRenewalRequestUrl(
   ];
   const text = encodeURIComponent(lines.join('\n'));
   return cleanPhone ? `https://wa.me/${cleanPhone}?text=${text}` : `https://wa.me/?text=${text}`;
+}
+
+
+export function getEnabledAndLockedModules(
+  org: TenantOrganisation | null | undefined
+): { enabled: SaasFeatureFlag[]; locked: SaasFeatureFlag[] } {
+  const enabled: SaasFeatureFlag[] = [];
+  const locked: SaasFeatureFlag[] = [];
+  for (const item of ALL_FEATURE_FLAGS) {
+    if (hasEffectiveFeature(org, item.id)) enabled.push(item.id);
+    else locked.push(item.id);
+  }
+  return { enabled, locked };
+}
+
+export function getFeatureLabel(flag: SaasFeatureFlag): string {
+  return ALL_FEATURE_FLAGS.find((f) => f.id === flag)?.label ?? flag;
 }

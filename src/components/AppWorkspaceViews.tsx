@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import {
-  AppLanguage, AuditLog, BankReconciliationRecord, BeatPlan, BranchWarehouse, CompanySettings,
+  AppLanguage, AuditLog, SaasFeatureFlag, BankReconciliationRecord, BeatPlan, BranchWarehouse, CompanySettings,
   ChequeStatus, CreditNote, DayCloseRecord, DebitNote, DeliveryAssignment, DoorstepAdjustmentReasonCode, DistributorSnapshot, EstimateChallan, ExceptionPolicyMap, ExceptionRecord, FieldVisit, FosAttendanceRecord,
   GrnLineInput, GSTInvoice, InventoryBatch, JournalEntry, LicenseKey, OfflineOrderItem, OperatingExpense,
   PaymentMode, PaymentReceipt, PaymentReceiptType, PlatformCommercialConfig, RecordExceptionFlag, PrincipalAuthRequest,
@@ -215,6 +215,9 @@ interface WorkspaceViewsProps {
   liveTenantUsage: LiveTenantUsage;
   tenantAccess: TenantAccessDecision;
   allowedTabsSet: Set<AppTabId>;
+  diagnosticsInput?: DiagnosticsSnapshotInput;
+  onOpenWhatsNew?: () => void;
+  onAskVendorToEnable?: (feature: SaasFeatureFlag, moduleTitle: string) => Promise<void> | void;
   activeHelpId: string | null;
   recordLimit: number;
   historyWindowDays: number | null;
@@ -443,6 +446,9 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   liveTenantUsage,
   tenantAccess,
   allowedTabsSet,
+  diagnosticsInput,
+  onOpenWhatsNew,
+  onAskVendorToEnable,
   activeHelpId,
   recordLimit,
   historyWindowDays,
@@ -772,6 +778,11 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           lang={lang}
           companyName={activeCompanyTitle}
           customReports={customReports}
+          currentTenantOrg={currentTenantOrg}
+          isSuperAdmin={isSuperAdmin}
+          canAddSavedReport={tenantAccess.canAddSavedReport}
+          canAddScheduledReport={tenantAccess.canAddScheduledReport}
+          onAskVendorToEnable={onAskVendorToEnable}
           onSaveCustomReport={onSaveCustomReport}
           onDeleteCustomReport={onDeleteCustomReport}
           historyWindowDays={historyWindowDays}

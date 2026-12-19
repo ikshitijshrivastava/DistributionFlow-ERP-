@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Search, X, ArrowRight, BookOpen, Compass } from 'lucide-react';
-import { AppLanguage } from '../types/domain';
+import { Search, X, ArrowRight, BookOpen, Compass, Lock } from 'lucide-react';
+import { AppLanguage, SaasFeatureFlag } from '../types/domain';
 import { VoiceSearchButton } from './VoiceSearchButton';
 import {
   AppTabId,
@@ -15,18 +15,19 @@ interface Props {
   data: SearchableData;
   lang?: AppLanguage;
   allowedTabs?: Set<AppTabId>;
+  lockedTabsMap?: Partial<Record<AppTabId, SaasFeatureFlag>>;
   onNavigate: (tab: AppTabId, helpArticleId?: string) => void;
 }
 
 export const GlobalSearchModal: React.FC<Props> = ({
-  isOpen, onClose, data, lang = 'en', allowedTabs, onNavigate
+  isOpen, onClose, data, lang = 'en', allowedTabs, lockedTabsMap = {}, onNavigate
 }) => {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const rawResults = runGlobalSearch(query, data, 30);
-  const results = allowedTabs ? rawResults.filter((r) => allowedTabs.has(r.targetTab)).slice(0, 18) : rawResults.slice(0, 18);
+  const results = allowedTabs ? rawResults.filter((r) => allowedTabs.has(r.targetTab) || Boolean(lockedTabsMap[r.targetTab])).slice(0, 18) : rawResults.slice(0, 18);
 
   useEffect(() => {
     if (!isOpen) {
@@ -88,8 +89,8 @@ export const GlobalSearchModal: React.FC<Props> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Go-To screen, search Retailers, SKUs, Invoices, or Help (e.g. Tally, FEFO, GST)..."
-            className="flex-1 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            data-testid="global-goto-input" placeholder={lang === 'hinglish' || lang === 'hi' ? 'Go to… कोई भी स्क्रीन, Customer, Item या Help खोजें...' : 'Go to… open any screen, Retailer, SKU, Invoice or Help...'}
+            className="flex-1 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none"
           />
           <VoiceSearchButton
             lang={lang}
@@ -141,7 +142,13 @@ export const GlobalSearchModal: React.FC<Props> = ({
                       <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
                         {item.badge}
                       </span>
+                      {lockedTabsMap[item.targetTab] ? (
+                      <span data-testid={`goto-lock-${item.targetTab}`} className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                        <Lock className="h-3 w-3" /> Locked
+                      </span>
+                    ) : (
                       <ArrowRight className={`h-3.5 w-3.5 ${isSelected ? 'text-indigo-600' : 'text-slate-400'}`} />
+                    )}
                     </div>
                   </button>
                 );

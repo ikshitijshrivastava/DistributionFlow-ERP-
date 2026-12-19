@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { BookOpen, Search, ArrowUpRight, Tag, Headphones, Send, CheckCircle2 } from 'lucide-react';
+import { BookOpen, Search, ArrowUpRight, Tag, Headphones, Send, CheckCircle2, Copy, Shield } from 'lucide-react';
 import {
   SupportTicketCategory,
   SupportTicketPriority,
   VendorSupportTicket
 } from '../types/domain';
 import { AppTabId, filterHelpArticles } from '../lib/helpIndex';
+import { APP_VERSION_INFO, buildPrivacySafeDiagnostics, DiagnosticsSnapshotInput } from '../lib/appVersion';
 
 interface Props {
   initialArticleId?: string | null;
@@ -18,6 +19,8 @@ interface Props {
     subject: string;
     reporterPhone?: string;
   }) => Promise<void>;
+  diagnosticsInput?: DiagnosticsSnapshotInput;
+  onOpenWhatsNew?: () => void;
   onGoToTab: (tab: AppTabId) => void;
 }
 
@@ -38,8 +41,11 @@ export const HelpCenterPanel: React.FC<Props> = ({
   allowedTabs,
   mySupportTickets = [],
   onSubmitSupportTicket,
+  diagnosticsInput,
+  onOpenWhatsNew,
   onGoToTab
 }) => {
+  const [diagCopied, setDiagCopied] = useState(false);
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
 
@@ -82,6 +88,62 @@ export const HelpCenterPanel: React.FC<Props> = ({
 
   return (
     <div className="space-y-6">
+      {/* App Version & Privacy-Safe Diagnostics Card */}
+      <div data-testid="help-version-diagnostics-card" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3 text-xs sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Shield className="h-5 w-5 text-indigo-600" />
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">App Version &amp; Support Diagnostics</h2>
+              <p data-testid="help-version-badge" className="font-mono text-[11px] font-semibold text-indigo-700">
+                {APP_VERSION_INFO.fullLabel}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {onOpenWhatsNew && (
+              <button
+                type="button"
+                data-testid="help-whats-new-btn"
+                onClick={onOpenWhatsNew}
+                className="min-h-[44px] rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+              >
+                What&apos;s New
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="help-copy-diagnostics-btn"
+              onClick={() => {
+                const payload = buildPrivacySafeDiagnostics(
+                  diagnosticsInput ?? {
+                    planId: 'DEMO',
+                    planStatus: 'ACTIVE',
+                    enabledModules: [],
+                    lockedModules: [],
+                    offlineQueueSize: 0,
+                    isOnline: true,
+                    lang: 'en'
+                  }
+                );
+                if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                  void navigator.clipboard.writeText(payload).catch(() => {});
+                }
+                setDiagCopied(true);
+                window.setTimeout(() => setDiagCopied(false), 3000);
+              }}
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+            >
+              {diagCopied ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+              <span>{diagCopied ? 'Diagnostics Copied (No Personal Data)' : 'Copy diagnostics'}</span>
+            </button>
+          </div>
+        </div>
+        <p className="text-[11px] text-slate-500">
+          Copies app version, plan, enabled modules, last sync time, browser and offline queue size — never copies any personal, customer, or financial data.
+        </p>
+      </div>
+
       {/* Direct Customer Support Ticket Card (Closes the Loop with Parent Company Support Desk) */}
       {!isSuperAdmin && onSubmitSupportTicket && (
         <div className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm space-y-4 text-xs">

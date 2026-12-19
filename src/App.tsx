@@ -3,7 +3,7 @@ import { generateDocumentId } from './lib/idGenerator';
 import { Cloud, Megaphone } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import {
-  AppLanguage, AuditLog, BranchWarehouse, OfflineOrderItem, PaymentMode,
+  AppLanguage, AuditLog, SaasFeatureFlag, BranchWarehouse, OfflineOrderItem, PaymentMode,
   PrincipalCompany, ProductSKU, Retailer
 } from './types/domain';
 import { DEMO_DISTRIBUTOR_SNAPSHOTS } from './data/demoData';
@@ -25,6 +25,12 @@ import { AppModalsHost } from './components/AppModalsHost';
 import { FloatingNewBillButton } from './components/FloatingNewBillButton';
 import { DemoSampleRibbon } from './components/DemoSampleRibbon';
 import { RecordingModeOverlay } from './components/RecordingModeOverlay';
+import { ScreenNavigationBar } from './components/ScreenNavigationBar';
+import { AppUpdateNoticeBar } from './components/AppUpdateNoticeBar';
+import { WhatsNewModal } from './components/WhatsNewModal';
+import { LockedModuleGate, QuotaWarningsBanner } from './components/LockedModuleGate';
+import { useAppHistoryNavigation } from './hooks/useAppHistoryNavigation';
+import { hasSeenWhatsNewForVersion, markWhatsNewSeen, resolveEffectiveWhatsNew } from './lib/appVersion';
 import { parseDemoUrlParams } from './lib/demoRecordingEngine';
 import type { CrudModalType } from './components/MasterCrudModals';
 import type { BulkImportKind } from './components/BulkImportModal';
@@ -40,7 +46,7 @@ import { getActiveUndoDeletions, UndoDeletionEntry } from './lib/undoDeletionEng
 import { UndoDeletionToast } from './components/UndoDeletionToast';
 import { NegativeStockClearanceOffer } from './lib/selfHealingEngine';
 import { isPracticeModeEnabled } from './lib/practiceModeEngine';
-import { evaluateTenantAccess, getEffectivePlans } from './lib/ownerConsoleEngine';
+import { evaluateTenantAccess, getEffectivePlans, getEnabledAndLockedModules } from './lib/ownerConsoleEngine';
 import { createBillingAndPaymentsHandlers } from './features/billingAndPaymentsHandlers';
 import { createInventoryAndMastersHandlers } from './features/inventoryAndMastersHandlers';
 import { createAdminAndGovernanceHandlers } from './features/adminAndGovernanceHandlers';
@@ -139,6 +145,7 @@ export default function App() {
   const [editingBranch, setEditingBranch] = useState<BranchWarehouse | null>(null);
   const [editingPrincipal, setEditingPrincipal] = useState<PrincipalCompany | null>(null);
   const [openCustomReportId, setOpenCustomReportId] = useState<string | null>(null);
+  const [showWhatsNew, setShowWhatsNew] = useState<boolean>(false);
   const [bulkImportKind, setBulkImportKind] = useState<BulkImportKind | null>(null);
 
   // Collections Form State
@@ -271,6 +278,50 @@ export default function App() {
     }
   }, [demoMode, demoVendorMode, isSuperAdmin, user?.tenantId]);
 
+  const effectiveWhatsNew = resolveEffectiveWhatsNew(platformConfig);
+  useEffect(() => {
+    if (!user || urlDemoCfg.recordingMode || isSuperAdmin) return;
+    if (effectiveWhatsNew.enabled && !hasSeenWhatsNewForVersion(effectiveWhatsNew.version)) {
+      setShowWhatsNew(true);
+    }
+  }, [user, urlDemoCfg.recordingMode, isSuperAdmin, effectiveWhatsNew.enabled, effectiveWhatsNew.version]);
+
+  const roleHomeTab: AppTabId = user ? (ROLE_HOME_TAB[user.role] ?? 'dashboard') : 'dashboard';
+  const hasAnyOpenOverlay = Boolean(
+    showGlobalSearch || showAlerts || mobileMenuOpen || profileMenuOpen ||
+    crudModal || showBulkImport || showBarcodeModal || showSetupWizard ||
+    showWhatsNew || showLogoutGuard
+  );
+  const handleCloseTopOverlay = () => {
+    if (showWhatsNew) { markWhatsNewSeen(effectiveWhatsNew.version); setShowWhatsNew(false); return; }
+    if (showGlobalSearch) { setShowGlobalSearch(false); return; }
+    if (showAlerts) { setShowAlerts(false); return; }
+    if (crudModal) { setCrudModal(null); return; }
+    if (showBulkImport) { setShowBulkImport(null); return; }
+    if (showBarcodeModal) { setShowBarcodeModal(false); return; }
+    if (showSetupWizard) { setShowSetupWizard(false); return; }
+    if (showLogoutGuard) { setShowLogoutGuard(false); return; }
+    if (mobileMenuOpen) { setMobileMenuOpen(false); return; }
+    if (profileMenuOpen) { setProfileMenuOpen(false); }
+  };
+
+  const {
+    isHome,
+    exitPromptVisible,
+    navigateToTab,
+    goBack
+  } = useAppHistoryNavigation({
+    activeTab,
+    homeTab: roleHomeTab,
+    setActiveTab,
+    hasOpenOverlay: hasAnyOpenOverlay,
+    onCloseTopOverlay: handleCloseTopOverlay,
+    resolveAllowedTab: (requested) => {
+      if (!user) return 'dashboard';
+      return canAccessTab(user, requested, isSuperAdmin) ? requested : roleHomeTab;
+    }
+  });
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-300">
@@ -340,7 +391,9 @@ export default function App() {
     activeUsers: Math.max(1, teamMembers.filter((m) => m.active).length),
     activeScreens: activeScreensCount,
     warehouses: Math.max(1, branches.length),
-    monthlyInvoices: currentMonthInvoicesCount
+    monthlyInvoices: currentMonthInvoicesCount,
+    savedReports: customReports.length,
+    scheduledReports: customReports.filter((r) => Boolean(r.reminder?.enabled)).length
   };
   const tenantAccess = evaluateTenantAccess(currentTenantOrg, liveTenantUsage, undefined, effectivePlans);
   const workspaceLocked = !tenantAccess.allowed && !isSuperAdmin;
@@ -355,7 +408,7 @@ export default function App() {
     active: true
   };
 
-  const { sidebarGroups, allowedTabsSet } = buildEntitledNavigationGroups({
+  const { sidebarGroups, allowedTabsSet, lockedTabsMap } = buildEntitledNavigationGroups({
     user,
     lang,
     isSuperAdmin,
@@ -482,7 +535,7 @@ export default function App() {
         user={user}
         lang={lang}
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={navigateToTab}
         sidebarCollapsed={sidebarCollapsed}
         setSidebarCollapsed={setSidebarCollapsed}
         mobileMenuOpen={mobileMenuOpen}
@@ -490,6 +543,7 @@ export default function App() {
         displayedSidebarGroups={displayedSidebarGroups}
         allSidebarGroups={sidebarGroups}
         allowedTabsSet={allowedTabsSet}
+        lockedTabsMap={lockedTabsMap}
         unresolvedExceptionsCount={unresolvedExceptionsCount}
         advancedHiddenCount={advancedHiddenCount}
         simpleMode={simpleMode}
@@ -641,6 +695,37 @@ export default function App() {
             </div>
           )}
 
+          <AppUpdateNoticeBar
+            tenantId={user.tenantId}
+            lang={lang}
+            platformConfig={platformConfig}
+          />
+
+          <ScreenNavigationBar
+            lang={lang}
+            activeTab={activeTab}
+            homeTab={roleHomeTab}
+            screenTitle={
+              sidebarGroups
+                .flatMap((g) => g.items)
+                .find(([id]) => id === activeTab)?.[1] ?? t(lang, activeTab)
+            }
+            groupTitle={sidebarGroups.find((g) => g.items.some(([id]) => id === activeTab))?.title}
+            isHome={isHome}
+            exitPromptVisible={exitPromptVisible}
+            onBack={goBack}
+            onGoHome={() => navigateToTab(roleHomeTab)}
+            onOpenGoTo={() => setShowGlobalSearch(true)}
+          />
+
+          {!isSuperAdmin && tenantAccess.quotaWarnings.length > 0 && (
+            <QuotaWarningsBanner
+              warnings={tenantAccess.quotaWarnings}
+              lang={lang}
+              onOpenPlans={() => navigateToTab('saas')}
+            />
+          )}
+
           {!tenantAccess.allowed && !isSuperAdmin ? (
             <SubscriptionLicenseWidget
               lockoutMode
@@ -653,10 +738,46 @@ export default function App() {
               onRedeemKey={adminHandlers.handleRedeemLicenseKey}
               onLogout={() => void logout()}
             />
+          ) : lockedTabsMap[activeTab] && !isSuperAdmin ? (
+            <LockedModuleGate
+              feature={lockedTabsMap[activeTab]!}
+              moduleTitle={
+                sidebarGroups
+                  .flatMap((g) => g.items)
+                  .find(([id]) => id === activeTab)?.[1] ?? activeTab
+              }
+              lang={lang}
+              onAskVendorToEnable={async (feat: SaasFeatureFlag, title: string) => {
+                await adminHandlers.handleSubmitCustomerSupportTicket({
+                  category: 'PLAN_UPGRADE',
+                  priority: 'HIGH',
+                  subject: `Enable locked module: ${title} (${feat})`
+                });
+              }}
+              onGoBack={goBack}
+            />
           ) : (
             <AppWorkspaceViews
+              diagnosticsInput={{
+                planId: currentTenantOrg?.planId ?? (demoMode ? 'DEMO' : 'GROWTH'),
+                planStatus: currentTenantOrg?.status ?? (demoMode ? 'DEMO' : 'ACTIVE'),
+                enabledModules: getEnabledAndLockedModules(currentTenantOrg).enabled,
+                lockedModules: getEnabledAndLockedModules(currentTenantOrg).locked,
+                lastSyncAtIso: auditLogs[0]?.createdAt ?? null,
+                offlineQueueSize: offlineQueue.length + pendingSyncs.length,
+                isOnline: effectiveOnline,
+                lang
+              }}
+              onOpenWhatsNew={() => setShowWhatsNew(true)}
+              onAskVendorToEnable={async (feat: SaasFeatureFlag, title: string) => {
+                await adminHandlers.handleSubmitCustomerSupportTicket({
+                  category: 'PLAN_UPGRADE',
+                  priority: 'HIGH',
+                  subject: `Enable locked module: ${title} (${feat})`
+                });
+              }}
               activeTab={activeTab}
-              setActiveTab={setActiveTab}
+              setActiveTab={navigateToTab}
               user={user}
               lang={lang}
               onChangeLang={handleChangeLang}
@@ -873,6 +994,7 @@ export default function App() {
         principals={principals}
         branches={branches}
         allowedTabsSet={allowedTabsSet}
+        lockedTabsMap={lockedTabsMap}
         onNavigate={(tab, helpId) => {
           setActiveTab(tab);
           if (helpId) setActiveHelpId(helpId);
@@ -943,6 +1065,15 @@ export default function App() {
       />
 
       <RecordingModeOverlay active={urlDemoCfg.recordingMode} />
+      <WhatsNewModal
+        isOpen={showWhatsNew}
+        lang={lang}
+        release={effectiveWhatsNew}
+        onDismiss={() => {
+          markWhatsNewSeen(effectiveWhatsNew.version);
+          setShowWhatsNew(false);
+        }}
+      />
 
       <FloatingNewBillButton
         activeTab={activeTab}

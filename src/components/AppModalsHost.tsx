@@ -30,6 +30,7 @@ interface ModalsHostProps {
   principals: PrincipalCompany[];
   branches: BranchWarehouse[];
   allowedTabsSet: Set<AppTabId>;
+  lockedTabsMap?: Partial<Record<AppTabId, SaasFeatureFlag>>;
   onNavigate: (tab: AppTabId, helpId?: string) => void;
   crudModal: CrudModalType | null;
   editingRetailer: Retailer | null;
@@ -80,6 +81,7 @@ export const AppModalsHost: React.FC<ModalsHostProps> = ({
   principals,
   branches,
   allowedTabsSet,
+  lockedTabsMap = {},
   onNavigate,
   crudModal,
   editingRetailer,
@@ -125,7 +127,9 @@ export const AppModalsHost: React.FC<ModalsHostProps> = ({
           isOpen={showGlobalSearch}
           onClose={() => setShowGlobalSearch(false)}
           data={{ retailers, products, invoices, purchaseOrders }}
+          lang={lang}
           allowedTabs={allowedTabsSet}
+          lockedTabsMap={lockedTabsMap}
           onNavigate={onNavigate}
         />
       )}

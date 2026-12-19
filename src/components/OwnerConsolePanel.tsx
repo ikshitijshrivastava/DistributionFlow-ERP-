@@ -38,6 +38,7 @@ import {
   VendorTabId
 } from '../lib/vendorConsoleEngine';
 import { formatINR } from '../lib/indianFormat';
+import { APP_VERSION_INFO, DEFAULT_WHATS_NEW } from '../lib/appVersion';
 import { NumericInput } from './NumericInput';
 import {
   buildWhatsAppRenewalNudgeUrl,
@@ -1485,6 +1486,81 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                 className="w-full rounded-xl border border-slate-200 px-3 py-2"
               />
             </div>
+          </div>
+
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-extrabold text-indigo-950">
+                App Version &amp; Vendor-Controlled &ldquo;What&apos;s New&rdquo; Release Notes
+              </p>
+              <span className="font-mono text-[11px] font-semibold text-indigo-700">
+                Current Build: {APP_VERSION_INFO.fullLabel}
+              </span>
+            </div>
+            <div className="grid gap-3 md:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Latest Published Version (triggers Update Bar)</label>
+                <input
+                  data-testid="vendor-latest-version-input"
+                  value={cfgForm.latestAppVersion ?? APP_VERSION_INFO.version}
+                  onChange={(e) => setCfgForm({ ...cfgForm, latestAppVersion: e.target.value })}
+                  placeholder={APP_VERSION_INFO.version}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">What&apos;s New Title (English)</label>
+                <input
+                  data-testid="vendor-whatsnew-title-en"
+                  value={cfgForm.whatsNew?.titleEn ?? DEFAULT_WHATS_NEW.titleEn}
+                  onChange={(e) =>
+                    setCfgForm({
+                      ...cfgForm,
+                      whatsNew: {
+                        ...(cfgForm.whatsNew ?? DEFAULT_WHATS_NEW),
+                        version: cfgForm.latestAppVersion || APP_VERSION_INFO.version,
+                        titleEn: e.target.value
+                      }
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">What&apos;s New Title (Devanagari Hinglish)</label>
+                <input
+                  data-testid="vendor-whatsnew-title-hi"
+                  value={cfgForm.whatsNew?.titleHinglish ?? DEFAULT_WHATS_NEW.titleHinglish}
+                  onChange={(e) =>
+                    setCfgForm({
+                      ...cfgForm,
+                      whatsNew: {
+                        ...(cfgForm.whatsNew ?? DEFAULT_WHATS_NEW),
+                        version: cfgForm.latestAppVersion || APP_VERSION_INFO.version,
+                        titleHinglish: e.target.value
+                      }
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={cfgForm.whatsNew?.enabled !== false}
+                onChange={(e) =>
+                  setCfgForm({
+                    ...cfgForm,
+                    whatsNew: {
+                      ...(cfgForm.whatsNew ?? DEFAULT_WHATS_NEW),
+                      enabled: e.target.checked
+                    }
+                  })
+                }
+              />
+              Show &ldquo;What&apos;s New&rdquo; popup on first open after update
+            </label>
           </div>
 
           <button

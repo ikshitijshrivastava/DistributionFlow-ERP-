@@ -570,7 +570,9 @@ export type SaasFeatureFlag =
   | 'B2B_ORDERS'
   | 'CASHBOOK_PNL'
   | 'STOCK_AUDIT'
-  | 'BULK_CSV_IMPORT';
+  | 'BULK_CSV_IMPORT'
+  | 'REPORTS_HUB'
+  | 'CUSTOM_REPORT_BUILDER';
 
 export interface SubscriptionPlan {
   id: SubscriptionPlanId;
@@ -580,6 +582,8 @@ export interface SubscriptionPlan {
   maxConcurrentScreens: number;
   maxWarehouses: number;
   maxMonthlyInvoices: number;
+  maxSavedReports?: number;
+  maxScheduledReports?: number;
   extraUserPriceINR?: number;
   extraScreenPriceINR?: number;
   durationDiscounts?: {
@@ -614,6 +618,8 @@ export interface TenantOrganisation {
   customMaxConcurrentScreens?: number;
   customMaxWarehouses?: number;
   customMaxMonthlyInvoices?: number;
+  customMaxSavedReports?: number;
+  customMaxScheduledReports?: number;
   featureOverrides?: Partial<Record<SaasFeatureFlag, boolean>>;
   createdAt: string;
 }
@@ -815,6 +821,15 @@ export interface PlatformCommercialConfig {
   vendorAddress?: string;
   vendorBankDetails?: string;
   customPlans?: Partial<Record<SubscriptionPlanId, SubscriptionPlan>>;
+  latestAppVersion?: string;
+  whatsNew?: {
+    version: string;
+    enabled: boolean;
+    titleEn: string;
+    titleHinglish: string;
+    highlightsEn: string[];
+    highlightsHinglish: string[];
+  };
 }
 
 // ===== PHASE 14: DOUBLE-ENTRY ACCOUNTING, APPROVAL WORKFLOWS & PRINCIPAL AUTH =====

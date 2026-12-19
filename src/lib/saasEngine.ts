@@ -14,10 +14,12 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     maxConcurrentScreens: 2,
     maxWarehouses: 1,
     maxMonthlyInvoices: 150,
+    maxSavedReports: 5,
+    maxScheduledReports: 2,
     extraUserPriceINR: 0,
     extraScreenPriceINR: 0,
     durationDiscounts: { d90: 0, d180: 0, d365: 0 },
-    features: ['GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD', 'B2B_ORDERS']
+    features: ['GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD', 'B2B_ORDERS', 'REPORTS_HUB', 'CUSTOM_REPORT_BUILDER']
   },
   STARTER: {
     id: 'STARTER',
@@ -27,12 +29,14 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     maxConcurrentScreens: 3,
     maxWarehouses: 2,
     maxMonthlyInvoices: 1000,
+    maxSavedReports: 15,
+    maxScheduledReports: 5,
     extraUserPriceINR: 149,
     extraScreenPriceINR: 299,
     durationDiscounts: { d90: 5, d180: 10, d365: 17 },
     features: [
       'GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD',
-      'TALLY_XML_EXPORT', 'GSTR1_FILING', 'B2B_ORDERS', 'CASHBOOK_PNL', 'BULK_CSV_IMPORT'
+      'TALLY_XML_EXPORT', 'GSTR1_FILING', 'B2B_ORDERS', 'CASHBOOK_PNL', 'BULK_CSV_IMPORT', 'REPORTS_HUB', 'CUSTOM_REPORT_BUILDER'
     ]
   },
   GROWTH: {
@@ -43,13 +47,15 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     maxConcurrentScreens: 10,
     maxWarehouses: 5,
     maxMonthlyInvoices: 5000,
+    maxSavedReports: 50,
+    maxScheduledReports: 15,
     extraUserPriceINR: 129,
     extraScreenPriceINR: 249,
     durationDiscounts: { d90: 5, d180: 12, d365: 20 },
     features: [
       'GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD',
       'PRINCIPAL_PORTAL', 'TALLY_XML_EXPORT', 'GSTR1_FILING', 'B2B_ORDERS',
-      'CASHBOOK_PNL', 'STOCK_AUDIT', 'BULK_CSV_IMPORT'
+      'CASHBOOK_PNL', 'STOCK_AUDIT', 'BULK_CSV_IMPORT', 'REPORTS_HUB', 'CUSTOM_REPORT_BUILDER'
     ]
   },
   ENTERPRISE: {
@@ -60,13 +66,15 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     maxConcurrentScreens: 50,
     maxWarehouses: 25,
     maxMonthlyInvoices: 50000,
+    maxSavedReports: 500,
+    maxScheduledReports: 100,
     extraUserPriceINR: 99,
     extraScreenPriceINR: 199,
     durationDiscounts: { d90: 8, d180: 15, d365: 22 },
     features: [
       'GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD',
       'PRINCIPAL_PORTAL', 'TALLY_XML_EXPORT', 'SAP_ADAPTER', 'GSTR1_FILING',
-      'B2B_ORDERS', 'CASHBOOK_PNL', 'STOCK_AUDIT', 'BULK_CSV_IMPORT'
+      'B2B_ORDERS', 'CASHBOOK_PNL', 'STOCK_AUDIT', 'BULK_CSV_IMPORT', 'REPORTS_HUB', 'CUSTOM_REPORT_BUILDER'
     ]
   }
 };

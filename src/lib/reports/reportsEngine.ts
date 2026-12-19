@@ -1,4 +1,5 @@
-import { AppLanguage } from '../../types/domain';
+import { AppLanguage, SaasFeatureFlag, TenantOrganisation } from '../../types/domain';
+import { hasEffectiveFeature } from '../ownerConsoleEngine';
 import { computeFosAndSalesReport } from './reportsFosAndSales';
 import { computeClaimsAndCollectionsReport } from './reportsClaimsAndCollections';
 import { computeStockAndOwnerReport } from './reportsStockAndOwner';
@@ -98,4 +99,34 @@ export function getReportFilterOptions(dataset: ReportDataset): {
   const categoryOptions = Array.from(new Set(dataset.products.map((p) => p.category).filter(Boolean))).sort();
 
   return { fosOptions, beatOptions, categoryOptions };
+}
+
+export const REPORT_FEATURE_REQUIREMENT: Partial<Record<ReportId, SaasFeatureFlag>> = {
+  fos_daily_scorecard: 'SFA_MOBILE',
+  beat_adherence: 'SFA_MOBILE',
+  target_vs_achievement: 'SFA_MOBILE',
+  strike_rate_no_order: 'SFA_MOBILE',
+  call_productivity_trend: 'SFA_MOBILE',
+  new_retailer_adds: 'SFA_MOBILE',
+  fos_incentive_statement: 'SFA_MOBILE',
+  attendance_market_time: 'SFA_MOBILE',
+  pending_claim_settlement: 'PRINCIPAL_PORTAL',
+  claim_cycle_rejections: 'PRINCIPAL_PORTAL',
+  scheme_accrual_vs_settled: 'PRINCIPAL_PORTAL',
+  principal_net_position: 'PRINCIPAL_PORTAL',
+  fill_rate_delivery: 'DELIVERY_POD',
+  stock_count_variance: 'STOCK_AUDIT',
+  gst_monthly_summary: 'GSTR1_FILING'
+};
+
+export function isReportLockedForTenant(
+  reportId: ReportId,
+  org: TenantOrganisation | null | undefined,
+  isSuperAdmin: boolean = false
+): SaasFeatureFlag | null {
+  if (isSuperAdmin || !org) return null;
+  if (!hasEffectiveFeature(org, 'REPORTS_HUB')) return 'REPORTS_HUB';
+  const req = REPORT_FEATURE_REQUIREMENT[reportId];
+  if (req && !hasEffectiveFeature(org, req)) return req;
+  return null;
 }

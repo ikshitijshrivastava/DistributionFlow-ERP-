@@ -5,7 +5,7 @@ import {
   MapPin, Package, Percent, Scale, Settings, ShieldAlert, ShieldCheck,
   ShoppingCart, Truck, Users, Wallet
 } from 'lucide-react';
-import { AppLanguage, TenantOrganisation, UserProfile } from '../types/domain';
+import { AppLanguage, SaasFeatureFlag, TenantOrganisation, UserProfile } from '../types/domain';
 import { AppTabId } from './helpIndex';
 import { canAccessTab, TAB_FEATURE_REQUIREMENT } from './rbac';
 import { hasEffectiveFeature } from './ownerConsoleEngine';
@@ -21,6 +21,7 @@ export function buildEntitledNavigationGroups(input: {
 }): {
   sidebarGroups: SidebarGroup[];
   allowedTabsSet: Set<AppTabId>;
+  lockedTabsMap: Partial<Record<AppTabId, SaasFeatureFlag>>;
 } {
   const { user, lang, isSuperAdmin, currentTenantOrg } = input;
 
@@ -97,6 +98,8 @@ export function buildEntitledNavigationGroups(input: {
     }
   ];
 
+  const lockedTabsMap: Partial<Record<AppTabId, SaasFeatureFlag>> = {};
+
   const isTabEntitled = (tabId: AppTabId): boolean => {
     if (!canAccessTab(user, tabId, isSuperAdmin)) return false;
     if (isSuperAdmin) return true;
@@ -108,13 +111,20 @@ export function buildEntitledNavigationGroups(input: {
   const sidebarGroups: SidebarGroup[] = rawSidebarGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter(([id]) => isTabEntitled(id))
+      items: group.items.filter(([id]) => {
+        if (!canAccessTab(user, id, isSuperAdmin)) return false;
+        if (!isTabEntitled(id)) {
+          const req = TAB_FEATURE_REQUIREMENT[id];
+          if (req) lockedTabsMap[id] = req;
+        }
+        return true;
+      })
     }))
     .filter((group) => group.items.length > 0);
 
   const allowedTabsSet = new Set<AppTabId>(
-    sidebarGroups.flatMap((g) => g.items.map(([id]) => id))
+    sidebarGroups.flatMap((g) => g.items.map(([id]) => id)).filter((id) => !lockedTabsMap[id])
   );
 
-  return { sidebarGroups, allowedTabsSet };
+  return { sidebarGroups, allowedTabsSet, lockedTabsMap };
 }

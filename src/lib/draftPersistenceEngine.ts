@@ -85,3 +85,13 @@ export function formatDraftSavedTime(savedAtIso: string, nowMs: number = Date.no
   if (diffHr < 24) return `${diffHr}h ago`;
   return savedAtIso.slice(0, 10);
 }
+
+const ALL_DRAFT_KINDS: DraftKind[] = ['step_billing', 'gst_billing', 'quick_sale', 'quick_purchase'];
+
+export function listActiveDraftKinds(tenantId: string): DraftKind[] {
+  return ALL_DRAFT_KINDS.filter((kind) => loadDraft(tenantId, kind) !== null);
+}
+
+export function hasAnyUnsavedDraft(tenantId: string): boolean {
+  return listActiveDraftKinds(tenantId).length > 0;
+}

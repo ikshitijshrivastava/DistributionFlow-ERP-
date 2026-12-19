@@ -156,6 +156,7 @@ export const TAB_FEATURE_REQUIREMENT: Partial<Record<AppTabId, SaasFeatureFlag>>
   sfa: 'SFA_MOBILE',
   delivery: 'DELIVERY_POD',
   principal: 'PRINCIPAL_PORTAL',
+  analytics: 'REPORTS_HUB',
   erp: 'TALLY_XML_EXPORT',
   cashbook: 'CASHBOOK_PNL',
   accounting: 'CASHBOOK_PNL'

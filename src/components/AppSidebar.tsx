@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import {
   Building, ChevronDown, ChevronRight, ClipboardCheck, FileText, Grid,
-  IndianRupee, LayoutDashboard, MapPin, Package, PanelLeftClose,
+  IndianRupee, LayoutDashboard, Lock, MapPin, Package, PanelLeftClose,
   PanelLeftOpen, Search, Sliders, Truck, X
 } from 'lucide-react';
-import { AppLanguage, UserProfile } from '../types/domain';
+import { AppLanguage, SaasFeatureFlag, UserProfile } from '../types/domain';
+import { APP_VERSION_INFO } from '../lib/appVersion';
 import { AppTabId } from '../lib/helpIndex';
 import { ROLE_LABELS } from '../lib/rbac';
 import { getIndianFinancialYear } from '../lib/indianFormat';
@@ -38,6 +39,7 @@ interface SidebarProps {
   displayedSidebarGroups: SidebarGroup[];
   allSidebarGroups?: SidebarGroup[];
   allowedTabsSet: Set<AppTabId>;
+  lockedTabsMap?: Partial<Record<AppTabId, SaasFeatureFlag>>;
   unresolvedExceptionsCount?: number;
   advancedHiddenCount: number;
   simpleMode: boolean;
@@ -58,6 +60,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
   displayedSidebarGroups,
   allSidebarGroups,
   allowedTabsSet,
+  lockedTabsMap = {},
   unresolvedExceptionsCount = 0,
   advancedHiddenCount,
   simpleMode,
@@ -143,7 +146,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
           {!sidebarCollapsed && (
             <div className="truncate">
               <p className="truncate text-sm font-bold text-slate-900">DistributionFlow-ERP</p>
-              <p className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • v35.0</p>
+              <p data-testid="sidebar-version-badge" className="truncate text-[10px] text-slate-500">{getIndianFinancialYear()} • {APP_VERSION_INFO.shortTag}</p>
             </div>
           )}
           <button
@@ -238,12 +241,14 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                   <div className={sidebarCollapsed ? 'space-y-1' : 'ml-2 space-y-0.5 border-l-2 border-slate-100 pl-2'}>
                     {group.items.map(([id, label, Icon]) => {
                       const isActive = activeTab === id;
-                      const showExcBadge = id === 'exceptions' && unresolvedExceptionsCount > 0;
+                      const isLocked = Boolean(lockedTabsMap[id]);
+                      const showExcBadge = id === 'exceptions' && unresolvedExceptionsCount > 0 && !isLocked;
                       return (
                         <button
                           key={id}
                           type="button"
                           data-testid={`sidebar-nav-${id}`}
+                          data-locked={isLocked ? 'true' : undefined}
                           onClick={() => setActiveTab(id)}
                           title={sidebarCollapsed ? label : getScreenMicroHelp(id, lang)}
                           className={`relative flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium transition ${
@@ -254,6 +259,9 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                         >
                           <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-white' : meta.iconColor}`} />
                           {!sidebarCollapsed && <span className="flex-1 truncate text-left">{label}</span>}
+                          {!sidebarCollapsed && isLocked && (
+                            <Lock data-testid={`sidebar-lock-${id}`} className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-label="Locked module" />
+                          )}
                           {showExcBadge && (
                             <span
                               data-testid="exceptions-menu-badge"
@@ -349,8 +357,8 @@ export const AppSidebar: React.FC<SidebarProps> = ({
           <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3">
             <div className="min-w-0">
               <h2 className="text-base font-bold text-slate-900">{t(lang, 'allScreensTitle')}</h2>
-              <p className="truncate text-[11px] text-slate-500">
-                {ROLE_LABELS[user.role]} • {totalRoleScreenCount} screens grouped by task
+              <p data-testid="mobile-more-version-badge" className="truncate text-[11px] text-slate-500">
+                {ROLE_LABELS[user.role]} • {totalRoleScreenCount} screens • {APP_VERSION_INFO.shortTag}
               </p>
             </div>
             <button
@@ -504,7 +512,8 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                       <div className="grid grid-cols-2 gap-2.5 p-3">
                         {group.items.map(([id, label, Icon]) => {
                           const isActive = activeTab === id;
-                          const showExcBadge = id === 'exceptions' && unresolvedExceptionsCount > 0;
+                          const isLocked = Boolean(lockedTabsMap[id]);
+                          const showExcBadge = id === 'exceptions' && unresolvedExceptionsCount > 0 && !isLocked;
                           const microHelp = getScreenMicroHelp(id, lang);
                           return (
                             <button
@@ -537,6 +546,15 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                                     className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white shadow"
                                   >
                                     {unresolvedExceptionsCount}
+                                  </span>
+                                )}
+                                {isLocked && (
+                                  <span
+                                    data-testid={`more-grid-lock-${id}`}
+                                    className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-100 text-amber-800"
+                                    title="Locked module"
+                                  >
+                                    <Lock className="h-3.5 w-3.5" />
                                   </span>
                                 )}
                               </div>
