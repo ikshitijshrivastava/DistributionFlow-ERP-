@@ -541,7 +541,12 @@ service cloud.firestore {
     }
 
     match /subscription_invoices/{subInvId} {
-      allow read, write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_finance']);
+      allow read: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_finance']);
+      allow create, update: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_finance'])
+        && request.resource.data.baseAmountINR is number
+        && request.resource.data.baseAmountINR >= 0
+        && (!('productLines' in request.resource.data) || (request.resource.data.productLines is list && request.resource.data.productLines.size() >= 1));
+      allow delete: if hasVendorRole(['vendor_super_admin']);
     }
 
     match /vendor_leads/{leadId} {
@@ -575,7 +580,8 @@ service cloud.firestore {
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.targetType in [
           'PLAN', 'ADDON', 'TENANT_MODULE', 'TENANT_QUOTA',
-          'RELEASE_CHANNEL', 'ROLLOUT_LIST', 'BULK_APPLY', 'MODULE_REQUEST', 'SUPPORT_PREVIEW'
+          'RELEASE_CHANNEL', 'ROLLOUT_LIST', 'BULK_APPLY', 'MODULE_REQUEST', 'SUPPORT_PREVIEW',
+          'TRIAL_GRANT', 'UPSELL_TRIAL', 'CUSTOMER_TYPE', 'BILLING_INVOICE'
         ]
         && request.resource.data.reason is string
         && request.resource.data.reason.size() >= 5;
@@ -623,12 +629,29 @@ service cloud.firestore {
       allow read: if isTenantMember(tenantId) || isTenantOwnerDoc(tenantId) || isSaasSuperAdmin();
 
       allow update: if hasVendorRole(['vendor_super_admin', 'vendor_commercial']) || (
-        // Vendor Sales & Support may grant short Trial Grace extensions ONLY on TRIAL workspaces
+        // Vendor Sales & Support may grant short Trial Grace extensions ONLY on TRIAL workspaces (max +16 days)
         hasVendorRole(['vendor_sales', 'vendor_support'])
         && resource.data.planId == 'TRIAL'
         && request.resource.data.planId == 'TRIAL'
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['trialEndsAt', 'accessExpiresAtMs', 'status', 'suspendedReason'])
+        && (
+          !('accessExpiresAtMs' in request.resource.data.diff(resource.data).affectedKeys())
+          || request.resource.data.accessExpiresAtMs <= request.time.toMillis() + 46 * 86400000
+        )
+      ) || (
+        // Phase 51: Vendor Sales & Support may grant short <=14-day cross-product/module trials (NEVER changing planId or quotas!)
+        hasVendorRole(['vendor_sales', 'vendor_support'])
+        && request.resource.data.planId == resource.data.planId
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['featureOverrides', 'featureOverrideStarts', 'featureOverrideExpiries', 'featureOverrideReasons', 'lastOverrideReason', 'customerType', 'entitlements'])
+        && request.resource.data.lastOverrideReason is string
+        && request.resource.data.lastOverrideReason.size() >= 5
+        && (
+          !('entitlements' in request.resource.data.diff(resource.data).affectedKeys())
+          || !('entitlements' in resource.data)
+          || request.resource.data.entitlements.quotas == resource.data.entitlements.quotas
+        )
       ) || (
         hasRole(tenantId, ['distributor_owner']) && (
           (isTenantSubscriptionActive(tenantId) && onlySafeTenantProfileFieldsChanged())

@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "50.0.2-suite-foundation",
+  "version": "51.0.0-vendor-suite-console",
   "type": "module",
   "scripts": {
     "dev": "vite",

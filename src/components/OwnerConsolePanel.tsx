@@ -30,7 +30,6 @@ import {
   calculatePlanPrice,
   computeExtendedExpiry,
   computeSaasRevenueMetrics,
-  createSaasBillingInvoice,
   generateLicenseKey,
   getEffectivePlans,
   hasEffectiveFeature
@@ -59,6 +58,9 @@ import {
 } from './VendorOrgModules';
 import { VendorPlanDesignerPro } from './VendorPlanDesignerPro';
 import { VendorReleaseControlsHub } from './VendorReleaseControlsHub';
+import { VendorSuiteCataloguePanel } from './VendorSuiteCataloguePanel';
+import { VendorSuiteControlsPanel } from './VendorSuiteControlsPanel';
+import { buildSuiteSubscriptionInvoice } from '../lib/vendorSuiteEngine';
 import { resolveAddonPacks, resolvePlanCatalog } from '../lib/vendorUpgradeEngine';
 import {
   buildEntitlementsForLicenseKey,
@@ -442,21 +444,46 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       onNotify('Enter a valid Base SaaS Fee greater than ₹0.');
       return;
     }
-    const baseInv = createSaasBillingInvoice({
+    const hasBoth = targetOrg.customerType === 'BOTH';
+    const isRetailOnly = targetOrg.customerType === 'RETAILER';
+    const productLines = hasBoth
+      ? [
+          {
+            productId: 'DISTRIBUTIONFLOW' as const,
+            label: `DistributionFlow — ${billPlan} License`,
+            quantity: 1,
+            unitPriceINR: Math.round(billBaseAmount * 0.7),
+            lineTotalINR: Math.round(billBaseAmount * 0.7)
+          },
+          {
+            productId: 'RETAILFLOW' as const,
+            label: `RetailFlow — Counter POS Add-On`,
+            quantity: 1,
+            unitPriceINR: Math.max(0, billBaseAmount - Math.round(billBaseAmount * 0.7)),
+            lineTotalINR: Math.max(0, billBaseAmount - Math.round(billBaseAmount * 0.7))
+          }
+        ]
+      : [
+          {
+            productId: isRetailOnly ? ('RETAILFLOW' as const) : ('DISTRIBUTIONFLOW' as const),
+            label: `${isRetailOnly ? 'RetailFlow' : 'DistributionFlow'} — ${billPlan} Subscription License`,
+            quantity: 1,
+            unitPriceINR: billBaseAmount,
+            lineTotalINR: billBaseAmount
+          }
+        ];
+    const inv = buildSuiteSubscriptionInvoice({
       invoiceNumber: `DF-SUB/${String(saasBillingInvoices.length + 1).padStart(4, '0')}`,
       tenantId: targetOrg.tenantId,
       companyName: targetOrg.companyName,
+      customerGstin: targetOrg.gstin || undefined,
+      customerStateCode: targetOrg.stateCode || undefined,
       planId: billPlan,
       billingCycleDays: Math.max(1, billDays),
-      baseAmountINR: billBaseAmount,
+      productLines,
       paymentMode: billMode,
       referenceNo: billRef
     });
-    const inv: SaasBillingInvoice = {
-      ...baseInv,
-      customerGstin: targetOrg.gstin || undefined,
-      customerStateCode: targetOrg.stateCode || undefined
-    };
     void onRecordSaasBilling(inv);
     setBillRef('');
     onNotify(`Recorded SaaS Subscription Receipt ${inv.invoiceNumber} (${formatINR(inv.totalAmountINR)} incl. 18% GST).`);
@@ -622,6 +649,19 @@ export const OwnerConsolePanel: React.FC<Props> = ({
               </div>
             </div>
           )}
+          <VendorSuiteControlsPanel
+            user={user}
+            vendorRole={activeVendorRole}
+            lang={lang}
+            organisations={organisations}
+            planCatalog={planCatalog}
+            vendorTickets={vendorTickets}
+            changeLogs={localChangeLogs}
+            onUpdateTenant={onUpdateTenant}
+            onSaveVendorTicket={onSaveVendorTicket}
+            onRecordChangeLog={handleRecordChangeUnified}
+            onNotify={onNotify}
+          />
           <VendorReleaseControlsHub
             user={user}
             vendorRole={activeVendorRole}
@@ -940,6 +980,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       {/* TAB 3: COMMERCIAL PLAN DESIGNER & QUOTE CALCULATOR */}
       {view === 'plans' && (
         <div className="space-y-6 text-xs">
+          <VendorSuiteCataloguePanel lang={lang} />
           <VendorPlanDesignerPro
             user={user}
             vendorRole={activeVendorRole}

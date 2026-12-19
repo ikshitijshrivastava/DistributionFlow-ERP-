@@ -134,20 +134,36 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
                       <th className="border border-slate-300 p-2.5 text-right">Taxable Value (₹)</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    <tr>
-                      <td className="border border-slate-300 p-2.5">
-                        <p className="font-semibold text-slate-900">
-                          {platformConfig.platformBrandName} — {doc.invoice.planId} Subscription License
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          Cloud ERP Software Access, GST Compliance &amp; Data Sync Services
-                        </p>
-                      </td>
-                      <td className="border border-slate-300 p-2.5 font-mono">{split.sacCode}</td>
-                      <td className="border border-slate-300 p-2.5 text-right">{doc.invoice.billingCycleDays} Days</td>
-                      <td className="border border-slate-300 p-2.5 text-right font-semibold">{formatINR(split.baseAmountINR)}</td>
-                    </tr>
+                  <tbody data-testid="subscription-invoice-lines-tbody">
+                    {doc.invoice.productLines && doc.invoice.productLines.length > 0 ? (
+                      doc.invoice.productLines.map((pl, idx) => (
+                        <tr key={`${pl.productId}-${idx}`} data-testid={`sub-inv-product-line-${idx}`}>
+                          <td className="border border-slate-300 p-2.5">
+                            <p className="font-semibold text-slate-900">{pl.label}</p>
+                            <p className="text-[11px] text-slate-500">
+                              Product: {pl.productId} • Qty {pl.quantity} × {formatINR(pl.unitPriceINR)}
+                            </p>
+                          </td>
+                          <td className="border border-slate-300 p-2.5 font-mono">{pl.sacCode || split.sacCode}</td>
+                          <td className="border border-slate-300 p-2.5 text-right">{doc.invoice.billingCycleDays} Days</td>
+                          <td className="border border-slate-300 p-2.5 text-right font-semibold">{formatINR(pl.lineTotalINR)}</td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td className="border border-slate-300 p-2.5">
+                          <p className="font-semibold text-slate-900">
+                            {platformConfig.platformBrandName} — {doc.invoice.planId} Subscription License
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            Cloud ERP Software Access, GST Compliance &amp; Data Sync Services
+                          </p>
+                        </td>
+                        <td className="border border-slate-300 p-2.5 font-mono">{split.sacCode}</td>
+                        <td className="border border-slate-300 p-2.5 text-right">{doc.invoice.billingCycleDays} Days</td>
+                        <td className="border border-slate-300 p-2.5 text-right font-semibold">{formatINR(split.baseAmountINR)}</td>
+                      </tr>
+                    )}
                   </tbody>
                 </table></div>
 

@@ -15,6 +15,8 @@ import {
   AddonPackDefinition,
   AppLanguage,
   CustomPlanRecord,
+  SuiteProductId,
+  TenantEntitlementQuotas,
   PlanLifecycleStatus,
   PlanVisibility,
   SaasFeatureFlag,
@@ -23,6 +25,7 @@ import {
   VendorRole
 } from '../types/domain';
 import { ALL_FEATURE_FLAGS } from '../lib/ownerConsoleEngine';
+import { SUITE_QUOTA_DEFS, SuiteQuotaKey } from '../lib/vendorSuiteEngine';
 import {
   bumpPlanVersionOnEdit,
   cloneCustomPlan,
@@ -529,7 +532,100 @@ export const VendorPlanDesignerPro: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="space-y-2">
+                      <div data-testid="plan-designer-suite-section" className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-extrabold text-indigo-950">
+                  {vText(lang, 'Included Suite Products', 'शामिल Suite प्रोडक्ट')}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {(['DISTRIBUTIONFLOW', 'RETAILFLOW'] as SuiteProductId[]).map((pid) => {
+                    const activeProds = draft.includedProducts ?? ['DISTRIBUTIONFLOW'];
+                    const hasProd = activeProds.includes(pid);
+                    return (
+                      <button
+                        key={pid}
+                        type="button"
+                        disabled={!canEdit}
+                        data-testid={`plan-include-product-${pid}`}
+                        onClick={() => {
+                          const nextProds = hasProd
+                            ? activeProds.filter((p) => p !== pid)
+                            : [...activeProds, pid];
+                          setDraft({ ...draft, includedProducts: nextProds.length > 0 ? nextProds : [pid] });
+                        }}
+                        className={`min-h-[40px] rounded-xl border-2 px-3 py-1.5 text-xs font-bold ${
+                          hasProd ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700'
+                        }`}
+                      >
+                        {hasProd ? '✓ ' : '+ '}{pid === 'RETAILFLOW' ? 'RetailFlow' : 'DistributionFlow'}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold text-slate-700">
+                  {vText(lang, 'Suite & RetailFlow Quotas (-1 = Unlimited, 0 = Off)', 'Suite व RetailFlow कोटा (-1 = असीमित, 0 = बंद)')}
+                </p>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {SUITE_QUOTA_DEFS.map((sq) => {
+                    const curVal = draft.suiteQuotas?.[sq.key] ?? 0;
+                    const updateSuiteQuota = (val: number) => {
+                      const nextSq: Partial<TenantEntitlementQuotas> = {
+                        ...(draft.suiteQuotas ?? {}),
+                        [sq.key as SuiteQuotaKey]: val
+                      };
+                      setDraft({ ...draft, suiteQuotas: nextSq });
+                    };
+                    return (
+                      <div key={sq.key} className="rounded-xl border border-slate-200 bg-white p-2 space-y-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[10px] font-bold text-slate-700 truncate">
+                            {vText(lang, sq.labelEn, sq.labelHinglish)}
+                          </span>
+                          <span className="text-[10px] font-mono font-bold text-indigo-700">
+                            {formatQuotaLimit(curVal, lang)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            disabled={!canEdit}
+                            data-testid={`plan-suite-quota-${sq.key}`}
+                            value={curVal}
+                            onChange={(e) => updateSuiteQuota(Number(e.target.value))}
+                            className="min-h-[36px] w-full rounded-lg border border-slate-200 px-2 py-1 text-xs font-bold"
+                          />
+                          <button
+                            type="button"
+                            disabled={!canEdit}
+                            data-testid={`plan-suite-quota-unlim-${sq.key}`}
+                            onClick={() => updateSuiteQuota(-1)}
+                            title="Set Unlimited (-1)"
+                            className="min-h-[36px] shrink-0 rounded-lg bg-emerald-50 px-2 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100"
+                          >
+                            ∞
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canEdit}
+                            data-testid={`plan-suite-quota-zero-${sq.key}`}
+                            onClick={() => updateSuiteQuota(0)}
+                            title="Set Explicit Zero (0)"
+                            className="min-h-[36px] shrink-0 rounded-lg bg-slate-100 px-2 text-[10px] font-bold text-slate-700 hover:bg-slate-200"
+                          >
+                            0
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+<div className="space-y-2">
             <p className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
               <ShieldCheck className="h-4 w-4 text-indigo-600" />
               {vText(lang, `Included Modules (${selectedPlan.features.length}/${ALL_FEATURE_FLAGS.length})`, `शामिल मॉड्यूल (${selectedPlan.features.length}/${ALL_FEATURE_FLAGS.length})`)}

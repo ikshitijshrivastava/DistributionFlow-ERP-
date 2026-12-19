@@ -106,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 50 Real Firebase Emulator Suite Entitlements & Zero-Trust Security Suite (58 Live Tests)', () => {
+describe('Phase 51 Real Firebase Emulator Suite Vendor Console & Role Governance Suite (64 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -1471,5 +1471,169 @@ describe('Phase 50 Real Firebase Emulator Suite Entitlements & Zero-Trust Securi
       id: 'ro-cash-denied', name: 'Unauthorized Offer'
     }));
     await assertFails(deleteDoc(doc(cashierDb, 'tenants', TENANT_A, 'retail_bills', 'rb-cash-1')));
+  });
+
+  it('59. Limits vendor_support: allowed to grant short cross-product trial on tenant, BLOCKED from editing /saas_config prices or /subscription_invoices', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'saas_admins', 'vendor-support-51'), { active: true, vendorRole: 'vendor_support' });
+    });
+
+    const vSupport = testEnv.authenticatedContext('vendor-support-51').firestore();
+
+    await assertFails(setDoc(doc(vSupport, 'saas_config', 'global'), {
+      id: 'global', platformBrandName: 'Hacked', planCatalog: []
+    }));
+
+    await assertFails(setDoc(doc(vSupport, 'subscription_invoices', 'sub-sup-denied'), {
+      id: 'sub-sup-denied', baseAmountINR: 999
+    }));
+
+    await assertSucceeds(updateDoc(doc(vSupport, 'tenants', TENANT_A), {
+      customerType: 'BOTH',
+      featureOverrides: { PRODUCT_RETAILFLOW: true, RETAIL_CORE_BILLING: true },
+      featureOverrideStarts: { PRODUCT_RETAILFLOW: '2026-12-19' },
+      featureOverrideExpiries: { PRODUCT_RETAILFLOW: '2027-01-02' },
+      lastOverrideReason: '14-day RetailFlow trial granted by support'
+    }));
+  });
+
+  it('60. Blocks vendor_support from changing planId or quotas when granting a trial override', async () => {
+    const baseQuotas = { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 };
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'saas_admins', 'vendor-support-51b'), { active: true, vendorRole: 'vendor_support' });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: false },
+          modules: { GST_BILLING: true },
+          quotas: baseQuotas,
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-19T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const vSupport = testEnv.authenticatedContext('vendor-support-51b').firestore();
+
+    await assertFails(updateDoc(doc(vSupport, 'tenants', TENANT_A), {
+      lastOverrideReason: 'Attempted quota bump',
+      entitlements: {
+        schemaVersion: 1,
+        products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+        modules: { GST_BILLING: true, RETAIL_CORE_BILLING: true },
+        quotas: { ...baseQuotas, maxUsers: 999 },
+        startDate: '2026-12-01',
+        expiryDate: '2027-01-31',
+        expiryAtMs: Date.now() + 30 * 86400000,
+        releaseChannel: 'STABLE',
+        resolvedAt: '2026-12-19T10:00:00+05:30',
+        resolvedFromPlanId: 'GROWTH'
+      }
+    }));
+
+    await assertFails(updateDoc(doc(vSupport, 'tenants', TENANT_A), {
+      planId: 'ENTERPRISE',
+      lastOverrideReason: 'Free upgrade attempt'
+    }));
+  });
+
+  it('61. Allows vendor_finance to record subscription_invoices with itemized productLines while blocking saas_config & tenant module edits', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'saas_admins', 'vendor-finance-51'), { active: true, vendorRole: 'vendor_finance' });
+    });
+
+    const vFin = testEnv.authenticatedContext('vendor-finance-51').firestore();
+
+    await assertSucceeds(setDoc(doc(vFin, 'subscription_invoices', 'sub-suite-01'), {
+      id: 'sub-suite-01',
+      invoiceNumber: 'DF-SUB/0001',
+      tenantId: TENANT_A,
+      companyName: 'Alpha Distributors',
+      planId: 'GROWTH',
+      billingCycleDays: 365,
+      baseAmountINR: 44990,
+      gstAmountINR: 8098.2,
+      totalAmountINR: 53088.2,
+      paymentMode: 'UPI',
+      referenceNo: 'UTR-9911',
+      paidDate: '2026-12-19',
+      status: 'PAID',
+      productLines: [
+        { productId: 'DISTRIBUTIONFLOW', label: 'DistributionFlow Growth', quantity: 1, unitPriceINR: 34990, lineTotalINR: 34990 },
+        { productId: 'RETAILFLOW', label: 'RetailFlow Add-On', quantity: 1, unitPriceINR: 10000, lineTotalINR: 10000 }
+      ]
+    }));
+
+    await assertFails(setDoc(doc(vFin, 'subscription_invoices', 'sub-bad-lines'), {
+      id: 'sub-bad-lines', baseAmountINR: 1000, productLines: []
+    }));
+    await assertFails(deleteDoc(doc(vFin, 'subscription_invoices', 'sub-suite-01')));
+    await assertFails(setDoc(doc(vFin, 'saas_config', 'global'), { id: 'global', platformBrandName: 'Changed' }));
+    await assertFails(updateDoc(doc(vFin, 'tenants', TENANT_A), { featureOverrides: { SAP_ADAPTER: true } }));
+  });
+
+  it('62. Allows vendor_commercial to publish suite planCatalog in /saas_config and update tenant entitlements & productReleaseChannels', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'saas_admins', 'vendor-comm-51'), { active: true, vendorRole: 'vendor_commercial' });
+    });
+
+    const vComm = testEnv.authenticatedContext('vendor-comm-51').firestore();
+
+    await assertSucceeds(setDoc(doc(vComm, 'saas_config', 'global'), {
+      id: 'global',
+      platformBrandName: 'FlowSoftwares Suite',
+      allowPublicSignups: true,
+      defaultTrialDays: 14,
+      planCatalog: [{ planId: 'RF_MICRO', name: 'RetailFlow Micro', monthlyPriceINR: 499 }]
+    }));
+
+    await assertSucceeds(updateDoc(doc(vComm, 'tenants', TENANT_A), {
+      productReleaseChannels: { DISTRIBUTIONFLOW: 'STABLE', RETAILFLOW: 'EARLY_ACCESS' },
+      lastOverrideReason: 'Promoted RetailFlow to Early Access'
+    }));
+  });
+
+  it('63. Allows new Phase 51 vendor_change_logs targetTypes (TRIAL_GRANT, UPSELL_TRIAL, CUSTOMER_TYPE, BILLING_INVOICE) while keeping logs immutable', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'saas_admins', 'vendor-sales-51'), { active: true, vendorRole: 'vendor_sales' });
+    });
+
+    const vSales = testEnv.authenticatedContext('vendor-sales-51').firestore();
+    const logRef = doc(vSales, 'vendor_change_logs', 'vchg-upsell-51');
+
+    await assertSucceeds(setDoc(logRef, {
+      id: 'vchg-upsell-51',
+      actorUid: 'vendor-sales-51',
+      actorName: 'Sales Exec',
+      actorRole: 'vendor_sales',
+      timestamp: '2026-12-19T11:00:00+05:30',
+      targetType: 'UPSELL_TRIAL',
+      targetId: TENANT_A,
+      targetName: 'Alpha Distributors',
+      field: 'PRODUCT_RETAILFLOW',
+      oldValue: 'OFF',
+      newValue: 'TRIAL (14d)',
+      expiryDate: '2027-01-02',
+      reason: '1-tap upsell trial granted during follow-up call'
+    }));
+
+    await assertFails(updateDoc(logRef, { reason: 'Edited log' }));
+    await assertFails(deleteDoc(logRef));
+  });
+
+  it('64. Blocks customer owners from modifying productReleaseChannels, featureOverrideStarts, or suite entitlements directly', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertFails(updateDoc(doc(ownerA, 'tenants', TENANT_A), {
+      productReleaseChannels: { DISTRIBUTIONFLOW: 'BETA', RETAILFLOW: 'BETA' }
+    }));
+    await assertFails(updateDoc(doc(ownerA, 'tenants', TENANT_A), {
+      featureOverrideStarts: { PRODUCT_RETAILFLOW: '2026-12-19' }
+    }));
   });
 });

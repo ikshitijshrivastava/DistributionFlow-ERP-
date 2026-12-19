@@ -630,6 +630,48 @@ export interface TenantEntitlementQuotas {
   maxScheduledReports: number;
   maxReportExportsPerMonth: number;
   maxFieldStaffUsers: number;
+  // Phase 51: Suite & RetailFlow Quotas (-1 = Unlimited, 0 = Explicit Off)
+  maxOutlets?: number;
+  maxTills?: number;
+  maxRetailUsers?: number;
+  maxDeliveryBoys?: number;
+  maxRetailBillsPerMonth?: number;
+  maxScannedPurchaseBillsPerMonth?: number;
+  maxBankStatementImportsPerMonth?: number;
+  maxSavedOffers?: number;
+  maxLoyaltyCustomers?: number;
+}
+
+export interface TillVersionTelemetry {
+  tillId: string;
+  label: string;
+  appVersion: string;
+  lastSyncAt: string;
+  unsyncedBills: number;
+}
+
+export interface TenantSuiteUsageSnapshot {
+  distributionBillsThisMonth?: number;
+  retailBillsThisMonth?: number;
+  scannedPurchaseBillsThisMonth?: number;
+  bankStatementImportsThisMonth?: number;
+  unsyncedBillsCount?: number;
+  outletsUsed?: number;
+  tillsUsed?: number;
+  retailUsersUsed?: number;
+  deliveryBoysUsed?: number;
+  savedOffersUsed?: number;
+  loyaltyCustomersUsed?: number;
+  tillVersions?: TillVersionTelemetry[];
+}
+
+export interface SaasBillingProductLine {
+  productId: SuiteProductId | 'ADDON';
+  label: string;
+  quantity: number;
+  unitPriceINR: number;
+  lineTotalINR: number;
+  sacCode?: string;
 }
 
 export interface TenantEntitlements {
@@ -713,6 +755,9 @@ export interface TenantOrganisation {
   createdAt: string;
   customerType?: CustomerType;
   entitlements?: TenantEntitlements;
+  featureOverrideStarts?: Partial<Record<SaasFeatureFlag, string>>;
+  productReleaseChannels?: Partial<Record<SuiteProductId, ReleaseChannel>>;
+  suiteUsage?: TenantSuiteUsageSnapshot;
 }
 
 export type AppLanguage = 'en' | 'hi' | 'hinglish' | 'kn' | 'ta';
@@ -898,6 +943,7 @@ export interface SaasBillingInvoice {
   referenceNo: string;
   paidDate: string;
   status: 'PAID' | 'PENDING';
+  productLines?: SaasBillingProductLine[];
 }
 
 export interface PlatformCommercialConfig {
@@ -969,6 +1015,8 @@ export interface CustomPlanRecord {
   maxFieldStaffUsers: number;
   extraUserPriceINR?: number;
   extraScreenPriceINR?: number;
+  includedProducts?: SuiteProductId[];
+  suiteQuotas?: Partial<TenantEntitlementQuotas>;
   features: SaasFeatureFlag[];
   visibility: PlanVisibility;
   status: PlanLifecycleStatus;
@@ -981,7 +1029,7 @@ export interface AddonPackDefinition {
   id: string;
   name: string;
   description: string;
-  category: 'REPORTS' | 'USERS' | 'WAREHOUSES' | 'MODULES';
+  category: 'REPORTS' | 'USERS' | 'WAREHOUSES' | 'MODULES' | 'OUTLETS' | 'TILLS' | 'SCANS';
   priceMonthlyINR: number;
   priceYearlyINR: number;
   active: boolean;
@@ -993,6 +1041,11 @@ export interface AddonPackDefinition {
     scheduledReports?: number;
     reportExportsPerMonth?: number;
     fieldStaffUsers?: number;
+    outlets?: number;
+    tills?: number;
+    retailUsers?: number;
+    deliveryBoys?: number;
+    scannedPurchaseBillsPerMonth?: number;
   };
 }
 
@@ -1005,7 +1058,11 @@ export type VendorChangeTargetType =
   | 'ROLLOUT_LIST'
   | 'BULK_APPLY'
   | 'MODULE_REQUEST'
-  | 'SUPPORT_PREVIEW';
+  | 'SUPPORT_PREVIEW'
+  | 'TRIAL_GRANT'
+  | 'UPSELL_TRIAL'
+  | 'CUSTOMER_TYPE'
+  | 'BILLING_INVOICE';
 
 export interface VendorChangeLog {
   id: string;

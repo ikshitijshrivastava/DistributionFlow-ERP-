@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 51,
+    tag: 'v51.0',
+    titleEn: "What's New in v51.0 — Suite Vendor Console (DistributionFlow + RetailFlow)",
+    titleHinglish: 'v51.0 में क्या नया है — पूरा Suite Vendor Console अपग्रेड',
+    highlightsEn: [
+      'New Product Catalogue screen, RetailFlow & Combined Bundle Plan Designer (Micro, Small, Standard, Chain & Add-on Packs) with 9 new Unlimited/Zero quotas.',
+      'Per-customer Product → Module → Feature switch tree with start/expiry dates, dependency checks, per-product release channels, kill switches & bulk apply preview.',
+      'Effective Access Preview (Phone & Tablet), Upsell view with 1-tap trials, per-till Usage & Health dashboard, and subscription invoices with itemized product lines.'
+    ],
+    highlightsHinglish: [
+      'नया Product Catalogue, RetailFlow और Combined Bundle Plan Designer (Micro, Small, Standard, Chain व Add-on Packs) और 9 नए Unlimited/Zero कोटा।',
+      'हर customer के लिए Product → Module → Feature स्विच ट्री, start/expiry तारीख़, dependency जाँच, release channel, kill switch और bulk apply।',
+      'Phone व Tablet के लिए Effective Access Preview, Upsell 1-tap ट्रायल, प्रति-till Usage & Health और प्रोडक्ट लाइनों के साथ सब्सक्रिप्शन बिल।'
+    ]
+  },
+  {
     major: 50,
     tag: 'v50.0',
     titleEn: "What's New in v50.0 — Multi-Product Suite (DistributionFlow + RetailFlow)",

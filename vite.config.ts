@@ -35,7 +35,9 @@ export default defineConfig({
             norm.includes('/VendorReleaseControlsHub') ||
             norm.includes('/VendorDocumentPreviewModal') ||
             norm.includes('/vendorConsoleEngine') ||
-            norm.includes('/vendorUpgradeEngine')
+            norm.includes('/vendorUpgradeEngine') ||
+            norm.includes('/vendorSuiteEngine') ||
+            norm.includes('/VendorSuite')
           ) {
             return 'vendor-console';
           }
