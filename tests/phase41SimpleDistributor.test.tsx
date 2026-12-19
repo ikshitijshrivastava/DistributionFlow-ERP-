@@ -306,9 +306,11 @@ describe('Phase 41: Reduced Complexity for 5-Person Distributors (First-Run Choi
             dataset={ds}
             lang="hinglish"
             companyName={ds.companySettings.legalName}
+            darkMode={false}
             initialDraft={draft}
-            onSave={() => { savedCount += 1; }}
+            onSaveReport={() => { savedCount += 1; }}
             onBack={() => {}}
+            onNavigateTab={() => {}}
             onNotify={() => {}}
           />
         );
@@ -342,9 +344,11 @@ describe('Phase 41: Reduced Complexity for 5-Person Distributors (First-Run Choi
           dataset={ds}
           lang="hinglish"
           companyName={ds.companySettings.legalName}
+          darkMode={false}
           initialDraft={draft}
-          onSave={() => {}}
+          onSaveReport={() => {}}
           onBack={() => {}}
+          onNavigateTab={() => {}}
           onNotify={() => {}}
         />
       );

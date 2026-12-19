@@ -560,7 +560,7 @@ export const CustomReportBuilder: React.FC<Props> = ({
                         key={col.key}
                         type="button"
                         data-testid={`phone-wizard-col-${col.key}`}
-                        onClick={() => handleToggleColumn(col.key)}
+                        onClick={() => toggleColumn(col.key)}
                         className={`min-h-[44px] rounded-xl border-2 px-3 py-2 text-xs font-bold ${
                           checked
                             ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
@@ -626,7 +626,7 @@ export const CustomReportBuilder: React.FC<Props> = ({
                         key={ctype}
                         type="button"
                         data-testid={`phone-wizard-chart-${ctype}`}
-                        onClick={() => handleUpdateChart(0, { type: ctype })}
+                        onClick={() => setDraft((p) => ({ ...p, charts: p.charts.map((ch, idx) => (idx === 0 ? { ...ch, type: ctype } : ch)) }))}
                         className={`min-h-[48px] rounded-xl border-2 px-3 py-2.5 text-xs font-bold ${
                           selected
                             ? 'border-indigo-600 bg-indigo-600 text-white'
@@ -671,7 +671,7 @@ export const CustomReportBuilder: React.FC<Props> = ({
                   <button
                     type="button"
                     data-testid="phone-wizard-save-btn"
-                    onClick={() => handleSave(false)}
+                    onClick={() => finalizeAndSave(false)}
                     className="min-h-[48px] rounded-xl bg-emerald-600 px-4 py-3 text-xs font-extrabold text-white"
                   >
                     {biText(lang, 'Save Report', 'Report सेव करें')}
@@ -689,9 +689,13 @@ export const CustomReportBuilder: React.FC<Props> = ({
             {execution.charts[0] && execution.charts[0].config.type !== 'table' && (
               <ReportChartRenderer
                 spec={execution.charts[0].spec}
+                lang={lang}
                 darkMode={darkMode}
                 activeDrillKey={drillKey}
-                onSelectBar={(k) => setDrillKey((cur) => (cur === k ? null : k))}
+                onSelectDrill={(k) => setDrillKey((cur) => (cur === k ? null : k))}
+                emptyStateMessage={execution.asComputedReport.emptyStateMessage}
+                emptyStateActionLabel={execution.asComputedReport.emptyStateActionLabel}
+                onEmptyAction={() => onNavigateTab('dashboard')}
                 svgRef={mainSvgRef}
               />
             )}
