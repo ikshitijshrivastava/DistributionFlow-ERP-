@@ -41,6 +41,7 @@ import {
   TenantOrganisation,
   TradeScheme,
   UserProfile,
+  VendorChangeLog,
   VendorLead,
   VendorMember,
   VendorSupportTicket
@@ -88,6 +89,7 @@ import {
   subscribeTenantInvites,
   subscribeVendorLeads,
   subscribeOwnTenantSupportTickets,
+  subscribeVendorChangeLogs,
   subscribeVendorTeam,
   subscribeVendorTickets,
   upsertFirestoreBatch,
@@ -124,6 +126,7 @@ import {
 } from '../lib/sparkQuotaEngine';
 import { toProductCatalogItem, toStockAvailabilityItem } from '../lib/stakeholderIsolationEngine';
 import { DEMO_VENDOR_LEADS, DEMO_VENDOR_TEAM, DEMO_VENDOR_TICKETS } from '../lib/vendorConsoleEngine';
+import { DEMO_VENDOR_CHANGE_LOGS } from '../lib/vendorUpgradeEngine';
 
 export function useTenantData(
   user: UserProfile | null,
@@ -176,6 +179,7 @@ export function useTenantData(
   const [vendorLeads, setVendorLeads] = useState<VendorLead[]>(demoMode && isSuperAdmin ? DEMO_VENDOR_LEADS : []);
   const [vendorTickets, setVendorTickets] = useState<VendorSupportTicket[]>(demoMode && isSuperAdmin ? DEMO_VENDOR_TICKETS : []);
   const [vendorTeam, setVendorTeam] = useState<VendorMember[]>(demoMode && isSuperAdmin ? DEMO_VENDOR_TEAM : []);
+  const [vendorChangeLogs, setVendorChangeLogs] = useState<VendorChangeLog[]>(demoMode && isSuperAdmin ? DEMO_VENDOR_CHANGE_LOGS : []);
   const [mySupportTickets, setMySupportTickets] = useState<VendorSupportTicket[]>([]);
   const [platformConfig, setPlatformConfig] = useState<PlatformCommercialConfig>(DEFAULT_PLATFORM_CONFIG);
   const [teamMembers, setTeamMembers] = useState<UserProfile[]>([]);
@@ -318,6 +322,7 @@ export function useTenantData(
       setVendorLeads(isSuperAdmin ? loadLocalState('vendor_org_leads', DEMO_VENDOR_LEADS) : []);
       setVendorTickets(isSuperAdmin ? loadLocalState('vendor_org_tickets', DEMO_VENDOR_TICKETS) : []);
       setVendorTeam(isSuperAdmin ? loadLocalState('vendor_org_team', DEMO_VENDOR_TEAM) : []);
+      setVendorChangeLogs(isSuperAdmin ? loadLocalState('vendor_org_change_logs', DEMO_VENDOR_CHANGE_LOGS) : []);
       setMySupportTickets(loadLocalState(`${tenantId}_my_support_tickets`, []));
       setPlatformConfig(loadLocalState('platform_commercial_config', DEFAULT_PLATFORM_CONFIG));
       setInvites(loadLocalState(`${tenantId}_invites`, []));
@@ -592,7 +597,8 @@ export function useTenantData(
         subscribeSaasBillingInvoices(setSaasBillingInvoices, onErr),
         subscribeVendorLeads(setVendorLeads, onErr),
         subscribeVendorTickets(setVendorTickets, onErr),
-        subscribeVendorTeam(setVendorTeam, onErr)
+        subscribeVendorTeam(setVendorTeam, onErr),
+        subscribeVendorChangeLogs(setVendorChangeLogs, onErr)
       );
     }
 
@@ -637,6 +643,7 @@ export function useTenantData(
   useEffect(() => { if (user && !liveCloud && isSuperAdmin && vendorLeads.length > 0) saveLocalState('vendor_org_leads', vendorLeads); }, [user, liveCloud, isSuperAdmin, vendorLeads]);
   useEffect(() => { if (user && !liveCloud && isSuperAdmin && vendorTickets.length > 0) saveLocalState('vendor_org_tickets', vendorTickets); }, [user, liveCloud, isSuperAdmin, vendorTickets]);
   useEffect(() => { if (user && !liveCloud && isSuperAdmin && vendorTeam.length > 0) saveLocalState('vendor_org_team', vendorTeam); }, [user, liveCloud, isSuperAdmin, vendorTeam]);
+  useEffect(() => { if (user && !liveCloud && isSuperAdmin && vendorChangeLogs.length > 0) saveLocalState('vendor_org_change_logs', vendorChangeLogs); }, [user, liveCloud, isSuperAdmin, vendorChangeLogs]);
   useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_my_support_tickets`, mySupportTickets); }, [user, liveCloud, tenantId, mySupportTickets]);
   useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState('platform_commercial_config', platformConfig); }, [user, liveCloud, platformConfig]);
   useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_invites`, invites); }, [user, liveCloud, tenantId, invites]);
@@ -1020,6 +1027,7 @@ export function useTenantData(
     vendorLeads, setVendorLeads,
     vendorTickets, setVendorTickets,
     vendorTeam, setVendorTeam,
+    vendorChangeLogs, setVendorChangeLogs,
     mySupportTickets, setMySupportTickets,
     platformConfig, setPlatformConfig,
     teamMembers, setTeamMembers,

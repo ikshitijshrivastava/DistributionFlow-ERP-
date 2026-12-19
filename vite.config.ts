@@ -9,12 +9,17 @@ const appVersion = pkg.version || '0.0.0';
 const buildDate = new Date().toISOString().slice(0, 10);
 const rawSha = process.env.GITHUB_SHA || process.env.CF_PAGES_COMMIT_SHA || '';
 const buildId = (rawSha ? rawSha.slice(0, 7) : `b${buildDate.replace(/-/g, '').slice(2)}`).toLowerCase();
+const isDemoOrPracticeBuild =
+  process.env.VITE_DEMO_BUILD === 'true' ||
+  process.env.VITE_PRACTICE_BUILD === 'true' ||
+  process.env.NODE_ENV === 'test';
 
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
     __APP_BUILD_DATE__: JSON.stringify(buildDate),
-    __APP_BUILD_ID__: JSON.stringify(buildId)
+    __APP_BUILD_ID__: JSON.stringify(buildId),
+    __APP_DEMO_BUILD__: JSON.stringify(isDemoOrPracticeBuild)
   },
   plugins: [
     react(),

@@ -38,6 +38,7 @@ import {
   PurchaseOrder,
   Retailer,
   SalesOrder,
+  VendorChangeLog,
   VendorLead,
   VendorMember,
   VendorRole,
@@ -1434,5 +1435,34 @@ export async function deleteFirestoreDoc(
       ok: false,
       error: err instanceof Error ? err.message : 'Delete blocked by Firestore rules.'
     };
+  }
+}
+
+// ===== PHASE 37: VENDOR CHANGE HISTORY (APPEND-ONLY, SPARK-SAFE BOUNDED QUERY) =====
+
+export function subscribeVendorChangeLogs(
+  onData: (items: VendorChangeLog[]) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  const q = query(collection(db, 'vendor_change_logs'), orderBy('timestamp', 'desc'), limit(250));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => d.data() as VendorChangeLog));
+    },
+    (err) => onError?.(err.message)
+  );
+}
+
+export async function upsertVendorChangeLogInFirestore(
+  log: VendorChangeLog
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await setDoc(doc(db, 'vendor_change_logs', log.id), stripUndefined(log));
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to log vendor change' };
   }
 }

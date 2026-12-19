@@ -7,7 +7,7 @@ import {
   PrincipalClaim, PrincipalCompany, ProductSKU, PurchaseInvoice, PurchaseOrder,
   Retailer, SaasBillingInvoice, SalesOrder, SalesTarget, StockAdjustmentRequest,
   StockMovement, SupplierPayment, SupportTicketCategory, SupportTicketPriority,
-  TenantInvite, TenantOrganisation, TradeScheme, UserProfile, VendorLead,
+  TenantInvite, TenantOrganisation, TradeScheme, UserProfile, VendorChangeLog, VendorLead,
   VendorMember, VendorRole, VendorSupportTicket
 } from '../types/domain';
 import { AppTabId } from '../lib/helpIndex';
@@ -203,6 +203,8 @@ interface WorkspaceViewsProps {
   vendorLeads: VendorLead[];
   vendorTickets: VendorSupportTicket[];
   vendorTeam: VendorMember[];
+  vendorChangeLogs: VendorChangeLog[];
+  onRecordVendorChangeLog: (log: VendorChangeLog) => Promise<void>;
   mySupportTickets: VendorSupportTicket[];
   platformConfig: PlatformCommercialConfig;
   teamMembers: UserProfile[];
@@ -434,6 +436,8 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   vendorLeads,
   vendorTickets,
   vendorTeam,
+  vendorChangeLogs,
+  onRecordVendorChangeLog,
   mySupportTickets,
   platformConfig,
   teamMembers,
@@ -539,7 +543,10 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           platformConfig={platformConfig}
           vendorLeads={vendorLeads}
           vendorTickets={vendorTickets}
+          lang={lang}
           vendorTeam={vendorTeam}
+          vendorChangeLogs={vendorChangeLogs}
+          onRecordVendorChangeLog={onRecordVendorChangeLog}
           onSwitchDemoVendorRole={onSwitchDemoVendorRole}
           onLaunchCustomerDemo={onLaunchCustomerDemo}
           onUpdateTenant={onOwnerUpdateTenant}

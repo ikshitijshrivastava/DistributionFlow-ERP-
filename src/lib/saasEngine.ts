@@ -16,10 +16,13 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     maxMonthlyInvoices: 150,
     maxSavedReports: 5,
     maxScheduledReports: 2,
+    maxReportExportsPerMonth: 25,
+    maxFieldStaffUsers: 3,
+    yearlyPriceINR: 0,
     extraUserPriceINR: 0,
     extraScreenPriceINR: 0,
     durationDiscounts: { d90: 0, d180: 0, d365: 0 },
-    features: ['GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD', 'B2B_ORDERS', 'REPORTS_HUB', 'CUSTOM_REPORT_BUILDER']
+    features: ['GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD', 'B2B_ORDERS', 'REPORTS_HUB', 'REPORT_CHARTS', 'CUSTOM_REPORT_BUILDER', 'REPORT_SCHEDULING_SHARING', 'FIELD_FORCE', 'CLAIMS_MANAGEMENT', 'DEMO_STUDIO', 'VOICE_SEARCH']
   },
   STARTER: {
     id: 'STARTER',
@@ -31,12 +34,15 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     maxMonthlyInvoices: 1000,
     maxSavedReports: 15,
     maxScheduledReports: 5,
+    maxReportExportsPerMonth: 100,
+    maxFieldStaffUsers: 5,
+    yearlyPriceINR: 14990,
     extraUserPriceINR: 149,
     extraScreenPriceINR: 299,
     durationDiscounts: { d90: 5, d180: 10, d365: 17 },
     features: [
       'GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD',
-      'TALLY_XML_EXPORT', 'GSTR1_FILING', 'B2B_ORDERS', 'CASHBOOK_PNL', 'BULK_CSV_IMPORT', 'REPORTS_HUB', 'CUSTOM_REPORT_BUILDER'
+      'TALLY_XML_EXPORT', 'GSTR1_FILING', 'B2B_ORDERS', 'CASHBOOK_PNL', 'BULK_CSV_IMPORT', 'REPORTS_HUB', 'REPORT_CHARTS', 'CUSTOM_REPORT_BUILDER', 'REPORT_SCHEDULING_SHARING', 'FIELD_FORCE', 'CLAIMS_MANAGEMENT', 'DEMO_STUDIO', 'VOICE_SEARCH'
     ]
   },
   GROWTH: {
@@ -49,13 +55,16 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     maxMonthlyInvoices: 5000,
     maxSavedReports: 50,
     maxScheduledReports: 15,
+    maxReportExportsPerMonth: 500,
+    maxFieldStaffUsers: 20,
+    yearlyPriceINR: 34990,
     extraUserPriceINR: 129,
     extraScreenPriceINR: 249,
     durationDiscounts: { d90: 5, d180: 12, d365: 20 },
     features: [
       'GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD',
       'PRINCIPAL_PORTAL', 'TALLY_XML_EXPORT', 'GSTR1_FILING', 'B2B_ORDERS',
-      'CASHBOOK_PNL', 'STOCK_AUDIT', 'BULK_CSV_IMPORT', 'REPORTS_HUB', 'CUSTOM_REPORT_BUILDER'
+      'CASHBOOK_PNL', 'STOCK_AUDIT', 'BULK_CSV_IMPORT', 'REPORTS_HUB', 'REPORT_CHARTS', 'CUSTOM_REPORT_BUILDER', 'REPORT_SCHEDULING_SHARING', 'FIELD_FORCE', 'CLAIMS_MANAGEMENT', 'DEMO_STUDIO', 'VOICE_SEARCH'
     ]
   },
   ENTERPRISE: {
@@ -68,13 +77,16 @@ export const SAAS_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
     maxMonthlyInvoices: 50000,
     maxSavedReports: 500,
     maxScheduledReports: 100,
+    maxReportExportsPerMonth: -1,
+    maxFieldStaffUsers: -1,
+    yearlyPriceINR: 79990,
     extraUserPriceINR: 99,
     extraScreenPriceINR: 199,
     durationDiscounts: { d90: 8, d180: 15, d365: 22 },
     features: [
       'GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD',
       'PRINCIPAL_PORTAL', 'TALLY_XML_EXPORT', 'SAP_ADAPTER', 'GSTR1_FILING',
-      'B2B_ORDERS', 'CASHBOOK_PNL', 'STOCK_AUDIT', 'BULK_CSV_IMPORT', 'REPORTS_HUB', 'CUSTOM_REPORT_BUILDER'
+      'B2B_ORDERS', 'CASHBOOK_PNL', 'STOCK_AUDIT', 'BULK_CSV_IMPORT', 'REPORTS_HUB', 'REPORT_CHARTS', 'CUSTOM_REPORT_BUILDER', 'REPORT_SCHEDULING_SHARING', 'FIELD_FORCE', 'CLAIMS_MANAGEMENT', 'DEMO_STUDIO', 'VOICE_SEARCH'
     ]
   }
 };

@@ -572,7 +572,13 @@ export type SaasFeatureFlag =
   | 'STOCK_AUDIT'
   | 'BULK_CSV_IMPORT'
   | 'REPORTS_HUB'
-  | 'CUSTOM_REPORT_BUILDER';
+  | 'REPORT_CHARTS'
+  | 'CUSTOM_REPORT_BUILDER'
+  | 'REPORT_SCHEDULING_SHARING'
+  | 'FIELD_FORCE'
+  | 'CLAIMS_MANAGEMENT'
+  | 'DEMO_STUDIO'
+  | 'VOICE_SEARCH';
 
 export interface SubscriptionPlan {
   id: SubscriptionPlanId;
@@ -582,8 +588,11 @@ export interface SubscriptionPlan {
   maxConcurrentScreens: number;
   maxWarehouses: number;
   maxMonthlyInvoices: number;
+  yearlyPriceINR?: number;
   maxSavedReports?: number;
   maxScheduledReports?: number;
+  maxReportExportsPerMonth?: number;
+  maxFieldStaffUsers?: number;
   extraUserPriceINR?: number;
   extraScreenPriceINR?: number;
   durationDiscounts?: {
@@ -620,7 +629,22 @@ export interface TenantOrganisation {
   customMaxMonthlyInvoices?: number;
   customMaxSavedReports?: number;
   customMaxScheduledReports?: number;
+  customMaxReportExportsPerMonth?: number;
+  customMaxFieldStaffUsers?: number;
   featureOverrides?: Partial<Record<SaasFeatureFlag, boolean>>;
+  featureOverrideExpiries?: Partial<Record<SaasFeatureFlag, string>>;
+  featureOverrideReasons?: Partial<Record<SaasFeatureFlag, string>>;
+  quotaOverrideExpiries?: Record<string, string>;
+  releaseChannel?: 'STABLE' | 'EARLY_ACCESS' | 'BETA';
+  customPlanId?: string;
+  lockedPlanVersion?: number;
+  lockedMonthlyPriceINR?: number;
+  lockedYearlyPriceINR?: number;
+  activeAddonIds?: string[];
+  appVersion?: string;
+  lastActiveAt?: string;
+  lastSyncAt?: string;
+  lastOverrideReason?: string;
   createdAt: string;
 }
 
@@ -830,6 +854,88 @@ export interface PlatformCommercialConfig {
     highlightsEn: string[];
     highlightsHinglish: string[];
   };
+  planCatalog?: CustomPlanRecord[];
+  addonPacks?: AddonPackDefinition[];
+  moduleRolloutLists?: Partial<Record<SaasFeatureFlag, string[]>>;
+}
+
+export type PlanVisibility = 'PUBLIC' | 'PRIVATE';
+export type PlanLifecycleStatus = 'ACTIVE' | 'HIDDEN' | 'RETIRED';
+export type ReleaseChannel = 'STABLE' | 'EARLY_ACCESS' | 'BETA';
+
+export interface CustomPlanRecord {
+  planId: string;
+  basePlanId?: SubscriptionPlanId;
+  name: string;
+  monthlyPriceINR: number;
+  yearlyPriceINR: number;
+  durationDiscounts: {
+    d90: number;
+    d180: number;
+    d365: number;
+  };
+  maxUsers: number;
+  maxConcurrentScreens: number;
+  maxWarehouses: number;
+  maxMonthlyInvoices: number;
+  maxSavedReports: number;
+  maxScheduledReports: number;
+  maxReportExportsPerMonth: number;
+  maxFieldStaffUsers: number;
+  extraUserPriceINR?: number;
+  extraScreenPriceINR?: number;
+  features: SaasFeatureFlag[];
+  visibility: PlanVisibility;
+  status: PlanLifecycleStatus;
+  planVersion: number;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export interface AddonPackDefinition {
+  id: string;
+  name: string;
+  description: string;
+  category: 'REPORTS' | 'USERS' | 'WAREHOUSES' | 'MODULES';
+  priceMonthlyINR: number;
+  priceYearlyINR: number;
+  active: boolean;
+  grantedFeatures?: SaasFeatureFlag[];
+  quotaBoost?: {
+    users?: number;
+    warehouses?: number;
+    savedReports?: number;
+    scheduledReports?: number;
+    reportExportsPerMonth?: number;
+    fieldStaffUsers?: number;
+  };
+}
+
+export type VendorChangeTargetType =
+  | 'PLAN'
+  | 'ADDON'
+  | 'TENANT_MODULE'
+  | 'TENANT_QUOTA'
+  | 'RELEASE_CHANNEL'
+  | 'ROLLOUT_LIST'
+  | 'BULK_APPLY'
+  | 'MODULE_REQUEST'
+  | 'SUPPORT_PREVIEW';
+
+export interface VendorChangeLog {
+  id: string;
+  actorUid: string;
+  actorName: string;
+  actorRole: VendorRole;
+  timestamp: string;
+  targetType: VendorChangeTargetType;
+  targetId: string;
+  targetName: string;
+  field: string;
+  oldValue: string;
+  newValue: string;
+  reason: string;
+  expiryDate?: string;
 }
 
 // ===== PHASE 14: DOUBLE-ENTRY ACCOUNTING, APPROVAL WORKFLOWS & PRINCIPAL AUTH =====
@@ -1018,6 +1124,12 @@ export interface VendorSupportTicket {
   subject: string;
   resolutionNote?: string;
   assignedTo: string;
+  requestType?: 'SUPPORT' | 'MODULE_ENABLE_REQUEST';
+  requestedFeature?: SaasFeatureFlag;
+  requestedModuleTitle?: string;
+  approvalStatus?: 'PENDING' | 'APPROVED' | 'DECLINED';
+  approvedExpiryDate?: string;
+  vendorReplyMessage?: string;
   createdAt: string;
   updatedAt: string;
 }

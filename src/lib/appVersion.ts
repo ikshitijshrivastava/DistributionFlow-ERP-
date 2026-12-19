@@ -189,3 +189,16 @@ export function buildPrivacySafeDiagnostics(input: DiagnosticsSnapshotInput): st
     `Client: ${browser} on ${os} (${viewport})`
   ].join('\n');
 }
+
+export function isDemoBuildEnabled(override?: boolean): boolean {
+  if (typeof override === 'boolean') return override;
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search || '');
+    if (params.get('demo') === '1' || params.get('practice') === '1') return true;
+  }
+  const env = (import.meta as unknown as { env?: Record<string, string | boolean | undefined> }).env;
+  if (env?.VITE_DEMO_BUILD === 'false') return false;
+  if (env?.VITE_DEMO_BUILD === 'true' || env?.VITE_PRACTICE_BUILD === 'true') return true;
+  if (typeof __APP_DEMO_BUILD__ === 'boolean') return __APP_DEMO_BUILD__;
+  return Boolean(env?.DEV || env?.MODE === 'test');
+}

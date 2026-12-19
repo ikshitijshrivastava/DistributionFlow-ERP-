@@ -77,7 +77,7 @@ export default function App() {
     setClaims, principalAuthRequests, auditLogs, setAuditLogs,
     exceptions, exceptionPolicies, organisations, currentTenantOrg,
     licenseKeys, saasBillingInvoices, vendorLeads, vendorTickets,
-    vendorTeam, mySupportTickets, platformConfig, teamMembers,
+    vendorTeam, vendorChangeLogs, mySupportTickets, platformConfig, teamMembers,
     invites, companySettings, isOnline, syncStatus,
     syncError, setSyncError, pendingSyncs, recordLimit,
     loadMoreRecords, historyWindowDays, hasOlderHistory, loadOlderHistory, dailyReads,
@@ -751,7 +751,10 @@ export default function App() {
                 await adminHandlers.handleCustomerRaiseSupportTicket({
                   category: 'LICENSE_QUOTA',
                   priority: 'HIGH',
-                  subject: `Enable locked module: ${title} (${feat})`
+                  subject: `Enable locked module: ${title} (${feat})`,
+                  requestType: 'MODULE_ENABLE_REQUEST',
+                  requestedFeature: feat,
+                  requestedModuleTitle: title
                 });
               }}
               onGoBack={goBack}
@@ -773,7 +776,10 @@ export default function App() {
                 await adminHandlers.handleCustomerRaiseSupportTicket({
                   category: 'LICENSE_QUOTA',
                   priority: 'HIGH',
-                  subject: `Enable locked module: ${title} (${feat})`
+                  subject: `Enable locked module: ${title} (${feat})`,
+                  requestType: 'MODULE_ENABLE_REQUEST',
+                  requestedFeature: feat,
+                  requestedModuleTitle: title
                 });
               }}
               activeTab={activeTab}
@@ -888,6 +894,8 @@ export default function App() {
               vendorLeads={vendorLeads}
               vendorTickets={vendorTickets}
               vendorTeam={vendorTeam}
+              vendorChangeLogs={vendorChangeLogs}
+              onRecordVendorChangeLog={adminHandlers.handleRecordVendorChangeLog}
               mySupportTickets={mySupportTickets}
               platformConfig={platformConfig}
               teamMembers={teamMembers}

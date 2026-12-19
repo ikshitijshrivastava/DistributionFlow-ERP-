@@ -5,6 +5,8 @@ import {
   Monitor, Layers, Briefcase, Headphones, Shield, ExternalLink, Printer, Activity
 } from 'lucide-react';
 import {
+  AppLanguage,
+  CustomPlanRecord,
   LicenseKey,
   PaymentMode,
   PlatformCommercialConfig,
@@ -17,6 +19,7 @@ import {
   VendorLead,
   VendorMember,
   VendorRole,
+  VendorChangeLog,
   VendorSupportTicket
 } from '../types/domain';
 import {
@@ -53,6 +56,9 @@ import {
   VendorSupportDeskView,
   VendorTeamView
 } from './VendorOrgModules';
+import { VendorPlanDesignerPro } from './VendorPlanDesignerPro';
+import { VendorReleaseControlsHub } from './VendorReleaseControlsHub';
+import { resolveAddonPacks, resolvePlanCatalog } from '../lib/vendorUpgradeEngine';
 
 interface Props {
   user: UserProfile;
@@ -65,7 +71,10 @@ interface Props {
   platformConfig: PlatformCommercialConfig;
   vendorLeads: VendorLead[];
   vendorTickets: VendorSupportTicket[];
+  lang?: AppLanguage;
   vendorTeam: VendorMember[];
+  vendorChangeLogs?: VendorChangeLog[];
+  onRecordVendorChangeLog?: (log: VendorChangeLog) => Promise<void> | void;
   onSwitchDemoVendorRole?: (role: VendorRole) => void;
   onLaunchCustomerDemo?: () => void;
   onUpdateTenant: (org: TenantOrganisation) => Promise<void>;
@@ -79,6 +88,8 @@ interface Props {
   onNotify: (msg: string) => void;
 }
 
+const EMPTY_CHANGE_LOGS: VendorChangeLog[] = [];
+
 export const OwnerConsolePanel: React.FC<Props> = ({
   user,
   isSuperAdmin,
@@ -90,7 +101,10 @@ export const OwnerConsolePanel: React.FC<Props> = ({
   platformConfig,
   vendorLeads,
   vendorTickets,
+  lang = 'en',
   vendorTeam,
+  vendorChangeLogs = EMPTY_CHANGE_LOGS,
+  onRecordVendorChangeLog,
   onSwitchDemoVendorRole,
   onLaunchCustomerDemo,
   onUpdateTenant,
@@ -110,6 +124,16 @@ export const OwnerConsolePanel: React.FC<Props> = ({
   const [view, setView] = useState<VendorTabId>(allowedTabs[0] ?? 'tenants');
   const [expandedTenantId, setExpandedTenantId] = useState<string | null>(null);
   const [previewDoc, setPreviewDoc] = useState<VendorDocModalState | null>(null);
+  const [localChangeLogs, setLocalChangeLogs] = useState<VendorChangeLog[]>(vendorChangeLogs);
+  useEffect(() => {
+    setLocalChangeLogs((prev) => (prev === vendorChangeLogs ? prev : vendorChangeLogs));
+  }, [vendorChangeLogs]);
+  const handleRecordChangeUnified = async (log: VendorChangeLog) => {
+    if (onRecordVendorChangeLog) await onRecordVendorChangeLog(log);
+    else setLocalChangeLogs((prev) => [log, ...prev]);
+  };
+  const planCatalog = resolvePlanCatalog(platformConfig);
+  const addonPacks = resolveAddonPacks(platformConfig);
 
   // Plan Designer State
   const [planDrafts, setPlanDrafts] = useState<Record<SubscriptionPlanId, SubscriptionPlan>>(effectivePlans);
@@ -529,7 +553,23 @@ export const OwnerConsolePanel: React.FC<Props> = ({
 
       {/* TAB 1: CUSTOMER TENANTS + RENEWAL & UPSELL RADAR */}
       {view === 'tenants' && (
-        <div className="space-y-3">
+        <div className="space-y-4">
+          <VendorReleaseControlsHub
+            user={user}
+            vendorRole={activeVendorRole}
+            lang={lang}
+            canManageReleases={canManagePlans}
+            organisations={organisations}
+            planCatalog={planCatalog}
+            platformConfig={platformConfig}
+            vendorTickets={vendorTickets}
+            changeLogs={localChangeLogs}
+            onUpdateTenant={onUpdateTenant}
+            onSavePlatformConfig={onSavePlatformConfig}
+            onSaveVendorTicket={onSaveVendorTicket}
+            onRecordChangeLog={handleRecordChangeUnified}
+            onNotify={onNotify}
+          />
           {organisations.length > 0 && (
             <div className="grid grid-cols-3 gap-3 rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm text-xs">
               <div className="rounded-xl bg-amber-50 p-3">
@@ -810,6 +850,23 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       {/* TAB 3: COMMERCIAL PLAN DESIGNER & QUOTE CALCULATOR */}
       {view === 'plans' && (
         <div className="space-y-6 text-xs">
+          <VendorPlanDesignerPro
+            user={user}
+            vendorRole={activeVendorRole}
+            lang={lang}
+            canEdit={canEditPlanCatalog}
+            plans={planCatalog}
+            addons={addonPacks}
+            onSaveCatalog={async (nextPlans: CustomPlanRecord[], nextAddons, log) => {
+              await onSavePlatformConfig({
+                ...platformConfig,
+                planCatalog: nextPlans,
+                addonPacks: nextAddons
+              });
+              if (log) await handleRecordChangeUnified(log);
+            }}
+            onNotify={onNotify}
+          />
           <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5 shadow-sm space-y-4">
             <div className="flex items-center gap-2">
               <Monitor className="h-5 w-5 text-indigo-600" />

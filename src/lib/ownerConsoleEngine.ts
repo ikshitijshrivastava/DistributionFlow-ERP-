@@ -29,7 +29,13 @@ export const ALL_FEATURE_FLAGS: Array<{ id: SaasFeatureFlag; label: string }> = 
   { id: 'BULK_CSV_IMPORT', label: 'Bulk CSV Master Importer' },
   { id: 'SAP_ADAPTER', label: 'SAP B1 / S/4HANA Adapter' },
   { id: 'REPORTS_HUB', label: '31 FMCG Reports Hub' },
-  { id: 'CUSTOM_REPORT_BUILDER', label: 'No-Code Custom Report Builder' }
+  { id: 'REPORT_CHARTS', label: 'Report Charts & Drill-Down' },
+  { id: 'CUSTOM_REPORT_BUILDER', label: 'No-Code Custom Report Builder' },
+  { id: 'REPORT_SCHEDULING_SHARING', label: 'Report Scheduling & WhatsApp Sharing' },
+  { id: 'FIELD_FORCE', label: 'Field Force (Visits, Beats & Targets)' },
+  { id: 'CLAIMS_MANAGEMENT', label: 'Principal Claims Management' },
+  { id: 'DEMO_STUDIO', label: 'Demo Mode & Video Studio' },
+  { id: 'VOICE_SEARCH', label: 'Voice Search (EN & Hinglish)' }
 ];
 
 export const DEFAULT_PLATFORM_CONFIG: PlatformCommercialConfig = {
@@ -93,11 +99,16 @@ export function computeExtendedExpiry(
  */
 export function hasEffectiveFeature(
   org: TenantOrganisation | null | undefined,
-  feature: SaasFeatureFlag
+  feature: SaasFeatureFlag,
+  asOfDate: string = new Date().toISOString().slice(0, 10)
 ): boolean {
   if (!org) return true;
   if (org.featureOverrides && typeof org.featureOverrides[feature] === 'boolean') {
-    return Boolean(org.featureOverrides[feature]);
+    const expiry = org.featureOverrideExpiries?.[feature];
+    const overrideExpired = Boolean(expiry && expiry < asOfDate);
+    if (!overrideExpired) {
+      return Boolean(org.featureOverrides[feature]);
+    }
   }
   return SAAS_PLANS[org.planId]?.features.includes(feature) ?? false;
 }
@@ -109,9 +120,11 @@ export interface LiveTenantUsage {
   monthlyInvoices: number;
   savedReports?: number;
   scheduledReports?: number;
+  reportExportsThisMonth?: number;
+  fieldStaffUsers?: number;
 }
 
-export type QuotaMetricKey = 'users' | 'warehouses' | 'invoices' | 'savedReports' | 'scheduledReports';
+export type QuotaMetricKey = 'users' | 'warehouses' | 'invoices' | 'savedReports' | 'scheduledReports' | 'reportExports' | 'fieldStaff';
 
 export interface QuotaWarningItem {
   key: QuotaMetricKey;
@@ -137,6 +150,8 @@ export interface TenantAccessDecision {
     maxMonthlyInvoices: number;
     maxSavedReports: number;
     maxScheduledReports: number;
+    maxReportExportsPerMonth: number;
+    maxFieldStaffUsers: number;
   };
   usagePercent: {
     users: number;
@@ -145,6 +160,8 @@ export interface TenantAccessDecision {
     invoices: number;
     savedReports: number;
     scheduledReports: number;
+    reportExports: number;
+    fieldStaff: number;
   };
   quotaWarnings: QuotaWarningItem[];
   canAddUser: boolean;
@@ -152,6 +169,8 @@ export interface TenantAccessDecision {
   canCreateInvoice: boolean;
   canAddSavedReport: boolean;
   canAddScheduledReport: boolean;
+  canExportReport: boolean;
+  canAddFieldStaff: boolean;
   withinScreenLimit: boolean;
 }
 
@@ -262,9 +281,13 @@ export function evaluateTenantAccess(
   const maxMonthlyInvoices = effectiveOrg.customMaxMonthlyInvoices ?? plan.maxMonthlyInvoices;
   const maxSavedReports = effectiveOrg.customMaxSavedReports ?? plan.maxSavedReports ?? 25;
   const maxScheduledReports = effectiveOrg.customMaxScheduledReports ?? plan.maxScheduledReports ?? 10;
+  const maxReportExportsPerMonth = effectiveOrg.customMaxReportExportsPerMonth ?? plan.maxReportExportsPerMonth ?? 250;
+  const maxFieldStaffUsers = effectiveOrg.customMaxFieldStaffUsers ?? plan.maxFieldStaffUsers ?? 15;
   const activeScreens = usage.activeScreens ?? 1;
   const savedReports = usage.savedReports ?? 0;
   const scheduledReports = usage.scheduledReports ?? 0;
+  const reportExportsThisMonth = usage.reportExportsThisMonth ?? 0;
+  const fieldStaffUsers = usage.fieldStaffUsers ?? 0;
 
   const expiryDate =
     effectiveOrg.planId === 'TRIAL'
@@ -301,8 +324,16 @@ export function evaluateTenantAccess(
     message = `Simultaneous screen limit reached (${activeScreens}/${maxConcurrentScreens} active screens). Close another open screen or upgrade your plan.`;
   }
 
-  const pct = (used: number, max: number) =>
-    max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+  const pct = (used: number, max: number) => {
+    if (max < 0) return 0;
+    if (max === 0) return 100;
+    return Math.min(100, Math.round((used / max) * 100));
+  };
+  const canUseQuota = (used: number, max: number) => {
+    if (max < 0) return true;
+    if (max === 0) return false;
+    return used < max;
+  };
 
   const usagePercent = {
     users: pct(usage.activeUsers, maxUsers),
@@ -310,7 +341,9 @@ export function evaluateTenantAccess(
     warehouses: pct(usage.warehouses, maxWarehouses),
     invoices: pct(usage.monthlyInvoices, maxMonthlyInvoices),
     savedReports: pct(savedReports, maxSavedReports),
-    scheduledReports: pct(scheduledReports, maxScheduledReports)
+    scheduledReports: pct(scheduledReports, maxScheduledReports),
+    reportExports: pct(reportExportsThisMonth, maxReportExportsPerMonth),
+    fieldStaff: pct(fieldStaffUsers, maxFieldStaffUsers)
   };
 
   const quotaSpecs: Array<{
@@ -325,11 +358,13 @@ export function evaluateTenantAccess(
     { key: 'warehouses', labelEn: 'Warehouses / Branches', labelHinglish: 'गोदाम / Branches', used: usage.warehouses, limit: maxWarehouses, percent: usagePercent.warehouses },
     { key: 'invoices', labelEn: 'Monthly GST Invoices', labelHinglish: 'मासिक GST Bills', used: usage.monthlyInvoices, limit: maxMonthlyInvoices, percent: usagePercent.invoices },
     { key: 'savedReports', labelEn: 'Saved Custom Reports', labelHinglish: 'Saved Custom Reports', used: savedReports, limit: maxSavedReports, percent: usagePercent.savedReports },
-    { key: 'scheduledReports', labelEn: 'Scheduled Report Reminders', labelHinglish: 'Scheduled Report रिमाइंडर', used: scheduledReports, limit: maxScheduledReports, percent: usagePercent.scheduledReports }
+    { key: 'scheduledReports', labelEn: 'Scheduled Report Reminders', labelHinglish: 'Scheduled Report रिमाइंडर', used: scheduledReports, limit: maxScheduledReports, percent: usagePercent.scheduledReports },
+    { key: 'reportExports', labelEn: 'Monthly Report Exports', labelHinglish: 'मासिक Report Exports', used: reportExportsThisMonth, limit: maxReportExportsPerMonth, percent: usagePercent.reportExports },
+    { key: 'fieldStaff', labelEn: 'Field Staff (FOS) Users', labelHinglish: 'Field Staff (FOS) Users', used: fieldStaffUsers, limit: maxFieldStaffUsers, percent: usagePercent.fieldStaff }
   ];
 
   const quotaWarnings: QuotaWarningItem[] = quotaSpecs
-    .filter((q) => q.limit > 0 && q.percent >= 80)
+    .filter((q) => q.limit >= 0 && (q.limit === 0 ? q.used > 0 : q.percent >= 80))
     .map((q) => ({
       ...q,
       severity: q.used >= q.limit || q.percent >= 100 ? 'LIMIT_100' : 'WARNING_80'
@@ -342,14 +377,16 @@ export function evaluateTenantAccess(
     expiryDate,
     daysRemaining,
     effectivePlan: plan,
-    limits: { maxUsers, maxConcurrentScreens, maxWarehouses, maxMonthlyInvoices, maxSavedReports, maxScheduledReports },
+    limits: { maxUsers, maxConcurrentScreens, maxWarehouses, maxMonthlyInvoices, maxSavedReports, maxScheduledReports, maxReportExportsPerMonth, maxFieldStaffUsers },
     usagePercent,
     quotaWarnings,
-    canAddUser: allowed && usage.activeUsers < maxUsers,
-    canAddWarehouse: allowed && usage.warehouses < maxWarehouses,
-    canCreateInvoice: allowed && usage.monthlyInvoices < maxMonthlyInvoices,
-    canAddSavedReport: allowed && savedReports < maxSavedReports,
-    canAddScheduledReport: allowed && scheduledReports < maxScheduledReports,
+    canAddUser: allowed && canUseQuota(usage.activeUsers, maxUsers),
+    canAddWarehouse: allowed && canUseQuota(usage.warehouses, maxWarehouses),
+    canCreateInvoice: allowed && canUseQuota(usage.monthlyInvoices, maxMonthlyInvoices),
+    canAddSavedReport: allowed && canUseQuota(savedReports, maxSavedReports),
+    canAddScheduledReport: allowed && canUseQuota(scheduledReports, maxScheduledReports),
+    canExportReport: allowed && canUseQuota(reportExportsThisMonth, maxReportExportsPerMonth),
+    canAddFieldStaff: allowed && canUseQuota(fieldStaffUsers, maxFieldStaffUsers),
     withinScreenLimit
   };
 }

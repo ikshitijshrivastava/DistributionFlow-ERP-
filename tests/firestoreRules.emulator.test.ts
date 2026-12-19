@@ -106,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 36 Real Firebase Emulator Security, Concurrency, Custom Reports & Module Switch Suite (41 Live Tests)', () => {
+describe('Phase 37 Real Firebase Emulator Security, Concurrency, Modules & Vendor Change History Suite (43 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -890,6 +890,58 @@ describe('Phase 36 Real Firebase Emulator Security, Concurrency, Custom Reports 
     await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'principal_claims', 'clm-locked-1'), {
       id: 'clm-locked-1', claimNumber: 'CLM/LOCK/01', principalId: 'pr-01',
       type: 'SCHEME_REIMBURSEMENT', amount: 1000, status: 'SUBMITTED'
+    }));
+  });
+
+  it('42. Enforces append-only /vendor_change_logs (Vendor create with >=5-char reason allowed; customer blocked; update/delete denied)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'saas_admins', 'vendor-admin-37'), {
+        active: true, vendorRole: 'vendor_super_admin'
+      });
+    });
+
+    const vendorDb = testEnv.authenticatedContext('vendor-admin-37').firestore();
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const logRef = doc(vendorDb, 'vendor_change_logs', 'vchg-test-1');
+
+    // Customer cannot write or read vendor_change_logs -> DENIED
+    await assertFails(setDoc(doc(ownerA, 'vendor_change_logs', 'vchg-cust-denied'), {
+      id: 'vchg-cust-denied', actorUid: 'owner-a', targetType: 'PLAN', reason: 'Unauthorized attempt'
+    }));
+
+    // Vendor with short reason (<5 chars) -> DENIED
+    await assertFails(setDoc(logRef, {
+      id: 'vchg-test-1', actorUid: 'vendor-admin-37', targetType: 'TENANT_MODULE', reason: 'ok'
+    }));
+
+    // Vendor with valid reason & matching actorUid -> ALLOWED
+    await assertSucceeds(setDoc(logRef, {
+      id: 'vchg-test-1', actorUid: 'vendor-admin-37', actorName: 'Founder', actorRole: 'vendor_super_admin',
+      timestamp: '2026-12-19T10:00:00Z', targetType: 'TENANT_MODULE', targetId: TENANT_A,
+      targetName: 'Alpha Distributors', field: 'VOICE_SEARCH', oldValue: 'OFF', newValue: 'ON',
+      reason: 'Enabled 30-day Voice Search trial for Bengaluru distributor'
+    }));
+
+    // Immutable audit trail: update & delete -> DENIED even for vendor super admin!
+    await assertFails(updateDoc(logRef, { reason: 'Tampered reason' }));
+    await assertFails(deleteDoc(logRef));
+  });
+
+  it('43. Allows customer app to report appVersion/lastActiveAt/lastSyncAt while still blocking plan/featureOverrides tampering', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const tenantRef = doc(ownerA, 'tenants', TENANT_A);
+
+    // Safe telemetry heartbeat -> ALLOWED
+    await assertSucceeds(updateDoc(tenantRef, {
+      appVersion: '37.0.0-vendor-console',
+      lastActiveAt: '2026-12-19T12:00:00Z',
+      lastSyncAt: '2026-12-19T12:00:00Z'
+    }));
+
+    // Sneaking releaseChannel or featureOverrides alongside appVersion -> DENIED!
+    await assertFails(updateDoc(tenantRef, {
+      appVersion: '37.0.0-vendor-console',
+      releaseChannel: 'BETA'
     }));
   });
 });

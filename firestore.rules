@@ -84,16 +84,16 @@ service cloud.firestore {
         || (planId == 'GROWTH' && flag in [
           'GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD',
           'PRINCIPAL_PORTAL', 'TALLY_XML_EXPORT', 'GSTR1_FILING', 'B2B_ORDERS',
-          'CASHBOOK_PNL', 'STOCK_AUDIT', 'BULK_CSV_IMPORT', 'REPORTS_HUB', 'CUSTOM_REPORT_BUILDER'
+          'CASHBOOK_PNL', 'STOCK_AUDIT', 'BULK_CSV_IMPORT', 'REPORTS_HUB', 'REPORT_CHARTS', 'CUSTOM_REPORT_BUILDER', 'REPORT_SCHEDULING_SHARING', 'FIELD_FORCE', 'CLAIMS_MANAGEMENT', 'DEMO_STUDIO', 'VOICE_SEARCH'
         ])
         || (planId == 'STARTER' && flag in [
           'GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD',
           'TALLY_XML_EXPORT', 'GSTR1_FILING', 'B2B_ORDERS', 'CASHBOOK_PNL',
-          'BULK_CSV_IMPORT', 'REPORTS_HUB', 'CUSTOM_REPORT_BUILDER'
+          'BULK_CSV_IMPORT', 'REPORTS_HUB', 'REPORT_CHARTS', 'CUSTOM_REPORT_BUILDER', 'REPORT_SCHEDULING_SHARING', 'FIELD_FORCE', 'CLAIMS_MANAGEMENT', 'DEMO_STUDIO', 'VOICE_SEARCH'
         ])
         || (planId == 'TRIAL' && flag in [
           'GST_BILLING', 'FEFO_INVENTORY', 'SFA_MOBILE', 'DELIVERY_POD',
-          'B2B_ORDERS', 'REPORTS_HUB', 'CUSTOM_REPORT_BUILDER'
+          'B2B_ORDERS', 'REPORTS_HUB', 'REPORT_CHARTS', 'CUSTOM_REPORT_BUILDER', 'REPORT_SCHEDULING_SHARING', 'FIELD_FORCE', 'CLAIMS_MANAGEMENT', 'DEMO_STUDIO', 'VOICE_SEARCH'
         ]);
     }
 
@@ -186,7 +186,7 @@ service cloud.firestore {
 
     function onlySafeTenantProfileFieldsChanged() {
       return request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(['activeUsersCount', 'warehousesCount', 'monthlyInvoicesCount', 'companyName', 'gstin', 'stateCode', 'ownerPhone']);
+        .hasOnly(['activeUsersCount', 'warehousesCount', 'monthlyInvoicesCount', 'companyName', 'gstin', 'stateCode', 'ownerPhone', 'appVersion', 'lastActiveAt', 'lastSyncAt']);
     }
 
     function validUserSchema(userId, tenantId) {
@@ -414,6 +414,20 @@ service cloud.firestore {
     match /vendor_team/{memberId} {
       allow read: if isSaasSuperAdmin();
       allow write: if hasVendorRole(['vendor_super_admin']);
+    }
+
+    // Phase 37: Immutable Vendor Change History (plans, modules, quotas, overrides, kill switches & support preview consent)
+    match /vendor_change_logs/{logId} {
+      allow read: if isSaasSuperAdmin();
+      allow create: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_sales', 'vendor_support'])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.targetType in [
+          'PLAN', 'ADDON', 'TENANT_MODULE', 'TENANT_QUOTA',
+          'RELEASE_CHANNEL', 'ROLLOUT_LIST', 'BULK_APPLY', 'MODULE_REQUEST', 'SUPPORT_PREVIEW'
+        ]
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 5;
+      allow update, delete: if false;
     }
 
     match /saas_config/{docId} {

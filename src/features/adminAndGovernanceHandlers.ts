@@ -2,12 +2,12 @@ import {
   ExceptionPolicyMap, ExceptionRecord, LicenseKey, OfflineOrderItem,
   PlatformCommercialConfig, PrincipalAuthRequest, SaasBillingInvoice,
   SupportTicketCategory, SupportTicketPriority, TenantInvite, TenantOrganisation,
-  UserProfile, VendorLead, VendorMember, VendorSupportTicket
+  SaasFeatureFlag, UserProfile, VendorChangeLog, VendorLead, VendorMember, VendorSupportTicket
 } from '../types/domain';
 import { formatINR } from '../lib/indianFormat';
 import { generateDocumentId } from '../lib/idGenerator';
 import { isOwnerLevelRole } from '../lib/rbac';
-import {createLicenseKeyInFirestore, createSaasBillingInvoiceInFirestore, createTenantInviteInFirestore, redeemLicenseKeyInFirestore, reviewPrincipalAuthRequestInFirestore, revokeLicenseKeyInFirestore, revokeTenantInviteInFirestore, savePlatformConfigInFirestore, submitPrincipalAuthRequestInFirestore, updateTeamMemberInFirestore, updateTenantOrganisationInFirestore, upsertVendorLeadInFirestore, upsertVendorMemberInFirestore, upsertVendorTicketInFirestore} from '../lib/storageService';
+import {createLicenseKeyInFirestore, createSaasBillingInvoiceInFirestore, createTenantInviteInFirestore, redeemLicenseKeyInFirestore, reviewPrincipalAuthRequestInFirestore, revokeLicenseKeyInFirestore, revokeTenantInviteInFirestore, savePlatformConfigInFirestore, submitPrincipalAuthRequestInFirestore, updateTeamMemberInFirestore, updateTenantOrganisationInFirestore, upsertVendorLeadInFirestore, upsertVendorChangeLogInFirestore, upsertVendorMemberInFirestore, upsertVendorTicketInFirestore} from '../lib/storageService';
 import {
   adjustConflictOrderQty,
   enqueueOfflineOrderIdempotent,
@@ -83,6 +83,7 @@ export function createAdminAndGovernanceHandlers(ctx: AppHandlerContext) {
     vendorTickets,
     setVendorTickets,
     setVendorTeam,
+    setVendorChangeLogs,
     mySupportTickets,
     setMySupportTickets,
     setPlatformConfig,
@@ -200,11 +201,22 @@ export function createAdminAndGovernanceHandlers(ctx: AppHandlerContext) {
     }
   };
 
+  const handleRecordVendorChangeLog = async (log: VendorChangeLog) => {
+    setVendorChangeLogs((prev) => [log, ...prev]);
+    if (liveCloud) {
+      const res = await upsertVendorChangeLogInFirestore(log);
+      if (!res.ok) setSyncError(res.error ?? 'Failed to save vendor change log.');
+    }
+  };
+
   const handleCustomerRaiseSupportTicket = async (input: {
     category: SupportTicketCategory;
     priority: SupportTicketPriority;
     subject: string;
     reporterPhone?: string;
+    requestType?: 'SUPPORT' | 'MODULE_ENABLE_REQUEST';
+    requestedFeature?: SaasFeatureFlag;
+    requestedModuleTitle?: string;
   }) => {
     const today = new Date().toISOString().slice(0, 10);
     const ticket: VendorSupportTicket = {
@@ -565,6 +577,7 @@ export function createAdminAndGovernanceHandlers(ctx: AppHandlerContext) {
     handleSaveVendorLead,
     handleSaveVendorTicket,
     handleSaveVendorMember,
+    handleRecordVendorChangeLog,
     handleCustomerRaiseSupportTicket,
     handleRedeemLicenseKey,
     handleCreateInvite,
