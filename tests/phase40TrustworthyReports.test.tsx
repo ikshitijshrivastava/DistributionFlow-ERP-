@@ -562,7 +562,7 @@ function buildHandCalculatedDataset(): ReportDataset {
         skuId: 'sku-1',
         batchId: 'bat-1',
         warehouseId: 'br-1',
-        type: 'SALE_OUT',
+        type: 'SALES_OUT',
         quantityDelta: -60,
         reason: 'Invoice',
         createdBy: 'Rajesh Owner',
