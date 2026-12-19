@@ -30,6 +30,8 @@ import {
   UserRole
 } from '../types/domain';
 import { DEFAULT_DEMO_COMPANY_SETTINGS } from './teamCompanyEngine';
+import { DEMO_CUSTOM_REPORTS } from './reports/customReportEngine';
+import type { CustomReportDefinition } from './reports/customReportTypes';
 import {
   DEMO_ATTENDANCE,
   DEMO_BEATS,
@@ -131,6 +133,7 @@ export interface DeterministicDemoDataset {
   deliveries: DeliveryAssignment[];
   dayCloses: DayCloseRecord[];
   stockAdjustments: StockAdjustmentRequest[];
+  customReports: CustomReportDefinition[];
 }
 
 interface DemoSkuSeed {
@@ -880,6 +883,7 @@ export function buildDeterministicDemoDataset(): DeterministicDemoDataset {
     claims: DEMO_EXTENDED_CLAIMS.map((c) => ({ ...c })),
     deliveries,
     dayCloses,
-    stockAdjustments
+    stockAdjustments,
+    customReports: DEMO_CUSTOM_REPORTS.map((r) => ({ ...r, charts: r.charts.map((c) => ({ ...c })) }))
   };
 }

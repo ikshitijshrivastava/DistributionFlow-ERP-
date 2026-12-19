@@ -11,6 +11,7 @@ import { executeGrnTransactionCore, runSimulatedTransaction } from '../lib/trans
 import { deleteFirestoreDoc, receiveGrnAtomicInFirestore } from '../lib/storageService';
 import { toProductCatalogItem, toStockAvailabilityItem } from '../lib/stakeholderIsolationEngine';
 import { applyVisitToRetailer } from '../lib/fieldForceEngine';
+import type { CustomReportDefinition } from '../lib/reports/customReportTypes';
 import {
   applyNegativeStockClearance,
   detectNegativeStockClearanceCandidates,
@@ -64,6 +65,7 @@ export function createInventoryAndMastersHandlers(ctx: AppHandlerContext) {
     setBankReconciliations,
     targets,
     setBeats,
+    setCustomReports,
     setAttendance,
     setTargets,
     exceptions,
@@ -467,6 +469,20 @@ export function createInventoryAndMastersHandlers(ctx: AppHandlerContext) {
     pushAudit('EXPENSE_RECORDED', 'expense', expense.id, `Recorded ${expense.voucherNumber}: ${expense.payeeName} (${formatINR(expense.amount)})`);
   };
 
+  const handleSaveCustomReport = (report: CustomReportDefinition) => {
+    setCustomReports((prev) => [report, ...prev.filter((r) => r.id !== report.id)]);
+    syncDoc('custom_reports', report);
+    pushAudit('CUSTOM_REPORT_SAVED', 'custom_report', report.id, `Saved custom report "${report.name}" (${report.source}, ${report.charts.length} chart(s))`);
+  };
+
+  const handleDeleteCustomReport = (report: CustomReportDefinition) => {
+    setCustomReports((prev) => prev.filter((r) => r.id !== report.id));
+    if (liveCloud) {
+      void deleteFirestoreDoc(user.tenantId, 'custom_reports', report.id);
+    }
+    pushAudit('CUSTOM_REPORT_DELETED', 'custom_report', report.id, `Deleted custom report "${report.name}"`);
+  };
+
   const handleSaveBeat = (beat: BeatPlan) => {
     setBeats((prev) => [beat, ...prev.filter((b) => b.id !== beat.id)]);
     syncDoc('beats', beat);
@@ -723,6 +739,8 @@ export function createInventoryAndMastersHandlers(ctx: AppHandlerContext) {
     handleSaveScheme,
     handleSaveSalesOrder,
     handleRecordExpense,
+    handleSaveCustomReport,
+    handleDeleteCustomReport,
     handleSaveBeat,
     handleDeleteBeat,
     handleSaveAttendance,

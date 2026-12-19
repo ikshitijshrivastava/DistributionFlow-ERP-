@@ -31,6 +31,8 @@ import { getWeeklyStockCountReminder, snoozeWeeklyStockCountReminder } from '../
 import { computeDashboardToFixItems } from '../lib/selfHealingEngine';
 import { getWeeklyBackupReminder, snoozeWeeklyBackupReminder } from '../lib/localBackupEngine';
 import { FieldHint } from './FieldHint';
+import type { CustomReportDefinition } from '../lib/reports/customReportTypes';
+import { canUserViewCustomReport, getDueCustomReportReminders } from '../lib/reports/customReportEngine';
 
 interface Props {
   user: UserProfile;
@@ -61,6 +63,8 @@ interface Props {
   onWipePracticeMode?: () => void;
   onDownloadJsonBackup?: () => void;
   onDownloadCsvBackup?: () => void;
+  customReports?: CustomReportDefinition[];
+  onOpenCustomReport?: (reportId: string) => void;
   onLoadSampleData: () => Promise<void>;
   onNotify: (msg: string) => void;
 }
@@ -102,6 +106,8 @@ export const DashboardPanel: React.FC<Props> = ({
   onWipePracticeMode,
   onDownloadJsonBackup,
   onDownloadCsvBackup,
+  customReports = [],
+  onOpenCustomReport,
   onLoadSampleData,
   onNotify
 }) => {
@@ -582,7 +588,46 @@ export const DashboardPanel: React.FC<Props> = ({
             </div>
           </div>
 
-          <VisualChartsWidget
+          {/* Phase 35: Pinned Custom Reports & Due Report Reminders on Home */}
+      {(() => {
+        const pinnedHome = customReports.filter((r) => r.pinnedToHome && canUserViewCustomReport(user, r));
+        const dueRem = getDueCustomReportReminders(customReports, user);
+        if (pinnedHome.length === 0 && dueRem.length === 0) return null;
+        return (
+          <div data-testid="dashboard-pinned-custom-reports" className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold text-slate-900">
+                {lang === 'hinglish' || lang === 'hi' ? 'पिन की गई Custom Reports और रिमाइंडर' : 'Pinned Custom Reports & Reminders'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => onGoToTab('analytics')}
+                className="min-h-[38px] rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700"
+              >
+                {lang === 'hinglish' || lang === 'hi' ? 'सभी Reports →' : 'All Reports →'}
+              </button>
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3">
+              {pinnedHome.map((cr) => (
+                <button
+                  key={cr.id}
+                  type="button"
+                  data-testid={`home-pinned-report-${cr.id}`}
+                  onClick={() => (onOpenCustomReport ? onOpenCustomReport(cr.id) : onGoToTab('analytics'))}
+                  className="flex min-h-[52px] items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3.5 py-2.5 text-left text-xs font-bold text-indigo-950 hover:bg-indigo-100/70"
+                >
+                  <span className="truncate">★ {cr.name}</span>
+                  <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 text-[10px] text-indigo-700">
+                    {cr.charts.length}ch →
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
+      <VisualChartsWidget
             ageing={ageing}
             gstr3b={gstr3b}
             totalBilled={totalBilled}

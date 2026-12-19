@@ -106,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 33 Real Firebase Emulator Security, Concurrency, Exceptions, Day Close & Field Force Suite (37 Live Tests)', () => {
+describe('Phase 35 Real Firebase Emulator Security, Concurrency, Field Force & Custom Reports Suite (39 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -796,5 +796,57 @@ describe('Phase 33 Real Firebase Emulator Security, Concurrency, Exceptions, Day
     await assertFails(updateDoc(doc(repA, 'tenants', TENANT_A, 'retailers', 'ret-p33-1'), {
       creditLimit: 999999
     }));
+  });
+
+  it('38. Enforces /custom_reports RBAC & max-3-charts limit (Owner creates; FOS read-only when shared & non-cost)', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const repA = testEnv.authenticatedContext('rep-a').firestore();
+
+    // FOS cannot create a custom report -> DENIED
+    await assertFails(setDoc(doc(repA, 'tenants', TENANT_A, 'custom_reports', 'crpt-rep-denied'), {
+      id: 'crpt-rep-denied', name: 'Rep Custom', source: 'SALES',
+      charts: [{ id: 'c1', type: 'bar' }], allowedRoles: ['FOS'], containsCostOrMargin: false
+    }));
+
+    // Owner cannot exceed 3 charts per mini-dashboard -> DENIED
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'custom_reports', 'crpt-4charts'), {
+      id: 'crpt-4charts', name: 'Too Many Charts', source: 'SALES',
+      charts: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }],
+      allowedRoles: ['OWNER'], containsCostOrMargin: false
+    }));
+
+    // Owner creates valid FOS-visible non-cost custom report -> ALLOWED
+    await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'custom_reports', 'crpt-fos-ok'), {
+      id: 'crpt-fos-ok', name: 'FOS Sales Tracker', source: 'SALES',
+      charts: [{ id: 'c1', type: 'horizontal_bar' }], allowedRoles: ['OWNER', 'FOS'], containsCostOrMargin: false
+    }));
+
+    // FOS can read it -> ALLOWED, cannot delete -> DENIED
+    await assertSucceeds(getDoc(doc(repA, 'tenants', TENANT_A, 'custom_reports', 'crpt-fos-ok')));
+    await assertFails(deleteDoc(doc(repA, 'tenants', TENANT_A, 'custom_reports', 'crpt-fos-ok')));
+  });
+
+  it('39. Blocks cost/margin and Purchases custom reports from ever being shared with or read by FOS', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const repA = testEnv.authenticatedContext('rep-a').firestore();
+
+    // Owner attempting to share a cost/margin report with FOS -> DENIED at DB layer!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'custom_reports', 'crpt-cost-leak'), {
+      id: 'crpt-cost-leak', name: 'Margin Leak', source: 'SALES',
+      charts: [{ id: 'c1', type: 'bar' }], allowedRoles: ['OWNER', 'FOS'], containsCostOrMargin: true
+    }));
+
+    // Owner attempting to share a PURCHASES report with FOS -> DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'custom_reports', 'crpt-purch-leak'), {
+      id: 'crpt-purch-leak', name: 'Purchases Leak', source: 'PURCHASES',
+      charts: [{ id: 'c1', type: 'bar' }], allowedRoles: ['OWNER', 'FOS'], containsCostOrMargin: true
+    }));
+
+    // Owner creates Owner-only margin report -> ALLOWED; FOS reading it -> DENIED!
+    await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'custom_reports', 'crpt-owner-margin'), {
+      id: 'crpt-owner-margin', name: 'Owner Gross Margin', source: 'SALES',
+      charts: [{ id: 'c1', type: 'bar' }], allowedRoles: ['OWNER', 'ACCOUNTANT'], containsCostOrMargin: true
+    }));
+    await assertFails(getDoc(doc(repA, 'tenants', TENANT_A, 'custom_reports', 'crpt-owner-margin')));
   });
 });

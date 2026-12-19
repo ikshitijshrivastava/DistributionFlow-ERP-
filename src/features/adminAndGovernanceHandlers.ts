@@ -61,6 +61,7 @@ export function createAdminAndGovernanceHandlers(ctx: AppHandlerContext) {
     bankReconciliations,
     dayCloses,
     beats,
+    customReports,
     attendance,
     targets,
     visits,
@@ -522,7 +523,7 @@ export function createAdminAndGovernanceHandlers(ctx: AppHandlerContext) {
     purchaseOrders, salesOrders, estimates, invoices, creditNotes, payments,
     purchaseInvoices, debitNotes, supplierPayments, expenses,
     journalEntries: manualJournals, bankReconciliations, dayCloses,
-    beats, attendance, targets, visits, deliveries, claims, auditLogs, exceptions
+    beats, customReports, attendance, targets, visits, deliveries, claims, auditLogs, exceptions
   });
 
   const handleDownloadJsonBackup = () => {

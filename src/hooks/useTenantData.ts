@@ -104,6 +104,8 @@ import { DEFAULT_PLATFORM_CONFIG } from '../lib/ownerConsoleEngine';
 import { DEFAULT_EXCEPTION_POLICIES, DEFAULT_EXCEPTION_POLICY_SETTINGS, normalizeExceptionPolicies } from '../lib/exceptionEngine';
 import { buildPracticeStarterBundle, getPracticeTenantId } from '../lib/practiceModeEngine';
 import { buildDeterministicDemoDataset, DEMO_PRACTICE_TENANT_ID } from '../lib/demoRecordingEngine';
+import { DEMO_CUSTOM_REPORTS } from '../lib/reports/customReportEngine';
+import type { CustomReportDefinition } from '../lib/reports/customReportTypes';
 import {
   DEMO_ATTENDANCE,
   DEMO_BEATS,
@@ -157,6 +159,7 @@ export function useTenantData(
   const [bankReconciliations, setBankReconciliations] = useState<BankReconciliationRecord[]>([]);
   const [dayCloses, setDayCloses] = useState<DayCloseRecord[]>([]);
   const [beats, setBeats] = useState<BeatPlan[]>(demoMode ? DEMO_BEATS : []);
+  const [customReports, setCustomReports] = useState<CustomReportDefinition[]>(demoMode ? DEMO_CUSTOM_REPORTS : []);
   const [attendance, setAttendance] = useState<FosAttendanceRecord[]>(demoMode ? DEMO_ATTENDANCE : []);
   const [targets, setTargets] = useState<SalesTarget[]>(demoMode ? DEMO_MULTI_KPI_TARGETS : []);
   const [visits, setVisits] = useState<FieldVisit[]>(demoMode ? DEMO_FIELD_VISITS_P33 : []);
@@ -252,6 +255,7 @@ export function useTenantData(
         setVisits(det.visits);
         setDeliveries(det.deliveries);
         setClaims(det.claims);
+        setCustomReports(det.customReports);
         setPrincipalAuthRequests([]);
         setAuditLogs(det.auditLogs);
         setExceptions(det.exceptions);
@@ -296,6 +300,7 @@ export function useTenantData(
       setBankReconciliations(loadLocalState(`${tenantId}_bank_reconciliations`, []));
       setDayCloses(loadLocalState(`${tenantId}_day_closes`, []));
       setBeats(loadLocalState(`${tenantId}_beats`, DEMO_BEATS));
+      setCustomReports(loadLocalState(`${tenantId}_custom_reports`, DEMO_CUSTOM_REPORTS));
       setAttendance(loadLocalState(`${tenantId}_attendance`, DEMO_ATTENDANCE));
       setTargets(loadLocalState(`${tenantId}_targets`, DEMO_MULTI_KPI_TARGETS.length > 0 ? DEMO_MULTI_KPI_TARGETS : DEMO_TARGETS));
       setVisits(loadLocalState(`${tenantId}_visits`, DEMO_FIELD_VISITS_P33.length > 0 ? DEMO_FIELD_VISITS_P33 : DEMO_VISITS));
@@ -346,6 +351,7 @@ export function useTenantData(
     setBankReconciliations([]);
     setDayCloses([]);
     setBeats([]);
+    setCustomReports([]);
     setAttendance([]);
     setTargets([]);
     setVisits([]);
@@ -482,6 +488,7 @@ export function useTenantData(
     if (isSuperAdmin || user.role === 'distributor_owner' || user.role === 'owner_accountant' || user.role === 'sales_manager' || user.role === 'sales_rep' || user.role === 'accountant') {
       unsubs.push(
         subscribeFirestoreCollection<BeatPlan>(tenantId, 'beats', setBeats, onErr),
+        subscribeFirestoreCollection<CustomReportDefinition>(tenantId, 'custom_reports', setCustomReports, onErr),
         subscribeFirestoreCollectionSince<SalesTarget>(tenantId, 'targets', 'month', historyCutoffMonth, recordLimit, setTargets, onErr),
         subscribeFirestoreCollectionSince<FieldVisit>(tenantId, 'visits', 'date', historyCutoffDate, recordLimit, setVisits, onErr),
         subscribeFirestoreCollectionSince<FosAttendanceRecord>(tenantId, 'attendance', 'date', historyCutoffDate, recordLimit, setAttendance, onErr)
@@ -943,6 +950,7 @@ export function useTenantData(
       setVisits(det.visits);
       setTargets(det.targets);
       setClaims(det.claims);
+      setCustomReports(det.customReports);
       setCompanySettings(det.companySettings);
       return;
     }
@@ -992,6 +1000,7 @@ export function useTenantData(
     bankReconciliations, setBankReconciliations,
     dayCloses, setDayCloses,
     beats, setBeats,
+    customReports, setCustomReports,
     attendance, setAttendance,
     targets, setTargets,
     visits, setVisits,

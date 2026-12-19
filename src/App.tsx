@@ -66,7 +66,7 @@ export default function App() {
     purchaseOrders, salesOrders, setSalesOrders, estimates,
     invoices, creditNotes, payments, purchaseInvoices,
     debitNotes, supplierPayments, expenses, manualJournals,
-    bankReconciliations, dayCloses, beats, attendance, targets, visits,
+    bankReconciliations, dayCloses, beats, customReports, attendance, targets, visits,
     setVisits, deliveries, setDeliveries, claims,
     setClaims, principalAuthRequests, auditLogs, setAuditLogs,
     exceptions, exceptionPolicies, organisations, currentTenantOrg,
@@ -74,7 +74,7 @@ export default function App() {
     vendorTeam, mySupportTickets, platformConfig, teamMembers,
     invites, companySettings, isOnline, syncStatus,
     syncError, setSyncError, pendingSyncs, recordLimit,
-    loadMoreRecords, historyWindowDays, loadOlderHistory, dailyReads,
+    loadMoreRecords, historyWindowDays, hasOlderHistory, loadOlderHistory, dailyReads,
     retryPendingSyncs, loadSampleStarterData, restoreFromBackupData, liveCloud,
     commitAtomic, syncAudit, syncDoc
   } = tenantData;
@@ -138,6 +138,7 @@ export default function App() {
   const [editingProduct, setEditingProduct] = useState<ProductSKU | null>(null);
   const [editingBranch, setEditingBranch] = useState<BranchWarehouse | null>(null);
   const [editingPrincipal, setEditingPrincipal] = useState<PrincipalCompany | null>(null);
+  const [openCustomReportId, setOpenCustomReportId] = useState<string | null>(null);
   const [bulkImportKind, setBulkImportKind] = useState<BulkImportKind | null>(null);
 
   // Collections Form State
@@ -702,6 +703,15 @@ export default function App() {
               bankReconciliations={bankReconciliations}
               dayCloses={dayCloses}
               beats={beats}
+              customReports={customReports}
+              onSaveCustomReport={inventoryHandlers.handleSaveCustomReport}
+              onDeleteCustomReport={inventoryHandlers.handleDeleteCustomReport}
+              openCustomReportId={openCustomReportId}
+              onOpenCustomReport={(rid) => {
+                setOpenCustomReportId(rid);
+                setActiveTab('analytics');
+              }}
+              hasOlderHistory={hasOlderHistory}
               attendance={attendance}
               onSaveBeat={inventoryHandlers.handleSaveBeat}
               onDeleteBeat={inventoryHandlers.handleDeleteBeat}

@@ -255,7 +255,7 @@ service cloud.firestore {
         'debit_note', 'supplier_payment', 'sales_order', 'invoice', 'credit_note',
         'payment', 'expense', 'journal_entry', 'bank_reconciliation', 'visit',
         'target', 'delivery', 'integration', 'license_key', 'subscription_invoice',
-        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close', 'beat', 'attendance'
+        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close', 'beat', 'attendance', 'custom_report'
       ];
     }
 
@@ -1009,6 +1009,35 @@ service cloud.firestore {
           && request.resource.data.date == resource.data.date
           && request.resource.data.status in ['PRESENT', 'LEAVE'];
         allow delete: if false;
+      }
+
+      // Phase 35: No-Code Custom Reports (role-controlled; cost/margin reports blocked from FOS)
+      match /custom_reports/{reportId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
+          || (
+            hasRole(tenantId, ['sales_rep'])
+            && resource.data.allowedRoles is list
+            && 'FOS' in resource.data.allowedRoles
+            && resource.data.source != 'PURCHASES'
+            && (!('containsCostOrMargin' in resource.data) || resource.data.containsCostOrMargin == false)
+          );
+        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 2
+          && request.resource.data.source in ['SALES', 'COLLECTIONS', 'VISITS', 'CLAIMS', 'STOCK', 'PURCHASES', 'RETAILERS', 'EXCEPTIONS']
+          && request.resource.data.charts is list
+          && request.resource.data.charts.size() >= 1
+          && request.resource.data.charts.size() <= 3
+          && request.resource.data.allowedRoles is list
+          && (
+            !('FOS' in request.resource.data.allowedRoles)
+            || (
+              request.resource.data.source != 'PURCHASES'
+              && (!('containsCostOrMargin' in request.resource.data) || request.resource.data.containsCostOrMargin == false)
+            )
+          );
+        allow delete: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager']);
       }
 
       match /deliveries/{deliveryId} {

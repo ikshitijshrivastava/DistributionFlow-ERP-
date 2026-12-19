@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
+  Bell,
   ChevronDown,
+  Plus,
+  Sliders,
   ChevronUp,
   Download,
   FileText,
@@ -43,26 +46,100 @@ import {
   triggerReportCsvDownload
 } from '../../lib/reports/reportExportEngine';
 import { MiniSparkline, ReportChartRenderer } from './ReportCharts';
+import { CustomReportBuilder } from './CustomReportBuilder';
+import {
+  canUserDesignCustomReports,
+  canUserViewCustomReport,
+  createBlankCustomReport,
+  createCustomReportFromTemplate,
+  executeCustomReport,
+  getDueCustomReportReminders,
+  markCustomReportReminderOpened
+} from '../../lib/reports/customReportEngine';
+import type { CustomReportDefinition } from '../../lib/reports/customReportTypes';
 
 interface Props {
   dataset: ReportDataset;
   lang: AppLanguage;
   companyName: string;
+  customReports?: CustomReportDefinition[];
+  onSaveCustomReport?: (report: CustomReportDefinition) => void;
+  onDeleteCustomReport?: (report: CustomReportDefinition) => void;
+  historyWindowDays?: number | null;
+  hasOlderHistory?: boolean;
+  onLoadOlderHistory?: () => void;
   onNavigateTab: (tab: AppTabId) => void;
   onNotify: (msg: string) => void;
   initialReportId?: ReportId;
+  initialCustomReportId?: string | null;
 }
 
 export const ReportsHubPanel: React.FC<Props> = ({
   dataset,
   lang,
   companyName,
+  customReports = [],
+  onSaveCustomReport,
+  onDeleteCustomReport,
+  historyWindowDays = 90,
+  hasOlderHistory = false,
+  onLoadOlderHistory,
   onNavigateTab,
   onNotify,
-  initialReportId = 'owner_morning_brief'
+  initialReportId = 'owner_morning_brief',
+  initialCustomReportId = null
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
   const [selectedReportId, setSelectedReportId] = useState<ReportId>(initialReportId);
+  const [localCustomReports, setLocalCustomReports] = useState<CustomReportDefinition[]>(customReports);
+  const [builderDraft, setBuilderDraft] = useState<CustomReportDefinition | null>(() => {
+    if (initialCustomReportId) {
+      return customReports.find((r) => r.id === initialCustomReportId) ?? null;
+    }
+    return null;
+  });
+  const [reminderRefresh, setReminderRefresh] = useState(0);
+
+  useEffect(() => {
+    setLocalCustomReports(customReports);
+  }, [customReports]);
+
+  useEffect(() => {
+    if (initialCustomReportId) {
+      const found = customReports.find((r) => r.id === initialCustomReportId);
+      if (found) setBuilderDraft(found);
+    }
+  }, [initialCustomReportId, customReports]);
+
+  const canDesignCustom = canUserDesignCustomReports(dataset.user);
+  const visibleCustomReports = useMemo(
+    () => localCustomReports.filter((r) => canUserViewCustomReport(dataset.user, r)),
+    [localCustomReports, dataset.user]
+  );
+  const dueReminders = useMemo(
+    () => getDueCustomReportReminders(visibleCustomReports, dataset.user),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visibleCustomReports, dataset.user, reminderRefresh]
+  );
+  const morningBriefCustoms = useMemo(
+    () => visibleCustomReports.filter((r) => r.addedToMorningBrief),
+    [visibleCustomReports]
+  );
+
+  const handleSaveCustomUnified = (rep: CustomReportDefinition) => {
+    if (onSaveCustomReport) onSaveCustomReport(rep);
+    else setLocalCustomReports((prev) => [rep, ...prev.filter((r) => r.id !== rep.id)]);
+  };
+  const handleDeleteCustomUnified = (rep: CustomReportDefinition) => {
+    if (onDeleteCustomReport) onDeleteCustomReport(rep);
+    else setLocalCustomReports((prev) => prev.filter((r) => r.id !== rep.id));
+    setBuilderDraft(null);
+  };
+  const handleOpenSavedCustom = (rep: CustomReportDefinition) => {
+    markCustomReportReminderOpened(dataset.user.tenantId, rep.id);
+    setReminderRefresh((v) => v + 1);
+    setBuilderDraft(rep);
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [favorites, setFavorites] = useState<ReportId[]>(() => loadFavoriteReports(dataset.user.tenantId));
   const [filters, setFilters] = useState<ReportFilters>(DEFAULT_REPORT_FILTERS);
@@ -181,6 +258,26 @@ export const ReportsHubPanel: React.FC<Props> = ({
     }
   };
 
+  if (builderDraft) {
+    return (
+      <CustomReportBuilder
+        dataset={dataset}
+        lang={lang}
+        companyName={companyName}
+        darkMode={darkMode}
+        initialDraft={builderDraft}
+        historyWindowDays={historyWindowDays}
+        hasOlderHistory={hasOlderHistory}
+        onLoadOlderHistory={onLoadOlderHistory}
+        onSaveReport={handleSaveCustomUnified}
+        onDeleteReport={canDesignCustom ? handleDeleteCustomUnified : undefined}
+        onBack={() => setBuilderDraft(null)}
+        onNavigateTab={onNavigateTab}
+        onNotify={onNotify}
+      />
+    );
+  }
+
   const isFav = favorites.includes(selectedReportId);
   const themeShell = darkMode ? 'bg-slate-950 text-slate-100' : 'bg-transparent text-slate-900';
   const cardSurface = darkMode ? 'border-slate-800 bg-slate-900 text-slate-100' : 'border-slate-200 bg-white text-slate-900';
@@ -232,6 +329,33 @@ export const ReportsHubPanel: React.FC<Props> = ({
                 </button>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Saved Custom Reports */}
+      {visibleCustomReports.length > 0 && (
+        <div data-testid="saved-custom-reports-list" className="space-y-1.5">
+          <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+            {biText(lang, 'My Custom Reports', 'मेरी Custom Reports')} ({visibleCustomReports.length})
+          </p>
+          <div className="space-y-1">
+            {visibleCustomReports.map((cr) => (
+              <button
+                key={cr.id}
+                type="button"
+                data-testid={`open-custom-report-${cr.id}`}
+                onClick={() => handleOpenSavedCustom(cr)}
+                className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-bold ${
+                  darkMode ? 'border-emerald-800 bg-emerald-950/40 text-emerald-200' : 'border-emerald-200 bg-emerald-50/70 text-emerald-950 hover:bg-emerald-100/70'
+                }`}
+              >
+                <span className="truncate">★ {cr.name}</span>
+                <span className="shrink-0 rounded bg-white/80 px-1.5 py-0.5 text-[10px] text-emerald-800">
+                  {cr.charts.length}ch
+                </span>
+              </button>
+            ))}
           </div>
         </div>
       )}
@@ -318,6 +442,17 @@ export const ReportsHubPanel: React.FC<Props> = ({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {canDesignCustom && (
+            <button
+              type="button"
+              data-testid="open-custom-report-builder-btn"
+              onClick={() => setBuilderDraft(createBlankCustomReport(dataset.user, 'SALES'))}
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
+            >
+              <Plus className="h-4 w-4" />
+              {biText(lang, 'Custom Report Builder', 'नया Custom Report बनाएँ')}
+            </button>
+          )}
           <button
             type="button"
             data-testid="mobile-toggle-report-list"
@@ -341,6 +476,29 @@ export const ReportsHubPanel: React.FC<Props> = ({
           </button>
         </div>
       </div>
+
+      {/* Due In-App Report Reminders */}
+      {dueReminders.length > 0 && (
+        <div data-testid="reports-due-reminders-banner" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+          <span className="flex items-center gap-2 font-bold">
+            <Bell className="h-4 w-4 text-amber-700 shrink-0" />
+            {biText(lang, `Report reminder due (${dueReminders.length}):`, `रिपोर्ट देखने का रिमाइंडर (${dueReminders.length}):`)}
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {dueReminders.map((rem) => (
+              <button
+                key={rem.id}
+                type="button"
+                data-testid={`open-reminder-report-${rem.id}`}
+                onClick={() => handleOpenSavedCustom(rem)}
+                className="min-h-[40px] rounded-xl bg-amber-600 px-3 py-1.5 font-bold text-white hover:bg-amber-700"
+              >
+                {rem.name} →
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Mobile collapsible searchable catalog */}
       {showCatalogMobile && (
@@ -420,6 +578,16 @@ export const ReportsHubPanel: React.FC<Props> = ({
               >
                 <FileText className="h-4 w-4" /> {busyExport === 'pdf' ? '...' : biText(lang, 'PDF (with Chart)', 'PDF (Chart सहित)')}
               </button>
+              {canDesignCustom && (
+                <button
+                  type="button"
+                  data-testid="customize-default-report-btn"
+                  onClick={() => setBuilderDraft(createCustomReportFromTemplate(report.id, report.title, dataset.user))}
+                  className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+                >
+                  <Sliders className="h-4 w-4" /> {biText(lang, 'Customize in Builder', 'Builder में बदलें')}
+                </button>
+              )}
               <button
                 type="button"
                 data-testid="report-share-wa-img-btn"
@@ -747,6 +915,33 @@ export const ReportsHubPanel: React.FC<Props> = ({
               </>
             )}
           </div>
+
+          {/* Custom Reports Added to Morning Brief (shown inside Owner Morning Brief) */}
+          {report.id === 'owner_morning_brief' && morningBriefCustoms.length > 0 && (
+            <div data-testid="morning-brief-custom-reports" className={`rounded-2xl border p-4 shadow-sm space-y-3 ${cardSurface}`}>
+              <h3 className="text-sm font-extrabold">
+                {biText(lang, 'Custom Brief Cards (Added to Morning Brief)', 'Morning Brief में जोड़ी गई Custom Reports')}
+              </h3>
+              <div className="grid gap-3 md:grid-cols-2">
+                {morningBriefCustoms.map((cr) => {
+                  const res = executeCustomReport(cr, dataset, lang);
+                  return (
+                    <button
+                      key={cr.id}
+                      type="button"
+                      onClick={() => handleOpenSavedCustom(cr)}
+                      className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 text-left text-xs space-y-1 hover:bg-indigo-100/60"
+                    >
+                      <p className="font-extrabold text-indigo-950">{cr.name}</p>
+                      <p className="text-slate-700">
+                        {res.summaryCards[0]?.label}: <strong>{res.summaryCards[0]?.value}</strong> • {res.rowsScanned} rows
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* "How is this calculated?" Documented Formula Note */}
           <div className={`rounded-2xl border p-4 shadow-sm ${cardSurface}`}>

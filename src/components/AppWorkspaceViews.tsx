@@ -11,6 +11,7 @@ import {
   VendorMember, VendorRole, VendorSupportTicket
 } from '../types/domain';
 import { AppTabId } from '../lib/helpIndex';
+import type { CustomReportDefinition } from '../lib/reports/customReportTypes';
 import { AgeingBuckets } from '../lib/orderToCashEngine';
 import { Gstr3bSummary } from '../lib/payablesAndGstr3bEngine';
 import { ReorderSuggestion } from '../lib/fefoEngine';
@@ -104,6 +105,12 @@ interface WorkspaceViewsProps {
   bankReconciliations: BankReconciliationRecord[];
   dayCloses: DayCloseRecord[];
   beats: BeatPlan[];
+  customReports: CustomReportDefinition[];
+  onSaveCustomReport: (report: CustomReportDefinition) => void;
+  onDeleteCustomReport: (report: CustomReportDefinition) => void;
+  openCustomReportId?: string | null;
+  onOpenCustomReport?: (reportId: string) => void;
+  hasOlderHistory?: boolean;
   attendance: FosAttendanceRecord[];
   onSaveBeat: (beat: BeatPlan) => void;
   onDeleteBeat: (beat: BeatPlan) => void;
@@ -362,6 +369,12 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   bankReconciliations,
   dayCloses,
   beats,
+  customReports,
+  onSaveCustomReport,
+  onDeleteCustomReport,
+  openCustomReportId = null,
+  onOpenCustomReport,
+  hasOlderHistory = false,
   attendance,
   onSaveBeat,
   onDeleteBeat,
@@ -564,6 +577,8 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           onWipePracticeMode={onWipePracticeMode}
           onDownloadJsonBackup={onDownloadJsonBackup}
           onDownloadCsvBackup={onDownloadCsvBackup}
+          customReports={customReports}
+          onOpenCustomReport={onOpenCustomReport}
           onLoadSampleData={onLoadSampleData}
           onNotify={onNotify}
         />
@@ -744,6 +759,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
             creditNotes,
             payments,
             beats,
+            customReports,
             attendance,
             visits,
             targets,
@@ -756,6 +772,13 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           }}
           lang={lang}
           companyName={activeCompanyTitle}
+          customReports={customReports}
+          onSaveCustomReport={onSaveCustomReport}
+          onDeleteCustomReport={onDeleteCustomReport}
+          historyWindowDays={historyWindowDays}
+          hasOlderHistory={hasOlderHistory}
+          onLoadOlderHistory={onLoadOlderHistory}
+          initialCustomReportId={openCustomReportId}
           onNavigateTab={setActiveTab}
           onNotify={onNotify}
         />

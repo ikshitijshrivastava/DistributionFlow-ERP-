@@ -165,6 +165,8 @@ export interface ReportChartSpec {
   referenceLineValue?: number;
   referenceLineLabel?: string;
   seriesLabels?: [string, string]; // For 2-line or grouped bar legends
+  showValues?: boolean;            // Default true; user can toggle in Custom Report Builder
+  colorTheme?: 'INDIGO' | 'EMERALD' | 'AMBER' | 'SLATE' | 'HIGH_CONTRAST';
   data: ChartDatum[];
 }
 

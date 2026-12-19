@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "34.0.2-reports-hub",
+  "version": "35.0.0-custom-report-builder",
   "type": "module",
   "scripts": {
     "dev": "vite",

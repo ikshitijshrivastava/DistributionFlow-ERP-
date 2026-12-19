@@ -17,7 +17,24 @@ const TONE_HEX: Record<SemanticTone, { light: string; dark: string }> = {
   neutral: { light: '#64748b', dark: '#94a3b8' }
 };
 
-function getToneColor(tone: SemanticTone | undefined, darkMode: boolean): string {
+const THEME_PRIMARY: Record<NonNullable<ReportChartSpec['colorTheme']>, { light: string; dark: string }> = {
+  INDIGO: { light: '#4f46e5', dark: '#818cf8' },
+  EMERALD: { light: '#059669', dark: '#34d399' },
+  AMBER: { light: '#d97706', dark: '#fbbf24' },
+  SLATE: { light: '#334155', dark: '#94a3b8' },
+  HIGH_CONTRAST: { light: '#0f172a', dark: '#f8fafc' }
+};
+
+function getToneColor(
+  tone: SemanticTone | undefined,
+  darkMode: boolean,
+  colorTheme?: ReportChartSpec['colorTheme']
+): string {
+  // Status colours (good=green, watch=amber, bad=red) always remain semantic; neutral/info adopt user's chosen theme!
+  if ((!tone || tone === 'info') && colorTheme && THEME_PRIMARY[colorTheme]) {
+    const tEntry = THEME_PRIMARY[colorTheme];
+    return darkMode ? tEntry.dark : tEntry.light;
+  }
   const entry = TONE_HEX[tone ?? 'info'] ?? TONE_HEX.info;
   return darkMode ? entry.dark : entry.light;
 }
@@ -122,6 +139,7 @@ export const ReportChartRenderer: React.FC<ChartProps> = ({
   const labelFill = darkMode ? '#f1f5f9' : '#0f172a';
   const fontFamily = "'Noto Sans Devanagari', 'Noto Sans', system-ui, sans-serif";
 
+  const showValues = spec.showValues !== false;
   const hasRenderableData =
     spec.data.length > 0 &&
     (spec.data.some((d) => d.value !== 0 || (d.secondaryValue ?? 0) !== 0) ||
@@ -187,7 +205,7 @@ export const ReportChartRenderer: React.FC<ChartProps> = ({
       const radius = 82;
       const circumference = Math.PI * radius;
       const dash = (pct / 100) * circumference;
-      const color = getToneColor(item.tone, darkMode);
+      const color = getToneColor(item.tone, darkMode, spec.colorTheme);
 
       return (
         <div data-testid={`chart-container-${spec.id}`} className={`rounded-2xl border p-4 space-y-2 ${surfaceCls}`}>
@@ -255,7 +273,7 @@ export const ReportChartRenderer: React.FC<ChartProps> = ({
             const maxV = Math.max(1, d.maxValue ?? 100);
             const pct = Math.max(0, Math.min(100, (d.value / maxV) * 100));
             const barW = Math.max(pct > 0 ? 12 : 0, (pct / 100) * 576);
-            const fill = getToneColor(d.tone, darkMode);
+            const fill = getToneColor(d.tone, darkMode, spec.colorTheme);
             const isSelected = activeDrillKey === (d.drillKey ?? d.id);
             return (
               <g
@@ -404,7 +422,7 @@ export const ReportChartRenderer: React.FC<ChartProps> = ({
             const y = 12 + idx * rowH;
             const barMaxW = 330;
             const w = Math.max(d.value > 0 ? 8 : 0, (Math.abs(d.value) / maxVal) * barMaxW);
-            const fill = getToneColor(d.tone, darkMode);
+            const fill = getToneColor(d.tone, darkMode, spec.colorTheme);
             const isSelected = activeDrillKey === (d.drillKey ?? d.id);
             return (
               <g
@@ -440,9 +458,11 @@ export const ReportChartRenderer: React.FC<ChartProps> = ({
                 {d.tone === 'bad' && (
                   <rect x="195" y={y + 4} width={w} height="22" rx="6" fill={`url(#pat-1-${spec.id})`} />
                 )}
-                <text x="534" y={y + 19} fill={labelFill} fontSize="12.5" fontWeight="800" fontFamily={fontFamily}>
-                  {d.valueLabel ?? formatShortVal(d.value, spec.unit)}
-                </text>
+                {showValues && (
+                  <text x="534" y={y + 19} fill={labelFill} fontSize="12.5" fontWeight="800" fontFamily={fontFamily}>
+                    {d.valueLabel ?? formatShortVal(d.value, spec.unit)}
+                  </text>
+                )}
               </g>
             );
           })}
@@ -562,10 +582,12 @@ export const ReportChartRenderer: React.FC<ChartProps> = ({
                 onClick={() => handleTap(d)}
                 className="cursor-pointer"
               >
-                <circle cx={cx} cy={cy} r="6.5" fill={getToneColor(d.tone, darkMode)} stroke="#ffffff" strokeWidth="2" />
-                <text x={cx} y={Math.max(14, cy - 10)} textAnchor="middle" fill={labelFill} fontSize="11.5" fontWeight="800" fontFamily={fontFamily}>
-                  {d.valueLabel ?? formatShortVal(d.value, spec.unit)}
-                </text>
+                <circle cx={cx} cy={cy} r="6.5" fill={getToneColor(d.tone, darkMode, spec.colorTheme)} stroke="#ffffff" strokeWidth="2" />
+                {showValues && (
+                  <text x={cx} y={Math.max(14, cy - 10)} textAnchor="middle" fill={labelFill} fontSize="11.5" fontWeight="800" fontFamily={fontFamily}>
+                    {d.valueLabel ?? formatShortVal(d.value, spec.unit)}
+                  </text>
+                )}
                 <text x={cx} y={svgH - 12} textAnchor="middle" fill={mutedText} fontSize="11.5" fontWeight="700" fontFamily={fontFamily}>
                   {truncateLabel(d.label, 12)}
                 </text>
@@ -618,7 +640,7 @@ export const ReportChartRenderer: React.FC<ChartProps> = ({
           <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-bold">
             {firstSegments.map((seg) => (
               <span key={seg.key} className="flex items-center gap-1">
-                <span className="inline-block h-3 w-3 rounded" style={{ backgroundColor: getToneColor(seg.tone, darkMode) }} />
+                <span className="inline-block h-3 w-3 rounded" style={{ backgroundColor: getToneColor(seg.tone, darkMode, spec.colorTheme) }} />
                 {seg.label}
               </span>
             ))}
@@ -669,7 +691,7 @@ export const ReportChartRenderer: React.FC<ChartProps> = ({
                 {d.segments.map((seg, sIdx) => {
                   const h = (Math.max(0, seg.value) / maxBarVal) * plotH;
                   curY -= h;
-                  const fill = getToneColor(seg.tone, darkMode);
+                  const fill = getToneColor(seg.tone, darkMode, spec.colorTheme);
                   return (
                     <g key={seg.key}>
                       <rect x={cx - barW / 2} y={curY} width={barW} height={Math.max(0, h)} rx="3" fill={fill} />
@@ -701,7 +723,7 @@ export const ReportChartRenderer: React.FC<ChartProps> = ({
                   const y = padT + plotH - h;
                   return (
                     <g key={seg.key}>
-                      <rect x={x} y={y} width={subW} height={h} rx="4" fill={getToneColor(seg.tone, darkMode)} />
+                      <rect x={x} y={y} width={subW} height={h} rx="4" fill={getToneColor(seg.tone, darkMode, spec.colorTheme)} />
                       {sIdx > 0 && <rect x={x} y={y} width={subW} height={h} rx="4" fill={`url(#pat-${sIdx % 4}-${spec.id})`} />}
                     </g>
                   );
@@ -718,7 +740,7 @@ export const ReportChartRenderer: React.FC<ChartProps> = ({
 
           const h = Math.max(d.value > 0 ? 5 : 0, (Math.abs(d.value) / maxBarVal) * plotH);
           const y = padT + plotH - h;
-          const fill = getToneColor(d.tone, darkMode);
+          const fill = getToneColor(d.tone, darkMode, spec.colorTheme);
           return (
             <g key={d.id} data-testid={`chart-bar-${spec.id}-${d.id}`} onClick={() => handleTap(d)} className="cursor-pointer">
               <rect
@@ -734,9 +756,11 @@ export const ReportChartRenderer: React.FC<ChartProps> = ({
               {d.tone === 'bad' && (
                 <rect x={cx - barW / 2} y={y} width={barW} height={h} rx="6" fill={`url(#pat-1-${spec.id})`} />
               )}
-              <text x={cx} y={Math.max(14, y - 6)} textAnchor="middle" fill={labelFill} fontSize="11.5" fontWeight="800" fontFamily={fontFamily}>
-                {d.valueLabel ?? formatShortVal(d.value, spec.unit)}
-              </text>
+              {showValues && (
+                <text x={cx} y={Math.max(14, y - 6)} textAnchor="middle" fill={labelFill} fontSize="11.5" fontWeight="800" fontFamily={fontFamily}>
+                  {d.valueLabel ?? formatShortVal(d.value, spec.unit)}
+                </text>
+              )}
               <text x={cx} y={svgH - 16} textAnchor="middle" fill={mutedText} fontSize="11.5" fontWeight="700" fontFamily={fontFamily}>
                 {truncateLabel(d.label, 12)}
               </text>
