@@ -123,9 +123,23 @@ export function buildEntitledNavigationGroups(input: {
     }))
     .filter((group) => group.items.length > 0);
 
+  // Enforce direct-link locking for EVERY gated tab in TAB_FEATURE_REQUIREMENT (including RetailFlow!)
+  for (const [tabKey, reqFlag] of Object.entries(TAB_FEATURE_REQUIREMENT) as Array<[AppTabId, SaasFeatureFlag]>) {
+    if (!canAccessTab(user, tabKey, isSuperAdmin)) continue;
+    if (!isTabEntitled(tabKey)) {
+      lockedTabsMap[tabKey] = reqFlag;
+    }
+  }
+
   const allowedTabsSet = new Set<AppTabId>(
     sidebarGroups.flatMap((g) => g.items.map(([id]) => id)).filter((id) => !lockedTabsMap[id])
   );
+  if (canAccessTab(user, 'suiteHome', isSuperAdmin)) {
+    allowedTabsSet.add('suiteHome');
+  }
+  if (canAccessTab(user, 'retail', isSuperAdmin) && !lockedTabsMap.retail) {
+    allowedTabsSet.add('retail');
+  }
 
   return { sidebarGroups, allowedTabsSet, lockedTabsMap };
 }

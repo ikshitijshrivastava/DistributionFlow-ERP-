@@ -44,14 +44,18 @@ const COST_PERMITTED_ROLES = new Set<UserRole>([
   'accountant',
   'sales_manager',
   'warehouse_manager',
-  'principal_admin'
+  'principal_admin',
+  'retail_owner',
+  'retail_manager'
 ]);
 
 const BUILDER_EDITOR_ROLES = new Set<UserRole>([
   'distributor_owner',
   'owner_accountant',
   'sales_manager',
-  'accountant'
+  'accountant',
+  'retail_owner',
+  'retail_manager'
 ]);
 
 export function canUserDesignCustomReports(user: UserProfile | null | undefined): boolean {
@@ -63,8 +67,8 @@ export function canUserViewCostAndMargin(user: UserProfile | null | undefined): 
 }
 
 export function mapUserRoleToAudience(role: UserRole): CustomReportAudienceRole | null {
-  if (role === 'distributor_owner' || role === 'owner_accountant') return 'OWNER';
-  if (role === 'sales_manager') return 'MANAGER';
+  if (role === 'distributor_owner' || role === 'owner_accountant' || role === 'retail_owner') return 'OWNER';
+  if (role === 'sales_manager' || role === 'retail_manager') return 'MANAGER';
   if (role === 'accountant') return 'ACCOUNTANT';
   if (role === 'sales_rep') return 'FOS';
   return null;

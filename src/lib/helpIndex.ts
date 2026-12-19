@@ -26,7 +26,9 @@ export type AppTabId =
   | 'settings'
   | 'exceptions'
   | 'audit'
-  | 'help';
+  | 'help'
+  | 'suiteHome'
+  | 'retail';
 
 export interface HelpArticle {
   id: string;
