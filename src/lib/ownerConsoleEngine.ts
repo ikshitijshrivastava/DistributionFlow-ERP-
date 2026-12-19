@@ -6,7 +6,8 @@ import {
   SaasFeatureFlag,
   SubscriptionPlan,
   SubscriptionPlanId,
-  TenantOrganisation
+  TenantOrganisation,
+  VendorPrivateConfig
 } from '../types/domain';
 import { generateDocumentId } from './idGenerator';
 import { SAAS_PLANS } from './saasEngine';
@@ -554,4 +555,86 @@ export function getEnabledAndLockedModules(
 
 export function getFeatureLabel(flag: SaasFeatureFlag): string {
   return ALL_FEATURE_FLAGS.find((f) => f.id === flag)?.label ?? flag;
+}
+
+// ===== PHASE 38: STRICT PUBLIC vs VENDOR-PRIVATE CONFIG SEPARATION =====
+
+export const PUBLIC_SAAS_CONFIG_FORBIDDEN_KEYS: readonly string[] = [
+  'ownerSupportPhone',
+  'ownerSupportEmail',
+  'ownerUpiId',
+  'vendorLegalName',
+  'vendorGstin',
+  'vendorStateCode',
+  'vendorAddress',
+  'vendorBankDetails',
+  'moduleRolloutLists',
+  'privatePlanCatalog'
+] as const;
+
+export function extractPublicSaasConfig(cfg: PlatformCommercialConfig): Partial<PlatformCommercialConfig> {
+  const publicPlanCatalog = Array.isArray(cfg.planCatalog)
+    ? cfg.planCatalog.filter((p) => p.visibility === 'PUBLIC' && p.status === 'ACTIVE')
+    : undefined;
+  const publicAddons = Array.isArray(cfg.addonPacks)
+    ? cfg.addonPacks.filter((a) => a.active)
+    : undefined;
+
+  return {
+    id: 'global',
+    platformBrandName: cfg.platformBrandName || DEFAULT_PLATFORM_CONFIG.platformBrandName,
+    defaultTrialDays: cfg.defaultTrialDays,
+    allowPublicSignups: cfg.allowPublicSignups,
+    maintenanceMode: cfg.maintenanceMode,
+    globalAnnouncement: cfg.globalAnnouncement,
+    ...(cfg.customPlans ? { customPlans: cfg.customPlans } : {}),
+    ...(cfg.latestAppVersion ? { latestAppVersion: cfg.latestAppVersion } : {}),
+    ...(cfg.whatsNew ? { whatsNew: cfg.whatsNew } : {}),
+    ...(publicPlanCatalog ? { planCatalog: publicPlanCatalog } : {}),
+    ...(publicAddons ? { addonPacks: publicAddons } : {})
+  };
+}
+
+export function extractVendorPrivateConfig(cfg: PlatformCommercialConfig): VendorPrivateConfig {
+  const privatePlans = Array.isArray(cfg.planCatalog)
+    ? cfg.planCatalog.filter((p) => p.visibility !== 'PUBLIC' || p.status !== 'ACTIVE')
+    : undefined;
+  return {
+    id: 'global',
+    ownerSupportPhone: cfg.ownerSupportPhone ?? '',
+    ownerSupportEmail: cfg.ownerSupportEmail ?? '',
+    ownerUpiId: cfg.ownerUpiId ?? '',
+    vendorLegalName: cfg.vendorLegalName,
+    vendorGstin: cfg.vendorGstin,
+    vendorStateCode: cfg.vendorStateCode,
+    vendorAddress: cfg.vendorAddress,
+    vendorBankDetails: cfg.vendorBankDetails,
+    ...(privatePlans && privatePlans.length > 0 ? { privatePlanCatalog: privatePlans } : {}),
+    ...(cfg.moduleRolloutLists ? { moduleRolloutLists: cfg.moduleRolloutLists } : {})
+  };
+}
+
+export function mergePublicAndPrivateVendorConfig(
+  pub: Partial<PlatformCommercialConfig>,
+  priv?: Partial<VendorPrivateConfig> | null
+): PlatformCommercialConfig {
+  const mergedPlans = [
+    ...(Array.isArray(pub.planCatalog) ? pub.planCatalog : []),
+    ...(Array.isArray(priv?.privatePlanCatalog) ? priv.privatePlanCatalog : [])
+  ];
+  return {
+    ...DEFAULT_PLATFORM_CONFIG,
+    ownerSupportPhone: priv?.ownerSupportPhone ?? '',
+    ownerSupportEmail: priv?.ownerSupportEmail ?? '',
+    ownerUpiId: priv?.ownerUpiId ?? '',
+    vendorLegalName: priv?.vendorLegalName,
+    vendorGstin: priv?.vendorGstin,
+    vendorStateCode: priv?.vendorStateCode,
+    vendorAddress: priv?.vendorAddress,
+    vendorBankDetails: priv?.vendorBankDetails,
+    ...pub,
+    ...(priv?.moduleRolloutLists ? { moduleRolloutLists: priv.moduleRolloutLists } : {}),
+    ...(mergedPlans.length > 0 ? { planCatalog: mergedPlans } : {}),
+    id: 'global'
+  };
 }

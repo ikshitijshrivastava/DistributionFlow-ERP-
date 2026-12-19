@@ -45,7 +45,7 @@ export const SubscriptionLicenseWidget: React.FC<Props> = ({
   const [copiedUpi, setCopiedUpi] = useState(false);
   const renewalAmount = Math.round(effectivePlans[desiredPlan].monthlyPriceINR * 1.18);
   const upiPayUrl = buildUpiPaymentLink({
-    upiId: platformConfig.ownerUpiId,
+    upiId: platformConfig.ownerUpiId || 'Request via Support Desk',
     payeeName: platformConfig.platformBrandName,
     amountINR: renewalAmount,
     note: `${desiredPlan} Renewal (${tenantId})`

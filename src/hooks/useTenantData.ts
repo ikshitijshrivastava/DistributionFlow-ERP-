@@ -82,6 +82,7 @@ import {
   subscribeFirestoreCollection,
   subscribeFirestoreCollectionSince,
   subscribeFirestoreCollectionWhere,
+  subscribeFirestoreCollectionWhereLimited,
   subscribeFirestoreDoc,
   subscribeLicenseKeys,
   subscribePlatformConfig,
@@ -90,6 +91,7 @@ import {
   subscribeVendorLeads,
   subscribeOwnTenantSupportTickets,
   subscribeVendorChangeLogs,
+  subscribeVendorPrivateConfig,
   subscribeVendorTeam,
   subscribeVendorTickets,
   upsertFirestoreBatch,
@@ -102,7 +104,7 @@ import {
   DEFAULT_DEMO_COMPANY_SETTINGS
 } from '../lib/teamCompanyEngine';
 import { isFirebaseConfigured } from '../lib/firebase';
-import { DEFAULT_PLATFORM_CONFIG } from '../lib/ownerConsoleEngine';
+import { DEFAULT_PLATFORM_CONFIG, mergePublicAndPrivateVendorConfig } from '../lib/ownerConsoleEngine';
 import { DEFAULT_EXCEPTION_POLICIES, DEFAULT_EXCEPTION_POLICY_SETTINGS, normalizeExceptionPolicies } from '../lib/exceptionEngine';
 import { buildPracticeStarterBundle, getPracticeTenantId } from '../lib/practiceModeEngine';
 import { buildDeterministicDemoDataset, DEMO_PRACTICE_TENANT_ID } from '../lib/demoRecordingEngine';
@@ -421,10 +423,16 @@ export function useTenantData(
     ];
 
     const isFieldRole = user.role === 'sales_rep' || user.role === 'delivery_exec';
+    const isSalesRepRole = user.role === 'sales_rep';
     const isDeliveryRole = user.role === 'delivery_exec';
     const isPrincipalRole = user.role === 'principal_admin';
+    const fosSeeAll = Boolean(companySettings.fosCanSeeAllCustomers);
 
-    if (!isRetailerRole && !isPrincipalRole) {
+    if (isSalesRepRole && !fosSeeAll) {
+      unsubs.push(
+        subscribeFirestoreCollectionWhereLimited<Retailer>(tenantId, 'retailers', 'assignedFosUid', user.uid, recordLimit, setRetailers, onErr)
+      );
+    } else if (!isRetailerRole && !isPrincipalRole) {
       unsubs.push(subscribeFirestoreCollection<Retailer>(tenantId, 'retailers', setRetailers, onErr));
     } else if (isRetailerRole && user.retailerId) {
       unsubs.push(
@@ -454,7 +462,11 @@ export function useTenantData(
         subscribeFirestoreCollection<EstimateChallan>(tenantId, 'estimates', (items) => {
           setEstimates([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
         }, onErr),
-        subscribeFirestoreCollectionSince<GSTInvoice>(tenantId, 'invoices', 'invoiceDate', historyCutoffDate, recordLimit, setInvoices, onErr)
+        isSalesRepRole && !fosSeeAll
+          ? subscribeFirestoreCollectionWhereLimited<GSTInvoice>(tenantId, 'invoices', 'salespersonUid', user.uid, recordLimit, (items) => {
+              setInvoices([...items].sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate)));
+            }, onErr)
+          : subscribeFirestoreCollectionSince<GSTInvoice>(tenantId, 'invoices', 'invoiceDate', historyCutoffDate, recordLimit, setInvoices, onErr)
       );
     }
 
@@ -466,10 +478,13 @@ export function useTenantData(
         }, onErr),
         subscribeFirestoreCollectionSince<PaymentReceipt>(tenantId, 'payments', 'date', historyCutoffDate, recordLimit, setPayments, onErr)
       );
-    } else if (isFieldRole) {
-      // Sales Rep & Delivery Exec: strictly own collected receipts
+    } else if (isSalesRepRole && fosSeeAll) {
       unsubs.push(
-        subscribeFirestoreCollectionWhere<PaymentReceipt>(tenantId, 'payments', 'collectedByUid', user.uid, (items) => {
+        subscribeFirestoreCollectionSince<PaymentReceipt>(tenantId, 'payments', 'date', historyCutoffDate, recordLimit, setPayments, onErr)
+      );
+    } else if (isFieldRole) {
+      unsubs.push(
+        subscribeFirestoreCollectionWhereLimited<PaymentReceipt>(tenantId, 'payments', 'collectedByUid', user.uid, recordLimit, (items) => {
           setPayments([...items].sort((a, b) => b.date.localeCompare(a.date)));
         }, onErr)
       );
@@ -495,7 +510,11 @@ export function useTenantData(
         subscribeFirestoreCollection<BeatPlan>(tenantId, 'beats', setBeats, onErr),
         subscribeFirestoreCollection<CustomReportDefinition>(tenantId, 'custom_reports', setCustomReports, onErr),
         subscribeFirestoreCollectionSince<SalesTarget>(tenantId, 'targets', 'month', historyCutoffMonth, recordLimit, setTargets, onErr),
-        subscribeFirestoreCollectionSince<FieldVisit>(tenantId, 'visits', 'date', historyCutoffDate, recordLimit, setVisits, onErr),
+        isSalesRepRole && !fosSeeAll
+          ? subscribeFirestoreCollectionWhereLimited<FieldVisit>(tenantId, 'visits', 'salespersonUid', user.uid, recordLimit, (items) => {
+              setVisits([...items].sort((a, b) => b.date.localeCompare(a.date)));
+            }, onErr)
+          : subscribeFirestoreCollectionSince<FieldVisit>(tenantId, 'visits', 'date', historyCutoffDate, recordLimit, setVisits, onErr),
         subscribeFirestoreCollectionSince<FosAttendanceRecord>(tenantId, 'attendance', 'date', historyCutoffDate, recordLimit, setAttendance, onErr)
       );
     }
@@ -598,14 +617,19 @@ export function useTenantData(
         subscribeVendorLeads(setVendorLeads, onErr),
         subscribeVendorTickets(setVendorTickets, onErr),
         subscribeVendorTeam(setVendorTeam, onErr),
-        subscribeVendorChangeLogs(setVendorChangeLogs, onErr)
+        subscribeVendorChangeLogs(setVendorChangeLogs, onErr),
+        subscribeVendorPrivateConfig((priv) => {
+          if (priv) {
+            setPlatformConfig((cur) => mergePublicAndPrivateVendorConfig(cur, priv));
+          }
+        }, onErr)
       );
     }
 
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [user, tenantId, liveCloud, fallbackCompanyName, isSuperAdmin, recordLimit, historyWindowDays, practiceMode]);
+  }, [user, tenantId, liveCloud, fallbackCompanyName, isSuperAdmin, recordLimit, historyWindowDays, practiceMode, companySettings.fosCanSeeAllCustomers]);
 
   // Persist Demo Mode changes to localStorage
   useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_branches`, branches); }, [user, liveCloud, tenantId, branches]);

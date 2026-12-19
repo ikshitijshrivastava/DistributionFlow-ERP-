@@ -17,6 +17,7 @@ export interface UserProfile {
   tenantId: string;
   branchIds: string[];
   territoryIds: string[];
+  assignedRetailerIds?: string[];
   retailerId?: string;
   active: boolean;
 }
@@ -75,6 +76,8 @@ export interface Retailer {
   channel?: RetailerChannel;
   lastVisitDate?: string;   // YYYY-MM-DD
   lastOrderDate?: string;   // YYYY-MM-DD
+  assignedFosUid?: string;
+  importSource?: 'MANUAL' | 'BULK_CSV';
 }
 
 export interface ProductSKU {
@@ -97,6 +100,7 @@ export interface ProductSKU {
   rackLocation?: string;
   purchaseUom?: 'PCS' | 'BOX' | 'CASE' | 'KG' | 'LTR';
   conversionFactor?: number;
+  importSource?: 'MANUAL' | 'BULK_CSV';
 }
 
 export interface InventoryBatch {
@@ -112,6 +116,7 @@ export interface InventoryBatch {
   sellingPrice: number;
   exceptionOverride?: RecordExceptionFlag;
   rackLocation?: string;
+  importSource?: 'MANUAL' | 'BULK_CSV';
 }
 
 export type StockMovementType =
@@ -274,6 +279,7 @@ export interface GSTInvoice {
   lastEditedAt?: string;
   lastEditedBy?: string;
   lastEditReason?: string;
+  salespersonUid?: string;
 }
 
 export interface CreditNote {
@@ -695,6 +701,7 @@ export interface CompanySettings {
   termsAndConditions: string;
   taxScheme?: TaxSchemeMode;
   defaultBillOfSupply?: boolean;
+  fosCanSeeAllCustomers?: boolean;
 }
 
 // ===== PHASE 11: SUPPLIER PAYABLES (AP), ITC / GSTR-3B & DEBIT NOTES =====
@@ -856,6 +863,20 @@ export interface PlatformCommercialConfig {
   };
   planCatalog?: CustomPlanRecord[];
   addonPacks?: AddonPackDefinition[];
+  moduleRolloutLists?: Partial<Record<SaasFeatureFlag, string[]>>;
+}
+
+export interface VendorPrivateConfig {
+  id: string; // 'global'
+  ownerSupportPhone: string;
+  ownerSupportEmail: string;
+  ownerUpiId: string;
+  vendorLegalName?: string;
+  vendorGstin?: string;
+  vendorStateCode?: string;
+  vendorAddress?: string;
+  vendorBankDetails?: string;
+  privatePlanCatalog?: CustomPlanRecord[];
   moduleRolloutLists?: Partial<Record<SaasFeatureFlag, string[]>>;
 }
 

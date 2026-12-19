@@ -106,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 37 Real Firebase Emulator Security, Concurrency, Modules & Vendor Change History Suite (43 Live Tests)', () => {
+describe('Phase 38 Real Firebase Emulator Zero-Trust Security Hardening Suite (50 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -784,7 +784,7 @@ describe('Phase 37 Real Firebase Emulator Security, Concurrency, Modules & Vendo
 
     await assertSucceeds(setDoc(retRef, {
       id: 'ret-p33-1', name: 'Test Mart', phone: '9845011001', address: 'MG Road', city: 'Bengaluru',
-      stateCode: '29', territory: 'BLR-East', segment: 'B_REGULAR', creditLimit: 50000, outstandingBalance: 10000, active: true
+      stateCode: '29', territory: 'BLR-East', segment: 'B_REGULAR', creditLimit: 50000, outstandingBalance: 10000, assignedFosUid: 'rep-a', active: true
     }));
 
     // Sales Rep updates outletClass, channel & lastVisitDate -> ALLOWED
@@ -833,6 +833,7 @@ describe('Phase 37 Real Firebase Emulator Security, Concurrency, Modules & Vendo
     // Owner attempting to share a cost/margin report with FOS -> DENIED at DB layer!
     await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'custom_reports', 'crpt-cost-leak'), {
       id: 'crpt-cost-leak', name: 'Margin Leak', source: 'SALES',
+      selectedColumns: ['retailerName', 'costOfGoods', 'grossMargin'],
       charts: [{ id: 'c1', type: 'bar' }], allowedRoles: ['OWNER', 'FOS'], containsCostOrMargin: true
     }));
 
@@ -845,6 +846,7 @@ describe('Phase 37 Real Firebase Emulator Security, Concurrency, Modules & Vendo
     // Owner creates Owner-only margin report -> ALLOWED; FOS reading it -> DENIED!
     await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'custom_reports', 'crpt-owner-margin'), {
       id: 'crpt-owner-margin', name: 'Owner Gross Margin', source: 'SALES',
+      selectedColumns: ['retailerName', 'grossMargin'],
       charts: [{ id: 'c1', type: 'bar' }], allowedRoles: ['OWNER', 'ACCOUNTANT'], containsCostOrMargin: true
     }));
     await assertFails(getDoc(doc(repA, 'tenants', TENANT_A, 'custom_reports', 'crpt-owner-margin')));
@@ -942,6 +944,229 @@ describe('Phase 37 Real Firebase Emulator Security, Concurrency, Modules & Vendo
     await assertFails(updateDoc(tenantRef, {
       appVersion: '37.0.0-vendor-console',
       releaseChannel: 'BETA'
+    }));
+  });
+
+  it('44. Defaults missing or invalid vendorRole on /saas_admins/{uid} to NO ACCESS (never vendor_super_admin)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'saas_admins', 'vendor-no-role'), { active: true });
+      await setDoc(doc(db, 'saas_admins', 'vendor-bad-role'), { active: true, vendorRole: 'made_up_role' });
+      await setDoc(doc(db, 'vendor_private_config', 'global'), { ownerUpiId: 'secret@upi', vendorBankDetails: 'HDFC 1234' });
+    });
+
+    const noRoleDb = testEnv.authenticatedContext('vendor-no-role').firestore();
+    const badRoleDb = testEnv.authenticatedContext('vendor-bad-role').firestore();
+
+    // Missing vendorRole MUST have ZERO vendor access!
+    await assertFails(getDoc(doc(noRoleDb, 'tenants', TENANT_A)));
+    await assertFails(getDoc(doc(noRoleDb, 'vendor_private_config', 'global')));
+    await assertFails(setDoc(doc(noRoleDb, 'saas_config', 'global'), { allowPublicSignups: true }));
+
+    // Invalid vendorRole MUST have ZERO vendor access!
+    await assertFails(getDoc(doc(badRoleDb, 'tenants', TENANT_A)));
+    await assertFails(getDoc(doc(badRoleDb, 'vendor_private_config', 'global')));
+  });
+
+  it('45. Strictly isolates Sales Rep A from reading Sales Rep B customers, invoices, payments & visits by default', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'rep-b'), {
+        uid: 'rep-b', role: 'sales_rep', email: 'repb@a.in', displayName: 'Sales Rep B', tenantId: TENANT_A, active: true
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retailers', 'ret-rep-a'), {
+        id: 'ret-rep-a', name: 'Rep A Shop', assignedFosUid: 'rep-a', creditLimit: 50000, outstandingBalance: 0
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retailers', 'ret-rep-b'), {
+        id: 'ret-rep-b', name: 'Rep B Shop', assignedFosUid: 'rep-b', creditLimit: 50000, outstandingBalance: 0
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'invoices', 'inv-rep-a'), {
+        id: 'inv-rep-a', invoiceNumber: 'INV/A', retailerId: 'ret-rep-a', salespersonUid: 'rep-a', grandTotal: 5000, amountPaid: 0, balanceDue: 5000, status: 'UNPAID'
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'invoices', 'inv-rep-b'), {
+        id: 'inv-rep-b', invoiceNumber: 'INV/B', retailerId: 'ret-rep-b', salespersonUid: 'rep-b', grandTotal: 7000, amountPaid: 0, balanceDue: 7000, status: 'UNPAID'
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'payments', 'pay-rep-a'), {
+        id: 'pay-rep-a', retailerId: 'ret-rep-a', amount: 1000, mode: 'UPI', collectedByUid: 'rep-a', reconciliationStatus: 'PENDING_RECONCILIATION'
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'payments', 'pay-rep-b'), {
+        id: 'pay-rep-b', retailerId: 'ret-rep-b', amount: 2000, mode: 'UPI', collectedByUid: 'rep-b', reconciliationStatus: 'PENDING_RECONCILIATION'
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'visits', 'vis-rep-a'), {
+        id: 'vis-rep-a', retailerId: 'ret-rep-a', salespersonUid: 'rep-a', status: 'CHECKED_IN'
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'visits', 'vis-rep-b'), {
+        id: 'vis-rep-b', retailerId: 'ret-rep-b', salespersonUid: 'rep-b', status: 'CHECKED_IN'
+      });
+    });
+
+    const repA = testEnv.authenticatedContext('rep-a').firestore();
+
+    // Rep A CAN read own assigned shop, invoice, payment & visit
+    await assertSucceeds(getDoc(doc(repA, 'tenants', TENANT_A, 'retailers', 'ret-rep-a')));
+    await assertSucceeds(getDoc(doc(repA, 'tenants', TENANT_A, 'invoices', 'inv-rep-a')));
+    await assertSucceeds(getDoc(doc(repA, 'tenants', TENANT_A, 'payments', 'pay-rep-a')));
+    await assertSucceeds(getDoc(doc(repA, 'tenants', TENANT_A, 'visits', 'vis-rep-a')));
+
+    // Rep A CANNOT read Rep B's shop, invoice, payment or visit!
+    await assertFails(getDoc(doc(repA, 'tenants', TENANT_A, 'retailers', 'ret-rep-b')));
+    await assertFails(getDoc(doc(repA, 'tenants', TENANT_A, 'invoices', 'inv-rep-b')));
+    await assertFails(getDoc(doc(repA, 'tenants', TENANT_A, 'payments', 'pay-rep-b')));
+    await assertFails(getDoc(doc(repA, 'tenants', TENANT_A, 'visits', 'vis-rep-b')));
+  });
+
+  it('46. Allows Sales Rep to read all customers/invoices/payments/visits ONLY when Owner enables fosCanSeeAllCustomers in settings/company', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retailers', 'ret-rep-b'), {
+        id: 'ret-rep-b', name: 'Rep B Shop', assignedFosUid: 'rep-b', creditLimit: 50000, outstandingBalance: 0
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'invoices', 'inv-rep-b'), {
+        id: 'inv-rep-b', invoiceNumber: 'INV/B', retailerId: 'ret-rep-b', salespersonUid: 'rep-b', grandTotal: 7000, amountPaid: 0, balanceDue: 7000, status: 'UNPAID'
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'settings', 'company'), {
+        legalName: 'Alpha Distributors', fosCanSeeAllCustomers: true
+      });
+    });
+
+    const repA = testEnv.authenticatedContext('rep-a').firestore();
+    await assertSucceeds(getDoc(doc(repA, 'tenants', TENANT_A, 'retailers', 'ret-rep-b')));
+    await assertSucceeds(getDoc(doc(repA, 'tenants', TENANT_A, 'invoices', 'inv-rep-b')));
+  });
+
+  it('47. Inspects ACTUAL custom_reports columns/formulas/charts instead of trusting author containsCostOrMargin flag', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const repA = testEnv.authenticatedContext('rep-a').firestore();
+
+    // Author sets containsCostOrMargin: false (LYING!) while selecting costOfGoods -> DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'custom_reports', 'crpt-lie-col'), {
+      id: 'crpt-lie-col', name: 'Hidden Cost Col', source: 'SALES',
+      selectedColumns: ['retailerName', 'costOfGoods'],
+      charts: [{ id: 'c1', type: 'bar', metricField: 'grandTotal' }],
+      allowedRoles: ['OWNER', 'FOS'],
+      containsCostOrMargin: false
+    }));
+
+    // Author lies with containsCostOrMargin: false while using MARGIN_PCT formula -> DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'custom_reports', 'crpt-lie-formula'), {
+      id: 'crpt-lie-formula', name: 'Hidden Margin Formula', source: 'SALES',
+      selectedColumns: ['retailerName', 'grandTotal'],
+      calculatedColumns: [{ id: 'cc1', label: 'M%', preset: 'MARGIN_PCT', fieldA: 'grandTotal', fieldB: 'costOfGoods' }],
+      charts: [{ id: 'c1', type: 'bar', metricField: 'grandTotal' }],
+      allowedRoles: ['OWNER', 'FOS'],
+      containsCostOrMargin: false
+    }));
+
+    // Even if seeded in DB with containsCostOrMargin: false & grossMargin in chart -> FOS read DENIED!
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'tenants', TENANT_A, 'custom_reports', 'crpt-seeded-chart-cost'), {
+        id: 'crpt-seeded-chart-cost', name: 'Seeded Margin Chart', source: 'SALES',
+        selectedColumns: ['retailerName'],
+        charts: [{ id: 'c1', type: 'bar', metricField: 'grossMargin' }],
+        allowedRoles: ['OWNER', 'FOS'],
+        containsCostOrMargin: false
+      });
+    });
+    await assertFails(getDoc(doc(repA, 'tenants', TENANT_A, 'custom_reports', 'crpt-seeded-chart-cost')));
+  });
+
+  it('48. Enforces EVERY module switch in firestore.rules (GST_BILLING, FEFO_INVENTORY, B2B_ORDERS, CASHBOOK_PNL, DELIVERY_POD, CLAIMS_MANAGEMENT, GSTR1_FILING, REPORT_CHARTS & REPORT_SCHEDULING_SHARING)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        featureOverrides: {
+          GST_BILLING: false,
+          FEFO_INVENTORY: false,
+          B2B_ORDERS: false,
+          CASHBOOK_PNL: false,
+          DELIVERY_POD: false,
+          CLAIMS_MANAGEMENT: false,
+          GSTR1_FILING: false,
+          REPORT_CHARTS: false,
+          REPORT_SCHEDULING_SHARING: false
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+
+    // GST_BILLING off -> invoice read/create DENIED
+    await assertFails(getDoc(doc(ownerA, 'tenants', TENANT_A, 'invoices', 'inv-1')));
+    // FEFO_INVENTORY off -> inventory_batches read DENIED
+    await assertFails(getDoc(doc(ownerA, 'tenants', TENANT_A, 'inventory_batches', 'bat-01')));
+    // B2B_ORDERS off -> sales_orders read DENIED
+    await assertFails(getDoc(doc(ownerA, 'tenants', TENANT_A, 'sales_orders', 'so-1')));
+    // CASHBOOK_PNL off -> expense create DENIED
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'expenses', 'exp-locked'), { id: 'exp-locked', amount: 500 }));
+    // DELIVERY_POD off -> deliveries read DENIED
+    await assertFails(getDoc(doc(ownerA, 'tenants', TENANT_A, 'deliveries', 'del-assigned')));
+    // CLAIMS_MANAGEMENT off -> principal_claims read DENIED
+    await assertFails(getDoc(doc(ownerA, 'tenants', TENANT_A, 'principal_claims', 'clm-1')));
+    // GSTR1_FILING off -> GSTR1 integration log create DENIED
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'integration_logs', 'log-gstr1'), { id: 'log-gstr1', connector: 'GSTR1' }));
+    // REPORT_CHARTS off -> non-table custom report chart create DENIED
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'custom_reports', 'crpt-no-charts'), {
+      id: 'crpt-no-charts', name: 'Blocked Chart', source: 'SALES',
+      charts: [{ id: 'c1', type: 'bar' }], allowedRoles: ['OWNER']
+    }));
+    // REPORT_SCHEDULING_SHARING off -> scheduled reminder custom report DENIED
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'custom_reports', 'crpt-no-sched'), {
+      id: 'crpt-no-sched', name: 'Blocked Reminder', source: 'SALES',
+      charts: [{ id: 'c1', type: 'table' }], reminder: { enabled: true, frequency: 'DAILY' }, allowedRoles: ['OWNER']
+    }));
+  });
+
+  it('49. Blocks private vendor fields in public /saas_config and restricts /vendor_private_config strictly to verified vendors', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'saas_admins', 'vendor-super-38'), { active: true, vendorRole: 'vendor_super_admin' });
+      await setDoc(doc(db, 'vendor_private_config', 'global'), {
+        id: 'global', ownerUpiId: 'private@upi', vendorBankDetails: 'HDFC 9999', ownerSupportPhone: '9845000000'
+      });
+    });
+
+    const vendorDb = testEnv.authenticatedContext('vendor-super-38').firestore();
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+    // Vendor CANNOT leak private fields (UPI, bank, phone, rollout lists) into public /saas_config/global!
+    await assertFails(setDoc(doc(vendorDb, 'saas_config', 'global'), {
+      id: 'global', platformBrandName: 'DistributionFlow', ownerUpiId: 'leak@upi'
+    }));
+    await assertFails(setDoc(doc(vendorDb, 'saas_config', 'global'), {
+      id: 'global', platformBrandName: 'DistributionFlow', vendorBankDetails: 'HDFC 9999'
+    }));
+
+    // Clean public fields in /saas_config/global -> ALLOWED
+    await assertSucceeds(setDoc(doc(vendorDb, 'saas_config', 'global'), {
+      id: 'global', platformBrandName: 'DistributionFlow-ERP', allowPublicSignups: true, defaultTrialDays: 14
+    }));
+
+    // /vendor_private_config/global -> vendor read/write ALLOWED; customer & unauthenticated DENIED!
+    await assertSucceeds(getDoc(doc(vendorDb, 'vendor_private_config', 'global')));
+    await assertFails(getDoc(doc(ownerA, 'vendor_private_config', 'global')));
+    await assertFails(getDoc(doc(unauthDb, 'vendor_private_config', 'global')));
+  });
+
+  it('50. Enforces BULK_CSV_IMPORT switch on bulk CSV retailer/product imports while allowing manual creation', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        featureOverrides: { BULK_CSV_IMPORT: false }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+
+    // Bulk CSV import when BULK_CSV_IMPORT is OFF -> DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-csv-1'), {
+      id: 'ret-csv-1', name: 'CSV Mart', creditLimit: 10000, outstandingBalance: 0, importSource: 'BULK_CSV'
+    }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'products', 'sku-csv-1'), {
+      id: 'sku-csv-1', name: 'CSV Soap', importSource: 'BULK_CSV'
+    }));
+
+    // Normal manual creation still ALLOWED!
+    await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-manual-1'), {
+      id: 'ret-manual-1', name: 'Manual Mart', creditLimit: 10000, outstandingBalance: 0
     }));
   });
 });

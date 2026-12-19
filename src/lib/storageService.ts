@@ -41,6 +41,7 @@ import {
   VendorChangeLog,
   VendorLead,
   VendorMember,
+  VendorPrivateConfig,
   VendorRole,
   VendorSupportTicket
 } from '../types/domain';
@@ -131,9 +132,17 @@ export async function resolveVendorAdminAccess(
     const snap = await getDoc(doc(db, 'saas_admins', uid));
     if (!snap.exists()) return { isAdmin: false, vendorRole: null };
     const data = snap.data() as { active?: boolean; vendorRole?: VendorRole };
-    if (data.active !== true) return { isAdmin: false, vendorRole: null };
-    const role: VendorRole = data.vendorRole ?? 'vendor_super_admin';
-    return { isAdmin: true, vendorRole: role };
+    const VALID_VENDOR_ROLES: readonly VendorRole[] = [
+      'vendor_super_admin',
+      'vendor_commercial',
+      'vendor_sales',
+      'vendor_finance',
+      'vendor_support'
+    ];
+    if (data.active !== true || !data.vendorRole || !VALID_VENDOR_ROLES.includes(data.vendorRole)) {
+      return { isAdmin: false, vendorRole: null };
+    }
+    return { isAdmin: true, vendorRole: data.vendorRole };
   } catch {
     return { isAdmin: false, vendorRole: null };
   }
@@ -395,11 +404,37 @@ export function subscribePlatformConfig(
   return onSnapshot(
     doc(db, 'saas_config', 'global'),
     (snap) => {
+      const safePublicBase: PlatformCommercialConfig = {
+        ...DEFAULT_PLATFORM_CONFIG,
+        ownerSupportPhone: '',
+        ownerSupportEmail: '',
+        ownerUpiId: '',
+        vendorLegalName: undefined,
+        vendorGstin: undefined,
+        vendorStateCode: undefined,
+        vendorAddress: undefined,
+        vendorBankDetails: undefined,
+        moduleRolloutLists: undefined
+      };
       if (snap.exists()) {
-        onData({ ...DEFAULT_PLATFORM_CONFIG, ...(snap.data() as Partial<PlatformCommercialConfig>), id: 'global' });
+        onData({ ...safePublicBase, ...(snap.data() as Partial<PlatformCommercialConfig>), id: 'global' });
       } else {
-        onData(DEFAULT_PLATFORM_CONFIG);
+        onData(safePublicBase);
       }
+    },
+    (err) => onError?.(err.message)
+  );
+}
+
+export function subscribeVendorPrivateConfig(
+  onData: (priv: VendorPrivateConfig | null) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  return onSnapshot(
+    doc(db, 'vendor_private_config', 'global'),
+    (snap) => {
+      onData(snap.exists() ? (snap.data() as VendorPrivateConfig) : null);
     },
     (err) => onError?.(err.message)
   );
@@ -410,7 +445,12 @@ export async function savePlatformConfigInFirestore(
 ): Promise<{ ok: boolean; error?: string }> {
   if (!isFirebaseConfigured || !db) return { ok: true };
   try {
-    await setDoc(doc(db, 'saas_config', 'global'), stripUndefined(cfg), { merge: true });
+    const publicPayload = extractPublicSaasConfig(cfg);
+    const privatePayload = extractVendorPrivateConfig(cfg);
+    await Promise.all([
+      setDoc(doc(db, 'saas_config', 'global'), stripUndefined(publicPayload)),
+      setDoc(doc(db, 'vendor_private_config', 'global'), stripUndefined(privatePayload), { merge: true })
+    ]);
     return { ok: true };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : 'Failed to save platform settings.' };
@@ -1465,4 +1505,34 @@ export async function upsertVendorChangeLogInFirestore(
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Failed to log vendor change' };
   }
+}
+
+export function subscribeFirestoreCollectionWhereLimited<T>(
+  tenantId: string,
+  collectionName: string,
+  field: string,
+  value: string,
+  maxDocs: number,
+  onData: (items: T[]) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  let initialLoaded = false;
+  const q = query(
+    collection(db, 'tenants', tenantId, collectionName),
+    where(field, '==', value),
+    limit(Math.max(25, maxDocs))
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      if (!snap.metadata.fromCache) {
+        const readCount = initialLoaded ? snap.docChanges().length : Math.max(1, snap.size);
+        if (readCount > 0) recordFirestoreReads(tenantId, readCount);
+      }
+      initialLoaded = true;
+      onData(snap.docs.map((d) => d.data() as T));
+    },
+    (err) => onError?.(err.message)
+  );
 }

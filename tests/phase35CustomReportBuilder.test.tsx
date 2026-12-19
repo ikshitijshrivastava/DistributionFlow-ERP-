@@ -322,6 +322,6 @@ describe('Phase 35: No-Code Custom Report Builder (8 Sources, Smart Chart Sugges
     const rulesSrc = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf-8');
     expect(rulesSrc).toContain('match /custom_reports/{reportId}');
     expect(rulesSrc).toContain("'custom_report'");
-    expect(rulesSrc).toContain('containsCostOrMargin');
+    expect(rulesSrc).toContain('customReportHasNoCostOrMargin');
   });
 });

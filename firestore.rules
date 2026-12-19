@@ -8,20 +8,33 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isSaasSuperAdmin() {
-      return isSignedIn()
-        && exists(/databases/$(database)/documents/saas_admins/$(request.auth.uid))
-        && get(/databases/$(database)/documents/saas_admins/$(request.auth.uid)).data.active == true;
+    function isValidVendorRole(r) {
+      return r in [
+        'vendor_super_admin',
+        'vendor_commercial',
+        'vendor_sales',
+        'vendor_finance',
+        'vendor_support'
+      ];
     }
 
+    // Phase 38: Fail-closed vendor role — missing or invalid vendorRole defaults to 'NONE' (NO ACCESS)
     function vendorMemberRole() {
-      return ('vendorRole' in get(/databases/$(database)/documents/saas_admins/$(request.auth.uid)).data)
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/saas_admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/saas_admins/$(request.auth.uid)).data.active == true
+        && ('vendorRole' in get(/databases/$(database)/documents/saas_admins/$(request.auth.uid)).data)
+        && isValidVendorRole(get(/databases/$(database)/documents/saas_admins/$(request.auth.uid)).data.vendorRole)
         ? get(/databases/$(database)/documents/saas_admins/$(request.auth.uid)).data.vendorRole
-        : 'vendor_super_admin';
+        : 'NONE';
+    }
+
+    function isSaasSuperAdmin() {
+      return vendorMemberRole() != 'NONE';
     }
 
     function hasVendorRole(roles) {
-      return isSaasSuperAdmin() && vendorMemberRole() in roles;
+      return vendorMemberRole() in roles;
     }
 
     function tenantDocPath(tenantId) {
@@ -103,6 +116,103 @@ service cloud.firestore {
           ? tenantData(tenantId).featureOverrides[flag] == true
           : planHasDefaultFeature(tenantData(tenantId).planId, flag)
       );
+    }
+
+    // ===== PHASE 38: FOS ISOLATION, ACTUAL-COLUMN REPORT INSPECTION, BULK IMPORT & PRIVACY GUARDS =====
+
+    function fosCanSeeAllCustomers(tenantId) {
+      return exists(/databases/$(database)/documents/tenants/$(tenantId)/settings/company)
+        && ('fosCanSeeAllCustomers' in get(/databases/$(database)/documents/tenants/$(tenantId)/settings/company).data)
+        && get(/databases/$(database)/documents/tenants/$(tenantId)/settings/company).data.fosCanSeeAllCustomers == true;
+    }
+
+    function isRetailerAssignedToSalesRep(tenantId, retailerId) {
+      return retailerId is string && (
+        (
+          ('assignedRetailerIds' in memberData(tenantId))
+          && memberData(tenantId).assignedRetailerIds is list
+          && retailerId in memberData(tenantId).assignedRetailerIds
+        )
+        || (
+          exists(/databases/$(database)/documents/tenants/$(tenantId)/retailers/$(retailerId))
+          && ('assignedFosUid' in get(/databases/$(database)/documents/tenants/$(tenantId)/retailers/$(retailerId)).data)
+          && get(/databases/$(database)/documents/tenants/$(tenantId)/retailers/$(retailerId)).data.assignedFosUid == request.auth.uid
+        )
+      );
+    }
+
+    function canSalesRepReadRetailerDoc(tenantId, retailerId, retData) {
+      return fosCanSeeAllCustomers(tenantId)
+        || (('assignedFosUid' in retData) && retData.assignedFosUid == request.auth.uid)
+        || (
+          ('assignedRetailerIds' in memberData(tenantId))
+          && memberData(tenantId).assignedRetailerIds is list
+          && retailerId in memberData(tenantId).assignedRetailerIds
+        );
+    }
+
+    function isCostOrMarginField(f) {
+      return f in ['costOfGoods', 'grossMargin', 'costValue', 'itcTax', 'balanceDue', 'purchasePrice'];
+    }
+
+    function calcColUsesCostAt(cols, idx) {
+      return idx < cols.size() && (
+        (('preset' in cols[idx]) && cols[idx].preset == 'MARGIN_PCT')
+        || (('fieldA' in cols[idx]) && isCostOrMarginField(cols[idx].fieldA))
+        || (('fieldB' in cols[idx]) && isCostOrMarginField(cols[idx].fieldB))
+      );
+    }
+
+    function chartUsesCostAt(charts, idx) {
+      return idx < charts.size() && ('metricField' in charts[idx]) && isCostOrMarginField(charts[idx].metricField);
+    }
+
+    // Decides whether a custom report exposes cost/margin from ACTUAL source, columns, formulas & charts (never trusts author flag!)
+    function customReportHasNoCostOrMargin(data) {
+      return data.source != 'PURCHASES'
+        && (!('metricField' in data) || !isCostOrMarginField(data.metricField))
+        && (!('groupBy1' in data) || !isCostOrMarginField(data.groupBy1))
+        && (!('groupBy2' in data) || !isCostOrMarginField(data.groupBy2))
+        && (!('selectedColumns' in data) || !(data.selectedColumns is list) || !data.selectedColumns.hasAny(['costOfGoods', 'grossMargin', 'costValue', 'itcTax', 'balanceDue', 'purchasePrice']))
+        && (!('calculatedColumns' in data) || !(data.calculatedColumns is list) || (
+          !calcColUsesCostAt(data.calculatedColumns, 0)
+          && !calcColUsesCostAt(data.calculatedColumns, 1)
+          && !calcColUsesCostAt(data.calculatedColumns, 2)
+          && !calcColUsesCostAt(data.calculatedColumns, 3)
+          && !calcColUsesCostAt(data.calculatedColumns, 4)
+        ))
+        && (!('charts' in data) || !(data.charts is list) || (
+          !chartUsesCostAt(data.charts, 0)
+          && !chartUsesCostAt(data.charts, 1)
+          && !chartUsesCostAt(data.charts, 2)
+        ));
+    }
+
+    function bulkImportAllowedIfCsv(tenantId, data) {
+      return !('importSource' in data)
+        || data.importSource != 'BULK_CSV'
+        || isFeatureEnabled(tenantId, 'BULK_CSV_IMPORT');
+    }
+
+    function integrationFeatureEnabled(tenantId, data) {
+      return (('connector' in data) && data.connector == 'GSTR1')
+        ? isFeatureEnabled(tenantId, 'GSTR1_FILING')
+        : ((('connector' in data) && data.connector == 'SAP')
+            ? isFeatureEnabled(tenantId, 'SAP_ADAPTER')
+            : isFeatureEnabled(tenantId, 'TALLY_XML_EXPORT'));
+    }
+
+    function hasNoPrivateSaasConfigKeys(data) {
+      return !('ownerSupportPhone' in data)
+        && !('ownerSupportEmail' in data)
+        && !('ownerUpiId' in data)
+        && !('vendorLegalName' in data)
+        && !('vendorGstin' in data)
+        && !('vendorStateCode' in data)
+        && !('vendorAddress' in data)
+        && !('vendorBankDetails' in data)
+        && !('moduleRolloutLists' in data)
+        && !('privatePlanCatalog' in data);
     }
 
     function isPrincipalAdmin(principalId) {
@@ -432,6 +542,13 @@ service cloud.firestore {
 
     match /saas_config/{docId} {
       allow read: if true;
+      allow write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial'])
+        && hasNoPrivateSaasConfigKeys(request.resource.data);
+    }
+
+    // Phase 38: Vendor-only private config (support phone/email, UPI ID, bank details, GSTIN, private plans, rollout lists)
+    match /vendor_private_config/{docId} {
+      allow read: if isSaasSuperAdmin();
       allow write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial']);
     }
 
@@ -565,8 +682,8 @@ service cloud.firestore {
       }
 
       match /principal_claims/{claimId} {
-        allow read: if (hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'principal_admin']) && isFeatureEnabled(tenantId, 'PRINCIPAL_PORTAL')) || isSaasSuperAdmin();
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']) && isFeatureEnabled(tenantId, 'PRINCIPAL_PORTAL')
+        allow read: if (hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'principal_admin']) && isFeatureEnabled(tenantId, 'PRINCIPAL_PORTAL') && isFeatureEnabled(tenantId, 'CLAIMS_MANAGEMENT')) || isSaasSuperAdmin();
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']) && isFeatureEnabled(tenantId, 'PRINCIPAL_PORTAL') && isFeatureEnabled(tenantId, 'CLAIMS_MANAGEMENT')
           && request.resource.data.status == 'SUBMITTED'
           && request.resource.data.amount is number
           && request.resource.data.amount > 0
@@ -596,9 +713,10 @@ service cloud.firestore {
 
       match /retailers/{retailerId} {
         allow read: if isSaasSuperAdmin()
-          || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep', 'delivery_exec'])
+          || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'delivery_exec'])
+          || (hasRole(tenantId, ['sales_rep']) && canSalesRepReadRetailerDoc(tenantId, retailerId, resource.data))
           || (hasRole(tenantId, ['retailer']) && memberData(tenantId).retailerId == retailerId);
-        allow create: if (
+        allow create: if bulkImportAllowedIfCsv(tenantId, request.resource.data) && (
           hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
           || (
             hasActiveRole(tenantId, ['sales_rep'])
@@ -610,6 +728,7 @@ service cloud.firestore {
         allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
           || (
             hasActiveRole(tenantId, ['sales_rep'])
+            && canSalesRepReadRetailerDoc(tenantId, retailerId, resource.data)
             && request.resource.data.creditLimit == resource.data.creditLimit
             && request.resource.data.outstandingBalance == resource.data.outstandingBalance
           );
@@ -618,7 +737,7 @@ service cloud.firestore {
 
       match /products/{skuId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager', 'sales_manager', 'principal_admin']) || isSaasSuperAdmin();
-        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant']);
+        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant']) && bulkImportAllowedIfCsv(tenantId, request.resource.data);
         allow delete: if hasActiveRole(tenantId, ['distributor_owner']);
       }
 
@@ -630,8 +749,8 @@ service cloud.firestore {
       }
 
       match /inventory_batches/{batchId} {
-        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager', 'sales_manager', 'principal_admin']) || isSaasSuperAdmin();
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'accountant'])
+        allow read: if (hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager', 'sales_manager', 'principal_admin']) && isFeatureEnabled(tenantId, 'FEFO_INVENTORY')) || isSaasSuperAdmin();
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'accountant']) && isFeatureEnabled(tenantId, 'FEFO_INVENTORY') && bulkImportAllowedIfCsv(tenantId, request.resource.data)
           && request.resource.data.qtyAvailable is number
           && request.resource.data.qtyAvailable >= 0;
         allow update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant'])
@@ -646,8 +765,8 @@ service cloud.firestore {
       }
 
       match /stock_availability/{batchId} {
-        allow read: if isTenantMember(tenantId) || isSaasSuperAdmin();
-        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant'])
+        allow read: if (isTenantMember(tenantId) && isFeatureEnabled(tenantId, 'FEFO_INVENTORY')) || isSaasSuperAdmin();
+        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant']) && isFeatureEnabled(tenantId, 'FEFO_INVENTORY')
           && !('purchasePrice' in request.resource.data)
           && request.resource.data.qtyAvailable is number
           && hasValidExceptionFlag(request.resource.data)
@@ -659,8 +778,8 @@ service cloud.firestore {
       }
 
       match /stock_movements/{movementId} {
-        allow read: if hasRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant']) || isSaasSuperAdmin();
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant'])
+        allow read: if (hasRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant']) && isFeatureEnabled(tenantId, 'FEFO_INVENTORY')) || isSaasSuperAdmin();
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant']) && isFeatureEnabled(tenantId, 'FEFO_INVENTORY')
           && request.resource.data.keys().hasAll(['id', 'skuId', 'batchId', 'warehouseId', 'type', 'quantityDelta', 'reason', 'createdBy', 'createdAt']);
         allow update, delete: if false;
       }
@@ -730,9 +849,12 @@ service cloud.firestore {
 
       match /sales_orders/{orderId} {
         allow read: if isSaasSuperAdmin()
-          || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep'])
-          || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId);
-        allow create: if request.resource.data.status == 'DRAFT'
+          || (isFeatureEnabled(tenantId, 'B2B_ORDERS') && (
+            hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager'])
+            || (hasRole(tenantId, ['sales_rep']) && (fosCanSeeAllCustomers(tenantId) || isRetailerAssignedToSalesRep(tenantId, resource.data.retailerId)))
+            || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId)
+          ));
+        allow create: if isFeatureEnabled(tenantId, 'B2B_ORDERS') && request.resource.data.status == 'DRAFT'
           && hasValidExceptionFlag(request.resource.data)
           && request.resource.data.estimatedTotal is number
           && request.resource.data.estimatedTotal >= 0
@@ -753,9 +875,12 @@ service cloud.firestore {
       // Estimates & Delivery Challans (provisional documents convertible to Tax Invoice / Bill of Supply)
       match /estimates/{estimateId} {
         allow read: if isSaasSuperAdmin()
-          || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep'])
-          || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId);
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'sales_rep'])
+          || (isFeatureEnabled(tenantId, 'GST_BILLING') && (
+            hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager'])
+            || (hasRole(tenantId, ['sales_rep']) && (fosCanSeeAllCustomers(tenantId) || isRetailerAssignedToSalesRep(tenantId, resource.data.retailerId)))
+            || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId)
+          ));
+        allow create: if isFeatureEnabled(tenantId, 'GST_BILLING') && hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'sales_rep'])
           && request.resource.data.status == 'OPEN'
           && request.resource.data.grandTotal is number
           && request.resource.data.grandTotal >= 0
@@ -783,9 +908,16 @@ service cloud.firestore {
 
       match /invoices/{invoiceId} {
         allow read: if isSaasSuperAdmin()
-          || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep'])
-          || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId);
-        allow create: if request.resource.data.grandTotal is number
+          || (isFeatureEnabled(tenantId, 'GST_BILLING') && (
+            hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager'])
+            || (hasRole(tenantId, ['sales_rep']) && (
+              fosCanSeeAllCustomers(tenantId)
+              || (('salespersonUid' in resource.data) && resource.data.salespersonUid == request.auth.uid)
+              || isRetailerAssignedToSalesRep(tenantId, resource.data.retailerId)
+            ))
+            || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId)
+          ));
+        allow create: if isFeatureEnabled(tenantId, 'GST_BILLING') && request.resource.data.grandTotal is number
           && request.resource.data.grandTotal >= 0
           && request.resource.data.invoiceNumber is string
           && hasValidExceptionFlag(request.resource.data)
@@ -874,9 +1006,11 @@ service cloud.firestore {
 
       match /credit_notes/{noteId} {
         allow read: if isSaasSuperAdmin()
-          || hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
-          || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId);
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
+          || (isFeatureEnabled(tenantId, 'GST_BILLING') && (
+            hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
+            || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId)
+          ));
+        allow create: if isFeatureEnabled(tenantId, 'GST_BILLING') && hasActiveRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
           && request.resource.data.totalCredit is number
           && request.resource.data.totalCredit > 0;
         allow update, delete: if false;
@@ -885,7 +1019,12 @@ service cloud.firestore {
       match /payments/{paymentId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager'])
-          || (hasRole(tenantId, ['sales_rep', 'delivery_exec']) && resource.data.collectedByUid == request.auth.uid)
+          || (hasRole(tenantId, ['sales_rep']) && (
+            fosCanSeeAllCustomers(tenantId)
+            || resource.data.collectedByUid == request.auth.uid
+            || isRetailerAssignedToSalesRep(tenantId, resource.data.retailerId)
+          ))
+          || (hasRole(tenantId, ['delivery_exec']) && resource.data.collectedByUid == request.auth.uid)
           || (hasRole(tenantId, ['retailer']) && resource.data.retailerId == memberData(tenantId).retailerId);
         allow create: if request.resource.data.amount is number
           && request.resource.data.amount > 0
@@ -966,24 +1105,24 @@ service cloud.firestore {
       }
 
       match /expenses/{expenseId} {
-        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']) || isSaasSuperAdmin();
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
+        allow read: if (hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']) && isFeatureEnabled(tenantId, 'CASHBOOK_PNL')) || isSaasSuperAdmin();
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant']) && isFeatureEnabled(tenantId, 'CASHBOOK_PNL')
           && request.resource.data.amount is number
           && request.resource.data.amount > 0;
         allow update, delete: if false;
       }
 
       match /journal_entries/{entryId} {
-        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']) || isSaasSuperAdmin();
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
+        allow read: if (hasRole(tenantId, ['distributor_owner', 'accountant']) && isFeatureEnabled(tenantId, 'CASHBOOK_PNL')) || isSaasSuperAdmin();
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant']) && isFeatureEnabled(tenantId, 'CASHBOOK_PNL')
           && request.resource.data.totalDebit == request.resource.data.totalCredit
           && validJournalEntryPayload(request.resource.data);
         allow update, delete: if false;
       }
 
       match /bank_reconciliations/{reconId} {
-        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']) || isSaasSuperAdmin();
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
+        allow read: if (hasRole(tenantId, ['distributor_owner', 'accountant']) && isFeatureEnabled(tenantId, 'CASHBOOK_PNL')) || isSaasSuperAdmin();
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant']) && isFeatureEnabled(tenantId, 'CASHBOOK_PNL')
           && request.resource.data.keys().hasOnly(['id', 'voucherNumber', 'date', 'cleared', 'bankStatementDate', 'bankRemarks', 'reconciledBy', 'updatedAt'])
           && request.resource.data.id == reconId
           && request.resource.data.voucherNumber is string
@@ -1001,8 +1140,16 @@ service cloud.firestore {
       }
 
       match /visits/{visitId} {
-        allow read: if (hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep', 'accountant']) && isFeatureEnabled(tenantId, 'SFA_MOBILE')) || isSaasSuperAdmin();
-        allow create: if isFeatureEnabled(tenantId, 'SFA_MOBILE') && (hasActiveRole(tenantId, ['distributor_owner', 'sales_manager'])
+        allow read: if isSaasSuperAdmin()
+          || (isFeatureEnabled(tenantId, 'SFA_MOBILE') && isFeatureEnabled(tenantId, 'FIELD_FORCE') && (
+            hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
+            || (hasRole(tenantId, ['sales_rep']) && (
+              fosCanSeeAllCustomers(tenantId)
+              || resource.data.salespersonUid == request.auth.uid
+              || isRetailerAssignedToSalesRep(tenantId, resource.data.retailerId)
+            ))
+          ));
+        allow create: if isFeatureEnabled(tenantId, 'SFA_MOBILE') && isFeatureEnabled(tenantId, 'FIELD_FORCE') && (hasActiveRole(tenantId, ['distributor_owner', 'sales_manager'])
           || (hasActiveRole(tenantId, ['sales_rep']) && request.resource.data.salespersonUid == request.auth.uid));
         allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager'])
           || (
@@ -1014,14 +1161,14 @@ service cloud.firestore {
       }
 
       match /targets/{targetId} {
-        allow read: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep', 'accountant']) || isSaasSuperAdmin();
-        allow write: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager']);
+        allow read: if (isFeatureEnabled(tenantId, 'SFA_MOBILE') && isFeatureEnabled(tenantId, 'FIELD_FORCE') && (hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']) || (hasRole(tenantId, ['sales_rep']) && (fosCanSeeAllCustomers(tenantId) || resource.data.salespersonUid == request.auth.uid)))) || isSaasSuperAdmin();
+        allow write: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager']) && isFeatureEnabled(tenantId, 'SFA_MOBILE') && isFeatureEnabled(tenantId, 'FIELD_FORCE');
       }
 
       // Phase 33: Beat / Route Plans (assigned per FOS + weekday + ordered retailer list)
       match /beats/{beatId} {
-        allow read: if (hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep', 'accountant']) && isFeatureEnabled(tenantId, 'SFA_MOBILE')) || isSaasSuperAdmin();
-        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager']) && isFeatureEnabled(tenantId, 'SFA_MOBILE')
+        allow read: if isSaasSuperAdmin() || (isFeatureEnabled(tenantId, 'SFA_MOBILE') && isFeatureEnabled(tenantId, 'FIELD_FORCE') && (hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']) || (hasRole(tenantId, ['sales_rep']) && (fosCanSeeAllCustomers(tenantId) || resource.data.assignedFosUid == request.auth.uid))));
+        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager']) && isFeatureEnabled(tenantId, 'SFA_MOBILE') && isFeatureEnabled(tenantId, 'FIELD_FORCE')
           && request.resource.data.name is string
           && request.resource.data.name.size() >= 2
           && request.resource.data.dayOfWeek in ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
@@ -1033,8 +1180,8 @@ service cloud.firestore {
 
       // Phase 33: FOS Daily Attendance (Day Start, Day End, Leave with optional reason; append-only delete=false)
       match /attendance/{attendanceId} {
-        allow read: if (hasRole(tenantId, ['distributor_owner', 'sales_manager', 'sales_rep', 'accountant']) && isFeatureEnabled(tenantId, 'SFA_MOBILE')) || isSaasSuperAdmin();
-        allow create: if isFeatureEnabled(tenantId, 'SFA_MOBILE') && (
+        allow read: if isSaasSuperAdmin() || (isFeatureEnabled(tenantId, 'SFA_MOBILE') && isFeatureEnabled(tenantId, 'FIELD_FORCE') && (hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']) || (hasRole(tenantId, ['sales_rep']) && resource.data.salespersonUid == request.auth.uid)));
+        allow create: if isFeatureEnabled(tenantId, 'SFA_MOBILE') && isFeatureEnabled(tenantId, 'FIELD_FORCE') && (
             hasActiveRole(tenantId, ['distributor_owner', 'sales_manager'])
             || (hasActiveRole(tenantId, ['sales_rep']) && request.resource.data.salespersonUid == request.auth.uid)
           )
@@ -1053,18 +1200,19 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Phase 35: No-Code Custom Reports (role-controlled; cost/margin reports blocked from FOS)
+      // Phase 35 & 38: No-Code Custom Reports (actual-column cost inspection — NEVER trusts author flag; enforces all report switches!)
       match /custom_reports/{reportId} {
         allow read: if isSaasSuperAdmin()
           || (isFeatureEnabled(tenantId, 'REPORTS_HUB') && hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant']))
           || (
-            hasRole(tenantId, ['sales_rep'])
+            isFeatureEnabled(tenantId, 'REPORTS_HUB')
+            && hasRole(tenantId, ['sales_rep'])
             && resource.data.allowedRoles is list
             && 'FOS' in resource.data.allowedRoles
-            && resource.data.source != 'PURCHASES'
-            && (!('containsCostOrMargin' in resource.data) || resource.data.containsCostOrMargin == false)
+            && customReportHasNoCostOrMargin(resource.data)
           );
         allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
+          && isFeatureEnabled(tenantId, 'REPORTS_HUB')
           && isFeatureEnabled(tenantId, 'CUSTOM_REPORT_BUILDER')
           && request.resource.data.name is string
           && request.resource.data.name.size() >= 2
@@ -1072,26 +1220,27 @@ service cloud.firestore {
           && request.resource.data.charts is list
           && request.resource.data.charts.size() >= 1
           && request.resource.data.charts.size() <= 3
+          && (request.resource.data.charts[0].type == 'table' || isFeatureEnabled(tenantId, 'REPORT_CHARTS'))
+          && (!('reminder' in request.resource.data) || !(request.resource.data.reminder is map) || request.resource.data.reminder.enabled != true || isFeatureEnabled(tenantId, 'REPORT_SCHEDULING_SHARING'))
           && request.resource.data.allowedRoles is list
           && (
             !('FOS' in request.resource.data.allowedRoles)
-            || (
-              request.resource.data.source != 'PURCHASES'
-              && (!('containsCostOrMargin' in request.resource.data) || request.resource.data.containsCostOrMargin == false)
-            )
+            || customReportHasNoCostOrMargin(request.resource.data)
           );
         allow delete: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager']);
       }
 
       match /deliveries/{deliveryId} {
         allow read: if isSaasSuperAdmin()
-          || hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep'])
-          || (
-            hasRole(tenantId, ['delivery_exec'])
-            && resource.data.assignedUid is string
-            && resource.data.assignedUid == request.auth.uid
-          );
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'warehouse_manager'])
+          || (isFeatureEnabled(tenantId, 'DELIVERY_POD') && (
+            hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant', 'warehouse_manager', 'sales_rep'])
+            || (
+              hasRole(tenantId, ['delivery_exec'])
+              && resource.data.assignedUid is string
+              && resource.data.assignedUid == request.auth.uid
+            )
+          ));
+        allow create: if isFeatureEnabled(tenantId, 'DELIVERY_POD') && hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'warehouse_manager'])
           && request.resource.data.assignedUid is string
           && request.resource.data.assignedUid.size() > 0
           && request.resource.data.status in ['ASSIGNED', 'DISPATCHED']
@@ -1134,15 +1283,19 @@ service cloud.firestore {
       }
 
       match /integration_logs/{logId} {
-        allow read: if (hasRole(tenantId, ['distributor_owner', 'accountant']) && isFeatureEnabled(tenantId, 'TALLY_XML_EXPORT')) || isSaasSuperAdmin();
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant']) && isFeatureEnabled(tenantId, 'TALLY_XML_EXPORT');
+        allow read: if (
+            hasRole(tenantId, ['distributor_owner', 'accountant'])
+            && (isFeatureEnabled(tenantId, 'TALLY_XML_EXPORT') || isFeatureEnabled(tenantId, 'GSTR1_FILING') || isFeatureEnabled(tenantId, 'SAP_ADAPTER'))
+          ) || isSaasSuperAdmin();
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
+          && integrationFeatureEnabled(tenantId, request.resource.data);
         allow update, delete: if false;
       }
 
       // Day Close & Cash Reconciliation Locks (append-only once locked by Owner / Owner-Accountant / Accountant)
       match /day_closes/{dayCloseId} {
-        allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']) || isSaasSuperAdmin();
-        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant'])
+        allow read: if (hasRole(tenantId, ['distributor_owner', 'accountant', 'sales_manager']) && isFeatureEnabled(tenantId, 'CASHBOOK_PNL')) || isSaasSuperAdmin();
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'accountant']) && isFeatureEnabled(tenantId, 'CASHBOOK_PNL')
           && request.resource.data.locked == true
           && request.resource.data.lockedByUid == request.auth.uid
           && request.resource.data.cashInHandINR is number

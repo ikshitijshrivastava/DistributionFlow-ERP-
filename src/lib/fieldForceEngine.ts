@@ -1,6 +1,9 @@
 import {
   AppLanguage,
   BeatDayOfWeek,
+  CompanySettings,
+  GSTInvoice,
+  PaymentReceipt,
   BeatPlan,
   FieldVisit,
   FosAttendanceRecord,
@@ -11,6 +14,7 @@ import {
   RetailerChannel,
   RetailerOutletClass,
   SalesTarget,
+  UserProfile,
   VisitOutcome
 } from '../types/domain';
 import { round2 } from './gstEngine';
@@ -725,3 +729,62 @@ export const DEMO_EXTENDED_CLAIMS: PrincipalClaim[] = [
     submittedBy: 'Rajesh Sharma (Demo)'
   }
 ];
+
+// ===== PHASE 38: STRICT SALES REP CUSTOMER / BEAT SCOPING =====
+
+export function getAssignedRetailerIdSetForFos(
+  fosUser: UserProfile,
+  retailers: Retailer[],
+  beats: BeatPlan[]
+): Set<string> {
+  const ids = new Set<string>(fosUser.assignedRetailerIds ?? []);
+  for (const b of beats) {
+    if (b.active && b.assignedFosUid === fosUser.uid) {
+      b.retailerIds.forEach((rid) => ids.add(rid));
+    }
+  }
+  const terSet = new Set(fosUser.territoryIds ?? []);
+  for (const r of retailers) {
+    if (r.assignedFosUid === fosUser.uid || (r.territory && terSet.has(r.territory))) {
+      ids.add(r.id);
+    }
+  }
+  return ids;
+}
+
+export function filterRecordsForSalesRep(input: {
+  user: UserProfile;
+  companySettings?: CompanySettings | null;
+  beats: BeatPlan[];
+  retailers: Retailer[];
+  invoices: GSTInvoice[];
+  payments: PaymentReceipt[];
+  visits: FieldVisit[];
+}): {
+  retailers: Retailer[];
+  invoices: GSTInvoice[];
+  payments: PaymentReceipt[];
+  visits: FieldVisit[];
+} {
+  if (input.user.role !== 'sales_rep' || input.companySettings?.fosCanSeeAllCustomers === true) {
+    return {
+      retailers: input.retailers,
+      invoices: input.invoices,
+      payments: input.payments,
+      visits: input.visits
+    };
+  }
+  const assignedIds = getAssignedRetailerIdSetForFos(input.user, input.retailers, input.beats);
+  return {
+    retailers: input.retailers.filter((r) => assignedIds.has(r.id)),
+    invoices: input.invoices.filter(
+      (inv) => inv.salespersonUid === input.user.uid || assignedIds.has(inv.retailerId)
+    ),
+    payments: input.payments.filter(
+      (p) => p.collectedByUid === input.user.uid || assignedIds.has(p.retailerId)
+    ),
+    visits: input.visits.filter(
+      (v) => v.salespersonUid === input.user.uid || assignedIds.has(v.retailerId)
+    )
+  };
+}

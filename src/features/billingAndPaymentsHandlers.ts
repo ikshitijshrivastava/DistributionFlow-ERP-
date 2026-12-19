@@ -108,7 +108,17 @@ export function createBillingAndPaymentsHandlers(ctx: AppHandlerContext) {
     }
 
     const txParams = {
-      invoiceDraft: { ...invoiceDraft, retailerId },
+      invoiceDraft: {
+        ...invoiceDraft,
+        retailerId,
+        ...(invoiceDraft.salespersonUid
+          ? { salespersonUid: invoiceDraft.salespersonUid }
+          : retailers.find((r) => r.id === retailerId)?.assignedFosUid
+            ? { salespersonUid: retailers.find((r) => r.id === retailerId)?.assignedFosUid }
+            : user.role === 'sales_rep'
+              ? { salespersonUid: user.uid }
+              : {})
+      },
       invoicePrefix: companySettings.invoicePrefix,
       warehouseId,
       candidateBatchIds,

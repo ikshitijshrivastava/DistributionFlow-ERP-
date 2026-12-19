@@ -1,19 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, Save, CheckCircle2 } from 'lucide-react';
-import { CompanySettings, TaxSchemeMode, UserProfile } from '../types/domain';
+import { AppLanguage, CompanySettings, TaxSchemeMode, UserProfile } from '../types/domain';
 import { INDIAN_STATE_CODES } from '../lib/indianFormat';
 import { validateCompanySettings } from '../lib/teamCompanyEngine';
 import { hasPermission } from '../lib/rbac';
 
 interface Props {
   user: UserProfile;
+  lang?: AppLanguage;
   settings: CompanySettings;
   onSaveSettings: (next: CompanySettings) => void;
   onNotify: (msg: string) => void;
 }
 
 export const CompanySettingsPanel: React.FC<Props> = ({
-  user, settings, onSaveSettings, onNotify
+  user, lang = 'en', settings, onSaveSettings, onNotify
 }) => {
   const [form, setForm] = useState<CompanySettings>(settings);
   const [errors, setErrors] = useState<string[]>([]);
@@ -210,6 +211,38 @@ export const CompanySettingsPanel: React.FC<Props> = ({
             className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
           />
         </div>
+      </div>
+
+      <div className="border-t border-slate-100 pt-4 space-y-2">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          {lang === 'hinglish' || lang === 'hi'
+            ? 'Field Force (FOS) ग्राहक डेटा सुरक्षा'
+            : 'Field Force (FOS) Customer Data Privacy'}
+        </h3>
+        <label className="flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 text-xs">
+          <input
+            type="checkbox"
+            data-testid="settings-fos-see-all-toggle"
+            checked={Boolean(form.fosCanSeeAllCustomers)}
+            onChange={(e) => {
+              setForm((prev) => ({ ...prev, fosCanSeeAllCustomers: e.target.checked }));
+              setSavedFlag(false);
+            }}
+            className="mt-0.5 h-5 w-5 shrink-0 accent-indigo-600"
+          />
+          <span className="space-y-0.5">
+            <span className="block font-bold text-slate-900">
+              {lang === 'hinglish' || lang === 'hi'
+                ? 'FOS सभी customers देख सकते हैं (FOS can see all customers)'
+                : 'FOS can see all customers'}
+            </span>
+            <span className="block text-[11px] text-slate-600">
+              {lang === 'hinglish' || lang === 'hi'
+                ? 'बंद (डिफ़ॉल्ट) रहने पर हर FOS सिर्फ़ अपने assigned customers या beats के bills, payments और visits ही देख सकता है।'
+                : 'When OFF (default), each Sales Rep can read only invoices, payments, visits and shops for their own assigned retailers or beats.'}
+            </span>
+          </span>
+        </label>
       </div>
 
       <button

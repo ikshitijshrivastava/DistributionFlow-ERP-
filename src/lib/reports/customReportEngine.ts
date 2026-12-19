@@ -69,6 +69,37 @@ export function mapUserRoleToAudience(role: UserRole): CustomReportAudienceRole 
   return null;
 }
 
+export const COST_OR_MARGIN_FIELD_KEYS = new Set<string>([
+  'costOfGoods',
+  'grossMargin',
+  'costValue',
+  'itcTax',
+  'balanceDue',
+  'purchasePrice'
+]);
+
+export function doesCustomReportUseCostOrMargin(report: CustomReportDefinition): boolean {
+  if (report.source === 'PURCHASES') return true;
+  const schema = DATA_SOURCE_SCHEMAS[report.source];
+  const isCostField = (fieldKey: string | undefined): boolean => {
+    if (!fieldKey) return false;
+    if (COST_OR_MARGIN_FIELD_KEYS.has(fieldKey)) return true;
+    return Boolean(schema?.columns.find((c) => c.key === fieldKey)?.isCostOrMargin);
+  };
+  if (isCostField(report.metricField)) return true;
+  if (isCostField(report.groupBy1) || isCostField(report.groupBy2)) return true;
+  if ((report.selectedColumns ?? []).some((k) => isCostField(k))) return true;
+  if (
+    (report.calculatedColumns ?? []).some(
+      (cc) => cc.preset === 'MARGIN_PCT' || cc.requiresCostPermission || isCostField(cc.fieldA) || isCostField(cc.fieldB)
+    )
+  ) {
+    return true;
+  }
+  if ((report.charts ?? []).some((ch) => isCostField(ch.metricField))) return true;
+  return false;
+}
+
 export function canUserViewCustomReport(
   user: UserProfile | null | undefined,
   report: CustomReportDefinition
@@ -78,8 +109,8 @@ export function canUserViewCustomReport(
   const aud = mapUserRoleToAudience(user.role);
   if (!aud) return false;
   if (!report.allowedRoles.includes(aud)) return false;
-  // Never expose a Purchases/cost-only report to roles without cost permission!
-  if (report.source === 'PURCHASES' && !canUserViewCostAndMargin(user)) return false;
+  // Decide by ACTUAL columns & source used — NEVER trust an author-supplied flag!
+  if (doesCustomReportUseCostOrMargin(report) && !canUserViewCostAndMargin(user)) return false;
   return true;
 }
 

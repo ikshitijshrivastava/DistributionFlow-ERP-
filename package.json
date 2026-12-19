@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "37.0.1-vendor-console",
+  "version": "38.0.0-security-hardening",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,44 +15,35 @@
     "demo:videos": "node demo-videos/run-pipeline.mjs"
   },
   "dependencies": {
-    "firebase": "^10.14.1",
+    "firebase": "^13.5.1",
     "lucide-react": "^0.447.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "jspdf": "^2.5.2",
+    "jspdf": "^4.2.1",
     "qrcode": "^1.5.4",
     "jsqr": "^1.4.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.11",
     "@types/react-dom": "^18.3.0",
-    "@vitejs/plugin-react": "4.3.4",
+    "@vitejs/plugin-react": "^6.3.1",
     "autoprefixer": "^10.4.20",
-    "jsdom": "^25.0.1",
+    "jsdom": "^26.1.0",
     "postcss": "^8.4.47",
     "tailwindcss": "^3.4.13",
     "typescript": "^5.6.2",
-    "vite": "^5.4.8",
-    "vite-plugin-pwa": "^0.20.5",
-    "vitest": "^2.1.2",
+    "vite": "^8.4.4",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
     "@types/node": "^22.10.0",
-    "@firebase/rules-unit-testing": "^3.0.4",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@types/qrcode": "^1.5.5",
-    "playwright": "^1.49.1"
+    "playwright": "^1.66.1"
   },
   "optionalDependencies": {
     "@rollup/rollup-linux-x64-gnu": "*"
   },
   "overrides": {
-    "@babel/core": ">=7.26.10 <7.29.0",
-    "@babel/helpers": ">=7.26.10 <7.29.0",
-    "@babel/traverse": ">=7.26.10 <7.29.0",
-    "@babel/parser": ">=7.26.10 <7.29.0",
-    "@babel/generator": ">=7.26.10 <7.29.0",
-    "@babel/template": ">=7.26.10 <7.29.0",
-    "@babel/types": ">=7.26.10 <7.29.0",
-    "@babel/runtime": ">=7.26.10 <7.29.0",
-    "@babel/preset-env": ">=7.26.10 <7.29.0",
-    "@babel/compat-data": ">=7.26.10 <7.29.0"
+    "vite": "$vite"
   }
 }

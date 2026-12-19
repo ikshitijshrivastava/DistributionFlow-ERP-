@@ -486,6 +486,15 @@ export function createInventoryAndMastersHandlers(ctx: AppHandlerContext) {
   const handleSaveBeat = (beat: BeatPlan) => {
     setBeats((prev) => [beat, ...prev.filter((b) => b.id !== beat.id)]);
     syncDoc('beats', beat);
+    const beatRetailerSet = new Set(beat.retailerIds);
+    const updatedRetailers = retailers
+      .filter((r) => beatRetailerSet.has(r.id) && r.assignedFosUid !== beat.assignedFosUid)
+      .map((r) => ({ ...r, assignedFosUid: beat.assignedFosUid }));
+    if (updatedRetailers.length > 0) {
+      const updMap = new Map(updatedRetailers.map((r) => [r.id, r]));
+      setRetailers((prev) => prev.map((r) => updMap.get(r.id) ?? r));
+      updatedRetailers.forEach((r) => syncDoc('retailers', r));
+    }
     pushAudit('BEAT_PLAN_SAVED', 'beat', beat.id, `Saved beat ${beat.name} (${beat.dayOfWeek}, ${beat.retailerIds.length} stops, FOS: ${beat.assignedFosName})`);
   };
 
