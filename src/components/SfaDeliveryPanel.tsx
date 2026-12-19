@@ -77,8 +77,11 @@ interface Props {
   onNotify: (msg: string) => void;
 }
 
+const EMPTY_BEATS: BeatPlan[] = [];
+const EMPTY_ATTENDANCE: FosAttendanceRecord[] = [];
+
 export const SfaDeliveryPanel: React.FC<Props> = ({
-  mode, user, lang = 'en', beats = [], onSaveBeat, onDeleteBeat, attendance = [], onSaveAttendance, onLogVisitAndUpdateRetailer, retailers, products, batches = [], sellerBranchId = 'br-blr-01',
+  mode, user, lang = 'en', beats = EMPTY_BEATS, onSaveBeat, onDeleteBeat, attendance = EMPTY_ATTENDANCE, onSaveAttendance, onLogVisitAndUpdateRetailer, retailers, products, batches = [], sellerBranchId = 'br-blr-01',
   isOnline = true, hiddenTestOfflineUnlocked = false, testOfflineOverride = false, onToggleTestOffline,
   offlineQueue: externalOfflineQueue, onCaptureOfflineOrder, onSyncOfflineOrders, onAdjustConflictQty, onDismissConflictOrder,
   visits, setVisits, targets, onSaveTarget, teamMembers = [], invoices = [], deliveries, setDeliveries,
@@ -110,8 +113,8 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
   const [localBeats, setLocalBeats] = useState<BeatPlan[]>(beats);
   const [localAttendance, setLocalAttendance] = useState<FosAttendanceRecord[]>(attendance);
 
-  useEffect(() => { setLocalBeats(beats); }, [beats]);
-  useEffect(() => { setLocalAttendance(attendance); }, [attendance]);
+  useEffect(() => { setLocalBeats((prev) => (prev === beats ? prev : beats)); }, [beats]);
+  useEffect(() => { setLocalAttendance((prev) => (prev === attendance ? prev : attendance)); }, [attendance]);
   useEffect(() => { saveOfflineVisitQueue(user.tenantId, offlineVisitQueue); }, [user.tenantId, offlineVisitQueue]);
 
   const handleLogEnhancedVisit = (visit: FieldVisit) => {

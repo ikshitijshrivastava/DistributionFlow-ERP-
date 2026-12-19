@@ -74,11 +74,13 @@ interface Props {
   initialCustomReportId?: string | null;
 }
 
+const EMPTY_CUSTOM_REPORTS: CustomReportDefinition[] = [];
+
 export const ReportsHubPanel: React.FC<Props> = ({
   dataset,
   lang,
   companyName,
-  customReports = [],
+  customReports = EMPTY_CUSTOM_REPORTS,
   onSaveCustomReport,
   onDeleteCustomReport,
   historyWindowDays = 90,
@@ -101,7 +103,7 @@ export const ReportsHubPanel: React.FC<Props> = ({
   const [reminderRefresh, setReminderRefresh] = useState(0);
 
   useEffect(() => {
-    setLocalCustomReports(customReports);
+    setLocalCustomReports((prev) => (prev === customReports ? prev : customReports));
   }, [customReports]);
 
   useEffect(() => {
