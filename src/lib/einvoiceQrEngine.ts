@@ -273,7 +273,7 @@ export function buildSampleEInvoiceQrJwt(overrides?: {
     Irn:
       overrides?.irn ??
       `a1b2c3d4e5f60718293a4b5c6d7e8f9011223344556677889900aabbccdd${String(Date.now()).slice(-4)}`,
-    IrnDt: `${yyyy}-${mm}-${dd} 10:30:00`
+    IrnDt: `${getIstDateIso()} 10:30:00`
   };
 
   const header = encodeUtf8ToBase64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));

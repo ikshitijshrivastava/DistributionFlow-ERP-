@@ -102,7 +102,8 @@ export function loadLocalState<T>(key: string, fallback: T): T {
 
 export function saveLocalState<T>(key: string, value: T): void {
   try {
-    localStorage.setItem(`${LOCAL_PREFIX}_${key}`, JSON.stringify(value));
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(`${LOCAL_PREFIX}_${key}`, JSON.stringify(value));
   } catch (err) {
     recordAppError({
       source: 'SAVE_FAILURE',

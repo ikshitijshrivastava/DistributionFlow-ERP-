@@ -13,7 +13,7 @@ export const VENDOR_ROLE_LABELS: Record<VendorRole, string> = {
  * (`?portal=vendor` or `#vendor`). Kept in a standalone tiny module so the customer bundle
  * never pulls in Vendor Console code.
  */
-export function isVendorPortalUrl(search: string, hash: string): boolean {
+export function isVendorPortalUrl(search: string = '', hash: string = ''): boolean {
   try {
     const params = new URLSearchParams(search || '');
     if (params.get('portal')?.toLowerCase() === 'vendor') return true;

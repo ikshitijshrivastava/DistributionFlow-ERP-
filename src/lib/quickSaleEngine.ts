@@ -287,7 +287,7 @@ export function convertEstimateToInvoiceDraft(input: {
     schemes: input.schemes ?? []
   });
 
-  const dueDate = addDaysIst(effectiveDate, input.paymentMode === 'CREDIT' ? 15 : 0);
+  const dueDate = addDaysIst(effectiveDate, 15);
 
   return {
     id: generateDocumentId('inv-est'),

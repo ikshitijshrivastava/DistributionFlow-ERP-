@@ -1,6 +1,6 @@
 import { GSTInvoice, PaymentReceipt, Retailer } from '../types/domain';
 import { addMoney, reconcileBalanceDue, roundMoney, subMoney, toPaise } from './moneyMath';
-import { getIstDateIso } from './istDate';
+import { diffDaysIst, getIstDateIso } from './istDate';
 
 export interface CreditCheckResult {
   allowed: boolean;
@@ -37,9 +37,6 @@ export function calculateAgeingBuckets(
   invoices: GSTInvoice[],
   asOfDate: string = getIstDateIso()
 ): AgeingBuckets {
-  const refTime = new Date(asOfDate).getTime();
-  const msPerDay = 1000 * 60 * 60 * 24;
-
   const buckets: AgeingBuckets = {
     bucket0to30: 0,
     bucket31to60: 0,
@@ -50,8 +47,7 @@ export function calculateAgeingBuckets(
 
   for (const inv of invoices) {
     if (inv.status === 'CANCELLED' || toPaise(inv.balanceDue) <= 0) continue;
-    const invTime = new Date(inv.invoiceDate).getTime();
-    const ageDays = Math.max(0, Math.floor((refTime - invTime) / msPerDay));
+    const ageDays = Math.max(0, diffDaysIst(inv.invoiceDate, asOfDate));
 
     if (ageDays <= 30) buckets.bucket0to30 = addMoney(buckets.bucket0to30, inv.balanceDue);
     else if (ageDays <= 60) buckets.bucket31to60 = addMoney(buckets.bucket31to60, inv.balanceDue);
