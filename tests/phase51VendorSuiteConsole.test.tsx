@@ -452,7 +452,7 @@ describe('Phase 51: Suite Vendor Console Upgrade (Catalogue, Seeded RetailFlow &
     act(() => {
       root.render(
         <VendorDocumentPreviewModal
-          doc={{ kind: 'INVOICE', invoice: subInv }}
+          doc={{ kind: 'saas_invoice', invoice: subInv }}
           platformConfig={DEFAULT_PLATFORM_CONFIG}
           onClose={() => {}}
         />

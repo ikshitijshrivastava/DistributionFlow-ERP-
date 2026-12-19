@@ -500,6 +500,8 @@ export function approveCustomerModuleRequest(input: {
     approvalStatus: 'APPROVED',
     status: 'RESOLVED',
     resolutionNote: cleanReply,
+    vendorReplyMessage: cleanReply,
+    ...(input.expiryDate ? { approvedExpiryDate: input.expiryDate.slice(0, 10) } : {}),
     updatedAt: getIstDateTimeIso()
   };
   const changeLog = createVendorChangeLog({
@@ -532,8 +534,9 @@ export function declineCustomerModuleRequest(input: {
   const updatedTicket: VendorSupportTicket = {
     ...input.ticket,
     approvalStatus: 'DECLINED',
-    status: 'CLOSED',
+    status: 'RESOLVED',
     resolutionNote: cleanReply,
+    vendorReplyMessage: cleanReply,
     updatedAt: getIstDateTimeIso()
   };
   const changeLog = createVendorChangeLog({

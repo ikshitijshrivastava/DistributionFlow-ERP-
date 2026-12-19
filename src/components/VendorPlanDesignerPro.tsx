@@ -539,7 +539,7 @@ export const VendorPlanDesignerPro: React.FC<Props> = ({
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {(['DISTRIBUTIONFLOW', 'RETAILFLOW'] as SuiteProductId[]).map((pid) => {
-                    const activeProds = draft.includedProducts ?? ['DISTRIBUTIONFLOW'];
+                    const activeProds: SuiteProductId[] = selectedPlan.includedProducts ?? ['DISTRIBUTIONFLOW'];
                     const hasProd = activeProds.includes(pid);
                     return (
                       <button
@@ -548,10 +548,16 @@ export const VendorPlanDesignerPro: React.FC<Props> = ({
                         disabled={!canEdit}
                         data-testid={`plan-include-product-${pid}`}
                         onClick={() => {
-                          const nextProds = hasProd
+                          const nextProds: SuiteProductId[] = hasProd
                             ? activeProds.filter((p) => p !== pid)
                             : [...activeProds, pid];
-                          setDraft({ ...draft, includedProducts: nextProds.length > 0 ? nextProds : [pid] });
+                          const safeProds: SuiteProductId[] = nextProds.length > 0 ? nextProds : [pid];
+                          void handleUpdateSelectedPlan(
+                            { includedProducts: safeProds },
+                            'includedProducts',
+                            activeProds.join(','),
+                            safeProds.join(',')
+                          );
                         }}
                         className={`min-h-[40px] rounded-xl border-2 px-3 py-1.5 text-xs font-bold ${
                           hasProd ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700'
@@ -570,13 +576,18 @@ export const VendorPlanDesignerPro: React.FC<Props> = ({
                 </p>
                 <div className="grid gap-2 sm:grid-cols-3">
                   {SUITE_QUOTA_DEFS.map((sq) => {
-                    const curVal = draft.suiteQuotas?.[sq.key] ?? 0;
+                    const curVal = selectedPlan.suiteQuotas?.[sq.key] ?? 0;
                     const updateSuiteQuota = (val: number) => {
                       const nextSq: Partial<TenantEntitlementQuotas> = {
-                        ...(draft.suiteQuotas ?? {}),
+                        ...(selectedPlan.suiteQuotas ?? {}),
                         [sq.key as SuiteQuotaKey]: val
                       };
-                      setDraft({ ...draft, suiteQuotas: nextSq });
+                      void handleUpdateSelectedPlan(
+                        { suiteQuotas: nextSq },
+                        `suiteQuota:${sq.key}`,
+                        String(curVal),
+                        val < 0 ? 'UNLIMITED' : String(val)
+                      );
                     };
                     return (
                       <div key={sq.key} className="rounded-xl border border-slate-200 bg-white p-2 space-y-1">
