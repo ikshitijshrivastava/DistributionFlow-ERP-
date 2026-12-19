@@ -385,7 +385,7 @@ function buildRawRowsForSource(
           beatName: beat?.beatName ?? 'Direct',
           retailerName: ret?.name ?? p.retailerId,
           mode: p.mode,
-          status: p.mode === 'CHEQUE' ? (p.chequeStatus ?? p.reconciliationStatus) : p.reconciliationStatus,
+          status: (p.mode === 'CHEQUE' ? (p.chequeStatus ?? p.reconciliationStatus) : p.reconciliationStatus) ?? 'RECONCILED',
           amount: p.amount,
           targetAmount: fosTargetMap.get(fosUid)?.coll ?? 0
         };
@@ -799,7 +799,7 @@ export function executeCustomReport(
           ? 'INR'
           : 'COUNT';
 
-  const formatCellVal = (val: number, kind?: DataSourceColumnDef['kind'] | 'PCT' | 'INR' | 'NUMBER'): string | number => {
+  const formatCellVal = (val: number, kind?: DataSourceColumnDef['kind'] | ReportChartSpec['unit'] | 'NUMBER'): string | number => {
     if (kind === 'currency' || kind === 'INR') return formatINR(val);
     if (kind === 'PCT') return `${round2(val)}%`;
     return round2(val);
