@@ -1,4 +1,4 @@
-name: DistributionFlow-ERP v30 CI/CD (Backup, Unit QA, Firestore Emulator & Deploy)
+name: DistributionFlow-ERP v38 CI/CD (Backup, Unit QA, Firestore Emulator & Deploy)
 
 on:
   push:
@@ -12,6 +12,7 @@ permissions:
 jobs:
   extract-test-deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -70,13 +71,18 @@ jobs:
             fi
           fi
 
+      - name: Run npm audit Security Check (Production Dependencies)
+        run: |
+          npm audit --omit=dev --json > npm-audit-report.json || true
+          npm audit --omit=dev --audit-level=high
+
       - name: TypeScript Strict Type Check
         run: npm run typecheck
 
-      - name: Run 42 Unit, UI, E2E, Financial, i18n & A11y Test Suites (Excludes Emulator)
+      - name: Run 50 Unit, UI, E2E, Financial, i18n & A11y Test Suites (Excludes Emulator)
         run: npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json
 
-      - name: Run Real Firebase Firestore Emulator Security Rules Suite (33 Live Allow/Deny & Concurrency Tests)
+      - name: Run Real Firebase Firestore Emulator Security Rules Suite (50 Live Allow/Deny & Concurrency Tests)
         run: |
           set -euo pipefail
           npx --yes firebase-tools@13.29.1 emulators:exec --project distributionflow-erp-test --only firestore \
@@ -93,11 +99,12 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phase30-mobile-polish-qa-reports
+          name: phase38-security-hardening-qa-reports
           path: |
             test-report.json
             emulator-test-report.json
             qa-release-report.md
+            npm-audit-report.json
           if-no-files-found: ignore
 
       - name: Build Production PWA
@@ -140,4 +147,3 @@ jobs:
             echo "::error::PWA manifest not served (HTTP $MANIFEST_STATUS)"
             exit 1
           fi
-          
