@@ -20,6 +20,7 @@ import type { CrudModalType } from './MasterCrudModals';
 import type { BulkImportKind } from './BulkImportModal';
 import type { DoorstepLineEdit } from '../lib/challanDoorstepEngine';
 import type { UndoDeletionEntry } from '../lib/undoDeletionEngine';
+import type { DiagnosticsSnapshotInput } from '../lib/appVersion';
 
 const OwnerConsolePanel = lazy(() => import('./OwnerConsolePanel').then((m) => ({ default: m.OwnerConsolePanel })));
 const DashboardPanel = lazy(() => import('./DashboardPanel').then((m) => ({ default: m.DashboardPanel })));

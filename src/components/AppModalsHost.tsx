@@ -1,7 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import {
   AppLanguage, BranchWarehouse, GSTInvoice, InventoryBatch,
-  PrincipalCompany, ProductSKU, PurchaseOrder, Retailer
+  PrincipalCompany, ProductSKU, PurchaseOrder, Retailer, SaasFeatureFlag
 } from '../types/domain';
 import { AppTabId } from '../lib/helpIndex';
 import { OperationalAlert } from '../lib/cashbookAndStockAuditEngine';

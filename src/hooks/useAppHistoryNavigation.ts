@@ -50,14 +50,16 @@ export function useAppHistoryNavigation({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const fromHash = parseTabFromLocationHash(window.location.hash);
+    let initialTab = activeTab;
     if (fromHash && fromHash !== activeTab) {
       const safeTab = resolveAllowedTab(fromHash);
+      initialTab = safeTab;
       setActiveTab(safeTab);
       setNavStack(safeTab === homeTab ? [homeTab] : [homeTab, safeTab]);
     }
     try {
       const search = window.location.search || '';
-      window.history.replaceState({ dfTab: activeTab, dfRoot: true }, '', `${window.location.pathname}${search}#${activeTab}`);
+      window.history.replaceState({ dfTab: initialTab, dfRoot: true }, '', `${window.location.pathname}${search}#${initialTab}`);
     } catch {
       // ignore restricted history environments
     }

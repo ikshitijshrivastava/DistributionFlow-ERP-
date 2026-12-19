@@ -289,7 +289,7 @@ export default function App() {
   const roleHomeTab: AppTabId = user ? (ROLE_HOME_TAB[user.role] ?? 'dashboard') : 'dashboard';
   const hasAnyOpenOverlay = Boolean(
     showGlobalSearch || showAlerts || mobileMenuOpen || profileMenuOpen ||
-    crudModal || showBulkImport || showBarcodeModal || showSetupWizard ||
+    crudModal || bulkImportKind || showScanner || showSetupWizard ||
     showWhatsNew || showLogoutGuard
   );
   const handleCloseTopOverlay = () => {
@@ -297,8 +297,8 @@ export default function App() {
     if (showGlobalSearch) { setShowGlobalSearch(false); return; }
     if (showAlerts) { setShowAlerts(false); return; }
     if (crudModal) { setCrudModal(null); return; }
-    if (showBulkImport) { setShowBulkImport(null); return; }
-    if (showBarcodeModal) { setShowBarcodeModal(false); return; }
+    if (bulkImportKind) { setBulkImportKind(null); return; }
+    if (showScanner) { setShowScanner(false); return; }
     if (showSetupWizard) { setShowSetupWizard(false); return; }
     if (showLogoutGuard) { setShowLogoutGuard(false); return; }
     if (mobileMenuOpen) { setMobileMenuOpen(false); return; }
@@ -748,8 +748,8 @@ export default function App() {
               }
               lang={lang}
               onAskVendorToEnable={async (feat: SaasFeatureFlag, title: string) => {
-                await adminHandlers.handleSubmitCustomerSupportTicket({
-                  category: 'PLAN_UPGRADE',
+                await adminHandlers.handleCustomerRaiseSupportTicket({
+                  category: 'LICENSE_QUOTA',
                   priority: 'HIGH',
                   subject: `Enable locked module: ${title} (${feat})`
                 });
@@ -770,8 +770,8 @@ export default function App() {
               }}
               onOpenWhatsNew={() => setShowWhatsNew(true)}
               onAskVendorToEnable={async (feat: SaasFeatureFlag, title: string) => {
-                await adminHandlers.handleSubmitCustomerSupportTicket({
-                  category: 'PLAN_UPGRADE',
+                await adminHandlers.handleCustomerRaiseSupportTicket({
+                  category: 'LICENSE_QUOTA',
                   priority: 'HIGH',
                   subject: `Enable locked module: ${title} (${feat})`
                 });

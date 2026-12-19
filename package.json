@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "36.0.0-nav-version-modules",
+  "version": "36.0.1-nav-version-modules",
   "type": "module",
   "scripts": {
     "dev": "vite",
