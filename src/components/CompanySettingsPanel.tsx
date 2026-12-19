@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Save, CheckCircle2 } from 'lucide-react';
+import { Building2, Calendar, Plus, Save, CheckCircle2, X } from 'lucide-react';
 import { AppLanguage, CompanySettings, TaxSchemeMode, UserProfile } from '../types/domain';
 import { INDIAN_STATE_CODES } from '../lib/indianFormat';
 import { validateCompanySettings } from '../lib/teamCompanyEngine';
@@ -19,6 +19,7 @@ export const CompanySettingsPanel: React.FC<Props> = ({
   const [form, setForm] = useState<CompanySettings>(settings);
   const [errors, setErrors] = useState<string[]>([]);
   const [savedFlag, setSavedFlag] = useState(false);
+  const [newHolidayDate, setNewHolidayDate] = useState('');
 
   useEffect(() => {
     setForm(settings);
@@ -243,6 +244,78 @@ export const CompanySettingsPanel: React.FC<Props> = ({
             </span>
           </span>
         </label>
+      </div>
+
+      <div className="border-t border-slate-100 pt-4 space-y-2.5" data-testid="settings-holidays-section">
+        <div className="flex items-center gap-2">
+          <Calendar className="h-4 w-4 text-indigo-600" />
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+            {lang === 'hinglish' || lang === 'hi'
+              ? 'कंपनी की छुट्टियाँ (Target Pace से बाहर)'
+              : 'Company Holidays (Excluded from Target Pace)'}
+          </h3>
+        </div>
+        <p className="text-[11px] text-slate-500">
+          {lang === 'hinglish' || lang === 'hi'
+            ? 'रविवार अपने आप बाहर रहते हैं। नीचे त्योहार या बंद दुकान की तारीख़ जोड़ें ताकि Target Pace सही Working Days पर गिना जाए।'
+            : 'Sundays are excluded automatically. Add festival or closed-shop dates below so Target vs Achievement pace uses real working days.'}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            data-testid="settings-holiday-date-input"
+            aria-label="Add company holiday date"
+            value={newHolidayDate}
+            onChange={(e) => setNewHolidayDate(e.target.value)}
+            className="min-h-[44px] rounded-xl border border-slate-200 px-3 py-2 text-base"
+          />
+          <button
+            type="button"
+            data-testid="settings-add-holiday-btn"
+            onClick={() => {
+              const clean = newHolidayDate.trim().slice(0, 10);
+              if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return;
+              setForm((prev) => {
+                const nextHolidays = Array.from(new Set([...(prev.holidays ?? []), clean])).sort();
+                return { ...prev, holidays: nextHolidays };
+              });
+              setNewHolidayDate('');
+              setSavedFlag(false);
+            }}
+            className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+          >
+            <Plus className="h-4 w-4" />
+            <span>{lang === 'hinglish' || lang === 'hi' ? 'छुट्टी जोड़ें' : 'Add Holiday'}</span>
+          </button>
+        </div>
+        {(form.holidays ?? []).length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {(form.holidays ?? []).map((dt) => (
+              <span
+                key={dt}
+                data-testid={`settings-holiday-chip-${dt}`}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-900"
+              >
+                <span>{dt}</span>
+                <button
+                  type="button"
+                  data-testid={`settings-remove-holiday-${dt}`}
+                  aria-label={`Remove holiday ${dt}`}
+                  onClick={() => {
+                    setForm((prev) => ({
+                      ...prev,
+                      holidays: (prev.holidays ?? []).filter((h) => h !== dt)
+                    }));
+                    setSavedFlag(false);
+                  }}
+                  className="rounded-full p-0.5 hover:bg-indigo-200"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       <button

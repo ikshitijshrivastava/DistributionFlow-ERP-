@@ -188,6 +188,18 @@ export interface ReportTableRow {
   whatsappText?: string;
 }
 
+export interface ReportDataCoverage {
+  fromDate: string;
+  toDate: string;
+  dateRangeLabel: string;
+  recordsUsed: number;
+  recordUnitEn: string;
+  recordUnitHinglish: string;
+  isPartialRange: boolean;
+  historyWindowDays?: number | null;
+  summaryLine: string;
+}
+
 export interface ComputedReport {
   id: ReportId;
   number: number;
@@ -205,6 +217,7 @@ export interface ComputedReport {
   emptyStateActionLabel: string;
   emptyStateTargetTab: AppTabId;
   hasData: boolean;
+  dataCovered?: ReportDataCoverage;
 }
 
 export interface ReportCatalogItem {

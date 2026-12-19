@@ -102,7 +102,7 @@ export async function downloadReportPdfWithChart(input: {
   doc.setFontSize(13);
   doc.text(`#${report.number} ${report.title}`.slice(0, 72), 12, 11);
   doc.setFontSize(8.5);
-  doc.text(`${companyName} • Generated ${getIstDateIso()}`, 12, 18);
+  doc.text(`${companyName} • Generated ${getIstDateIso()}${report.dataCovered ? ` • ${report.dataCovered.dateRangeLabel} (${report.dataCovered.recordsUsed} ${report.dataCovered.recordUnitEn})` : ''}`.slice(0, 105), 12, 18);
 
   let y = 31;
 

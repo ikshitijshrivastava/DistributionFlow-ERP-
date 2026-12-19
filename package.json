@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "39.0.1-reliability-hardening",
+  "version": "40.0.0-trustworthy-reports",
   "type": "module",
   "scripts": {
     "dev": "vite",

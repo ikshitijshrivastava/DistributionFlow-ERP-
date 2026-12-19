@@ -21,6 +21,7 @@ import type { BulkImportKind } from './BulkImportModal';
 import type { DoorstepLineEdit } from '../lib/challanDoorstepEngine';
 import type { UndoDeletionEntry } from '../lib/undoDeletionEngine';
 import type { DiagnosticsSnapshotInput } from '../lib/appVersion';
+import type { DataHealthFixAction } from '../lib/dataHealthEngine';
 
 const OwnerConsolePanel = lazy(() => import('./OwnerConsolePanel').then((m) => ({ default: m.OwnerConsolePanel })));
 const DashboardPanel = lazy(() => import('./DashboardPanel').then((m) => ({ default: m.DashboardPanel })));
@@ -226,6 +227,7 @@ interface WorkspaceViewsProps {
   historyWindowDays: number | null;
   onLoadMoreRecords: () => void;
   onLoadOlderHistory: () => void;
+  onApplyDataHealthFix?: (action: DataHealthFixAction) => Promise<void> | void;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
   payRetailerId: string;
@@ -459,6 +461,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   historyWindowDays,
   onLoadMoreRecords,
   onLoadOlderHistory,
+  onApplyDataHealthFix,
   searchQuery,
   setSearchQuery,
   payRetailerId,
@@ -796,6 +799,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           historyWindowDays={historyWindowDays}
           hasOlderHistory={hasOlderHistory}
           onLoadOlderHistory={onLoadOlderHistory}
+          onApplyDataHealthFix={onApplyDataHealthFix}
           initialCustomReportId={openCustomReportId}
           onNavigateTab={setActiveTab}
           onNotify={onNotify}

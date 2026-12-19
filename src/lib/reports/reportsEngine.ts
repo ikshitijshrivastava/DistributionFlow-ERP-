@@ -4,11 +4,15 @@ import { computeFosAndSalesReport } from './reportsFosAndSales';
 import { computeClaimsAndCollectionsReport } from './reportsClaimsAndCollections';
 import { computeStockAndOwnerReport } from './reportsStockAndOwner';
 import {
+  biText,
   ComputedReport,
+  isDateInRange,
   ReportCatalogItem,
+  ReportDataCoverage,
   ReportDataset,
   ReportFilters,
-  ReportId
+  ReportId,
+  resolveReferenceDate
 } from './reportTypes';
 
 export const REPORT_CATALOG: readonly ReportCatalogItem[] = [
@@ -66,20 +70,233 @@ export const DEFAULT_REPORT_FILTERS: ReportFilters = {
   sortBy: 'VALUE_DESC'
 };
 
+
+export interface ReportHistoryWindowMeta {
+  historyWindowDays?: number | null;
+  hasOlderHistory?: boolean;
+}
+
+function resolveReportSourceCoverage(
+  reportId: ReportId,
+  dataset: ReportDataset,
+  filters: ReportFilters,
+  lang: AppLanguage,
+  historyMeta?: ReportHistoryWindowMeta
+): ReportDataCoverage {
+  const refDate = resolveReferenceDate(dataset, filters);
+  let dates: string[] = [];
+  let recordsUsed = 0;
+  let unitEn = 'records';
+  let unitHi = 'records';
+
+  const countInvs = () => {
+    const list = dataset.invoices.filter((i) => i.status !== 'CANCELLED' && isDateInRange(i.invoiceDate, filters.fromDate, filters.toDate));
+    dates = list.map((i) => i.invoiceDate.slice(0, 10)).filter(Boolean);
+    recordsUsed = list.length;
+    unitEn = list.length === 1 ? 'invoice' : 'invoices';
+    unitHi = 'bills';
+  };
+  const countVisits = () => {
+    const list = dataset.visits.filter((v) => isDateInRange(v.date, filters.fromDate, filters.toDate));
+    dates = list.map((v) => v.date.slice(0, 10)).filter(Boolean);
+    recordsUsed = list.length;
+    unitEn = list.length === 1 ? 'visit' : 'visits';
+    unitHi = 'visits';
+  };
+  const countClaims = () => {
+    const list = dataset.claims.filter((c) => isDateInRange(c.submittedDate || c.date, filters.fromDate, filters.toDate));
+    dates = list.map((c) => (c.submittedDate || c.date || '').slice(0, 10)).filter(Boolean);
+    recordsUsed = list.length;
+    unitEn = list.length === 1 ? 'claim' : 'claims';
+    unitHi = 'claims';
+  };
+  const countPayments = () => {
+    const list = dataset.payments.filter((p) => p.reconciliationStatus !== 'REVERSED' && isDateInRange(p.date, filters.fromDate, filters.toDate));
+    dates = list.map((p) => p.date.slice(0, 10)).filter(Boolean);
+    recordsUsed = list.length;
+    unitEn = list.length === 1 ? 'payment' : 'payments';
+    unitHi = 'payments';
+  };
+  const countBatches = () => {
+    dates = dataset.batches.map((b) => b.expiryDate.slice(0, 10)).filter(Boolean);
+    recordsUsed = dataset.batches.length;
+    unitEn = dataset.batches.length === 1 ? 'batch' : 'batches';
+    unitHi = 'batches';
+  };
+
+  switch (reportId) {
+    case 'fos_daily_scorecard':
+    case 'strike_rate_no_order':
+    case 'call_productivity_trend':
+      countVisits();
+      break;
+    case 'beat_adherence':
+      recordsUsed = dataset.beats.length;
+      dates = dataset.visits.filter((v) => isDateInRange(v.date, filters.fromDate, filters.toDate)).map((v) => v.date.slice(0, 10));
+      unitEn = recordsUsed === 1 ? 'beat' : 'beats';
+      unitHi = 'beats';
+      break;
+    case 'target_vs_achievement':
+    case 'fos_incentive_statement':
+      recordsUsed = dataset.targets.length;
+      dates = dataset.invoices.filter((i) => i.status !== 'CANCELLED').map((i) => i.invoiceDate.slice(0, 10));
+      unitEn = recordsUsed === 1 ? 'target' : 'targets';
+      unitHi = 'targets';
+      break;
+    case 'attendance_market_time': {
+      const att = dataset.attendance.filter((a) => isDateInRange(a.date, filters.fromDate, filters.toDate));
+      dates = att.map((a) => a.date.slice(0, 10)).filter(Boolean);
+      recordsUsed = att.length;
+      unitEn = att.length === 1 ? 'attendance record' : 'attendance records';
+      unitHi = 'attendance records';
+      break;
+    }
+    case 'new_retailer_adds':
+    case 'lapsed_retailers':
+    case 'credit_limit_utilisation':
+      recordsUsed = dataset.retailers.length;
+      dates = dataset.invoices.filter((i) => i.status !== 'CANCELLED').map((i) => i.invoiceDate.slice(0, 10));
+      unitEn = recordsUsed === 1 ? 'retailer' : 'retailers';
+      unitHi = 'retailers';
+      break;
+    case 'outlet_sales_drop':
+    case 'product_brand_movers':
+    case 'scheme_sales_benefit':
+    case 'discount_below_cost':
+    case 'outstanding_ageing':
+    case 'overdue_followup':
+    case 'gst_monthly_summary':
+      countInvs();
+      break;
+    case 'pending_claim_settlement':
+    case 'claim_cycle_rejections':
+    case 'scheme_accrual_vs_settled':
+      countClaims();
+      break;
+    case 'principal_net_position':
+      recordsUsed = dataset.principals.length;
+      dates = [
+        ...dataset.purchaseInvoices.map((p) => p.invoiceDate.slice(0, 10)),
+        ...dataset.claims.map((c) => (c.submittedDate || c.date || '').slice(0, 10))
+      ].filter(Boolean);
+      unitEn = recordsUsed === 1 ? 'principal' : 'principals';
+      unitHi = 'principals';
+      break;
+    case 'cheque_register_report':
+    case 'collection_efficiency_fos':
+      countPayments();
+      break;
+    case 'stock_days_of_cover':
+    case 'expiry_near_expiry':
+      countBatches();
+      break;
+    case 'fill_rate_delivery': {
+      const del = dataset.deliveries.filter((d) => isDateInRange(d.assignedDate, filters.fromDate, filters.toDate));
+      dates = del.map((d) => (d.assignedDate || '').slice(0, 10)).filter(Boolean);
+      recordsUsed = del.length;
+      unitEn = del.length === 1 ? 'delivery' : 'deliveries';
+      unitHi = 'deliveries';
+      break;
+    }
+    case 'purchase_vs_sales': {
+      const pList = dataset.purchaseInvoices.filter((p) => isDateInRange(p.invoiceDate, filters.fromDate, filters.toDate));
+      const sList = dataset.invoices.filter((i) => i.status !== 'CANCELLED' && isDateInRange(i.invoiceDate, filters.fromDate, filters.toDate));
+      dates = [...pList.map((p) => p.invoiceDate.slice(0, 10)), ...sList.map((s) => s.invoiceDate.slice(0, 10))].filter(Boolean);
+      recordsUsed = pList.length + sList.length;
+      unitEn = recordsUsed === 1 ? 'bill' : 'bills';
+      unitHi = 'bills';
+      break;
+    }
+    case 'stock_count_variance': {
+      const adj = dataset.stockAdjustments.filter((a) => isDateInRange(a.requestedAt.slice(0, 10), filters.fromDate, filters.toDate));
+      dates = adj.map((a) => a.requestedAt.slice(0, 10)).filter(Boolean);
+      recordsUsed = adj.length;
+      unitEn = adj.length === 1 ? 'stock adjustment' : 'stock adjustments';
+      unitHi = 'stock adjustments';
+      break;
+    }
+    case 'exceptions_summary': {
+      const ex = dataset.exceptions.filter((e) => isDateInRange(e.date, filters.fromDate, filters.toDate));
+      dates = ex.map((e) => e.date.slice(0, 10)).filter(Boolean);
+      recordsUsed = ex.length;
+      unitEn = ex.length === 1 ? 'exception' : 'exceptions';
+      unitHi = 'exceptions';
+      break;
+    }
+    case 'day_close_cash_variance': {
+      const dc = dataset.dayCloses.filter((d) => isDateInRange(d.date, filters.fromDate, filters.toDate));
+      dates = dc.map((d) => d.date.slice(0, 10)).filter(Boolean);
+      recordsUsed = dc.length;
+      unitEn = dc.length === 1 ? 'day close' : 'day closes';
+      unitHi = 'day closes';
+      break;
+    }
+    case 'owner_morning_brief': {
+      const invs = dataset.invoices.filter((i) => i.status !== 'CANCELLED' && isDateInRange(i.invoiceDate, filters.fromDate, filters.toDate));
+      const pays = dataset.payments.filter((p) => p.reconciliationStatus !== 'REVERSED' && isDateInRange(p.date, filters.fromDate, filters.toDate));
+      dates = [...invs.map((i) => i.invoiceDate.slice(0, 10)), ...pays.map((p) => p.date.slice(0, 10))].filter(Boolean);
+      recordsUsed = invs.length + pays.length + dataset.batches.length;
+      unitEn = recordsUsed === 1 ? 'record' : 'records';
+      unitHi = 'records';
+      break;
+    }
+  }
+
+  dates.sort();
+  const fromDate = filters.fromDate || dates[0] || refDate;
+  const toDate = filters.toDate || dates[dates.length - 1] || refDate;
+  const dateRangeLabel =
+    recordsUsed === 0 && !filters.fromDate && !filters.toDate
+      ? biText(lang, `As of ${refDate}`, `${refDate} तक`)
+      : fromDate === toDate
+        ? fromDate
+        : `${fromDate} → ${toDate}`;
+
+  const isPartialRange = Boolean(
+    historyMeta?.hasOlderHistory ||
+    (historyMeta?.historyWindowDays !== undefined && historyMeta.historyWindowDays !== null)
+  );
+  const windowSuffix =
+    historyMeta?.historyWindowDays
+      ? biText(lang, ` • Last ${historyMeta.historyWindowDays}d loaded`, ` • पिछले ${historyMeta.historyWindowDays} दिन लोड`)
+      : '';
+
+  const summaryLine = biText(
+    lang,
+    `Data covered: ${dateRangeLabel} • ${recordsUsed} ${unitEn} used${windowSuffix}`,
+    `कवर डेटा: ${dateRangeLabel} • ${recordsUsed} ${unitHi} उपयोग हुए${windowSuffix}`
+  );
+
+  return {
+    fromDate,
+    toDate,
+    dateRangeLabel,
+    recordsUsed,
+    recordUnitEn: unitEn,
+    recordUnitHinglish: unitHi,
+    isPartialRange,
+    historyWindowDays: historyMeta?.historyWindowDays ?? null,
+    summaryLine
+  };
+}
+
 export function computeReport(
   reportId: ReportId,
   dataset: ReportDataset,
   filters: ReportFilters,
-  lang: AppLanguage
+  lang: AppLanguage,
+  historyMeta?: ReportHistoryWindowMeta
 ): ComputedReport {
   const res =
     computeFosAndSalesReport(reportId, dataset, filters, lang) ||
     computeClaimsAndCollectionsReport(reportId, dataset, filters, lang) ||
-    computeStockAndOwnerReport(reportId, dataset, filters, lang);
+    computeStockAndOwnerReport(reportId, dataset, filters, lang) ||
+    computeStockAndOwnerReport('owner_morning_brief', dataset, filters, lang)!;
 
-  if (res) return res;
-  // Safe fallback to Morning Brief
-  return computeStockAndOwnerReport('owner_morning_brief', dataset, filters, lang)!;
+  return {
+    ...res,
+    dataCovered: resolveReportSourceCoverage(res.id, dataset, filters, lang, historyMeta)
+  };
 }
 
 export function getReportFilterOptions(dataset: ReportDataset): {

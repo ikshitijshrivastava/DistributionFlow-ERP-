@@ -1089,7 +1089,30 @@ export function executeCustomReport(
     emptyStateMessage: biText(lang, 'No rows match your current filters — try widening the date range or tapping Load Older.', 'इन फ़िल्टर में कोई डेटा नहीं मिला — तारीख़ बढ़ाएँ या Load Older दबाएँ।'),
     emptyStateActionLabel: biText(lang, 'Go to Dashboard →', 'Dashboard खोलें →'),
     emptyStateTargetTab: 'dashboard',
-    hasData: sortedRows.length > 0
+    hasData: sortedRows.length > 0,
+    dataCovered: (() => {
+      const scannedDates = filteredRows
+        .map((r) => String(r.date ?? '').slice(0, 10))
+        .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+        .sort();
+      const fDate = rawDef.filters.fromDate || scannedDates[0] || getIstDateIso();
+      const tDate = rawDef.filters.toDate || scannedDates[scannedDates.length - 1] || getIstDateIso();
+      const rangeLbl = fDate === tDate ? fDate : `${fDate} → ${tDate}`;
+      return {
+        fromDate: fDate,
+        toDate: tDate,
+        dateRangeLabel: rangeLbl,
+        recordsUsed: rowsScanned,
+        recordUnitEn: rowsScanned === 1 ? 'record' : 'records',
+        recordUnitHinglish: 'records',
+        isPartialRange: rowsScanned < totalSourceRows,
+        summaryLine: biText(
+          lang,
+          `Data covered: ${rangeLbl} • ${rowsScanned} of ${totalSourceRows} records used`,
+          `कवर डेटा: ${rangeLbl} • ${rowsScanned} / ${totalSourceRows} records उपयोग हुए`
+        )
+      };
+    })()
   };
 
   return {

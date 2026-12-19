@@ -1,5 +1,6 @@
 import { AppLanguage, FieldVisit, GSTInvoice } from '../../types/domain';
 import { formatINR } from '../indianFormat';
+import { computeWorkingDayPace } from '../istDate';
 import { round2 } from '../gstEngine';
 import { calculateSalesIncentive } from '../sfaDeliveryEngine';
 import { getNoOrderReasonLabel, getVisitOutcomeLabel } from '../fieldForceEngine';
@@ -343,19 +344,64 @@ export function computeFosAndSalesReport(
       };
     });
 
-    // Cumulative sales vs required month-end pace (4 weekly checkpoints)
-    const monthTarget = Math.max(1, totalSalesTgt);
-    const paceLineData: ChartDatum[] = [1, 2, 3, 4].map((wk) => {
-      const paceVal = round2((monthTarget * wk) / 4);
-      const cumActual = round2(totalSalesAch * (wk === 4 ? 1 : wk * 0.24));
+    // Working-day target pace (excludes Sundays & Owner-listed holidays in Settings — never 4 equal weeks!)
+    const activeTargetMonth = filteredTargets[0]?.month || refDate.slice(0, 7);
+    const workingPace = computeWorkingDayPace(
+      refDate,
+      dataset.companySettings?.holidays ?? [],
+      activeTargetMonth
+    );
+    const expectedSalesToDate =
+      workingPace.totalWorkingDays > 0
+        ? round2((totalSalesTgt * workingPace.workingDaysElapsed) / workingPace.totalWorkingDays)
+        : 0;
+    const paceDeltaPct =
+      expectedSalesToDate > 0
+        ? round2(((totalSalesAch - expectedSalesToDate) / expectedSalesToDate) * 100)
+        : totalSalesAch > 0
+          ? 100
+          : 0;
+
+    const monthInvs = activeInvoices.filter((inv) => inv.invoiceDate.startsWith(workingPace.monthIso));
+    const monthInvsTotal = round2(monthInvs.reduce((s, inv) => s + inv.grandTotal, 0));
+    const wdList = workingPace.workingDates;
+    const checkpointIndices = (() => {
+      if (wdList.length === 0) return [] as number[];
+      const rawIdx = [
+        0,
+        Math.floor((wdList.length - 1) * 0.25),
+        Math.floor((wdList.length - 1) * 0.5),
+        Math.floor((wdList.length - 1) * 0.75),
+        wdList.length - 1
+      ];
+      return Array.from(new Set(rawIdx)).sort((a, b) => a - b);
+    })();
+
+    const paceLineData: ChartDatum[] = checkpointIndices.map((wdIdx) => {
+      const wdDate = wdList[wdIdx];
+      const workingDaysAtPoint = wdIdx + 1;
+      const requiredPaceAtPoint =
+        workingPace.totalWorkingDays > 0
+          ? round2((totalSalesTgt * workingDaysAtPoint) / workingPace.totalWorkingDays)
+          : 0;
+      const actualFromInvs = round2(
+        monthInvs.filter((inv) => inv.invoiceDate.slice(0, 10) <= wdDate).reduce((s, inv) => s + inv.grandTotal, 0)
+      );
+      const cumActual =
+        monthInvsTotal > 0
+          ? actualFromInvs
+          : wdDate <= refDate && workingPace.workingDaysElapsed > 0
+            ? round2((totalSalesAch * Math.min(workingDaysAtPoint, workingPace.workingDaysElapsed)) / workingPace.workingDaysElapsed)
+            : totalSalesAch;
       return {
-        id: `wk-${wk}`,
-        label: biText(lang, `Week ${wk}`, `हफ़्ता ${wk}`),
+        id: `wd-${workingDaysAtPoint}`,
+        label: biText(lang, `WD ${workingDaysAtPoint} (${wdDate.slice(5)})`, `दिन ${workingDaysAtPoint} (${wdDate.slice(5)})`),
         value: cumActual,
-        secondaryValue: paceVal,
+        secondaryValue: requiredPaceAtPoint,
         valueLabel: formatINR(cumActual),
-        tone: cumActual >= paceVal * 0.9 ? 'good' : 'watch',
-        drillKey: `wk-${wk}`
+        tone: cumActual >= requiredPaceAtPoint * 0.9 ? 'good' : 'watch',
+        drillKey: wdDate,
+        detailText: `${wdDate}: Actual ${formatINR(cumActual)} vs Working-Day Pace ${formatINR(requiredPaceAtPoint)} (${workingDaysAtPoint}/${workingPace.totalWorkingDays} WD)`
       };
     });
 
@@ -385,9 +431,19 @@ export function computeFosAndSalesReport(
       title: biText(lang, 'Target vs Achievement', 'Target बनाम Achievement'),
       subtitle: biText(lang, 'Sales, collection & new outlets progress bars + month-end pace line', 'Sales, वसूली व नए ग्राहक Progress Bar और महीने की रफ़्तार'),
       summaryCards: [
-        { label: biText(lang, 'Sales Achieved', 'कुल Sales'), value: formatINR(totalSalesAch), sublabel: `${overallPct}% of ${formatINR(totalSalesTgt)}`, tone: overallPct >= 85 ? 'good' : 'watch' },
+        { label: biText(lang, 'Sales Achieved', 'कुल Sales'), value: formatINR(totalSalesAch), sublabel: `${overallPct}% of ${formatINR(totalSalesTgt)}`, tone: overallPct >= workingPace.expectedPacePct * 0.9 ? 'good' : 'watch' },
+        {
+          label: biText(lang, 'Working-Day Pace', 'Working-Day रफ़्तार'),
+          value: `${workingPace.expectedPacePct}%`,
+          sublabel: biText(
+            lang,
+            `${workingPace.workingDaysElapsed}/${workingPace.totalWorkingDays} working days (${formatINR(expectedSalesToDate)} expected • ${paceDeltaPct >= 0 ? '+' : ''}${paceDeltaPct}%)`,
+            `${workingPace.workingDaysElapsed}/${workingPace.totalWorkingDays} Working Days (${formatINR(expectedSalesToDate)} अपेक्षित)`
+          ),
+          tone: totalSalesAch >= expectedSalesToDate * 0.95 ? 'good' : 'watch'
+        },
         { label: biText(lang, 'Collection Achieved', 'कुल वसूली'), value: formatINR(totalCollAch), sublabel: `Target ${formatINR(totalCollTgt)}`, tone: 'info' },
-        { label: biText(lang, 'Gap to Target', 'लक्ष्य से अंतर'), value: formatINR(Math.max(0, totalSalesTgt - totalSalesAch)), tone: totalSalesAch >= totalSalesTgt ? 'good' : 'watch' }
+        { label: biText(lang, 'Gap to Target', 'लक्ष्य से अंतर'), value: formatINR(Math.max(0, totalSalesTgt - totalSalesAch)), sublabel: biText(lang, `${workingPace.workingDaysRemaining} working days left`, `${workingPace.workingDaysRemaining} Working Days बाकी`), tone: totalSalesAch >= totalSalesTgt ? 'good' : 'watch' }
       ],
       mainChart: {
         id: 'target-progress-bars',
@@ -418,8 +474,8 @@ export function computeFosAndSalesReport(
         : biText(lang, 'Team is tracking well — lock pending collections so incentives qualify cleanly.', 'टीम बढ़िया रफ़्तार पर है — बकाया वसूली पूरी करें ताकि Incentive पक्का हो।'),
       howCalculated: biText(
         lang,
-        'Achievement % = (Achieved ÷ Monthly Target) × 100 per FOS across Sales, Collection, New Retailers & Lines/Call. Required Pace = Linear weekly target split (25% / 50% / 75% / 100%).',
-        'Achievement % = (हासिल ÷ मासिक Target) × 100। ज़रूरी रफ़्तार = हर हफ़्ते 25% बराबर Target हिस्सा।'
+        `Working-Day Pace % = (Working Days Elapsed ÷ Total Working Days in ${workingPace.monthIso}) × 100 = (${workingPace.workingDaysElapsed} ÷ ${workingPace.totalWorkingDays}) × 100 = ${workingPace.expectedPacePct}% (excluding ${workingPace.sundaysCount} Sundays + ${workingPace.holidaysExcludedCount} Owner-listed holiday(s) in Settings). Required Pace = Monthly Target × (${workingPace.workingDaysElapsed} ÷ ${workingPace.totalWorkingDays}) = ${formatINR(expectedSalesToDate)}. Achievement % = (Achieved ÷ Monthly Target) × 100.`,
+        `Working-Day रफ़्तार % = (बीते Working Days ÷ ${workingPace.monthIso} के कुल Working Days) × 100 = (${workingPace.workingDaysElapsed} ÷ ${workingPace.totalWorkingDays}) × 100 = ${workingPace.expectedPacePct}% (${workingPace.sundaysCount} रविवार और Settings की ${workingPace.holidaysExcludedCount} छुट्टी छोड़कर)। ज़रूरी Pace = मासिक Target × (${workingPace.workingDaysElapsed} ÷ ${workingPace.totalWorkingDays}) = ${formatINR(expectedSalesToDate)}। Achievement % = (हासिल ÷ मासिक Target) × 100।`
       ),
       emptyStateMessage: biText(lang, 'No monthly FOS targets have been set yet.', 'अभी कोई मासिक FOS Target सेट नहीं किया गया है।'),
       emptyStateActionLabel: biText(lang, 'Set Monthly Targets in Field Sales (SFA) →', 'Field Sales (SFA) में Monthly Target सेट करें →'),

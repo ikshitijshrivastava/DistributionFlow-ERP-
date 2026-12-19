@@ -219,3 +219,89 @@ export function getIstMonthBounds(input: string | Date | number = new Date()): {
 export function isSameIstDay(dateA: string | Date | number, dateB: string | Date | number = new Date()): boolean {
   return normalizeToIstDateIso(dateA) === normalizeToIstDateIso(dateB);
 }
+
+// ===== PHASE 40: WORKING-DAY TARGET PACE (EXCLUDING SUNDAYS & OWNER HOLIDAYS) =====
+
+export interface WorkingDayPaceInfo {
+  monthIso: string;            // YYYY-MM
+  monthStartIso: string;       // YYYY-MM-01
+  monthEndIso: string;         // YYYY-MM-28/29/30/31
+  asOfDateIso: string;         // YYYY-MM-DD
+  totalCalendarDays: number;
+  sundaysCount: number;
+  holidaysExcludedCount: number; // non-Sunday listed holidays inside this month
+  excludedHolidayDates: string[];
+  totalWorkingDays: number;
+  workingDaysElapsed: number;
+  workingDaysRemaining: number;
+  expectedPacePct: number;     // 0..100 rounded to 2 decimals
+  workingDates: string[];      // ordered list of every working day YYYY-MM-DD in the month
+}
+
+export function computeWorkingDayPace(
+  asOfDate: string | Date | number = new Date(),
+  holidays: readonly string[] = [],
+  monthOverride?: string
+): WorkingDayPaceInfo {
+  const asOfIso = normalizeToIstDateIso(asOfDate);
+  const targetMonthIso =
+    monthOverride && /^\d{4}-\d{2}$/.test(monthOverride.trim())
+      ? monthOverride.trim()
+      : asOfIso.slice(0, 7);
+
+  const bounds = getIstMonthBounds(targetMonthIso);
+  const holidaySet = new Set<string>(
+    (holidays ?? [])
+      .map((h) => (h || '').trim().slice(0, 10))
+      .filter((h) => /^\d{4}-\d{2}-\d{2}$/.test(h))
+  );
+
+  let sundaysCount = 0;
+  const excludedHolidayDates: string[] = [];
+  const workingDates: string[] = [];
+
+  for (let d = 1; d <= bounds.daysInMonth; d++) {
+    const dayIso = `${bounds.monthIso}-${pad2(d)}`;
+    if (getIstWeekdayCode(dayIso) === 'SUN') {
+      sundaysCount += 1;
+      continue;
+    }
+    if (holidaySet.has(dayIso)) {
+      excludedHolidayDates.push(dayIso);
+      continue;
+    }
+    workingDates.push(dayIso);
+  }
+
+  const totalWorkingDays = workingDates.length;
+  let workingDaysElapsed = 0;
+  if (asOfIso >= bounds.endIso) {
+    workingDaysElapsed = totalWorkingDays;
+  } else if (asOfIso >= bounds.startIso) {
+    for (const wd of workingDates) {
+      if (wd <= asOfIso) workingDaysElapsed += 1;
+    }
+  }
+
+  const workingDaysRemaining = Math.max(0, totalWorkingDays - workingDaysElapsed);
+  const expectedPacePct =
+    totalWorkingDays > 0
+      ? Math.round((workingDaysElapsed / totalWorkingDays) * 10000) / 100
+      : 0;
+
+  return {
+    monthIso: bounds.monthIso,
+    monthStartIso: bounds.startIso,
+    monthEndIso: bounds.endIso,
+    asOfDateIso: asOfIso,
+    totalCalendarDays: bounds.daysInMonth,
+    sundaysCount,
+    holidaysExcludedCount: excludedHolidayDates.length,
+    excludedHolidayDates,
+    totalWorkingDays,
+    workingDaysElapsed,
+    workingDaysRemaining,
+    expectedPacePct,
+    workingDates
+  };
+}

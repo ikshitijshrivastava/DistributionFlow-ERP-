@@ -20,6 +20,7 @@ import { downloadLocalCsvBackup, downloadLocalJsonBackup } from '../lib/localBac
 import { setPracticeModeEnabled, wipePracticeModeData } from '../lib/practiceModeEngine';
 import { computeExtendedExpiry, validateLicenseKey } from '../lib/ownerConsoleEngine';
 import type { AppHandlerContext } from './appHandlerContext';
+import type { DataHealthFixAction } from '../lib/dataHealthEngine';
 import { getIstDateIso } from '../lib/istDate';
 
 export function createAdminAndGovernanceHandlers(ctx: AppHandlerContext) {
@@ -44,16 +45,20 @@ export function createAdminAndGovernanceHandlers(ctx: AppHandlerContext) {
     branches,
     principals,
     retailers,
+    setRetailers,
     products,
     batches,
+    setBatches,
     schemes,
     purchaseOrders,
     salesOrders,
     setSalesOrders,
     estimates,
     invoices,
+    setInvoices,
     creditNotes,
     payments,
+    setPayments,
     purchaseInvoices,
     debitNotes,
     supplierPayments,
@@ -68,6 +73,7 @@ export function createAdminAndGovernanceHandlers(ctx: AppHandlerContext) {
     visits,
     deliveries,
     claims,
+    setClaims,
     principalAuthRequests,
     setPrincipalAuthRequests,
     auditLogs,
@@ -93,6 +99,7 @@ export function createAdminAndGovernanceHandlers(ctx: AppHandlerContext) {
     companySettings,
     liveCloud,
     commitAtomic,
+    syncDoc,
     resetPracticeSampleData
   } = ctx;
 
@@ -568,8 +575,76 @@ export function createAdminAndGovernanceHandlers(ctx: AppHandlerContext) {
     setStatusBanner('Practice Mode sample data reset to fresh defaults.');
   };
 
+
+  const handleApplyDataHealthFix = async (action: DataHealthFixAction) => {
+    if (action.kind === 'SYNC_RETAILER_OUTSTANDING') {
+      const target = retailers.find((r) => r.id === action.retailerId);
+      if (!target) return;
+      const updated = { ...target, outstandingBalance: action.expectedBalance };
+      setRetailers((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      syncDoc('retailers', updated);
+      pushAudit('DATA_HEALTH_FIX_RETAILER', 'retailer', updated.id, `Reconciled ${updated.name} outstanding from ${target.outstandingBalance} to ${updated.outstandingBalance}`);
+      return;
+    }
+    if (action.kind === 'SYNC_BATCH_QTY') {
+      const target = batches.find((b) => b.id === action.batchId);
+      if (!target) return;
+      const updated = { ...target, qtyAvailable: action.expectedQty };
+      setBatches((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+      syncDoc('inventory_batches', updated);
+      pushAudit('DATA_HEALTH_FIX_BATCH', 'inventory_batch', updated.id, `Reconciled batch ${updated.batchNumber} qty from ${target.qtyAvailable} to ${updated.qtyAvailable}`);
+      return;
+    }
+    if (action.kind === 'FIX_INVOICE_BALANCE_PARITY') {
+      const target = invoices.find((i) => i.id === action.invoiceId);
+      if (!target) return;
+      const updated = { ...target, balanceDue: action.expectedBalanceDue, status: action.expectedStatus };
+      setInvoices((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+      syncDoc('invoices', updated);
+      pushAudit('DATA_HEALTH_FIX_INVOICE', 'invoice', updated.id, `Fixed ${updated.invoiceNumber} balanceDue to ${updated.balanceDue} (${updated.status})`);
+      return;
+    }
+    if (action.kind === 'FIX_PAYMENT_UNALLOCATED') {
+      const target = payments.find((p) => p.id === action.paymentId);
+      if (!target) return;
+      const updated = { ...target, unallocatedAmount: action.expectedUnallocated };
+      setPayments((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      syncDoc('payments', updated);
+      pushAudit('DATA_HEALTH_FIX_PAYMENT', 'payment', updated.id, `Normalized unallocated advance on receipt ${updated.referenceNo} to ${updated.unallocatedAmount}`);
+      return;
+    }
+    if (action.kind === 'NORMALIZE_CLAIM_SETTLEMENT') {
+      const target = claims.find((c) => c.id === action.claimId);
+      if (!target) return;
+      const updated = { ...target, settledAmount: action.expectedSettledAmount };
+      setClaims((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      syncDoc('principal_claims', updated);
+      pushAudit('DATA_HEALTH_FIX_CLAIM', 'principal_claim', updated.id, `Normalized settledAmount on claim ${updated.claimNumber}`);
+      return;
+    }
+    if (action.kind === 'RECALC_INVOICE_GST_TOTALS') {
+      const target = invoices.find((i) => i.id === action.invoiceId);
+      if (!target) return;
+      const updated = {
+        ...target,
+        totalTaxableValue: action.totalTaxableValue,
+        totalCgst: action.totalCgst,
+        totalSgst: action.totalSgst,
+        totalIgst: action.totalIgst,
+        totalCess: action.totalCess,
+        grandTotal: action.grandTotal,
+        balanceDue: action.balanceDue,
+        status: action.status
+      };
+      setInvoices((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+      syncDoc('invoices', updated);
+      pushAudit('DATA_HEALTH_FIX_GST', 'invoice', updated.id, `Recalculated GST header totals on ${updated.invoiceNumber} to ${updated.grandTotal}`);
+    }
+  };
+
   return {
     handleUpdateTeamMember,
+    handleApplyDataHealthFix,
     handleOwnerUpdateTenant,
     handleOwnerCreateLicenseKey,
     handleOwnerRevokeLicenseKey,

@@ -702,6 +702,7 @@ export interface CompanySettings {
   taxScheme?: TaxSchemeMode;
   defaultBillOfSupply?: boolean;
   fosCanSeeAllCustomers?: boolean;
+  holidays?: string[]; // YYYY-MM-DD company holidays excluded from working-day target pace
 }
 
 // ===== PHASE 11: SUPPLIER PAYABLES (AP), ITC / GSTR-3B & DEBIT NOTES =====

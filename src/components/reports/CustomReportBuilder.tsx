@@ -406,23 +406,23 @@ export const CustomReportBuilder: React.FC<Props> = ({
         data-testid="builder-rows-scanned-bar"
         className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-xs font-semibold text-emerald-950"
       >
-        <span className="flex items-center gap-1.5">
-          <Database className="h-4 w-4 text-emerald-700" />
+        <span data-testid="builder-data-covered-text" className="flex items-center gap-1.5">
+          <Database className="h-4 w-4 shrink-0 text-emerald-700" />
           {biText(
             lang,
-            `Rows scanned: ${execution.rowsScanned} of ${execution.totalSourceRows} (${historyWindowDays ? `last ${historyWindowDays} days loaded` : 'full history'})`,
-            `स्कैन पंक्तियाँ: ${execution.rowsScanned} / ${execution.totalSourceRows} (${historyWindowDays ? `पिछले ${historyWindowDays} दिन` : 'पूरा इतिहास'})`
+            `Data covered: ${execution.asComputedReport.dataCovered?.dateRangeLabel ?? 'Loaded range'} • ${execution.rowsScanned} of ${execution.totalSourceRows} records used (${historyWindowDays ? `last ${historyWindowDays} days loaded` : 'full history'})`,
+            `कवर डेटा: ${execution.asComputedReport.dataCovered?.dateRangeLabel ?? 'लोड रेंज'} • ${execution.rowsScanned} / ${execution.totalSourceRows} records (${historyWindowDays ? `पिछले ${historyWindowDays} दिन` : 'पूरा इतिहास'})`
           )}
           {execution.fosScopedOnly && ` • ${biText(lang, 'Own FOS data only', 'सिर्फ़ अपना FOS डेटा')}`}
         </span>
-        {hasOlderHistory && onLoadOlderHistory && (
+        {(hasOlderHistory || historyWindowDays !== null) && onLoadOlderHistory && (
           <button
             type="button"
             data-testid="builder-load-older-btn"
             onClick={onLoadOlderHistory}
-            className="min-h-[38px] rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800"
+            className="min-h-[44px] rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-800"
           >
-            {biText(lang, 'Load older data', 'पुराना डेटा लोड करें')}
+            {biText(lang, 'Load older records', 'पुराने records लोड करें')}
           </button>
         )}
       </div>

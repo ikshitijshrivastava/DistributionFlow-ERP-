@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
+  Database,
   ChevronDown,
   Plus,
   Sliders,
@@ -16,13 +17,14 @@ import {
   Moon,
   Phone,
   Search,
+  ShieldCheck,
   Star,
   Sun,
   X
 } from 'lucide-react';
 import { AppLanguage, RetailerOutletClass, SaasFeatureFlag, TenantOrganisation } from '../../types/domain';
 import { AppTabId } from '../../lib/helpIndex';
-import { hasPermission } from '../../lib/rbac';
+import { hasPermission, isOwnerLevelRole } from '../../lib/rbac';
 import { normalizeIndianPhoneForLinks } from '../../lib/indianFormat';
 import {
   biText,
@@ -44,6 +46,8 @@ import {
 } from '../../lib/reports/reportsEngine';
 import { hasEffectiveFeature } from '../../lib/ownerConsoleEngine';
 import { LockedModuleGate } from '../LockedModuleGate';
+import { DataHealthCheckPanel } from '../DataHealthCheckPanel';
+import type { DataHealthFixAction } from '../../lib/dataHealthEngine';
 import {
   downloadReportPdfWithChart,
   shareReportOnWhatsAppAsImage,
@@ -77,6 +81,7 @@ interface Props {
   historyWindowDays?: number | null;
   hasOlderHistory?: boolean;
   onLoadOlderHistory?: () => void;
+  onApplyDataHealthFix?: (action: DataHealthFixAction) => Promise<void> | void;
   onNavigateTab: (tab: AppTabId) => void;
   onNotify: (msg: string) => void;
   initialReportId?: ReportId;
@@ -100,6 +105,7 @@ export const ReportsHubPanel: React.FC<Props> = ({
   historyWindowDays = 90,
   hasOlderHistory = false,
   onLoadOlderHistory,
+  onApplyDataHealthFix,
   onNavigateTab,
   onNotify,
   initialReportId = 'owner_morning_brief',
@@ -130,6 +136,8 @@ export const ReportsHubPanel: React.FC<Props> = ({
   const canDesignCustom = canUserDesignCustomReports(dataset.user);
   const builderFeatureUnlocked = isSuperAdmin || hasEffectiveFeature(currentTenantOrg, 'CUSTOM_REPORT_BUILDER');
   const [lockedBuilderGate, setLockedBuilderGate] = useState(false);
+  const [showDataHealth, setShowDataHealth] = useState(false);
+  const canViewDataHealth = isSuperAdmin || isOwnerLevelRole(dataset.user.role);
   const visibleCustomReports = useMemo(
     () => localCustomReports.filter((r) => canUserViewCustomReport(dataset.user, r)),
     [localCustomReports, dataset.user]
@@ -213,8 +221,8 @@ export const ReportsHubPanel: React.FC<Props> = ({
   const filterOptions = useMemo(() => getReportFilterOptions(dataset), [dataset]);
 
   const report = useMemo(
-    () => computeReport(selectedReportId, dataset, filters, lang),
-    [selectedReportId, dataset, filters, lang]
+    () => computeReport(selectedReportId, dataset, filters, lang, { historyWindowDays, hasOlderHistory }),
+    [selectedReportId, dataset, filters, lang, historyWindowDays, hasOlderHistory]
   );
 
   const displayedRows = useMemo(() => {
@@ -298,6 +306,28 @@ export const ReportsHubPanel: React.FC<Props> = ({
       setBusyExport(null);
     }
   };
+
+  if (showDataHealth) {
+    return (
+      <DataHealthCheckPanel
+        user={dataset.user}
+        isSuperAdmin={isSuperAdmin}
+        lang={lang}
+        data={{
+          retailers: dataset.retailers,
+          invoices: dataset.invoices,
+          creditNotes: dataset.creditNotes,
+          payments: dataset.payments,
+          batches: dataset.batches,
+          stockMovements: dataset.stockMovements,
+          claims: dataset.claims
+        }}
+        onApplyFix={onApplyDataHealthFix}
+        onBack={() => setShowDataHealth(false)}
+        onNotify={onNotify}
+      />
+    );
+  }
 
   if (lockedBuilderGate || (builderDraft && !builderFeatureUnlocked)) {
     return (
@@ -515,6 +545,17 @@ export const ReportsHubPanel: React.FC<Props> = ({
               {biText(lang, 'Custom Report Builder', 'नया Custom Report बनाएँ')}
             </button>
           )}
+          {canViewDataHealth && (
+            <button
+              type="button"
+              data-testid="open-data-health-check-btn"
+              onClick={() => setShowDataHealth(true)}
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              {biText(lang, 'Data Health Check', 'Data Health जाँच')}
+            </button>
+          )}
           <button
             type="button"
             data-testid="mobile-toggle-report-list"
@@ -625,6 +666,33 @@ export const ReportsHubPanel: React.FC<Props> = ({
                 {isFav ? biText(lang, 'Pinned', 'पिन है') : biText(lang, 'Pin', 'पिन करें')}
               </button>
             </div>
+
+            {/* Data Covered Line (Date Range, Record Count & Load Older Records) */}
+            {report.dataCovered && (
+              <div
+                data-testid="report-data-covered-bar"
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
+                  darkMode
+                    ? 'border-slate-700 bg-slate-800/80 text-slate-200'
+                    : 'border-indigo-100 bg-indigo-50/70 text-indigo-950'
+                }`}
+              >
+                <span data-testid="report-data-covered-text" className="flex items-center gap-1.5">
+                  <Database className="h-4 w-4 shrink-0 text-indigo-600" />
+                  <span>{report.dataCovered.summaryLine}</span>
+                </span>
+                {(report.dataCovered.isPartialRange || hasOlderHistory) && onLoadOlderHistory && (
+                  <button
+                    type="button"
+                    data-testid="report-load-older-btn"
+                    onClick={onLoadOlderHistory}
+                    className="min-h-[44px] rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                  >
+                    {biText(lang, 'Load older records', 'पुराने records लोड करें')}
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Export & Filter Action Strip */}
             <div className="flex flex-wrap gap-2">

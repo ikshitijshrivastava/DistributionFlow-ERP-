@@ -912,6 +912,7 @@ export default function App() {
               historyWindowDays={historyWindowDays}
               onLoadMoreRecords={loadMoreRecords}
               onLoadOlderHistory={loadOlderHistory}
+              onApplyDataHealthFix={adminHandlers.handleApplyDataHealthFix}
               searchQuery={searchQuery}
               setSearchQuery={setSearchQuery}
               payRetailerId={payRetailerId}
