@@ -1625,16 +1625,14 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                 <textarea
                   rows={4}
                   data-testid="vendor-whatsnew-bullets-en"
-                  value={(cfgForm.whatsNew?.highlightsEn ?? DEFAULT_WHATS_NEW.highlightsEn).join('
-')}
+                  value={(cfgForm.whatsNew?.highlightsEn ?? DEFAULT_WHATS_NEW.highlightsEn).join('\n')}
                   onChange={(e) =>
                     setCfgForm({
                       ...cfgForm,
                       whatsNew: {
                         ...(cfgForm.whatsNew ?? DEFAULT_WHATS_NEW),
                         version: cfgForm.latestAppVersion || APP_VERSION_INFO.version,
-                        highlightsEn: e.target.value.split('
-').map((s) => s.trim()).filter(Boolean)
+                        highlightsEn: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean)
                       }
                     })
                   }
@@ -1646,16 +1644,14 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                 <textarea
                   rows={4}
                   data-testid="vendor-whatsnew-bullets-hi"
-                  value={(cfgForm.whatsNew?.highlightsHinglish ?? DEFAULT_WHATS_NEW.highlightsHinglish).join('
-')}
+                  value={(cfgForm.whatsNew?.highlightsHinglish ?? DEFAULT_WHATS_NEW.highlightsHinglish).join('\n')}
                   onChange={(e) =>
                     setCfgForm({
                       ...cfgForm,
                       whatsNew: {
                         ...(cfgForm.whatsNew ?? DEFAULT_WHATS_NEW),
                         version: cfgForm.latestAppVersion || APP_VERSION_INFO.version,
-                        highlightsHinglish: e.target.value.split('
-').map((s) => s.trim()).filter(Boolean)
+                        highlightsHinglish: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean)
                       }
                     })
                   }
