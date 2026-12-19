@@ -26,6 +26,7 @@ import { WhatsNewModal } from '../src/components/WhatsNewModal';
 import {
   APP_VERSION_INFO,
   DEFAULT_WHATS_NEW,
+  getReleaseNotesForVersion,
   RELEASE_NOTES_HISTORY,
   resolveEffectiveWhatsNew
 } from '../src/lib/appVersion';
@@ -424,14 +425,19 @@ describe('Phase 41: Reduced Complexity for 5-Person Distributors (First-Run Choi
     expect(actionClicks).toBe(0);
   });
 
-  it('updates What\'s New automatically to current v41 highlights and ignores stale older-version cloud whatsNew overrides', () => {
-    // 1. Default What's New reflects actual v41 features (NOT stale v36 bullets!)
+  it('updates What\'s New automatically to current build highlights and ignores stale older-version cloud whatsNew overrides', () => {
+    // 1. Default What's New dynamically matches current APP_VERSION_INFO (never stale v36 bullets!)
     expect(DEFAULT_WHATS_NEW.version).toBe(APP_VERSION_INFO.version);
-    expect(DEFAULT_WHATS_NEW.titleEn).toContain('v41.0');
-    expect(DEFAULT_WHATS_NEW.highlightsEn.join(' ')).toContain('Small shop');
-    expect(DEFAULT_WHATS_NEW.highlightsEn.join(' ')).toContain('How do I');
-    expect(DEFAULT_WHATS_NEW.highlightsEn.join(' ')).toContain('3-step wizard');
+    expect(DEFAULT_WHATS_NEW.titleEn).toContain(APP_VERSION_INFO.majorMinor);
+    expect(DEFAULT_WHATS_NEW.highlightsEn.length).toBeGreaterThanOrEqual(3);
     expect(DEFAULT_WHATS_NEW.highlightsEn.join(' ')).not.toContain('Phone Back button & swipe-back');
+
+    // v41 release history entry specifically documents Phase 41 features
+    const v41Notes = getReleaseNotesForVersion('41.0.0');
+    expect(v41Notes.titleEn).toContain('v41.0');
+    expect(v41Notes.highlightsEn.join(' ')).toContain('Small shop');
+    expect(v41Notes.highlightsEn.join(' ')).toContain('How do I');
+    expect(v41Notes.highlightsEn.join(' ')).toContain('3-step wizard');
 
     // Every Hinglish bullet across ALL release history entries uses Devanagari only (zero Roman Hindi!)
     for (const rel of RELEASE_NOTES_HISTORY) {
@@ -443,7 +449,7 @@ describe('Phase 41: Reduced Complexity for 5-Person Distributors (First-Run Choi
       }
     }
 
-    // 2. Stale cloud platformConfig.whatsNew saved from v36 MUST be ignored in favor of current v41 build notes!
+    // 2. Stale cloud platformConfig.whatsNew saved from v36 MUST be ignored in favor of current build notes!
     const staleResolved = resolveEffectiveWhatsNew({
       ...DEFAULT_PLATFORM_CONFIG,
       whatsNew: {
@@ -456,7 +462,7 @@ describe('Phase 41: Reduced Complexity for 5-Person Distributors (First-Run Choi
       }
     });
     expect(staleResolved.version).toBe(APP_VERSION_INFO.version);
-    expect(staleResolved.highlightsEn.join(' ')).toContain('Small shop');
+    expect(staleResolved.titleEn).toContain(APP_VERSION_INFO.majorMinor);
     expect(staleResolved.highlightsEn.join(' ')).not.toContain('Old stale v36 bullet');
 
     // 3. Fresh vendor-published notes for the current version ARE honored!
@@ -465,13 +471,13 @@ describe('Phase 41: Reduced Complexity for 5-Person Distributors (First-Run Choi
       whatsNew: {
         version: APP_VERSION_INFO.version,
         enabled: true,
-        titleEn: 'Custom v41 Vendor Note',
-        titleHinglish: 'कस्टम v41 संदेश',
+        titleEn: 'Custom Current Vendor Note',
+        titleHinglish: 'कस्टम वर्तमान संदेश',
         highlightsEn: ['Vendor custom highlight'],
         highlightsHinglish: ['कस्टम हाइलाइट']
       }
     });
-    expect(freshResolved.titleEn).toBe('Custom v41 Vendor Note');
+    expect(freshResolved.titleEn).toBe('Custom Current Vendor Note');
     expect(freshResolved.highlightsEn).toEqual(['Vendor custom highlight']);
 
     // 4. Render WhatsNewModal in Hinglish and test expandable Earlier Updates toggle
@@ -485,7 +491,7 @@ describe('Phase 41: Reduced Complexity for 5-Person Distributors (First-Run Choi
         />
       );
     });
-    expect(container.querySelector('[data-testid="whats-new-title"]')?.textContent).toContain('v41.0');
+    expect(container.querySelector('[data-testid="whats-new-title"]')?.textContent).toContain(APP_VERSION_INFO.majorMinor);
     expect(container.querySelector('[data-testid="whats-new-earlier-list"]')).toBeNull();
     act(() => {
       (container.querySelector('[data-testid="whats-new-earlier-toggle"]') as HTMLButtonElement).click();
