@@ -22,6 +22,14 @@ import { HelpCenterPanel } from '../src/components/HelpCenterPanel';
 import { CustomReportBuilder } from '../src/components/reports/CustomReportBuilder';
 import { ScreenEmptyStateGuide } from '../src/components/ScreenEmptyStateGuide';
 import { EmptyStateCard } from '../src/components/EmptyStateCard';
+import { WhatsNewModal } from '../src/components/WhatsNewModal';
+import {
+  APP_VERSION_INFO,
+  DEFAULT_WHATS_NEW,
+  RELEASE_NOTES_HISTORY,
+  resolveEffectiveWhatsNew
+} from '../src/lib/appVersion';
+import { DEFAULT_PLATFORM_CONFIG } from '../src/lib/ownerConsoleEngine';
 import { createBlankCustomReport } from '../src/lib/reports/customReportEngine';
 import { buildDemoPracticeUser, buildDeterministicDemoDataset } from '../src/lib/demoRecordingEngine';
 import { hasDevanagariScript, hasRomanHindiWords } from '../demo-videos/lib/ttsPronunciation.mjs';
@@ -414,5 +422,74 @@ describe('Phase 41: Reduced Complexity for 5-Person Distributors (First-Run Choi
     });
     expect(standaloneClicked).toBe(true);
     expect(actionClicks).toBe(0);
+  });
+
+  it('updates What\'s New automatically to current v41 highlights and ignores stale older-version cloud whatsNew overrides', () => {
+    // 1. Default What's New reflects actual v41 features (NOT stale v36 bullets!)
+    expect(DEFAULT_WHATS_NEW.version).toBe(APP_VERSION_INFO.version);
+    expect(DEFAULT_WHATS_NEW.titleEn).toContain('v41.0');
+    expect(DEFAULT_WHATS_NEW.highlightsEn.join(' ')).toContain('Small shop');
+    expect(DEFAULT_WHATS_NEW.highlightsEn.join(' ')).toContain('How do I');
+    expect(DEFAULT_WHATS_NEW.highlightsEn.join(' ')).toContain('3-step wizard');
+    expect(DEFAULT_WHATS_NEW.highlightsEn.join(' ')).not.toContain('Phone Back button & swipe-back');
+
+    // Every Hinglish bullet across ALL release history entries uses Devanagari only (zero Roman Hindi!)
+    for (const rel of RELEASE_NOTES_HISTORY) {
+      expect(hasDevanagariScript(rel.titleHinglish)).toBe(true);
+      expect(hasRomanHindiWords(rel.titleHinglish)).toBe(false);
+      for (const h of rel.highlightsHinglish) {
+        expect(hasDevanagariScript(h)).toBe(true);
+        expect(hasRomanHindiWords(h)).toBe(false);
+      }
+    }
+
+    // 2. Stale cloud platformConfig.whatsNew saved from v36 MUST be ignored in favor of current v41 build notes!
+    const staleResolved = resolveEffectiveWhatsNew({
+      ...DEFAULT_PLATFORM_CONFIG,
+      whatsNew: {
+        version: '36.0.1-nav-version-modules',
+        enabled: true,
+        titleEn: "What's New in v36.0",
+        titleHinglish: 'v36.0 में क्या नया है',
+        highlightsEn: ['Old stale v36 bullet'],
+        highlightsHinglish: ['पुराना v36 बुलेट']
+      }
+    });
+    expect(staleResolved.version).toBe(APP_VERSION_INFO.version);
+    expect(staleResolved.highlightsEn.join(' ')).toContain('Small shop');
+    expect(staleResolved.highlightsEn.join(' ')).not.toContain('Old stale v36 bullet');
+
+    // 3. Fresh vendor-published notes for the current version ARE honored!
+    const freshResolved = resolveEffectiveWhatsNew({
+      ...DEFAULT_PLATFORM_CONFIG,
+      whatsNew: {
+        version: APP_VERSION_INFO.version,
+        enabled: true,
+        titleEn: 'Custom v41 Vendor Note',
+        titleHinglish: 'कस्टम v41 संदेश',
+        highlightsEn: ['Vendor custom highlight'],
+        highlightsHinglish: ['कस्टम हाइलाइट']
+      }
+    });
+    expect(freshResolved.titleEn).toBe('Custom v41 Vendor Note');
+    expect(freshResolved.highlightsEn).toEqual(['Vendor custom highlight']);
+
+    // 4. Render WhatsNewModal in Hinglish and test expandable Earlier Updates toggle
+    act(() => {
+      root.render(
+        <WhatsNewModal
+          isOpen={true}
+          lang="hinglish"
+          release={staleResolved}
+          onDismiss={() => {}}
+        />
+      );
+    });
+    expect(container.querySelector('[data-testid="whats-new-title"]')?.textContent).toContain('v41.0');
+    expect(container.querySelector('[data-testid="whats-new-earlier-list"]')).toBeNull();
+    act(() => {
+      (container.querySelector('[data-testid="whats-new-earlier-toggle"]') as HTMLButtonElement).click();
+    });
+    expect(container.querySelector('[data-testid="whats-new-earlier-list"]')).not.toBeNull();
   });
 });

@@ -84,32 +84,118 @@ export interface WhatsNewReleaseNotes {
   highlightsHinglish: string[];
 }
 
-export const DEFAULT_WHATS_NEW: WhatsNewReleaseNotes = {
-  version: APP_VERSION_INFO.version,
-  enabled: true,
-  titleEn: `What's New in ${APP_VERSION_INFO.majorMinor}`,
-  titleHinglish: `${APP_VERSION_INFO.majorMinor} में क्या नया है`,
-  highlightsEn: [
-    'Phone Back button & swipe-back now take you cleanly to the previous screen or close open popups instead of exiting the app.',
-    'Single automatic version & build ID now appears across Login, Sidebar, More menu, Help, PDF bills, and CSV exports.',
-    'Vendor module switches and 80% / 100% plan quota alerts now enforce across menus, reports, and database rules, with a 1-tap "Ask vendor to enable" button.',
-    'New "Copy Diagnostics" button in Help lets you share version, plan, modules, and sync status with zero personal data.'
-  ],
-  highlightsHinglish: [
-    'फ़ोन का Back बटन या swipe अब ऐप से बाहर निकालने के बजाय पिछली स्क्रीन पर ले जाता है और खुले popup बंद करता है।',
-    'Login, Sidebar, More मेन्यू, Help, PDF bills और CSV exports पर एक ही ऑटोमैटिक Version व Build ID दिखता है।',
-    'Vendor के बंद मॉड्यूल पर Lock और "Vendor से चालू करवाएँ" बटन दिखेगा, साथ ही 80% व 100% कोटा अलर्ट मिलेगा।',
-    'Help में नया "Copy Diagnostics" बटन — बिना किसी निजी या customer डेटा के तुरंत तकनीकी जानकारी कॉपी करें।'
-  ]
-};
+export interface ReleaseHistoryEntry {
+  major: number;
+  tag: string;
+  titleEn: string;
+  titleHinglish: string;
+  highlightsEn: string[];
+  highlightsHinglish: string[];
+}
+
+export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
+  {
+    major: 41,
+    tag: 'v41.0',
+    titleEn: "What's New in v41.0 — Simpler for 5-Person Distributors",
+    titleHinglish: 'v41.0 में क्या नया है — छोटे डिस्ट्रीब्यूटर के लिए और आसान',
+    highlightsEn: [
+      'First-run Business Size choice ("Small shop", "Distributor with field staff", "Multi-branch") switches on only the screens you need, with 1-tap "Show everything".',
+      'More menu is now cleanly grouped with icons under Sell, Buy, Stock, Money, Field, Reports & Settings using plain, easy screen names.',
+      'New searchable "How do I…?" help list in Help Center with 20 common tasks and short guided steps in English & Hinglish.',
+      'Report Builder now opens as a simple 3-step wizard (What data? Columns? Chart?) on phones, while keeping the full editor on tablets.',
+      'Clear empty-state messages with one helpful action button now appear on every screen when no records exist yet.'
+    ],
+    highlightsHinglish: [
+      'पहली बार लॉगिन पर Business Size चुनें ("छोटी दुकान", "फील्ड स्टाफ़ के साथ डिस्ट्रीब्यूटर", "कई गोदाम") — सिर्फ़ ज़रूरी screens दिखेंगी और 1-टैप में "सब कुछ दिखाएँ"।',
+      'More मेन्यू अब आइकन के साथ 7 साफ़ ग्रुप (Sell, Buy, Stock, Money, Field, Reports, Settings) और आसान नामों में बंटा है।',
+      'Help में नया "मैं यह काम कैसे करूँ? (How do I…?)" सर्च बॉक्स — 20 रोज़मर्रा के कामों के आसान स्टेप्स।',
+      'फ़ोन पर Custom Report Builder अब आसान 3-स्टेप विजार्ड (डेटा → कॉलम → Chart) में खुलता है और टैबलेट पर पूरा एडिटर मिलता है।',
+      'हर खाली स्क्रीन पर अब साफ़ संदेश और तुरंत काम शुरू करने का एक बड़ा बटन दिखता है।'
+    ]
+  },
+  {
+    major: 40,
+    tag: 'v40.0',
+    titleEn: "What's New in v40.0 — Trustworthy Reports & Data Health",
+    titleHinglish: 'v40.0 में क्या नया है — भरोसेमंद Reports और Data Health जाँच',
+    highlightsEn: [
+      'Every report now shows a "Data covered" bar with exact date range, record count, and a 1-tap "Load older records" button.',
+      'Target vs Achievement now uses real working days (excluding Sundays & your Company Holidays in Settings) instead of 4 equal weeks.',
+      'New Owner "Data Health Check" in Reports Hub reconciles bills, retailer ledgers, stock movements, payments, claims & GST with Fix & Explain buttons.'
+    ],
+    highlightsHinglish: [
+      'हर report में अब "कवर डेटा" बार दिखता है — सही तारीख़ रेंज, records गिनती और "पुराने records लोड करें" बटन के साथ।',
+      'Target vs Achievement अब रविवार और Settings की छुट्टियाँ छोड़कर असली Working Days के हिसाब से रफ़्तार गिनता है।',
+      'Reports में नया Owner "Data Health जाँच" — bills, ledger, stock, payments, claims और GST का मिलान करके Fix व Explain देता है।'
+    ]
+  },
+  {
+    major: 39,
+    tag: 'v39.0',
+    titleEn: "What's New in v39.0 — India Time & Reliability",
+    titleHinglish: 'v39.0 में क्या नया है — India Time और बेहतर भरोसा',
+    highlightsEn: [
+      'All dates, bills, GST periods, Day Close & Financial Years now strictly follow India Time (Asia/Kolkata) — even between midnight and 5:30 AM.',
+      'Global Error Boundary protects your screen with a friendly "your work is saved" recovery screen plus a free 50-entry In-App Error Log in Help.',
+      'Clear Offline / Sync status bar & save-failure alerts ensure saves never fail silently; Vendor Console is lazy-loaded out of the customer app.'
+    ],
+    highlightsHinglish: [
+      'सभी तारीख़ें, GST bills, Day Close और Financial Year अब हमेशा India Time (IST) से चलते हैं।',
+      'किसी अचानक त्रुटि पर खाली पेज की जगह सुरक्षित Recovery स्क्रीन और Help में 50-एंट्री लोकल Error Log जुड़ गया है।',
+      'नया Offline / Sync बार और Save-Failure अलर्ट सुनिश्चित करते हैं कि कोई भी सेव चुपचाप फेल न हो।'
+    ]
+  },
+  {
+    major: 38,
+    tag: 'v38.0',
+    titleEn: "What's New in v38.0 — Security Hardening",
+    titleHinglish: 'v38.0 में क्या नया है — सुरक्षा मज़बूती',
+    highlightsEn: [
+      'Sales reps (FOS) now see only their own assigned customers, bills, payments & visits unless the Owner turns on "FOS can see all customers" in Settings.',
+      'Custom report cost/margin hiding now checks the actual columns & formulas used, and every module switch is enforced in Firestore Rules.',
+      'All core dependencies upgraded and private vendor configuration moved out of public config.'
+    ],
+    highlightsHinglish: [
+      'हर FOS को अब सिर्फ़ अपने assigned customers, bills, payments और visits दिखते हैं (जब तक Owner Settings से सभी ग्राहक न खोलें)।',
+      'Custom report में लागत/मार्जिन सुरक्षा अब असली कॉलम व फॉर्मूले जाँचकर लागू होती है।',
+      'सभी मुख्य लाइब्रेरी अपडेट की गई हैं और निजी vendor जानकारी अलग सुरक्षित डॉक्यूमेंट में रखी गई है।'
+    ]
+  }
+] as const;
+
+export function getReleaseNotesForVersion(version: string = APP_VERSION_INFO.version): WhatsNewReleaseNotes {
+  const majorNum = Number.parseInt(version.replace(/^v/i, '').split('.')[0] || '0', 10) || 0;
+  const matched =
+    RELEASE_NOTES_HISTORY.find((entry) => entry.major === majorNum) ??
+    RELEASE_NOTES_HISTORY[0];
+  return {
+    version,
+    enabled: true,
+    titleEn: matched.titleEn,
+    titleHinglish: matched.titleHinglish,
+    highlightsEn: [...matched.highlightsEn],
+    highlightsHinglish: [...matched.highlightsHinglish]
+  };
+}
+
+export const DEFAULT_WHATS_NEW: WhatsNewReleaseNotes = getReleaseNotesForVersion(APP_VERSION_INFO.version);
 
 export function resolveEffectiveWhatsNew(
   platformConfig?: PlatformCommercialConfig | null
 ): WhatsNewReleaseNotes {
   const custom = platformConfig?.whatsNew;
   if (!custom) return DEFAULT_WHATS_NEW;
+
+  const customVersion = custom.version?.trim() || '';
+  // CRITICAL: If cloud platformConfig.whatsNew was saved during an OLDER app version
+  // (e.g. v36/v37/v38), ignore the stale cloud notes so customers ALWAYS see the current build's real What's New!
+  if (customVersion && isVersionNewer(APP_VERSION_INFO.version, customVersion)) {
+    return DEFAULT_WHATS_NEW;
+  }
+
   return {
-    version: custom.version?.trim() || APP_VERSION_INFO.version,
+    version: customVersion || APP_VERSION_INFO.version,
     enabled: custom.enabled !== false,
     titleEn: custom.titleEn?.trim() || DEFAULT_WHATS_NEW.titleEn,
     titleHinglish: custom.titleHinglish?.trim() || DEFAULT_WHATS_NEW.titleHinglish,

@@ -312,11 +312,11 @@ export default function App() {
 
   const effectiveWhatsNew = resolveEffectiveWhatsNew(platformConfig);
   useEffect(() => {
-    if (!user || urlDemoCfg.recordingMode || isSuperAdmin) return;
+    if (!user || urlDemoCfg.recordingMode || isSuperAdmin || showBusinessProfileModal) return;
     if (effectiveWhatsNew.enabled && !hasSeenWhatsNewForVersion(effectiveWhatsNew.version)) {
       setShowWhatsNew(true);
     }
-  }, [user, urlDemoCfg.recordingMode, isSuperAdmin, effectiveWhatsNew.enabled, effectiveWhatsNew.version]);
+  }, [user, urlDemoCfg.recordingMode, isSuperAdmin, showBusinessProfileModal, effectiveWhatsNew.enabled, effectiveWhatsNew.version]);
 
   const roleHomeTab: AppTabId = user ? (ROLE_HOME_TAB[user.role] ?? 'dashboard') : 'dashboard';
   const hasAnyOpenOverlay = Boolean(
@@ -1141,7 +1141,7 @@ export default function App() {
         }}
       />
       <WhatsNewModal
-        isOpen={showWhatsNew}
+        isOpen={showWhatsNew && !showBusinessProfileModal}
         lang={lang}
         release={effectiveWhatsNew}
         onDismiss={() => {

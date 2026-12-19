@@ -1619,6 +1619,64 @@ export const OwnerConsolePanel: React.FC<Props> = ({
               />
               Show &ldquo;What&apos;s New&rdquo; popup on first open after update
             </label>
+            <div className="grid gap-3 md:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">What&apos;s New Bullets (English — 1 per line)</label>
+                <textarea
+                  rows={4}
+                  data-testid="vendor-whatsnew-bullets-en"
+                  value={(cfgForm.whatsNew?.highlightsEn ?? DEFAULT_WHATS_NEW.highlightsEn).join('
+')}
+                  onChange={(e) =>
+                    setCfgForm({
+                      ...cfgForm,
+                      whatsNew: {
+                        ...(cfgForm.whatsNew ?? DEFAULT_WHATS_NEW),
+                        version: cfgForm.latestAppVersion || APP_VERSION_INFO.version,
+                        highlightsEn: e.target.value.split('
+').map((s) => s.trim()).filter(Boolean)
+                      }
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">What&apos;s New Bullets (Devanagari Hinglish — 1 per line)</label>
+                <textarea
+                  rows={4}
+                  data-testid="vendor-whatsnew-bullets-hi"
+                  value={(cfgForm.whatsNew?.highlightsHinglish ?? DEFAULT_WHATS_NEW.highlightsHinglish).join('
+')}
+                  onChange={(e) =>
+                    setCfgForm({
+                      ...cfgForm,
+                      whatsNew: {
+                        ...(cfgForm.whatsNew ?? DEFAULT_WHATS_NEW),
+                        version: cfgForm.latestAppVersion || APP_VERSION_INFO.version,
+                        highlightsHinglish: e.target.value.split('
+').map((s) => s.trim()).filter(Boolean)
+                      }
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              data-testid="vendor-whatsnew-reset-default-btn"
+              onClick={() =>
+                setCfgForm({
+                  ...cfgForm,
+                  latestAppVersion: APP_VERSION_INFO.version,
+                  whatsNew: { ...DEFAULT_WHATS_NEW }
+                })
+              }
+              className="min-h-[40px] rounded-xl border border-indigo-300 bg-white px-3 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-50"
+            >
+              Reset What&apos;s New to Current Build ({APP_VERSION_INFO.shortTag})
+            </button>
           </div>
 
           <button

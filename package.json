@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "41.0.1-simple-distributor",
+  "version": "41.0.2-simple-distributor",
   "type": "module",
   "scripts": {
     "dev": "vite",
