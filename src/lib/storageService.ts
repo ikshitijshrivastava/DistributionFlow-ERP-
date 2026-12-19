@@ -67,6 +67,8 @@ import { recordFirestoreReads } from './sparkQuotaEngine';
 import {
   computeExtendedExpiry,
   DEFAULT_PLATFORM_CONFIG,
+  extractPublicSaasConfig,
+  extractVendorPrivateConfig,
   validateLicenseKey
 } from './ownerConsoleEngine';
 

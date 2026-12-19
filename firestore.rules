@@ -1220,7 +1220,7 @@ service cloud.firestore {
           && request.resource.data.charts is list
           && request.resource.data.charts.size() >= 1
           && request.resource.data.charts.size() <= 3
-          && (request.resource.data.charts[0].type == 'table' || isFeatureEnabled(tenantId, 'REPORT_CHARTS'))
+          && ((('type' in request.resource.data.charts[0]) && request.resource.data.charts[0].type == 'table') || isFeatureEnabled(tenantId, 'REPORT_CHARTS'))
           && (!('reminder' in request.resource.data) || !(request.resource.data.reminder is map) || request.resource.data.reminder.enabled != true || isFeatureEnabled(tenantId, 'REPORT_SCHEDULING_SHARING'))
           && request.resource.data.allowedRoles is list
           && (

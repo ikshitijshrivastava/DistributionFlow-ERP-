@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "38.0.0-security-hardening",
+  "version": "38.0.1-security-hardening",
   "type": "module",
   "scripts": {
     "dev": "vite",
