@@ -47,9 +47,10 @@ describe('Phase 38: Security Hardening (Upgraded Deps, Fail-Closed Vendor Role, 
     expect(pkg.devDependencies.vitest).toMatch(/^\^5\./);
     expect(pkg.devDependencies['@firebase/rules-unit-testing']).toMatch(/^\^6\./);
 
-    const deployYml = readFileSync(resolve(process.cwd(), '.github/workflows/deploy.yml'), 'utf-8');
-    expect(deployYml).toContain('npm audit --omit=dev');
-    expect(deployYml).toContain('npm-audit-report.json');
+    expect(pkg.scripts.audit).toContain('npm audit --omit=dev');
+    const deployTpl = readFileSync(resolve(process.cwd(), 'scripts/deploy.workflow.yml'), 'utf-8');
+    expect(deployTpl).toContain('npm audit --omit=dev');
+    expect(deployTpl).toContain('npm-audit-report.json');
   });
 
   it('enforces fail-closed vendor role in both firestore.rules and storageService.ts (missing vendorRole => NO ACCESS)', () => {

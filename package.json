@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "38.0.1-security-hardening",
+  "version": "38.0.2-security-hardening",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,7 +12,8 @@
     "test:watch": "vitest --config vitest.config.ts",
     "test:report": "vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json && node scripts/generate-qa-report.mjs",
     "test:rules": "vitest run --config vitest.emulator.config.ts",
-    "demo:videos": "node demo-videos/run-pipeline.mjs"
+    "demo:videos": "node demo-videos/run-pipeline.mjs",
+    "audit": "npm audit --omit=dev --audit-level=high"
   },
   "dependencies": {
     "firebase": "^13.5.1",
