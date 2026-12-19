@@ -1,9 +1,9 @@
 import React, { useRef } from 'react';
 import {
   Activity, AlertTriangle, Bell, Cloud, HardDrive, HelpCircle, LogOut,
-  Search, Sliders, UserCircle2, Wifi, WifiOff
+  Grid, Search, Sliders, Store, Truck, UserCircle2, Wifi, WifiOff
 } from 'lucide-react';
-import { AppLanguage, UserProfile, UserRole } from '../types/domain';
+import { AppLanguage, SuiteProductId, UserProfile, UserRole } from '../types/domain';
 import { isOwnerLevelRole, ROLE_LABELS } from '../lib/rbac';
 import { t } from '../lib/i18n';
 import { DailyReadsSnapshot } from '../lib/sparkQuotaEngine';
@@ -44,6 +44,10 @@ interface TopHeaderProps {
   onChangeLang: (lang: AppLanguage) => void;
   onOpenHelp: () => void;
   onRequestLogout: () => void;
+  activeProduct?: SuiteProductId;
+  enabledProducts?: SuiteProductId[];
+  onSwitchProduct?: (productId: SuiteProductId) => void;
+  onOpenSuiteHome?: () => void;
 }
 
 export const AppTopHeader: React.FC<TopHeaderProps> = ({
@@ -81,7 +85,11 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
   onSwitchDemoRole,
   onChangeLang,
   onOpenHelp,
-  onRequestLogout
+  onRequestLogout,
+  activeProduct = 'DISTRIBUTIONFLOW',
+  enabledProducts,
+  onSwitchProduct,
+  onOpenSuiteHome
 }) => {
   const secretTapsRef = useRef<number[]>([]);
 
@@ -126,6 +134,43 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
           </p>
         </div>
       </div>
+
+      {onSwitchProduct && (enabledProducts?.length ?? 1) > 1 && (
+        <div data-testid="header-product-switcher" className="hidden items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 sm:flex">
+          {(['DISTRIBUTIONFLOW', 'RETAILFLOW'] as const).map((pid) => {
+            if (enabledProducts && !enabledProducts.includes(pid)) return null;
+            const active = activeProduct === pid;
+            const PIcon = pid === 'RETAILFLOW' ? Store : Truck;
+            return (
+              <button
+                key={pid}
+                type="button"
+                data-compact-touch="true"
+                data-testid={`header-switch-product-${pid}`}
+                onClick={() => onSwitchProduct(pid)}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
+                  active ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <PIcon className="h-3.5 w-3.5" />
+                <span>{pid === 'RETAILFLOW' ? 'RetailFlow' : 'DistFlow'}</span>
+              </button>
+            );
+          })}
+          {onOpenSuiteHome && (
+            <button
+              type="button"
+              data-compact-touch="true"
+              data-testid="header-open-suite-home-btn"
+              onClick={onOpenSuiteHome}
+              title="Suite Home"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-white hover:text-indigo-700"
+            >
+              <Grid className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Tablet / Desktop Prominent Global Search Bar (md:+) */}
       <button

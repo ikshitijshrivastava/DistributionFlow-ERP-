@@ -40,7 +40,9 @@ import {
 } from './lib/businessProfilePreset';
 import { LockedModuleGate, QuotaWarningsBanner } from './components/LockedModuleGate';
 import { useAppHistoryNavigation } from './hooks/useAppHistoryNavigation';
-import { hasSeenWhatsNewForVersion, markWhatsNewSeen, resolveEffectiveWhatsNew } from './lib/appVersion';
+import { APP_VERSION_INFO, hasSeenWhatsNewForVersion, markWhatsNewSeen, resolveEffectiveWhatsNew } from './lib/appVersion';
+import { getEnabledProductsForTenant } from './lib/entitlementsEngine';
+import type { SuiteProductId } from './types/domain';
 import { parseDemoUrlParams } from './lib/demoRecordingEngine';
 import type { CrudModalType } from './components/MasterCrudModals';
 import type { BulkImportKind } from './components/BulkImportModal';
@@ -174,6 +176,7 @@ export default function App() {
     chosenByUser: false
   });
   const [showBusinessProfileModal, setShowBusinessProfileModal] = useState<boolean>(false);
+  const [activeProduct, setActiveProduct] = useState<SuiteProductId>('DISTRIBUTIONFLOW');
   const [bulkImportKind, setBulkImportKind] = useState<BulkImportKind | null>(null);
 
   // Collections Form State
@@ -463,6 +466,8 @@ export default function App() {
     setShowBusinessProfileModal(false);
   };
 
+  const enabledProducts: SuiteProductId[] = isSuperAdmin ? ['DISTRIBUTIONFLOW', 'RETAILFLOW'] : getEnabledProductsForTenant(currentTenantOrg);
+  const handleSelectProduct = (pid: SuiteProductId) => { setActiveProduct(pid); navigateToTab(pid === 'RETAILFLOW' ? 'retail' : roleHomeTab); };
   const handleShowEverything = () => {
     const next: BusinessProfileConfig = { ...businessProfile, showEverything: true, chosenByUser: true };
     setBusinessProfile(next);
@@ -604,6 +609,10 @@ export default function App() {
         hiddenByProfileCount={hiddenByProfileCount}
         onOpenBusinessProfile={() => setShowBusinessProfileModal(true)}
         onShowEverything={handleShowEverything}
+        activeProduct={activeProduct}
+        enabledProducts={enabledProducts}
+        onSwitchProduct={handleSelectProduct}
+        onOpenSuiteHome={() => navigateToTab('suiteHome')}
         allowedTabsSet={allowedTabsSet}
         lockedTabsMap={lockedTabsMap}
         unresolvedExceptionsCount={unresolvedExceptionsCount}
@@ -811,10 +820,13 @@ export default function App() {
                 });
               }}
               onGoBack={goBack}
+              onExportExistingData={() => navigateToTab('saas')}
             />
           ) : (
             <AppWorkspaceViews
               diagnosticsInput={{
+                activeProduct,
+                enabledProducts,
                 planId: currentTenantOrg?.planId ?? (demoMode ? 'DEMO' : 'GROWTH'),
                 planStatus: currentTenantOrg?.status ?? (demoMode ? 'DEMO' : 'ACTIVE'),
                 enabledModules: getEnabledAndLockedModules(currentTenantOrg).enabled,
@@ -1042,6 +1054,10 @@ export default function App() {
               onNotify={(msg) => setStatusBanner(msg)}
             />
           )}
+          <footer data-testid="app-screen-footer" className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 pb-16 text-[11px] text-slate-500 md:pb-3 print:hidden">
+            <span className="font-bold text-slate-600">{activeProduct === 'RETAILFLOW' ? 'RetailFlow' : 'DistributionFlow'} • {APP_VERSION_INFO.shortTag} ({APP_VERSION_INFO.buildDate})</span>
+            <span>{activeCompanyTitle}</span>
+          </footer>
         </main>
       </div>
 

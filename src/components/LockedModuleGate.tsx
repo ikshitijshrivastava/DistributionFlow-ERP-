@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Lock, Send } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, Lock, Send } from 'lucide-react';
 import { AppLanguage, SaasFeatureFlag } from '../types/domain';
 import { getFeatureLabel, QuotaWarningItem } from '../lib/ownerConsoleEngine';
 
@@ -9,6 +9,7 @@ interface LockedGateProps {
   lang: AppLanguage;
   onAskVendorToEnable: (feature: SaasFeatureFlag, moduleTitle: string) => Promise<void> | void;
   onGoBack?: () => void;
+  onExportExistingData?: () => void;
 }
 
 export const LockedModuleGate: React.FC<LockedGateProps> = ({
@@ -16,7 +17,8 @@ export const LockedModuleGate: React.FC<LockedGateProps> = ({
   moduleTitle,
   lang,
   onAskVendorToEnable,
-  onGoBack
+  onGoBack,
+  onExportExistingData
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
   const [sending, setSending] = useState(false);
@@ -79,6 +81,20 @@ export const LockedModuleGate: React.FC<LockedGateProps> = ({
             {sending
               ? isHi ? 'भेज रहे हैं...' : 'Sending request...'
               : isHi ? 'Vendor से चालू करवाएँ (Ask Vendor)' : 'Ask vendor to enable'}
+          </span>
+        </button>
+      )}
+
+      {onExportExistingData && (
+        <button
+          type="button"
+          data-testid="locked-module-export-data-btn"
+          onClick={onExportExistingData}
+          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+        >
+          <Download className="h-4 w-4" />
+          <span>
+            {isHi ? 'मेरा पुराना डेटा Export करें (डेटा सुरक्षित है)' : 'Export My Existing Data (Your data is kept safely)'}
           </span>
         </button>
       )}

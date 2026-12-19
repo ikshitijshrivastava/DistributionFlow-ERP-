@@ -9,6 +9,8 @@ import {
   StockMovement, SupplierPayment, SupportTicketCategory, SupportTicketPriority,
   TenantInvite, TenantOrganisation, TradeScheme, UserProfile, VendorChangeLog, VendorLead,
   VendorMember, VendorRole, VendorSupportTicket
+,
+  SuiteProductId
 } from '../types/domain';
 import { AppTabId } from '../lib/helpIndex';
 import { isOwnerLevelRole } from '../lib/rbac';
@@ -24,6 +26,8 @@ import type { UndoDeletionEntry } from '../lib/undoDeletionEngine';
 import type { DiagnosticsSnapshotInput } from '../lib/appVersion';
 import type { DataHealthFixAction } from '../lib/dataHealthEngine';
 import { ScreenEmptyStateGuide } from './ScreenEmptyStateGuide';
+import { SuiteHomePanel } from './SuiteHomePanel';
+import { RetailFlowWorkspacePanel } from './RetailFlowWorkspacePanel';
 
 const OwnerConsolePanel = lazy(() => import('./OwnerConsolePanel').then((m) => ({ default: m.OwnerConsolePanel })));
 const DashboardPanel = lazy(() => import('./DashboardPanel').then((m) => ({ default: m.DashboardPanel })));
@@ -224,6 +228,8 @@ interface WorkspaceViewsProps {
   diagnosticsInput?: DiagnosticsSnapshotInput;
   onOpenWhatsNew?: () => void;
   onAskVendorToEnable?: (feature: SaasFeatureFlag, moduleTitle: string) => Promise<void> | void;
+  activeProduct?: SuiteProductId;
+  onSelectProduct?: (productId: SuiteProductId) => void;
   activeHelpId: string | null;
   recordLimit: number;
   historyWindowDays: number | null;
@@ -458,6 +464,8 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   diagnosticsInput,
   onOpenWhatsNew,
   onAskVendorToEnable,
+  activeProduct = 'DISTRIBUTIONFLOW',
+  onSelectProduct,
   activeHelpId,
   recordLimit,
   historyWindowDays,
@@ -569,6 +577,29 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         onQuickAddPO={() => onOpenCrudModal('po')}
         onLoadSampleData={isOwnerLevelRole(user.role) ? () => void onLoadSampleData() : undefined}
       />
+
+      {activeTab === 'suiteHome' && (
+        <SuiteHomePanel
+          lang={lang}
+          companyName={activeCompanyTitle}
+          currentTenantOrg={currentTenantOrg}
+          activeProduct={activeProduct}
+          onSelectProduct={(pid) => onSelectProduct?.(pid)}
+          onAskVendorToEnable={(feat, modTitle) => onAskVendorToEnable?.(feat, modTitle)}
+        />
+      )}
+
+      {activeTab === 'retail' && (
+        <RetailFlowWorkspacePanel
+          lang={lang}
+          companyName={activeCompanyTitle}
+          currentTenantOrg={currentTenantOrg}
+          isSuperAdmin={isSuperAdmin}
+          onAskVendorToEnable={(feat, modTitle) => onAskVendorToEnable?.(feat, modTitle)}
+          onNavigateTab={setActiveTab}
+          onExportData={() => setActiveTab('saas')}
+        />
+      )}
 
       {activeTab === 'ownerConsole' && (
         <OwnerConsolePanel

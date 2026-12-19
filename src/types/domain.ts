@@ -7,7 +7,10 @@ export type UserRole =
   | 'sales_rep'
   | 'delivery_exec'
   | 'retailer'
-  | 'principal_admin';
+  | 'principal_admin'
+  | 'retail_owner'
+  | 'retail_manager'
+  | 'retail_cashier';
 
 export interface UserProfile {
   uid: string;
@@ -26,7 +29,7 @@ export interface BranchWarehouse {
   id: string;
   name: string;
   code: string;
-  type: 'branch' | 'warehouse' | 'both';
+  type: 'branch' | 'warehouse' | 'both' | 'shop';
   city: string;
   stateCode: string;
   gstin?: string;
@@ -78,6 +81,7 @@ export interface Retailer {
   lastOrderDate?: string;   // YYYY-MM-DD
   assignedFosUid?: string;
   importSource?: 'MANUAL' | 'BULK_CSV';
+  partyKind?: 'retailer' | 'consumer' | 'supplier';
 }
 
 export interface ProductSKU {
@@ -101,6 +105,7 @@ export interface ProductSKU {
   purchaseUom?: 'PCS' | 'BOX' | 'CASE' | 'KG' | 'LTR';
   conversionFactor?: number;
   importSource?: 'MANUAL' | 'BULK_CSV';
+  channels?: Array<'distribution' | 'retail'>;
 }
 
 export interface InventoryBatch {
@@ -564,7 +569,13 @@ export interface IntegrationLogEntry {
 
 export type SubscriptionPlanId = 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE';
 
-export type SaasFeatureFlag =
+export type SuiteProductId = 'DISTRIBUTIONFLOW' | 'RETAILFLOW';
+
+export type ProductMasterSwitch =
+  | 'PRODUCT_DISTRIBUTIONFLOW'
+  | 'PRODUCT_RETAILFLOW';
+
+export type DistributionModuleId =
   | 'GST_BILLING'
   | 'FEFO_INVENTORY'
   | 'SFA_MOBILE'
@@ -585,6 +596,54 @@ export type SaasFeatureFlag =
   | 'CLAIMS_MANAGEMENT'
   | 'DEMO_STUDIO'
   | 'VOICE_SEARCH';
+
+export type RetailModuleId =
+  | 'RETAIL_CORE_BILLING'
+  | 'RETAIL_OFFERS_LOYALTY'
+  | 'RETAIL_PAYMENTS_KHATA'
+  | 'RETAIL_ORDER_DESK'
+  | 'RETAIL_HOME_DELIVERY'
+  | 'RETAIL_PURCHASES'
+  | 'RETAIL_PURCHASE_SCAN'
+  | 'RETAIL_STOCK_CONTROL'
+  | 'RETAIL_DAY_CLOSE'
+  | 'RETAIL_BANK_RECON'
+  | 'RETAIL_REPORTS'
+  | 'RETAIL_MULTI_OUTLET'
+  | 'RETAIL_DISTRIBUTOR_LINK';
+
+export type SuiteModuleId = DistributionModuleId | RetailModuleId;
+
+export type SaasFeatureFlag =
+  | ProductMasterSwitch
+  | DistributionModuleId
+  | RetailModuleId;
+
+export type CustomerType = 'DISTRIBUTOR' | 'RETAILER' | 'BOTH';
+
+export interface TenantEntitlementQuotas {
+  maxUsers: number;
+  maxConcurrentScreens: number;
+  maxWarehouses: number;
+  maxMonthlyInvoices: number;
+  maxSavedReports: number;
+  maxScheduledReports: number;
+  maxReportExportsPerMonth: number;
+  maxFieldStaffUsers: number;
+}
+
+export interface TenantEntitlements {
+  schemaVersion: 1;
+  products: Record<ProductMasterSwitch, boolean>;
+  modules: Record<SuiteModuleId, boolean>;
+  quotas: TenantEntitlementQuotas;
+  startDate: string;          // YYYY-MM-DD (IST)
+  expiryDate: string;         // YYYY-MM-DD (IST)
+  expiryAtMs: number;
+  releaseChannel: ReleaseChannel;
+  resolvedAt: string;
+  resolvedFromPlanId: SubscriptionPlanId;
+}
 
 export interface SubscriptionPlan {
   id: SubscriptionPlanId;
@@ -652,6 +711,8 @@ export interface TenantOrganisation {
   lastSyncAt?: string;
   lastOverrideReason?: string;
   createdAt: string;
+  customerType?: CustomerType;
+  entitlements?: TenantEntitlements;
 }
 
 export type AppLanguage = 'en' | 'hi' | 'hinglish' | 'kn' | 'ta';
@@ -817,6 +878,8 @@ export interface LicenseKey {
   redeemedByTenantId?: string;
   redeemedByEmail?: string;
   redeemedAt?: string;
+  customerType?: CustomerType;
+  entitlements?: TenantEntitlements;
 }
 
 export interface SaasBillingInvoice {

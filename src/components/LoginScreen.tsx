@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Lock, Mail, User, Building2, Eye, EyeOff, ShieldCheck, KeyRound, Crown } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { isVendorPortalUrl } from '../lib/vendorUrlGuard';
+import { CustomerType } from '../types/domain';
+import { CUSTOMER_TYPE_LABELS } from '../lib/productCatalogue';
 import { APP_VERSION_INFO, isDemoBuildEnabled } from '../lib/appVersion';
 
 type AuthMode = 'signin' | 'signup' | 'reset';
@@ -27,6 +29,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ demoBuildOverride }) =
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [companyName, setCompanyName] = useState('');
+  const [customerType, setCustomerType] = useState<CustomerType>('DISTRIBUTOR');
   const [inviteCode, setInviteCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -55,7 +58,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ demoBuildOverride }) =
         if (password.length < 6) {
           throw new Error('Password must be at least 6 characters.');
         }
-        await registerWithEmail(email, password, displayName, companyName, inviteCode.trim() || undefined);
+        await registerWithEmail(email, password, displayName, companyName, inviteCode.trim() || undefined, customerType);
       } else {
         await resetPassword(email);
         setInfo('Password reset link sent to your email address.');
@@ -170,6 +173,38 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ demoBuildOverride }) =
                       placeholder="e.g., Sharma Distributors Pvt Ltd"
                       className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none"
                     />
+                  </div>
+                </div>
+              )}
+
+              {!joiningTeam && (
+                <div data-testid="signup-customer-type-picker" className="space-y-1.5">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Business Type (Products Enabled)
+                  </label>
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+                    {(['DISTRIBUTOR', 'RETAILER', 'BOTH'] as const).map((ct) => {
+                      const active = customerType === ct;
+                      const meta = CUSTOMER_TYPE_LABELS[ct];
+                      return (
+                        <button
+                          key={ct}
+                          type="button"
+                          data-testid={`signup-customer-type-${ct}`}
+                          onClick={() => setCustomerType(ct)}
+                          className={`min-h-[48px] rounded-xl border-2 px-2.5 py-2 text-left text-xs transition ${
+                            active
+                              ? 'border-indigo-600 bg-indigo-50 font-bold text-indigo-950'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="block font-extrabold">{meta.en}</span>
+                          <span className="block text-[10px] text-slate-500 leading-tight mt-0.5">
+                            {ct === 'DISTRIBUTOR' ? 'DistributionFlow' : ct === 'RETAILER' ? 'RetailFlow' : 'Both Products'}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}

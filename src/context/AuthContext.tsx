@@ -7,7 +7,7 @@ import {
   signOut,
   updateProfile
 } from 'firebase/auth';
-import { UserProfile, UserRole, VendorRole } from '../types/domain';
+import { CustomerType, UserProfile, UserRole, VendorRole } from '../types/domain';
 import { auth, isFirebaseConfigured } from '../lib/firebase';
 import {
   joinTenantWithInviteCode,
@@ -37,7 +37,8 @@ interface AuthContextValue {
     password: string,
     displayName: string,
     companyName: string,
-    inviteCode?: string
+    inviteCode?: string,
+    customerType?: CustomerType
   ) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   loginDemo: (role?: UserRole) => void;

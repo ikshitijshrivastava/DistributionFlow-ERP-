@@ -210,6 +210,8 @@ export const FRIENDLY_SCREEN_NAMES: Record<AppTabId, { en: string; hinglish: str
   saas: { en: 'Backup & Plan', hinglish: 'Backup और Plan' },
   audit: { en: 'Activity Log', hinglish: 'Activity लॉग' },
   help: { en: 'How do I…? Help', hinglish: 'मदद (How do I…?)' },
+  suiteHome: { en: 'Suite Home', hinglish: 'Suite Home' },
+  retail: { en: 'RetailFlow POS', hinglish: 'RetailFlow (दुकान POS)' },
   ownerConsole: { en: 'Vendor Console', hinglish: 'Vendor Console' }
 };
 

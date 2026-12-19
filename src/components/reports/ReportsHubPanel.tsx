@@ -22,7 +22,7 @@ import {
   Sun,
   X
 } from 'lucide-react';
-import { AppLanguage, RetailerOutletClass, SaasFeatureFlag, TenantOrganisation } from '../../types/domain';
+import { AppLanguage, RetailerOutletClass, SaasFeatureFlag, SuiteProductId, TenantOrganisation } from '../../types/domain';
 import { AppTabId } from '../../lib/helpIndex';
 import { hasPermission, isOwnerLevelRole } from '../../lib/rbac';
 import { normalizeIndianPhoneForLinks } from '../../lib/indianFormat';
@@ -137,6 +137,7 @@ export const ReportsHubPanel: React.FC<Props> = ({
   const builderFeatureUnlocked = isSuperAdmin || hasEffectiveFeature(currentTenantOrg, 'CUSTOM_REPORT_BUILDER');
   const [lockedBuilderGate, setLockedBuilderGate] = useState(false);
   const [showDataHealth, setShowDataHealth] = useState(false);
+  const [productFilter, setProductFilter] = useState<'ALL' | SuiteProductId>('ALL');
   const canViewDataHealth = isSuperAdmin || isOwnerLevelRole(dataset.user.role);
   const visibleCustomReports = useMemo(
     () => localCustomReports.filter((r) => canUserViewCustomReport(dataset.user, r)),
@@ -231,17 +232,26 @@ export const ReportsHubPanel: React.FC<Props> = ({
     return matched.length > 0 ? matched : report.rows;
   }, [report.rows, drillKey]);
 
+  const RETAIL_SHARED_REPORT_IDS = new Set<ReportId>([
+    'outlet_sales_drop', 'product_brand_movers', 'scheme_sales_benefit', 'discount_below_cost',
+    'outstanding_ageing', 'overdue_followup', 'cheque_register_report',
+    'stock_days_of_cover', 'expiry_near_expiry', 'purchase_vs_sales', 'stock_count_variance',
+    'owner_morning_brief', 'exceptions_summary', 'day_close_cash_variance', 'gst_monthly_summary'
+  ]);
   const filteredCatalog = useMemo(() => {
+    const scopedCatalog = productFilter === 'RETAILFLOW'
+      ? REPORT_CATALOG.filter((item) => RETAIL_SHARED_REPORT_IDS.has(item.id))
+      : REPORT_CATALOG;
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return REPORT_CATALOG;
-    return REPORT_CATALOG.filter(
+    if (!q) return scopedCatalog;
+    return scopedCatalog.filter(
       (item) =>
         item.titleEn.toLowerCase().includes(q) ||
         item.titleHinglish.toLowerCase().includes(q) ||
         String(item.number) === q ||
         item.keywords.some((k) => k.toLowerCase().includes(q))
     );
-  }, [searchQuery]);
+  }, [searchQuery, productFilter]);
 
   if (!hasPermission(dataset.user, 'view_bi_analytics')) {
     return (
@@ -577,6 +587,29 @@ export const ReportsHubPanel: React.FC<Props> = ({
             {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             {darkMode ? biText(lang, 'Light', 'लाइट') : biText(lang, 'Dark', 'डार्क')}
           </button>
+        </div>
+      </div>
+
+      <div data-testid="reports-product-filter-bar" className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs ${cardSurface}`}>
+        <span className="font-bold text-slate-500">{biText(lang, 'Product Filter:', 'प्रोडक्ट फ़िल्टर:')}</span>
+        <div className="flex flex-wrap gap-1.5">
+          {([
+            ['ALL', biText(lang, 'All Products (31)', 'सभी प्रोडक्ट (31)')],
+            ['DISTRIBUTIONFLOW', 'DistributionFlow (31)'],
+            ['RETAILFLOW', biText(lang, 'RetailFlow (Shop)', 'RetailFlow (दुकान)')]
+          ] as const).map(([pid, lbl]) => (
+            <button
+              key={pid}
+              type="button"
+              data-testid={`reports-product-filter-${pid}`}
+              onClick={() => setProductFilter(pid)}
+              className={`min-h-[40px] rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition ${
+                productFilter === pid ? 'bg-indigo-600 text-white shadow-sm' : darkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
         </div>
       </div>
 

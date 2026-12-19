@@ -16,28 +16,12 @@ import { round2 } from './gstEngine';
 import { formatINR, normalizeIndianPhoneForLinks } from './indianFormat';
 import { buildCsvReport } from './principalBiEngine';
 import { addDaysIst, diffDaysIst, getIstDateIso } from './istDate';
+import { ALL_SUITE_MODULE_IDS, getSuiteSwitchLabel, PRODUCT_MASTER_SWITCHES } from './productCatalogue';
+import { isFlagEntitled } from './entitlementsEngine';
 
 export const ALL_FEATURE_FLAGS: Array<{ id: SaasFeatureFlag; label: string }> = [
-  { id: 'GST_BILLING', label: 'GST Billing & Credit Notes' },
-  { id: 'FEFO_INVENTORY', label: 'FEFO Batch Inventory' },
-  { id: 'SFA_MOBILE', label: 'Field Sales (SFA) & Offline Sync' },
-  { id: 'DELIVERY_POD', label: 'Delivery Routes & Signature POD' },
-  { id: 'B2B_ORDERS', label: 'B2B Sales Order Portal' },
-  { id: 'PRINCIPAL_PORTAL', label: 'Principal Company Portal' },
-  { id: 'TALLY_XML_EXPORT', label: 'TallyPrime XML Exchange' },
-  { id: 'GSTR1_FILING', label: 'GSTR-1 & E-Way Bill Exports' },
-  { id: 'CASHBOOK_PNL', label: 'Cashbook, Expenses & P&L' },
-  { id: 'STOCK_AUDIT', label: 'Physical Stock Audit & Valuation' },
-  { id: 'BULK_CSV_IMPORT', label: 'Bulk CSV Master Importer' },
-  { id: 'SAP_ADAPTER', label: 'SAP B1 / S/4HANA Adapter' },
-  { id: 'REPORTS_HUB', label: '31 FMCG Reports Hub' },
-  { id: 'REPORT_CHARTS', label: 'Report Charts & Drill-Down' },
-  { id: 'CUSTOM_REPORT_BUILDER', label: 'No-Code Custom Report Builder' },
-  { id: 'REPORT_SCHEDULING_SHARING', label: 'Report Scheduling & WhatsApp Sharing' },
-  { id: 'FIELD_FORCE', label: 'Field Force (Visits, Beats & Targets)' },
-  { id: 'CLAIMS_MANAGEMENT', label: 'Principal Claims Management' },
-  { id: 'DEMO_STUDIO', label: 'Demo Mode & Video Studio' },
-  { id: 'VOICE_SEARCH', label: 'Voice Search (EN & Hinglish)' }
+  ...ALL_SUITE_MODULE_IDS.map((id) => ({ id: id as SaasFeatureFlag, label: getSuiteSwitchLabel(id, 'en') })),
+  ...PRODUCT_MASTER_SWITCHES.map((id) => ({ id: id as SaasFeatureFlag, label: getSuiteSwitchLabel(id, 'en') }))
 ];
 
 export const DEFAULT_PLATFORM_CONFIG: PlatformCommercialConfig = {
@@ -102,15 +86,7 @@ export function hasEffectiveFeature(
   feature: SaasFeatureFlag,
   asOfDate: string = getIstDateIso()
 ): boolean {
-  if (!org) return true;
-  if (org.featureOverrides && typeof org.featureOverrides[feature] === 'boolean') {
-    const expiry = org.featureOverrideExpiries?.[feature];
-    const overrideExpired = Boolean(expiry && expiry < asOfDate);
-    if (!overrideExpired) {
-      return Boolean(org.featureOverrides[feature]);
-    }
-  }
-  return SAAS_PLANS[org.planId]?.features.includes(feature) ?? false;
+  return isFlagEntitled(org, feature, asOfDate);
 }
 
 export interface LiveTenantUsage {

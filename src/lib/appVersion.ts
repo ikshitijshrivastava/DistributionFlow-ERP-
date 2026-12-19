@@ -1,5 +1,5 @@
 import packageJson from '../../package.json';
-import { AppLanguage, PlatformCommercialConfig, SaasFeatureFlag, SubscriptionPlanId } from '../types/domain';
+import { AppLanguage, PlatformCommercialConfig, SaasFeatureFlag, SubscriptionPlanId, SuiteProductId } from '../types/domain';
 import { getIstDateIso } from './istDate';
 
 export interface AppVersionInfo {
@@ -94,6 +94,24 @@ export interface ReleaseHistoryEntry {
 }
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
+  {
+    major: 50,
+    tag: 'v50.0',
+    titleEn: "What's New in v50.0 — Multi-Product Suite (DistributionFlow + RetailFlow)",
+    titleHinglish: 'v50.0 में क्या नया है — DistributionFlow और RetailFlow एक ही Suite में',
+    highlightsEn: [
+      'Unified product catalogue & resolved entitlements map on each workspace — vendor plans & product switches enforce automatically across screens, menus, links, and Firestore Rules.',
+      'New Suite Home launcher & Product Switcher in header and More menu (single-product users go straight in with zero extra clicks).',
+      'Choose Distributor only, Retailer only, or Both at signup (changeable anytime by Vendor); Reports Hub now supports a Product filter.',
+      'Product name & version appear on every screen footer and inside Help → Copy Diagnostics.'
+    ],
+    highlightsHinglish: [
+      'एक ही Product Catalogue और resolved entitlements — Vendor के प्लान व स्विच अब स्क्रीन, मेन्यू, डायरेक्ट लिंक और Firestore Rules पर अपने आप लागू होते हैं।',
+      'नया Suite Home लॉन्चर और Header/More में Product Switcher (एक प्रोडक्ट वाले यूज़र सीधे काम पर जाते हैं)।',
+      'Sign-up पर Distributor only, Retailer only या Both चुनें; Reports Hub में प्रोडक्ट फ़िल्टर जुड़ गया है।',
+      'हर स्क्रीन के Footer और Help Diagnostics में अब प्रोडक्ट का नाम और वर्ज़न दिखता है।'
+    ]
+  },
   {
     major: 41,
     tag: 'v41.0',
@@ -229,6 +247,8 @@ export function markWhatsNewSeen(version: string): void {
 }
 
 export interface DiagnosticsSnapshotInput {
+  activeProduct?: SuiteProductId;
+  enabledProducts?: SuiteProductId[];
   planId: SubscriptionPlanId | 'DEMO';
   planStatus: string;
   enabledModules: SaasFeatureFlag[];
@@ -263,6 +283,8 @@ export function buildPrivacySafeDiagnostics(input: DiagnosticsSnapshotInput): st
 
   return [
     'DistributionFlow-ERP Diagnostics (No Personal Data)',
+    `Active Product: ${input.activeProduct === 'RETAILFLOW' ? 'RetailFlow' : 'DistributionFlow'}`,
+    `Enabled Products: ${(input.enabledProducts && input.enabledProducts.length > 0 ? input.enabledProducts : ['DISTRIBUTIONFLOW']).join(', ')}`,
     `App Version: ${APP_VERSION_INFO.version}`,
     `Build Date: ${APP_VERSION_INFO.buildDate}`,
     `Build ID: ${APP_VERSION_INFO.buildId}`,

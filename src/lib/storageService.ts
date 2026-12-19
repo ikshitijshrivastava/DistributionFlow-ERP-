@@ -21,6 +21,7 @@ import {
   ActiveScreenSession,
   AuditLog,
   CompanySettings,
+  CustomerType,
   ExceptionPolicySettings,
   ExceptionRecord,
   PrincipalAuthRequest,
@@ -227,7 +228,8 @@ export async function provisionOwnerTenantInFirestore(
   uid: string,
   email: string,
   displayName: string,
-  companyName: string
+  companyName: string,
+  customerType: CustomerType = 'DISTRIBUTOR'
 ): Promise<{ profile: UserProfile; companyName: string }> {
   const tenantId = `tenant-${uid.slice(0, 8)}`;
   const cleanCompany = companyName.trim() || `${displayName} Distributors`;
@@ -272,6 +274,7 @@ export async function provisionOwnerTenantInFirestore(
       stateCode: '29',
       planId: 'TRIAL',
       status: 'TRIAL',
+      customerType,
       trialEndsAt,
       accessExpiresAtMs: parseIstDateEndMs(trialEndsAt),
       activeUsersCount: 1,
@@ -613,14 +616,28 @@ export async function redeemLicenseKeyInFirestore(
       const newExpiry = computeExtendedExpiry(liveExpiry, key.durationDays);
       const accessExpiresAtMs = parseIstDateEndMs(newExpiry);
 
-      tx.update(tenantRef, {
-        planId: key.planId,
-        status: 'ACTIVE',
-        licenseExpiresAt: newExpiry,
-        accessExpiresAtMs,
-        activeLicenseKey: code,
-        suspendedReason: ''
-      });
+      const nextEntitlements = key.entitlements
+        ? {
+            ...key.entitlements,
+            expiryDate: newExpiry,
+            expiryAtMs: accessExpiresAtMs,
+            resolvedAt: new Date().toISOString()
+          }
+        : undefined;
+
+      tx.update(
+        tenantRef,
+        stripUndefined({
+          planId: key.planId,
+          status: 'ACTIVE',
+          licenseExpiresAt: newExpiry,
+          accessExpiresAtMs,
+          activeLicenseKey: code,
+          suspendedReason: '',
+          ...(key.customerType ? { customerType: key.customerType } : {}),
+          ...(nextEntitlements ? { entitlements: nextEntitlements } : {})
+        })
+      );
       tx.update(keyRef, {
         active: false,
         redeemedByTenantId: tenantId,

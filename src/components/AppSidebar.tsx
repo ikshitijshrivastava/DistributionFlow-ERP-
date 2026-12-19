@@ -4,7 +4,7 @@ import {
   IndianRupee, LayoutDashboard, Lock, MapPin, Package, PanelLeftClose,
   PanelLeftOpen, Search, Settings, ShoppingBag, ShoppingCart, Sliders, Store, Truck, X
 } from 'lucide-react';
-import { AppLanguage, SaasFeatureFlag, UserProfile } from '../types/domain';
+import { AppLanguage, SaasFeatureFlag, SuiteProductId, UserProfile } from '../types/domain';
 import { APP_VERSION_INFO } from '../lib/appVersion';
 import { BusinessProfileConfig, getBusinessProfileMeta } from '../lib/businessProfilePreset';
 import { AppTabId } from '../lib/helpIndex';
@@ -44,6 +44,10 @@ interface SidebarProps {
   hiddenByProfileCount?: number;
   onOpenBusinessProfile?: () => void;
   onShowEverything?: () => void;
+  activeProduct?: SuiteProductId;
+  enabledProducts?: SuiteProductId[];
+  onSwitchProduct?: (productId: SuiteProductId) => void;
+  onOpenSuiteHome?: () => void;
   allowedTabsSet: Set<AppTabId>;
   lockedTabsMap?: Partial<Record<AppTabId, SaasFeatureFlag>>;
   unresolvedExceptionsCount?: number;
@@ -70,6 +74,10 @@ export const AppSidebar: React.FC<SidebarProps> = ({
   hiddenByProfileCount = 0,
   onOpenBusinessProfile,
   onShowEverything,
+  activeProduct = 'DISTRIBUTIONFLOW',
+  enabledProducts,
+  onSwitchProduct,
+  onOpenSuiteHome,
   allowedTabsSet,
   lockedTabsMap = {},
   unresolvedExceptionsCount = 0,
@@ -446,6 +454,45 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pl-10 pr-3 text-base focus:border-indigo-500 focus:bg-white focus:outline-none"
               />
             </div>
+
+            {onSwitchProduct && ((enabledProducts?.length ?? 1) > 1 || onOpenSuiteHome) && (
+              <div data-testid="mobile-more-product-switcher" className="flex flex-wrap items-center gap-1.5">
+                {(['DISTRIBUTIONFLOW', 'RETAILFLOW'] as const).map((pid) => {
+                  const isActive = activeProduct === pid;
+                  const isEntitled = !enabledProducts || enabledProducts.includes(pid);
+                  return (
+                    <button
+                      key={pid}
+                      type="button"
+                      data-testid={`more-switch-product-${pid}`}
+                      onClick={() => {
+                        setMoreGridOpen(false);
+                        if (isEntitled) onSwitchProduct(pid);
+                        else onOpenSuiteHome?.();
+                      }}
+                      className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold ${
+                        isActive ? 'border-indigo-600 bg-indigo-600 text-white' : isEntitled ? 'border-slate-200 bg-slate-50 text-slate-800' : 'border-amber-200 bg-amber-50 text-amber-900'
+                      }`}
+                    >
+                      {pid === 'RETAILFLOW' ? <Store className="h-3.5 w-3.5" /> : <Truck className="h-3.5 w-3.5" />}
+                      <span>{pid === 'RETAILFLOW' ? 'RetailFlow' : 'DistributionFlow'}</span>
+                      {!isEntitled && <Lock className="h-3 w-3" />}
+                    </button>
+                  );
+                })}
+                {onOpenSuiteHome && (
+                  <button
+                    type="button"
+                    data-testid="more-open-suite-home-btn"
+                    onClick={() => { setMoreGridOpen(false); onOpenSuiteHome(); }}
+                    className="flex min-h-[44px] items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800"
+                  >
+                    <Grid className="h-3.5 w-3.5" />
+                    <span>Suite Home</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Relocated 1-Tap Simple/Advanced & Quick EN/हिंदी Controls */}
             <div className="flex flex-wrap items-center justify-between gap-2">

@@ -209,6 +209,8 @@ export const SCREEN_MICRO_HELP: Record<AppTabId, ScreenMicroHelp> = {
   saas: { en: 'Backup JSON, restore & plan key', hi: 'बैकअप, रिस्टोर और प्लान', hinglish: 'JSON/CSV Backup, Restore और Plan Key' },
   audit: { en: 'Read-only security activity trail', hi: 'सुरक्षा और गतिविधि लॉग', hinglish: 'Security Activity Log (Read-Only)' },
   help: { en: 'Guides, FAQs & raise support ticket', hi: 'मदद गाइड और सपोर्ट टिकट', hinglish: 'Help Guide, FAQs और Support Ticket' },
+  suiteHome: { en: 'Switch between DistributionFlow & RetailFlow', hi: 'प्रोडक्ट चुनें', hinglish: 'DistributionFlow और RetailFlow बदलें' },
+  retail: { en: 'Offline-first counter POS, MRP guard & khata', hi: 'रिटेल काउंटर बिलिंग और खाता', hinglish: 'Offline काउंटर POS, MRP और ग्राहक खाता' },
   ownerConsole: { en: 'SaaS tenants, keys & vendor ops', hi: 'SaaS टेनेंट और लाइसेंस कंट्रोल', hinglish: 'SaaS Tenants और License Keys' }
 };
 

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import {
   AppLanguage,
+  CustomerType,
   CustomPlanRecord,
   LicenseKey,
   PaymentMode,
@@ -59,6 +60,12 @@ import {
 import { VendorPlanDesignerPro } from './VendorPlanDesignerPro';
 import { VendorReleaseControlsHub } from './VendorReleaseControlsHub';
 import { resolveAddonPacks, resolvePlanCatalog } from '../lib/vendorUpgradeEngine';
+import {
+  buildEntitlementsForLicenseKey,
+  buildEntitlementsMigrationPlan,
+  computeEntitlementsFromLegacyTenant,
+  rollbackTenantEntitlements
+} from '../lib/entitlementsEngine';
 import { getIstDateIso, parseIstDateEndMs } from '../lib/istDate';
 
 interface Props {
@@ -150,6 +157,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
     calculatePlanPrice(effectivePlans.STARTER, 365).netBaseINR
   );
   const [keyBuyerNote, setKeyBuyerNote] = useState<string>('');
+  const [keyCustomerType, setKeyCustomerType] = useState<CustomerType>('DISTRIBUTOR');
   const [keyBuyerPhone, setKeyBuyerPhone] = useState<string>('');
 
   // SaaS Revenue Form State
@@ -201,6 +209,29 @@ export const OwnerConsolePanel: React.FC<Props> = ({
   const radar = computeTenantHealthAndRadar(organisations, effectivePlans);
   const healthByTenant = new Map(radar.insights.map((ins) => [ins.tenantId, ins]));
 
+  const handleCustomerTypeChange = (org: TenantOrganisation, nextType: CustomerType) => {
+    if (!canManagePlans) return;
+    const nextOrg: TenantOrganisation = { ...org, customerType: nextType };
+    const nextEntitlements = computeEntitlementsFromLegacyTenant(nextOrg, effectivePlans);
+    void onUpdateTenant({ ...nextOrg, entitlements: nextEntitlements });
+    onNotify(`Updated ${org.companyName} customer type to ${nextType} and refreshed resolved entitlements.`);
+  };
+
+  const handleMigrateAllTenantEntitlements = async () => {
+    if (!canManagePlans) return;
+    const plan = buildEntitlementsMigrationPlan(organisations, effectivePlans);
+    for (const migrated of plan.migratedTenants) {
+      await onUpdateTenant(migrated);
+    }
+    onNotify(`Migrated ${plan.newlyMigratedCount} tenant(s) to resolved entitlements (${plan.alreadyMigratedCount} refreshed).`);
+  };
+
+  const handleRollbackTenantEntitlements = async (org: TenantOrganisation) => {
+    if (!canManagePlans) return;
+    await onUpdateTenant(rollbackTenantEntitlements(org));
+    onNotify(`Rolled back ${org.companyName} to legacy planId + featureOverrides mode.`);
+  };
+
   const handlePlanChange = (org: TenantOrganisation, planId: SubscriptionPlanId) => {
     if (!canManagePlans) return;
     const today = getIstDateIso();
@@ -216,8 +247,9 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       accessExpiresAtMs: parseIstDateEndMs(nextExp),
       suspendedReason: ''
     };
-    void onUpdateTenant(updated);
-    onNotify(`Updated ${org.companyName} to ${effectivePlans[planId].name}.`);
+    const synced = { ...updated, entitlements: computeEntitlementsFromLegacyTenant(updated, effectivePlans) };
+    void onUpdateTenant(synced);
+    onNotify(`Updated ${org.companyName} to ${effectivePlans[planId].name} (entitlements synced).`);
   };
 
   const handleExtendDays = (org: TenantOrganisation, days: number) => {
@@ -366,13 +398,22 @@ export const OwnerConsolePanel: React.FC<Props> = ({
     e.preventDefault();
     if (!canMintKeys) return;
     const keyCode = generateLicenseKey(keyPlan);
+    const durationDays = Math.max(1, keyDays);
+    const keyEntitlements = buildEntitlementsForLicenseKey({
+      planId: keyPlan,
+      durationDays,
+      customerType: keyCustomerType,
+      plansCatalog: effectivePlans
+    });
     const key: LicenseKey = {
       id: keyCode,
       keyCode,
       planId: keyPlan,
-      durationDays: Math.max(1, keyDays),
+      durationDays,
       priceINR: Math.max(0, keyPrice),
       issuedToNote: keyBuyerNote.trim() || undefined,
+      customerType: keyCustomerType,
+      entitlements: keyEntitlements,
       active: true,
       createdBy: user.displayName,
       createdAt: new Date().toISOString()
@@ -555,6 +596,32 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       {/* TAB 1: CUSTOMER TENANTS + RENEWAL & UPSELL RADAR */}
       {view === 'tenants' && (
         <div className="space-y-4">
+          {canManagePlans && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3 text-xs">
+              <span className="font-bold text-indigo-950">Suite Entitlements &amp; Migration Controls</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="vendor-migrate-entitlements-btn"
+                  onClick={() => void handleMigrateAllTenantEntitlements()}
+                  className="min-h-[44px] rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                >
+                  Migrate / Sync All Tenant Entitlements
+                </button>
+                <select
+                  aria-label="Default License Key Customer Type"
+                  data-testid="vendor-key-customer-type-select"
+                  value={keyCustomerType}
+                  onChange={(e) => setKeyCustomerType(e.target.value as CustomerType)}
+                  className="min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
+                >
+                  <option value="DISTRIBUTOR">Key Mode: Distributor Only</option>
+                  <option value="RETAILER">Key Mode: Retailer Only</option>
+                  <option value="BOTH">Key Mode: Both Products</option>
+                </select>
+              </div>
+            </div>
+          )}
           <VendorReleaseControlsHub
             user={user}
             vendorRole={activeVendorRole}
@@ -660,6 +727,28 @@ export const OwnerConsolePanel: React.FC<Props> = ({
                               <option key={p.id} value={p.id}>{p.name} ({formatINR(p.monthlyPriceINR)}/mo)</option>
                             ))}
                           </select>
+                        <select
+                          aria-label={`Customer type for ${org.companyName}`}
+                          data-testid={`vendor-tenant-ctype-${org.tenantId}`}
+                          value={org.customerType ?? 'DISTRIBUTOR'}
+                          disabled={!canManagePlans}
+                          onChange={(e) => handleCustomerTypeChange(org, e.target.value as CustomerType)}
+                          className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold"
+                        >
+                          <option value="DISTRIBUTOR">Distributor</option>
+                          <option value="RETAILER">Retailer</option>
+                          <option value="BOTH">Both Suite</option>
+                        </select>
+                        {org.entitlements && canManagePlans && (
+                          <button
+                            type="button"
+                            data-testid={`vendor-rollback-entitlements-${org.tenantId}`}
+                            onClick={() => void handleRollbackTenantEntitlements(org)}
+                            className="rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-900 hover:bg-amber-100"
+                          >
+                            Rollback Entitlements
+                          </button>
+                        )}
                           <button
                             onClick={() => handleExtendDays(org, 30)}
                             className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100"

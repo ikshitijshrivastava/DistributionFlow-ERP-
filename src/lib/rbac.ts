@@ -66,7 +66,22 @@ const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   ],
   delivery_exec: ['record_collections', 'manage_deliveries', 'view_inventory'],
   retailer: ['create_sales_order', 'view_inventory'],
-  principal_admin: ['view_principal_portal', 'approve_principal_claims', 'view_bi_analytics', 'view_inventory']
+  principal_admin: ['view_principal_portal', 'approve_principal_claims', 'view_bi_analytics', 'view_inventory'],
+  retail_owner: [
+    'manage_tenant', 'manage_team', 'manage_company_settings',
+    'manage_branches', 'manage_retailers', 'manage_principals',
+    'manage_products', 'adjust_stock', 'approve_stock_adjustment',
+    'manage_purchases', 'generate_gst_invoice', 'cancel_gst_invoice',
+    'record_collections', 'view_bi_analytics', 'manage_erp_integrations',
+    'manage_saas_admin', 'view_audit_logs', 'view_inventory'
+  ],
+  retail_manager: [
+    'manage_retailers', 'manage_products', 'adjust_stock', 'manage_purchases',
+    'generate_gst_invoice', 'record_collections', 'view_bi_analytics', 'view_inventory'
+  ],
+  retail_cashier: [
+    'generate_gst_invoice', 'record_collections', 'view_inventory'
+  ]
 };
 
 export function hasPermission(user: UserProfile | null, permission: Permission): boolean {
@@ -75,7 +90,7 @@ export function hasPermission(user: UserProfile | null, permission: Permission):
 }
 
 export function isOwnerLevelRole(role: UserRole | undefined | null): boolean {
-  return role === 'distributor_owner' || role === 'owner_accountant';
+  return role === 'distributor_owner' || role === 'owner_accountant' || role === 'retail_owner';
 }
 
 export function canAccessBranch(user: UserProfile | null, branchId: string): boolean {
@@ -93,7 +108,10 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   sales_rep: 'Sales Rep',
   delivery_exec: 'Delivery Exec',
   retailer: 'Retailer',
-  principal_admin: 'Principal Admin'
+  principal_admin: 'Principal Admin',
+  retail_owner: 'Retail Shop Owner',
+  retail_manager: 'Retail Shop Manager',
+  retail_cashier: 'Retail Cashier'
 };
 
 export const ROLE_HOME_TAB: Record<UserRole, AppTabId> = {
@@ -105,7 +123,10 @@ export const ROLE_HOME_TAB: Record<UserRole, AppTabId> = {
   sales_rep: 'sfa',
   delivery_exec: 'delivery',
   retailer: 'orders',
-  principal_admin: 'principal'
+  principal_admin: 'principal',
+  retail_owner: 'retail',
+  retail_manager: 'retail',
+  retail_cashier: 'retail'
 };
 
 const ROLE_ALLOWED_TABS: Record<UserRole, AppTabId[]> = {
@@ -113,13 +134,13 @@ const ROLE_ALLOWED_TABS: Record<UserRole, AppTabId[]> = {
     'dashboard', 'orders', 'billing', 'procurement', 'payables', 'collections',
     'dayClose', 'ledger', 'cashbook', 'accounting', 'inventory', 'stockAudit', 'schemes',
     'sfa', 'delivery', 'principal', 'analytics', 'erp',
-    'masters', 'team', 'settings', 'saas', 'exceptions', 'audit', 'help'
+    'suiteHome', 'retail', 'masters', 'team', 'settings', 'saas', 'exceptions', 'audit', 'help'
   ],
   owner_accountant: [
     'dashboard', 'orders', 'billing', 'procurement', 'payables', 'collections',
     'dayClose', 'ledger', 'cashbook', 'accounting', 'inventory', 'stockAudit', 'schemes',
     'sfa', 'delivery', 'principal', 'analytics', 'erp',
-    'masters', 'team', 'settings', 'saas', 'exceptions', 'audit', 'help'
+    'suiteHome', 'retail', 'masters', 'team', 'settings', 'saas', 'exceptions', 'audit', 'help'
   ],
   sales_manager: [
     'dashboard', 'orders', 'billing', 'collections', 'ledger', 'inventory',
@@ -145,6 +166,17 @@ const ROLE_ALLOWED_TABS: Record<UserRole, AppTabId[]> = {
   ],
   principal_admin: [
     'principal', 'analytics', 'inventory', 'help'
+  ],
+  retail_owner: [
+    'suiteHome', 'retail', 'dashboard', 'inventory', 'procurement', 'collections', 'dayClose',
+    'ledger', 'analytics', 'masters', 'team', 'settings', 'saas', 'audit', 'help'
+  ],
+  retail_manager: [
+    'suiteHome', 'retail', 'inventory', 'procurement', 'collections', 'dayClose',
+    'ledger', 'analytics', 'masters', 'help'
+  ],
+  retail_cashier: [
+    'retail', 'collections', 'inventory', 'help'
   ]
 };
 
@@ -159,7 +191,9 @@ export const TAB_FEATURE_REQUIREMENT: Partial<Record<AppTabId, SaasFeatureFlag>>
   analytics: 'REPORTS_HUB',
   erp: 'TALLY_XML_EXPORT',
   cashbook: 'CASHBOOK_PNL',
-  accounting: 'CASHBOOK_PNL'
+  accounting: 'CASHBOOK_PNL',
+  dayClose: 'CASHBOOK_PNL',
+  retail: 'RETAIL_CORE_BILLING'
 };
 
 export function canAccessTab(
