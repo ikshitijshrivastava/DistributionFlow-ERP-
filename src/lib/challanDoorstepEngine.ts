@@ -7,6 +7,7 @@ import {
 } from '../types/domain';
 import { calculateGstCreditNote } from './teamCompanyEngine';
 import { mulMoney, pctMoney, roundMoney, subMoney, sumMoney, toPaise } from './moneyMath';
+import { getIstDateIso } from './istDate';
 
 export interface DoorstepLineEdit {
   skuId: string;
@@ -47,7 +48,7 @@ export function applyChallanDoorstepAdjustment(input: {
   creditNoteNumber: string;
   date?: string;
 }): DoorstepChallanAdjustmentResult | { ok: false; error: string } {
-  const today = input.date ?? new Date().toISOString().slice(0, 10);
+  const today = input.date ?? getIstDateIso();
   const editMap = new Map(input.edits.map((e) => [e.skuId, e]));
   const isIntra = input.challan.sellerStateCode === input.challan.buyerStateCode;
 

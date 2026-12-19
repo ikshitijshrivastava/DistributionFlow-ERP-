@@ -11,6 +11,7 @@ import { generateDocumentId } from './idGenerator';
 import { round2 } from './gstEngine';
 import { INDIAN_STATE_CODES, isValidGSTIN } from './indianFormat';
 import { generateGroupedSecureCode } from './secureCodeGenerator';
+import { getIstDateIso } from './istDate';
 
 export const ALLOWED_STAFF_INVITE_ROLES: StaffInviteRole[] = [
   'owner_accountant',
@@ -117,7 +118,7 @@ export function calculateGstCreditNote(
   requestedTaxableReturn: number,
   reason: CreditNote['reason'],
   creditNoteNumber: string,
-  date: string = new Date().toISOString().slice(0, 10),
+  date: string = getIstDateIso(),
   notes?: string
 ): CreditNote {
   const maxTaxable = Math.max(0, invoice.totalTaxableValue);

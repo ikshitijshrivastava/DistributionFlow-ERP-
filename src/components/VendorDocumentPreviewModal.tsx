@@ -8,6 +8,7 @@ import {
 import { PlanPricingQuote } from '../lib/ownerConsoleEngine';
 import { buildSaasGstTaxSplit, buildUpiPaymentLink } from '../lib/commercialGrowthEngine';
 import { amountToIndianWords, formatINR } from '../lib/indianFormat';
+import { getIstDateIso } from '../lib/istDate';
 
 export type VendorDocModalState =
   | {
@@ -100,7 +101,7 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
               </>
             ) : (
               <>
-                <p className="font-mono text-sm font-bold text-slate-900">QUOTE / {new Date().toISOString().slice(0, 10)}</p>
+                <p className="font-mono text-sm font-bold text-slate-900">QUOTE / {getIstDateIso()}</p>
                 <p>Prepared For: <strong>{doc.prospectName || 'Valued Distributor'}</strong></p>
                 <p>Validity: <strong>15 Days</strong></p>
                 <p>Support: {platformConfig.ownerSupportPhone}</p>

@@ -41,6 +41,7 @@ import {
   vText
 } from '../lib/vendorUpgradeEngine';
 import { formatINR } from '../lib/indianFormat';
+import { getIstDateIso } from '../lib/istDate';
 
 interface Props {
   user: UserProfile;
@@ -323,7 +324,7 @@ export const VendorReleaseControlsHub: React.FC<Props> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `vendor-change-history-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `vendor-change-history-${getIstDateIso()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     onNotify(vText(lang, 'Exported Vendor Change History CSV.', 'Change History CSV डाउनलोड हो गई।'));

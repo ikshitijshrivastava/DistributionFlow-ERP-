@@ -27,6 +27,7 @@ import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
 import { filterExpensesByDateRange, filterInvoicesByDateRange } from '../lib/grnAndFieldReconciliationEngine';
 import { NumericInput } from './NumericInput';
+import { getIstDateIso } from '../lib/istDate';
 
 interface Props {
   user: UserProfile;
@@ -100,7 +101,7 @@ export const CashbookPnlPanel: React.FC<Props> = ({
       amount: Number(amount),
       mode,
       referenceNo: referenceNo.trim() || `${mode}-${String(Date.now()).slice(-5)}`,
-      date: new Date().toISOString().slice(0, 10),
+      date: getIstDateIso(),
       recordedBy: user.displayName
     };
 

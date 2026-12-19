@@ -1,6 +1,7 @@
 import { buildCsvReport } from '../principalBiEngine';
 import { APP_VERSION_INFO } from '../appVersion';
 import { ComputedReport } from './reportTypes';
+import { getIstDateIso } from '../istDate';
 
 export function buildReportCsv(report: ComputedReport): string {
   const headers = report.columns.map((c) => c.label);
@@ -101,7 +102,7 @@ export async function downloadReportPdfWithChart(input: {
   doc.setFontSize(13);
   doc.text(`#${report.number} ${report.title}`.slice(0, 72), 12, 11);
   doc.setFontSize(8.5);
-  doc.text(`${companyName} • Generated ${new Date().toISOString().slice(0, 10)}`, 12, 18);
+  doc.text(`${companyName} • Generated ${getIstDateIso()}`, 12, 18);
 
   let y = 31;
 
@@ -227,7 +228,7 @@ export async function shareReportOnWhatsAppAsImage(input: {
       ctx.fillText(`#${report.number} ${report.title}`, 36, 62);
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '22px "Noto Sans Devanagari", system-ui, sans-serif';
-      ctx.fillText(`${companyName} • ${new Date().toISOString().slice(0, 10)}`, 36, 102);
+      ctx.fillText(`${companyName} • ${getIstDateIso()}`, 36, 102);
 
       // Summary KPI tiles
       const cards = report.summaryCards.slice(0, 4);

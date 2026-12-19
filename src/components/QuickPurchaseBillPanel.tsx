@@ -52,6 +52,7 @@ import {
   suggestTaxableUnitPriceFromEInvoiceTotal
 } from '../lib/einvoiceQrEngine';
 import { ExceptionOverrideDialog } from './ExceptionOverrideDialog';
+import { getIstDateIso } from '../lib/istDate';
 
 interface DraftQuickLine {
   rowId: string;
@@ -103,7 +104,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
   const [supplierId, setSupplierId] = useState<string>(savedQpbDraft?.data.supplierId || (principals[0]?.id ?? ''));
   const [warehouseId, setWarehouseId] = useState<string>(savedQpbDraft?.data.warehouseId || (branches[0]?.id ?? 'br-hq-01'));
   const [billNumber, setBillNumber] = useState<string>(savedQpbDraft?.data.billNumber || '');
-  const [billDate, setBillDate] = useState<string>(() => savedQpbDraft?.data.billDate || new Date().toISOString().slice(0, 10));
+  const [billDate, setBillDate] = useState<string>(() => savedQpbDraft?.data.billDate || getIstDateIso());
 
   const [showNewSupplier, setShowNewSupplier] = useState<boolean>(principals.length === 0);
   const [newSupName, setNewSupName] = useState<string>('');
@@ -408,7 +409,7 @@ export const QuickPurchaseBillPanel: React.FC<Props> = ({
 
     const billId = generateDocumentId('pinv-qb');
     const cleanBillNo = billNumber.trim() || `QPB/${String(purchaseInvoices.length + 1).padStart(3, '0')}`;
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getIstDateIso();
 
     const dup = findDuplicateEInvoiceBill(purchaseInvoices, linkedEInvoice?.irn ?? '', cleanBillNo);
     if (dup) {

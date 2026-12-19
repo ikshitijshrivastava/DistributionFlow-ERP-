@@ -16,6 +16,7 @@ import { generateDocumentId } from './idGenerator';
 import { applyPaymentToInvoices, buildPaymentIdempotencyKey } from './orderToCashEngine';
 import { subMoney } from './moneyMath';
 import { round2 } from './gstEngine';
+import { addDaysIst, getIstDateIso } from './istDate';
 
 // ===== 1. INVOICE CANCELLATION FEFO RESTOCKING =====
 
@@ -62,7 +63,7 @@ export function restockCancelledInvoiceBatches(
       };
       working = working.map((b) => (b.id === targetBatch.id ? targetBatch : b));
     } else {
-      const nextYear = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const nextYear = addDaysIst(getIstDateIso(), 365);
       targetBatch = {
         id: `bat-ret-${baseTs}-${idx}`,
         skuId: line.skuId,

@@ -1,4 +1,5 @@
 import { InventoryBatch, ProductSKU } from '../types/domain';
+import { addDaysIst, getIstDateIso } from './istDate';
 
 export interface BatchAllocation {
   batchId: string;
@@ -25,7 +26,7 @@ export function allocateStockFEFO(
   skuId: string,
   warehouseId: string,
   requestedQty: number,
-  referenceDate: string = new Date().toISOString().slice(0, 10)
+  referenceDate: string = getIstDateIso()
 ): AllocationResult {
   if (requestedQty <= 0) {
     return { fulfilled: true, requestedQty: 0, allocatedQty: 0, shortfallQty: 0, allocations: [] };
@@ -70,12 +71,9 @@ export function allocateStockFEFO(
 export function getNearExpiryBatches(
   batches: InventoryBatch[],
   withinDays: number = 60,
-  referenceDate: string = new Date().toISOString().slice(0, 10)
+  referenceDate: string = getIstDateIso()
 ): InventoryBatch[] {
-  const ref = new Date(referenceDate);
-  const cutoff = new Date(ref);
-  cutoff.setDate(cutoff.getDate() + withinDays);
-  const cutoffStr = cutoff.toISOString().slice(0, 10);
+  const cutoffStr = addDaysIst(referenceDate, withinDays);
 
   return batches
     .filter((b) => b.qtyAvailable > 0 && b.expiryDate <= cutoffStr)
@@ -92,7 +90,7 @@ export interface ReorderSuggestion {
 export function getReorderSuggestions(
   skus: ProductSKU[],
   batches: InventoryBatch[],
-  referenceDate: string = new Date().toISOString().slice(0, 10)
+  referenceDate: string = getIstDateIso()
 ): ReorderSuggestion[] {
   const suggestions: ReorderSuggestion[] = [];
 

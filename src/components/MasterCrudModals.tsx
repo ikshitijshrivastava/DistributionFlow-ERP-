@@ -15,6 +15,7 @@ import {
 import { INDIAN_STATE_CODES, isValidGSTIN, isValidIndianMobile } from '../lib/indianFormat';
 import { NumericInput } from './NumericInput';
 import { OUTLET_CLASSES, pickLabel, RETAILER_CHANNELS } from '../lib/fieldForceEngine';
+import { getIstDateIso } from '../lib/istDate';
 
 export type CrudModalType = 'retailer' | 'product' | 'branch' | 'principal' | 'po';
 
@@ -240,7 +241,7 @@ export const MasterCrudModals: React.FC<Props> = ({
         poNumber: `PO/26-27/${String(Date.now()).slice(-3)}`,
         principalId: activePrincipal,
         warehouseId: activeWarehouse,
-        orderDate: new Date().toISOString().slice(0, 10),
+        orderDate: getIstDateIso(),
         status: 'ORDERED',
         lines: [{ skuId: sku.id, qtyOrdered: qty, purchasePrice: sku.purchasePrice, gstRate: sku.gstRate }],
         totalAmount: totalWithGst

@@ -19,6 +19,7 @@ import { generateDocumentId } from '../lib/idGenerator';
 import { hasPermission } from '../lib/rbac';
 import { t } from '../lib/i18n';
 import { NumericInput } from './NumericInput';
+import { addDaysIst, getIstDateIso } from '../lib/istDate';
 
 interface Props {
   user: UserProfile;
@@ -56,8 +57,8 @@ export const PrincipalClaimsModule: React.FC<Props> = ({
   const [showAllPrincipals, setShowAllPrincipals] = useState(true);
   const [showNewForm, setShowNewForm] = useState(false);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const defaultExp = new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10);
+  const todayIso = getIstDateIso();
+  const defaultExp = addDaysIst(todayIso, 21);
 
   const [claimPrincipalId, setClaimPrincipalId] = useState(activePrincipalId || principals[0]?.id || 'pr-demo-01');
   const [claimType, setClaimType] = useState<PrincipalClaimType>('SCHEME_REIMBURSEMENT');

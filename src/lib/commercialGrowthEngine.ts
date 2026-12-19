@@ -13,6 +13,7 @@ import {
 import { SAAS_PLANS } from './saasEngine';
 import { round2 } from './gstEngine';
 import { formatINR, normalizeIndianPhoneForLinks } from './indianFormat';
+import { diffDaysIst, getIstDateIso } from './istDate';
 
 // ===== 1. STANDARDS-COMPLIANT INDIAN UPI PAYMENT INTENT LINK (NPCI) =====
 
@@ -129,14 +130,13 @@ export interface TenantHealthInsight {
 export function computeTenantHealthAndRadar(
   organisations: TenantOrganisation[],
   plansCatalog: Record<SubscriptionPlanId, SubscriptionPlan> = SAAS_PLANS,
-  asOfDate: string = new Date().toISOString().slice(0, 10)
+  asOfDate: string = getIstDateIso()
 ): {
   insights: TenantHealthInsight[];
   expiringSoonCount: number;
   upsellReadyCount: number;
   atRiskCount: number;
 } {
-  const asOfMs = new Date(`${asOfDate}T00:00:00Z`).getTime();
 
   const insights: TenantHealthInsight[] = organisations.map((org) => {
     const plan = plansCatalog[org.planId] ?? SAAS_PLANS.TRIAL;
@@ -152,8 +152,7 @@ export function computeTenantHealthAndRadar(
     const expiryDate = org.planId === 'TRIAL' ? org.trialEndsAt : org.licenseExpiresAt;
     let daysUntilExpiry: number | null = null;
     if (expiryDate) {
-      const expMs = new Date(`${expiryDate}T00:00:00Z`).getTime();
-      daysUntilExpiry = Math.ceil((expMs - asOfMs) / (24 * 60 * 60 * 1000));
+      daysUntilExpiry = diffDaysIst(asOfDate, expiryDate);
     }
 
     let score = 100;

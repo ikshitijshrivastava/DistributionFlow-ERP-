@@ -64,6 +64,7 @@ import {
 } from './transactionEngine';
 import { createCleanTenantBootstrap, validateInviteCode } from './teamCompanyEngine';
 import { recordFirestoreReads } from './sparkQuotaEngine';
+import { recordAppError } from './errorLogEngine';
 import {
   computeExtendedExpiry,
   DEFAULT_PLATFORM_CONFIG,
@@ -71,6 +72,7 @@ import {
   extractVendorPrivateConfig,
   validateLicenseKey
 } from './ownerConsoleEngine';
+import { getIstDateIso, parseIstDateEndMs } from './istDate';
 
 const LOCAL_PREFIX = 'distflow_erp_v8';
 
@@ -100,10 +102,12 @@ export function loadLocalState<T>(key: string, fallback: T): T {
 
 export function saveLocalState<T>(key: string, value: T): void {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.setItem(`${LOCAL_PREFIX}_${key}`, JSON.stringify(value));
-  } catch {
-    // Ignore storage quota / private-mode errors gracefully
+    localStorage.setItem(`${LOCAL_PREFIX}_${key}`, JSON.stringify(value));
+  } catch (err) {
+    recordAppError({
+      source: 'SAVE_FAILURE',
+      message: `Local device save failed for ${key}: ${err instanceof Error ? err.message : 'Storage full'}`
+    });
   }
 }
 
@@ -252,7 +256,7 @@ export async function provisionOwnerTenantInFirestore(
   }
 
   const bootstrap = createCleanTenantBootstrap(tenantId, cleanCompany, uid, displayName, email, '29');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getIstDateIso();
   const trialEndsAt = computeExtendedExpiry(undefined, platformCfg.defaultTrialDays || 14, today);
 
   await setDoc(
@@ -268,7 +272,7 @@ export async function provisionOwnerTenantInFirestore(
       planId: 'TRIAL',
       status: 'TRIAL',
       trialEndsAt,
-      accessExpiresAtMs: new Date(`${trialEndsAt}T23:59:59Z`).getTime(),
+      accessExpiresAtMs: parseIstDateEndMs(trialEndsAt),
       activeUsersCount: 1,
       warehousesCount: 1,
       monthlyInvoicesCount: 0,
@@ -482,7 +486,7 @@ export function subscribeCurrentTenantOrg(
           activeUsersCount: data.activeUsersCount ?? 1,
           warehousesCount: data.warehousesCount ?? 1,
           monthlyInvoicesCount: data.monthlyInvoicesCount ?? 0,
-          createdAt: data.createdAt ?? new Date().toISOString().slice(0, 10),
+          createdAt: data.createdAt ?? getIstDateIso(),
           ...data
         });
       } else {
@@ -606,7 +610,7 @@ export async function redeemLicenseKeyInFirestore(
       const liveTenant = tenantSnap.data() as TenantOrganisation;
       const liveExpiry = liveTenant.licenseExpiresAt || liveTenant.trialEndsAt || currentExpiry;
       const newExpiry = computeExtendedExpiry(liveExpiry, key.durationDays);
-      const accessExpiresAtMs = new Date(`${newExpiry}T23:59:59Z`).getTime();
+      const accessExpiresAtMs = parseIstDateEndMs(newExpiry);
 
       tx.update(tenantRef, {
         planId: key.planId,

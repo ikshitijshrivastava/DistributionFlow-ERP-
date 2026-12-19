@@ -10,12 +10,13 @@ import {
 import { generateDocumentId } from './idGenerator';
 import { addMoney, reconcileBalanceDue, roundMoney, subMoney, toPaise } from './moneyMath';
 import { applyPaymentToInvoices, buildPaymentIdempotencyKey, reversePaymentReceipt } from './orderToCashEngine';
+import { getIstDateIso } from './istDate';
 
 export function detectInitialChequeStatus(
   mode: PaymentMode,
   chequeDate?: string,
   requestedStatus?: ChequeStatus,
-  todayIso: string = new Date().toISOString().slice(0, 10)
+  todayIso: string = getIstDateIso()
 ): ChequeStatus | undefined {
   if (mode !== 'CHEQUE') return undefined;
   if (requestedStatus) return requestedStatus;
@@ -61,7 +62,7 @@ export interface EnhancedPaymentResult {
  * - Backdated entries carry mandatory exceptionOverride reason
  */
 export function buildEnhancedPaymentSettlement(input: EnhancedPaymentInput): EnhancedPaymentResult {
-  const todayIso = input.todayIso ?? new Date().toISOString().slice(0, 10);
+  const todayIso = input.todayIso ?? getIstDateIso();
   const cleanAmount = roundMoney(Math.max(0, input.amount));
   const cleanDiscount = roundMoney(Math.max(0, input.settlementDiscount ?? 0));
   const totalCredit = addMoney(cleanAmount, cleanDiscount);
@@ -387,7 +388,7 @@ export function markChequeAsDeposited(input: {
   depositedBy: string;
   depositedDate?: string;
 }): PaymentReceipt {
-  const depDate = input.depositedDate ?? new Date().toISOString().slice(0, 10);
+  const depDate = input.depositedDate ?? getIstDateIso();
   const noteSuffix = `Deposited on ${depDate} by ${input.depositedBy}`;
   return {
     ...input.receipt,

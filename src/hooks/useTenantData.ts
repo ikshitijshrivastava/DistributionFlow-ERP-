@@ -127,8 +127,7 @@ import {
   subscribeDailyReads
 } from '../lib/sparkQuotaEngine';
 import { toProductCatalogItem, toStockAvailabilityItem } from '../lib/stakeholderIsolationEngine';
-import { DEMO_VENDOR_LEADS, DEMO_VENDOR_TEAM, DEMO_VENDOR_TICKETS } from '../lib/vendorConsoleEngine';
-import { DEMO_VENDOR_CHANGE_LOGS } from '../lib/vendorUpgradeEngine';
+import { recordAppError } from '../lib/errorLogEngine';
 
 export function useTenantData(
   user: UserProfile | null,
@@ -178,10 +177,10 @@ export function useTenantData(
   const [currentTenantOrg, setCurrentTenantOrg] = useState<TenantOrganisation | null>(DEMO_ORGANISATIONS[0]);
   const [licenseKeys, setLicenseKeys] = useState<LicenseKey[]>([]);
   const [saasBillingInvoices, setSaasBillingInvoices] = useState<SaasBillingInvoice[]>([]);
-  const [vendorLeads, setVendorLeads] = useState<VendorLead[]>(demoMode && isSuperAdmin ? DEMO_VENDOR_LEADS : []);
-  const [vendorTickets, setVendorTickets] = useState<VendorSupportTicket[]>(demoMode && isSuperAdmin ? DEMO_VENDOR_TICKETS : []);
-  const [vendorTeam, setVendorTeam] = useState<VendorMember[]>(demoMode && isSuperAdmin ? DEMO_VENDOR_TEAM : []);
-  const [vendorChangeLogs, setVendorChangeLogs] = useState<VendorChangeLog[]>(demoMode && isSuperAdmin ? DEMO_VENDOR_CHANGE_LOGS : []);
+  const [vendorLeads, setVendorLeads] = useState<VendorLead[]>([]);
+  const [vendorTickets, setVendorTickets] = useState<VendorSupportTicket[]>([]);
+  const [vendorTeam, setVendorTeam] = useState<VendorMember[]>([]);
+  const [vendorChangeLogs, setVendorChangeLogs] = useState<VendorChangeLog[]>([]);
   const [mySupportTickets, setMySupportTickets] = useState<VendorSupportTicket[]>([]);
   const [platformConfig, setPlatformConfig] = useState<PlatformCommercialConfig>(DEFAULT_PLATFORM_CONFIG);
   const [teamMembers, setTeamMembers] = useState<UserProfile[]>([]);
@@ -321,10 +320,22 @@ export function useTenantData(
       setCurrentTenantOrg(localOrgs.find((o) => o.tenantId === tenantId) ?? localOrgs[0] ?? null);
       setLicenseKeys(loadLocalState(`${tenantId}_license_keys`, []));
       setSaasBillingInvoices(loadLocalState(`${tenantId}_saas_invoices`, []));
-      setVendorLeads(isSuperAdmin ? loadLocalState('vendor_org_leads', DEMO_VENDOR_LEADS) : []);
-      setVendorTickets(isSuperAdmin ? loadLocalState('vendor_org_tickets', DEMO_VENDOR_TICKETS) : []);
-      setVendorTeam(isSuperAdmin ? loadLocalState('vendor_org_team', DEMO_VENDOR_TEAM) : []);
-      setVendorChangeLogs(isSuperAdmin ? loadLocalState('vendor_org_change_logs', DEMO_VENDOR_CHANGE_LOGS) : []);
+      if (isSuperAdmin) {
+        void Promise.all([
+          import('../lib/vendorConsoleEngine'),
+          import('../lib/vendorUpgradeEngine')
+        ]).then(([vce, vue]) => {
+          setVendorLeads(loadLocalState('vendor_org_leads', vce.DEMO_VENDOR_LEADS));
+          setVendorTickets(loadLocalState('vendor_org_tickets', vce.DEMO_VENDOR_TICKETS));
+          setVendorTeam(loadLocalState('vendor_org_team', vce.DEMO_VENDOR_TEAM));
+          setVendorChangeLogs(loadLocalState('vendor_org_change_logs', vue.DEMO_VENDOR_CHANGE_LOGS));
+        });
+      } else {
+        setVendorLeads([]);
+        setVendorTickets([]);
+        setVendorTeam([]);
+        setVendorChangeLogs([]);
+      }
       setMySupportTickets(loadLocalState(`${tenantId}_my_support_tickets`, []));
       setPlatformConfig(loadLocalState('platform_commercial_config', DEFAULT_PLATFORM_CONFIG));
       setInvites(loadLocalState(`${tenantId}_invites`, []));
@@ -382,6 +393,7 @@ export function useTenantData(
     const onErr = (msg: string) => {
       setSyncError(msg);
       setSyncStatus('SYNC_ERROR');
+      recordAppError({ source: 'SAVE_FAILURE', message: `Firestore sync error: ${msg}` });
     };
 
     const canReadAuditAndBooks =
@@ -675,6 +687,12 @@ export function useTenantData(
 
   const queueFailedOperations = (ops: AtomicWriteOperation[], errMsg: string) => {
     setSyncError(`Pending cloud sync (${ops.length} record(s)): ${errMsg}`);
+    if (!errMsg.toLowerCase().includes('offline')) {
+      recordAppError({
+        source: 'SAVE_FAILURE',
+        message: `Cloud save failed (${ops.map((o) => o.collectionName).join(', ')}): ${errMsg}`
+      });
+    }
     setSyncStatus(isOnline ? 'SYNC_ERROR' : 'OFFLINE_QUEUED');
     setPendingSyncs((prev) => {
       const next = enqueuePendingSyncItems(prev, ops, errMsg);

@@ -15,6 +15,7 @@ import { generateGroupedSecureCode } from './secureCodeGenerator';
 import { round2 } from './gstEngine';
 import { formatINR, normalizeIndianPhoneForLinks } from './indianFormat';
 import { buildCsvReport } from './principalBiEngine';
+import { addDaysIst, diffDaysIst, getIstDateIso } from './istDate';
 
 export const ALL_FEATURE_FLAGS: Array<{ id: SaasFeatureFlag; label: string }> = [
   { id: 'GST_BILLING', label: 'GST Billing & Credit Notes' },
@@ -85,13 +86,11 @@ export function validateLicenseKey(
 export function computeExtendedExpiry(
   currentExpiryDate: string | undefined,
   addDays: number,
-  asOfDate: string = new Date().toISOString().slice(0, 10)
+  asOfDate: string = getIstDateIso()
 ): string {
   const baseStr =
     currentExpiryDate && currentExpiryDate > asOfDate ? currentExpiryDate : asOfDate;
-  const base = new Date(`${baseStr}T00:00:00Z`);
-  const next = new Date(base.getTime() + Math.max(1, Math.floor(addDays)) * 24 * 60 * 60 * 1000);
-  return next.toISOString().slice(0, 10);
+  return addDaysIst(baseStr, Math.max(1, Math.floor(addDays)));
 }
 
 /**
@@ -101,7 +100,7 @@ export function computeExtendedExpiry(
 export function hasEffectiveFeature(
   org: TenantOrganisation | null | undefined,
   feature: SaasFeatureFlag,
-  asOfDate: string = new Date().toISOString().slice(0, 10)
+  asOfDate: string = getIstDateIso()
 ): boolean {
   if (!org) return true;
   if (org.featureOverrides && typeof org.featureOverrides[feature] === 'boolean') {
@@ -258,7 +257,7 @@ export function calculatePlanPrice(
 export function evaluateTenantAccess(
   org: TenantOrganisation | null | undefined,
   usage: LiveTenantUsage,
-  asOfDate: string = new Date().toISOString().slice(0, 10),
+  asOfDate: string = getIstDateIso(),
   plansCatalog: Record<SubscriptionPlanId, SubscriptionPlan> = SAAS_PLANS
 ): TenantAccessDecision {
   const effectiveOrg: TenantOrganisation = org ?? {
@@ -297,8 +296,7 @@ export function evaluateTenantAccess(
 
   let daysRemaining: number | null = null;
   if (expiryDate) {
-    const diffMs = new Date(`${expiryDate}T00:00:00Z`).getTime() - new Date(`${asOfDate}T00:00:00Z`).getTime();
-    daysRemaining = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
+    daysRemaining = diffDaysIst(asOfDate, expiryDate);
   }
 
   let allowed = true;
@@ -478,7 +476,7 @@ export function createSaasBillingInvoice(input: {
     totalAmountINR: round2(base + gst),
     paymentMode: input.paymentMode,
     referenceNo: input.referenceNo.trim(),
-    paidDate: input.paidDate ?? new Date().toISOString().slice(0, 10),
+    paidDate: input.paidDate ?? getIstDateIso(),
     status: 'PAID'
   };
 }

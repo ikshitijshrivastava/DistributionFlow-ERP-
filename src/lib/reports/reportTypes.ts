@@ -27,6 +27,7 @@ import {
 } from '../../types/domain';
 import { AppTabId } from '../helpIndex';
 import { round2 } from '../gstEngine';
+import { diffDaysIst, getIstDateIso } from '../istDate';
 
 export type ReportCategoryId =
   | 'FOS_PRODUCTIVITY'
@@ -245,10 +246,7 @@ export function isDateInRange(dateStr: string | undefined, fromDate: string, toD
 }
 
 export function diffDaysIso(fromIso: string, toIso: string): number {
-  const a = new Date(`${fromIso.slice(0, 10)}T00:00:00Z`).getTime();
-  const b = new Date(`${toIso.slice(0, 10)}T00:00:00Z`).getTime();
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
-  return Math.floor((b - a) / 86400000);
+  return diffDaysIst(fromIso, toIso);
 }
 
 export function resolveReferenceDate(dataset: ReportDataset, filters: ReportFilters): string {
@@ -264,7 +262,7 @@ export function resolveReferenceDate(dataset: ReportDataset, filters: ReportFilt
     allDates.sort();
     return allDates[allDates.length - 1];
   }
-  return new Date().toISOString().slice(0, 10);
+  return getIstDateIso();
 }
 
 export function collapseTop10WithOthers(items: ChartDatum[], lang: AppLanguage, maxVisible = 10): ChartDatum[] {

@@ -20,6 +20,7 @@ import { allocateStockFEFO } from './fefoEngine';
 import { buildCsvReport } from './principalBiEngine';
 import { formatINR, isValidGSTIN } from './indianFormat';
 import { checkRetailerCreditLimit } from './orderToCashEngine';
+import { getIstDateIso } from './istDate';
 
 export const MIN_EXCEPTION_REASON_LENGTH = 5;
 
@@ -244,7 +245,7 @@ export function detectInvoiceExceptions(input: {
   existingInvoices?: GSTInvoice[];
   customBillNumber?: string;
 }): DetectedExceptionPrompt | null {
-  const today = input.todayIso ?? new Date().toISOString().slice(0, 10);
+  const today = input.todayIso ?? getIstDateIso();
   const found: Array<{ type: ExceptionType; title: string; summary: string }> = [];
 
   if (input.customBillNumber?.trim() && input.existingInvoices) {
@@ -356,7 +357,7 @@ export function detectDirectSupplierBillExceptions(input: {
   existingBills: PurchaseInvoice[];
   todayIso?: string;
 }): DetectedExceptionPrompt {
-  const today = input.todayIso ?? new Date().toISOString().slice(0, 10);
+  const today = input.todayIso ?? getIstDateIso();
   const found: Array<{ type: ExceptionType; title: string; summary: string }> = [];
 
   const normNo = input.supplierInvoiceNo.trim().toUpperCase();

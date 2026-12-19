@@ -1,3 +1,4 @@
+import { getIstFinancialYear } from './istDate';
 export const INDIAN_STATE_CODES: Record<string, string> = {
   '01': 'Jammu & Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab',
   '04': 'Chandigarh', '05': 'Uttarakhand', '06': 'Haryana', '07': 'Delhi',
@@ -20,13 +21,8 @@ export function formatINR(amount: number): string {
   }).format(amount);
 }
 
-export function getIndianFinancialYear(date: Date = new Date()): string {
-  const year = date.getFullYear();
-  const month = date.getMonth() + 1; // 1-12
-  if (month >= 4) {
-    return `FY ${year}-${String(year + 1).slice(-2)}`;
-  }
-  return `FY ${year - 1}-${String(year).slice(-2)}`;
+export function getIndianFinancialYear(date: Date | number | string = new Date()): string {
+  return getIstFinancialYear(date);
 }
 
 export function isValidGSTIN(gstin: string): boolean {

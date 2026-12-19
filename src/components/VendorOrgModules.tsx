@@ -24,6 +24,7 @@ import {
 import { calculatePlanPrice } from '../lib/ownerConsoleEngine';
 import { formatINR, normalizeIndianPhoneForLinks } from '../lib/indianFormat';
 import { NumericInput } from './NumericInput';
+import { addDaysIst, getIstDateIso } from '../lib/istDate';
 
 // ===== 1. VENDOR SALES CRM & LEAD PIPELINE =====
 
@@ -90,9 +91,9 @@ export const VendorSalesCrmView: React.FC<SalesCrmProps> = ({
       stage: 'NEW',
       assignedTo: actorName,
       estimatedAnnualValueINR: quote.netBaseINR,
-      nextFollowUpDate: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      nextFollowUpDate: addDaysIst(getIstDateIso(), 3),
       notes: notes.trim() || undefined,
-      createdAt: new Date().toISOString().slice(0, 10)
+      createdAt: getIstDateIso()
     };
 
     void onSaveLead(lead);
@@ -327,7 +328,7 @@ export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
     e.preventDefault();
     if (!subject.trim()) return;
     const org = organisations.find((o) => o.tenantId === (tenantId || organisations[0]?.tenantId));
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getIstDateIso();
     const ticket: VendorSupportTicket = {
       id: generateDocumentId('vtkt'),
       ticketNumber: `SUP/26-27/${String(tickets.length + 1).padStart(3, '0')}`,
@@ -361,7 +362,7 @@ export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
       ...ticket,
       status,
       resolutionNote,
-      updatedAt: new Date().toISOString().slice(0, 10)
+      updatedAt: getIstDateIso()
     });
     onNotify(`Ticket ${ticket.ticketNumber} marked ${status}.`);
   };
@@ -554,7 +555,7 @@ export const VendorTeamView: React.FC<VendorTeamProps> = ({
       vendorRole: role,
       department: dept.trim() || 'Operations',
       active: true,
-      createdAt: new Date().toISOString().slice(0, 10)
+      createdAt: getIstDateIso()
     };
     void onSaveMember(member);
     setName('');

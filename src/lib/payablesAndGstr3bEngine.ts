@@ -13,6 +13,7 @@ import {
 import { generateDocumentId } from './idGenerator';
 import { calculateGSTInvoice, round2 } from './gstEngine';
 import { addMoney, mulMoney, pctMoney, reconcileBalanceDue, subMoney, sumMoney, toPaise } from './moneyMath';
+import { addDaysIst, getIstDateIso } from './istDate';
 
 // ===== 1. B2B SALES ORDER PIPELINE =====
 
@@ -34,7 +35,7 @@ export function buildSalesOrderDraft(
     retailerId: retailer.id,
     retailerName: retailer.name,
     warehouseId,
-    orderDate: new Date().toISOString().slice(0, 10),
+    orderDate: getIstDateIso(),
     status: 'DRAFT',
     source,
     createdBy,
@@ -79,10 +80,9 @@ export function createPurchaseInvoiceFromPO(
   }
 
   const grandTotal = Math.round(sumMoney([taxableValue, cgstAmount, sgstAmount, igstAmount]));
-  const baseDateStr = invoiceDate ?? new Date().toISOString().slice(0, 10);
-  const baseDate = new Date(baseDateStr);
+  const baseDateStr = invoiceDate ?? getIstDateIso();
   const terms = principal?.paymentTermsDays ?? 21;
-  const due = new Date(baseDate.getTime() + terms * 24 * 60 * 60 * 1000);
+  const dueDateStr = addDaysIst(baseDateStr, terms);
 
   return {
     id: generateDocumentId('pinv'),
@@ -94,7 +94,7 @@ export function createPurchaseInvoiceFromPO(
     principalGstin: principal?.gstin,
     supplyType: isIntra ? 'INTRA_STATE' : 'INTER_STATE',
     invoiceDate: baseDateStr,
-    dueDate: due.toISOString().slice(0, 10),
+    dueDate: dueDateStr,
     taxableValue,
     cgstAmount,
     sgstAmount,
@@ -111,7 +111,7 @@ export function calculateGstDebitNote(
   requestedTaxableReturn: number,
   reason: DebitNote['reason'],
   debitNoteNumber: string,
-  date: string = new Date().toISOString().slice(0, 10),
+  date: string = getIstDateIso(),
   notes?: string
 ): DebitNote {
   const maxTaxable = Math.max(0, bill.taxableValue);

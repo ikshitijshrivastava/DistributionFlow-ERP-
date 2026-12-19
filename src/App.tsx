@@ -26,6 +26,8 @@ import { FloatingNewBillButton } from './components/FloatingNewBillButton';
 import { DemoSampleRibbon } from './components/DemoSampleRibbon';
 import { RecordingModeOverlay } from './components/RecordingModeOverlay';
 import { ScreenNavigationBar } from './components/ScreenNavigationBar';
+import { OfflineSyncStatusBar } from './components/OfflineSyncStatusBar';
+import { setCurrentErrorScreen } from './lib/errorLogEngine';
 import { AppUpdateNoticeBar } from './components/AppUpdateNoticeBar';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import { LockedModuleGate, QuotaWarningsBanner } from './components/LockedModuleGate';
@@ -51,6 +53,7 @@ import { createBillingAndPaymentsHandlers } from './features/billingAndPaymentsH
 import { createInventoryAndMastersHandlers } from './features/inventoryAndMastersHandlers';
 import { createAdminAndGovernanceHandlers } from './features/adminAndGovernanceHandlers';
 import type { AppHandlerContext } from './features/appHandlerContext';
+import { getIstMonthIso } from './lib/istDate';
 
 export default function App() {
   const { user, loading, demoMode, urlDemoMode, demoVendorMode, vendorOriginSession, vendorRole, isSuperAdmin, companyName, switchDemoRole, switchDemoVendorRole, launchCustomerDemoFromVendor, returnToVendorConsole, logout } = useAuth();
@@ -266,6 +269,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    setCurrentErrorScreen(activeTab);
+  }, [activeTab]);
+
+  useEffect(() => {
     if (!user) return;
     if (!canAccessTab(user, activeTab, isSuperAdmin)) {
       setActiveTab(ROLE_HOME_TAB[user.role] ?? 'dashboard');
@@ -384,7 +391,7 @@ export default function App() {
     pendingSyncCount: pendingSyncs.length
   });
 
-  const currentMonthPrefix = new Date().toISOString().slice(0, 7);
+  const currentMonthPrefix = getIstMonthIso();
   const currentMonthInvoicesCount = invoices.filter((i) => i.status !== 'CANCELLED' && i.invoiceDate.startsWith(currentMonthPrefix)).length;
   const effectivePlans = getEffectivePlans(platformConfig);
   const liveTenantUsage = {
@@ -659,32 +666,23 @@ export default function App() {
             </div>
           )}
 
-          {(syncError || pendingSyncs.length > 0) && (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900 print:hidden">
-              <span>
-                {syncError || `${pendingSyncs.length} local write(s) queued offline waiting to sync to Cloud Firestore.`}
-              </span>
-              <div className="flex items-center gap-2">
-                {pendingSyncs.length > 0 && isOnline && (
-                  <button
-                    onClick={() =>
-                      void retryPendingSyncs().then((count) => {
-                        if (count > 0) setStatusBanner(`Synced ${count} queued offline record(s) to Cloud Firestore.`);
-                      })
-                    }
-                    className="rounded-lg bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-700"
-                  >
-                    Retry Sync ({pendingSyncs.length})
-                  </button>
-                )}
-                {syncError && (
-                  <button onClick={() => setSyncError(null)} className="text-amber-700 underline">
-                    Dismiss
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
+          <OfflineSyncStatusBar
+            lang={lang}
+            isOnline={effectiveOnline}
+            syncError={syncError}
+            pendingSyncCount={pendingSyncs.length}
+            offlineOrderCount={offlineQueueCounts.pendingCount}
+            onRetrySync={async () => {
+              const syncedDocs = await retryPendingSyncs();
+              if (syncedDocs > 0) {
+                setStatusBanner(`Synced ${syncedDocs} queued record(s) to Cloud Firestore.`);
+              }
+              if (offlineQueueCounts.pendingCount > 0) {
+                adminHandlers.handleSyncOfflineOrders();
+              }
+            }}
+            onDismissError={() => setSyncError(null)}
+          />
 
           {statusBanner && (
             <div data-testid="status-toast-banner" data-recording-hide="true" className="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800 print:hidden">

@@ -10,6 +10,7 @@ import {
 import { generateDocumentId } from './idGenerator';
 import { AppTabId } from './helpIndex';
 import { isValidGSTIN } from './indianFormat';
+import { diffDaysIst, getIstDateIso, getIstMonthIso } from './istDate';
 
 // ===== 1. NEGATIVE-STOCK SELF-HEALING ON PURCHASE BILL / GRN =====
 
@@ -247,8 +248,7 @@ export function computeDashboardToFixItems(input: {
   companySettings?: CompanySettings;
   todayIso?: string;
 }): ToFixActionItem[] {
-  const today = input.todayIso ?? new Date().toISOString().slice(0, 10);
-  const todayMs = new Date(`${today}T00:00:00Z`).getTime();
+  const today = input.todayIso ?? getIstDateIso();
   const items: ToFixActionItem[] = [];
 
   // 1. Negative-stock batches
@@ -305,9 +305,8 @@ export function computeDashboardToFixItems(input: {
   // 4. Unresolved exceptions older than 3 days
   const agedExceptions = input.exceptions.filter((exc) => {
     if (exc.resolved) return false;
-    const excDateMs = new Date(`${exc.date.slice(0, 10)}T00:00:00Z`).getTime();
-    if (!Number.isFinite(excDateMs)) return false;
-    const ageDays = Math.floor((todayMs - excDateMs) / 86400000);
+    if (!/^\d{4}-\d{2}-\d{2}/.test(exc.date)) return false;
+    const ageDays = diffDaysIst(exc.date.slice(0, 10), today);
     return ageDays > 3;
   });
   if (agedExceptions.length > 0) {
@@ -351,7 +350,7 @@ export interface MonthlyOwnerExceptionSummary {
 
 export function computeMonthlyOwnerExceptionSummary(
   exceptions: ExceptionRecord[],
-  monthIso: string = new Date().toISOString().slice(0, 7)
+  monthIso: string = getIstMonthIso()
 ): MonthlyOwnerExceptionSummary {
   const month = monthIso.slice(0, 7);
   const scoped = exceptions.filter((e) => e.date.startsWith(month));

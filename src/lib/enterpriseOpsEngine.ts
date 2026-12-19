@@ -10,6 +10,7 @@ import { generateDocumentId } from './idGenerator';
 import { round2, summarizeHSN } from './gstEngine';
 import { buildCsvReport } from './principalBiEngine';
 import { formatINR, isValidGSTIN, normalizeIndianPhoneForLinks } from './indianFormat';
+import { diffDaysIst, getIstDateIso } from './istDate';
 
 export interface WarehouseTransferResult {
   ok: boolean;
@@ -434,9 +435,9 @@ export interface OverduePartySummary {
 export function computeOverdueParties(
   retailers: Retailer[],
   invoices: GSTInvoice[],
-  todayIso: string = new Date().toISOString().slice(0, 10)
+  todayIso: string = getIstDateIso()
 ): OverduePartySummary[] {
-  const todayMs = new Date(`${todayIso.slice(0, 10)}T00:00:00Z`).getTime();
+  const todayClean = todayIso.slice(0, 10);
   const byRetailer = new Map<string, GSTInvoice[]>();
 
   for (const inv of invoices) {
@@ -456,8 +457,7 @@ export function computeOverdueParties(
 
     for (const inv of openInvs) {
       const dueStr = (inv.dueDate || inv.invoiceDate).slice(0, 10);
-      const dueMs = new Date(`${dueStr}T00:00:00Z`).getTime();
-      const daysPast = Number.isFinite(dueMs) ? Math.floor((todayMs - dueMs) / 86400000) : 0;
+      const daysPast = /^\d{4}-\d{2}-\d{2}$/.test(dueStr) ? diffDaysIst(dueStr, todayClean) : 0;
       if (daysPast > 0) {
         overdueAmount = round2(overdueAmount + inv.balanceDue);
         overdueInvoiceCount += 1;

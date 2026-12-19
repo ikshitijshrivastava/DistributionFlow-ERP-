@@ -1,5 +1,6 @@
 import { GSTInvoice, PaymentReceipt, Retailer } from '../types/domain';
 import { addMoney, reconcileBalanceDue, roundMoney, subMoney, toPaise } from './moneyMath';
+import { getIstDateIso } from './istDate';
 
 export interface CreditCheckResult {
   allowed: boolean;
@@ -34,7 +35,7 @@ export interface AgeingBuckets {
 
 export function calculateAgeingBuckets(
   invoices: GSTInvoice[],
-  asOfDate: string = new Date().toISOString().slice(0, 10)
+  asOfDate: string = getIstDateIso()
 ): AgeingBuckets {
   const refTime = new Date(asOfDate).getTime();
   const msPerDay = 1000 * 60 * 60 * 24;

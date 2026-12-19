@@ -20,6 +20,7 @@ import { formatINR } from '../lib/indianFormat';
 import { subMoney } from '../lib/moneyMath';
 import { isOwnerLevelRole } from '../lib/rbac';
 import { NumericInput } from './NumericInput';
+import { getIstDateIso } from '../lib/istDate';
 
 interface Props {
   user: UserProfile;
@@ -46,7 +47,7 @@ export const DayClosePanel: React.FC<Props> = ({
   onGoToExceptions,
   onNotify
 }) => {
-  const [selectedDate, setSelectedDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState<string>(() => getIstDateIso());
   const summary = computeDayCloseSummary({
     date: selectedDate,
     invoices,

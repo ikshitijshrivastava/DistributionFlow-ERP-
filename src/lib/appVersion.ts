@@ -1,5 +1,6 @@
 import packageJson from '../../package.json';
 import { AppLanguage, PlatformCommercialConfig, SaasFeatureFlag, SubscriptionPlanId } from '../types/domain';
+import { getIstDateIso } from './istDate';
 
 export interface AppVersionInfo {
   version: string;
@@ -22,7 +23,7 @@ function resolveBuildDate(): string {
   if (typeof __APP_BUILD_DATE__ === 'string' && __APP_BUILD_DATE__.trim()) {
     return __APP_BUILD_DATE__.trim();
   }
-  return new Date().toISOString().slice(0, 10);
+  return getIstDateIso();
 }
 
 function resolveBuildId(buildDate: string): string {

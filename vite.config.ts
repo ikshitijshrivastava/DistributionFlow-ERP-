@@ -6,7 +6,9 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf-8')) as { version?: string };
 const appVersion = pkg.version || '0.0.0';
-const buildDate = new Date().toISOString().slice(0, 10);
+// Compute build date strictly in India Time (Asia/Kolkata, UTC+05:30)
+const istNow = new Date(Date.now() + 330 * 60 * 1000);
+const buildDate = `${istNow.getUTCFullYear()}-${String(istNow.getUTCMonth() + 1).padStart(2, '0')}-${String(istNow.getUTCDate()).padStart(2, '0')}`;
 const rawSha = process.env.GITHUB_SHA || process.env.CF_PAGES_COMMIT_SHA || '';
 const buildId = (rawSha ? rawSha.slice(0, 7) : `b${buildDate.replace(/-/g, '').slice(2)}`).toLowerCase();
 const isDemoOrPracticeBuild =
@@ -20,6 +22,36 @@ export default defineConfig({
     __APP_BUILD_DATE__: JSON.stringify(buildDate),
     __APP_BUILD_ID__: JSON.stringify(buildId),
     __APP_DEMO_BUILD__: JSON.stringify(isDemoOrPracticeBuild)
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const norm = id.replace(/\\/g, '/');
+          if (
+            norm.includes('/OwnerConsolePanel') ||
+            norm.includes('/VendorOrgModules') ||
+            norm.includes('/VendorPlanDesignerPro') ||
+            norm.includes('/VendorReleaseControlsHub') ||
+            norm.includes('/VendorDocumentPreviewModal') ||
+            norm.includes('/vendorConsoleEngine') ||
+            norm.includes('/vendorUpgradeEngine')
+          ) {
+            return 'vendor-console';
+          }
+          if (norm.includes('node_modules/jspdf')) {
+            return 'pdf-export';
+          }
+          if (norm.includes('node_modules/firebase') || norm.includes('node_modules/@firebase')) {
+            return 'firebase-sdk';
+          }
+          if (norm.includes('/src/components/reports/') || norm.includes('/src/lib/reports/')) {
+            return 'reports-suite';
+          }
+          return undefined;
+        }
+      }
+    }
   },
   plugins: [
     react(),

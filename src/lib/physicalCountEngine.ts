@@ -8,6 +8,7 @@ import {
 } from '../types/domain';
 import { generateDocumentId } from './idGenerator';
 import { mulMoney } from './moneyMath';
+import { addDaysIst, diffDaysIst, getIstDateIso } from './istDate';
 
 export interface PhysicalCountReasonMeta {
   code: PhysicalCountReason;
@@ -177,7 +178,7 @@ function writeLocalStr(key: string, val: string, mem: Map<string, string>): void
 
 export function recordPhysicalStockCountCompleted(
   tenantId: string,
-  dateIso: string = new Date().toISOString().slice(0, 10)
+  dateIso: string = getIstDateIso()
 ): void {
   writeLocalStr(`${LAST_COUNT_PREFIX}${tenantId}`, dateIso.slice(0, 10), memoryLastCount);
 }
@@ -185,17 +186,16 @@ export function recordPhysicalStockCountCompleted(
 export function snoozeWeeklyStockCountReminder(
   tenantId: string,
   days: number = 7,
-  referenceDate: string = new Date().toISOString().slice(0, 10)
+  referenceDate: string = getIstDateIso()
 ): string {
-  const baseMs = new Date(`${referenceDate.slice(0, 10)}T00:00:00Z`).getTime();
-  const snoozeUntil = new Date(baseMs + Math.max(1, days) * 86400000).toISOString().slice(0, 10);
+  const snoozeUntil = addDaysIst(referenceDate.slice(0, 10), Math.max(1, days));
   writeLocalStr(`${SNOOZE_PREFIX}${tenantId}`, snoozeUntil, memorySnooze);
   return snoozeUntil;
 }
 
 export function getWeeklyStockCountReminder(
   tenantId: string,
-  referenceDate: string = new Date().toISOString().slice(0, 10)
+  referenceDate: string = getIstDateIso()
 ): WeeklyCountReminderState {
   const today = referenceDate.slice(0, 10);
   const lastCountDate = readLocalStr(`${LAST_COUNT_PREFIX}${tenantId}`, memoryLastCount);
@@ -213,9 +213,7 @@ export function getWeeklyStockCountReminder(
     };
   }
 
-  const todayMs = new Date(`${today}T00:00:00Z`).getTime();
-  const lastMs = new Date(`${lastCountDate}T00:00:00Z`).getTime();
-  const daysSinceLastCount = Math.max(0, Math.floor((todayMs - lastMs) / 86400000));
+  const daysSinceLastCount = Math.max(0, diffDaysIst(lastCountDate, today));
   const isDue = !isSnoozed && daysSinceLastCount >= WEEKLY_STOCK_COUNT_INTERVAL_DAYS;
 
   return {

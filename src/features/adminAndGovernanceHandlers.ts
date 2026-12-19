@@ -20,6 +20,7 @@ import { downloadLocalCsvBackup, downloadLocalJsonBackup } from '../lib/localBac
 import { setPracticeModeEnabled, wipePracticeModeData } from '../lib/practiceModeEngine';
 import { computeExtendedExpiry, validateLicenseKey } from '../lib/ownerConsoleEngine';
 import type { AppHandlerContext } from './appHandlerContext';
+import { getIstDateIso } from '../lib/istDate';
 
 export function createAdminAndGovernanceHandlers(ctx: AppHandlerContext) {
   const {
@@ -218,7 +219,7 @@ export function createAdminAndGovernanceHandlers(ctx: AppHandlerContext) {
     requestedFeature?: SaasFeatureFlag;
     requestedModuleTitle?: string;
   }) => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getIstDateIso();
     const ticket: VendorSupportTicket = {
       id: generateDocumentId('vtkt'),
       ticketNumber: `SUP/26-27/${String(mySupportTickets.length + vendorTickets.length + 1).padStart(3, '0')}`,
@@ -289,7 +290,7 @@ export function createAdminAndGovernanceHandlers(ctx: AppHandlerContext) {
         activeUsersCount: liveTenantUsage.activeUsers,
         warehousesCount: liveTenantUsage.warehouses,
         monthlyInvoicesCount: liveTenantUsage.monthlyInvoices,
-        createdAt: new Date().toISOString().slice(0, 10)
+        createdAt: getIstDateIso()
       }),
       planId: found.planId,
       status: 'ACTIVE',

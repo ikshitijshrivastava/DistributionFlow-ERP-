@@ -21,6 +21,7 @@ import { hasPermission } from '../lib/rbac';
 import { filterRetailersForUser, filterSalesOrdersForUser } from '../lib/stakeholderIsolationEngine';
 import { NumericInput } from './NumericInput';
 import { buildUpiPaymentLink } from '../lib/commercialGrowthEngine';
+import { addDaysIst, getIstDateIso } from '../lib/istDate';
 
 interface OrderCartRow {
   skuId: string;
@@ -188,8 +189,8 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
         );
       }
 
-      const today = new Date().toISOString().slice(0, 10);
-      const due = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const today = getIstDateIso();
+      const due = addDaysIst(today, 15);
 
       const draftInv: Omit<GSTInvoice, 'invoiceNumber'> = {
         id: generateDocumentId('inv'),

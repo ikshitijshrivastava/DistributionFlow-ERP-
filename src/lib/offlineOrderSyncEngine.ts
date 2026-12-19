@@ -8,6 +8,7 @@ import {
 import { generateDocumentId } from './idGenerator';
 import { allocateStockFEFO } from './fefoEngine';
 import { mulMoney } from './moneyMath';
+import { getIstDateIso } from './istDate';
 
 /**
  * Generates a collision-resistant unique idempotency ID for an offline order.
@@ -156,7 +157,7 @@ export function syncOfflineOrdersWithStockCheck(
     defaultWarehouseId,
     actorName,
     includeConflicts = false,
-    referenceDate = new Date().toISOString().slice(0, 10)
+    referenceDate = getIstDateIso()
   } = input;
 
   const nowIso = new Date().toISOString();

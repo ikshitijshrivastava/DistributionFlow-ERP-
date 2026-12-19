@@ -48,6 +48,7 @@ import { amountToIndianWords, formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
 import { t } from '../lib/i18n';
 import { NumericInput } from './NumericInput';
+import { addDaysIst, getIstDateIso } from '../lib/istDate';
 
 interface CartRow {
   id: string;
@@ -173,7 +174,7 @@ export const GstBillingPanel: React.FC<Props> = ({
       }
     }
   }, [newBillSignal, user.tenantId, onCompleteQuickSale]);
-  const [invoiceDate, setInvoiceDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [invoiceDate, setInvoiceDate] = useState<string>(() => getIstDateIso());
   const [pendingExceptionPrompt, setPendingExceptionPrompt] = useState<DetectedExceptionPrompt | null>(null);
   const [pendingDraftId, setPendingDraftId] = useState<string>('');
   const [showQuickCust, setShowQuickCust] = useState<boolean>(retailers.length === 0);
@@ -370,7 +371,7 @@ export const GstBillingPanel: React.FC<Props> = ({
     setIsGenerating(true);
 
     try {
-      const effectiveDate = invoiceDate || new Date().toISOString().slice(0, 10);
+      const effectiveDate = invoiceDate || getIstDateIso();
       const allowNegative = exceptionFlag?.type === 'NEGATIVE_STOCK';
       const allowExpired = exceptionFlag?.type === 'EXPIRED_BATCH' || allowNegative;
 
@@ -396,8 +397,7 @@ export const GstBillingPanel: React.FC<Props> = ({
         );
       }
 
-      const baseMs = new Date(`${effectiveDate}T00:00:00Z`).getTime();
-      const due = new Date(baseMs + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const due = addDaysIst(effectiveDate, 15);
 
       const draftInv: Omit<GSTInvoice, 'invoiceNumber'> = {
         id: forcedInvoiceId || generateDocumentId('inv'),
@@ -444,7 +444,7 @@ export const GstBillingPanel: React.FC<Props> = ({
 
   const handleGenerateInvoice = async () => {
     if (isGenerating || !selectedRetailer || !gstPreview || gstPreview.lines.length === 0) return;
-    const effectiveDate = invoiceDate || new Date().toISOString().slice(0, 10);
+    const effectiveDate = invoiceDate || getIstDateIso();
     const draftId = generateDocumentId('inv');
 
     const detected = detectInvoiceExceptions({
@@ -513,7 +513,7 @@ export const GstBillingPanel: React.FC<Props> = ({
         cnTaxableAmount,
         cnReason,
         `CN/26-27/${String(creditNotes.length + 1).padStart(3, '0')}`,
-        new Date().toISOString().slice(0, 10),
+        getIstDateIso(),
         cnNotes.trim() || undefined
       )
     : null;

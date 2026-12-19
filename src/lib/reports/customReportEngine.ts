@@ -34,6 +34,7 @@ import {
   PortableCustomReportFile,
   SuggestedChartOption
 } from './customReportTypes';
+import { addDaysIst, getIstDateIso, getIstWeekdayCode } from '../istDate';
 
 // ===== 1. ROLE & COST/MARGIN PERMISSION GUARDS =====
 
@@ -445,7 +446,7 @@ function buildRawRowsForSource(
   }
 
   if (source === 'CLAIMS') {
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getIstDateIso();
     return dataset.claims.map((c) => {
       const dt = c.submittedDate || c.date;
       const age = c.status === 'SETTLED' || c.status === 'REJECTED' ? 0 : Math.max(0, diffDaysIso(dt, todayIso));
@@ -603,12 +604,8 @@ function applyCustomFilters(
 function computePreviousDateRange(fromDate: string, toDate: string): { fromDate: string; toDate: string; label: string } | null {
   if (!fromDate || !toDate) return null;
   const spanDays = Math.max(1, diffDaysIso(fromDate, toDate) + 1);
-  const startMs = new Date(`${fromDate}T00:00:00Z`).getTime();
-  if (!Number.isFinite(startMs)) return null;
-  const prevEndMs = startMs - 86400000;
-  const prevStartMs = prevEndMs - (spanDays - 1) * 86400000;
-  const pFrom = new Date(prevStartMs).toISOString().slice(0, 10);
-  const pTo = new Date(prevEndMs).toISOString().slice(0, 10);
+  const pTo = addDaysIst(fromDate, -1);
+  const pFrom = addDaysIst(pTo, -(spanDays - 1));
   return { fromDate: pFrom, toDate: pTo, label: `${pFrom}..${pTo}` };
 }
 
@@ -1348,7 +1345,7 @@ const REMINDER_OPENED_KEY_PREFIX = 'distflow_report_rem_opened_v35_';
 export function markCustomReportReminderOpened(tenantId: string, reportId: string, todayIso?: string): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
-    const dt = (todayIso || new Date().toISOString()).slice(0, 10);
+    const dt = todayIso ? todayIso.slice(0, 10) : getIstDateIso();
     window.localStorage.setItem(`${REMINDER_OPENED_KEY_PREFIX}${tenantId}_${reportId}`, dt);
   } catch {
     // ignore storage errors
@@ -1364,18 +1361,13 @@ export function getCustomReportLastOpenedDate(tenantId: string, reportId: string
   }
 }
 
-const DAY_NAMES: Array<'SUN' | 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT'> = [
-  'SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'
-];
-
 export function getDueCustomReportReminders(
   reports: CustomReportDefinition[],
   user: UserProfile,
   todayIso?: string
 ): CustomReportDefinition[] {
-  const dt = (todayIso || new Date().toISOString()).slice(0, 10);
-  const dObj = new Date(`${dt}T12:00:00Z`);
-  const todayCode = DAY_NAMES[Number.isNaN(dObj.getUTCDay()) ? 1 : dObj.getUTCDay()];
+  const dt = todayIso ? todayIso.slice(0, 10) : getIstDateIso();
+  const todayCode = getIstWeekdayCode(dt);
 
   return reports.filter((r) => {
     if (!canUserViewCustomReport(user, r)) return false;

@@ -13,6 +13,7 @@ import {
 import { formatINR } from '../lib/indianFormat';
 import { formatHistoryWindowLabel, formatLoadOlderButtonLabel } from '../lib/sparkQuotaEngine';
 import { computeMonthlyOwnerExceptionSummary } from '../lib/selfHealingEngine';
+import { getIstMonthIso } from '../lib/istDate';
 
 interface Props {
   user: UserProfile;
@@ -52,7 +53,7 @@ export const ExceptionsRegisterPanel: React.FC<Props> = ({
     unresolvedOnly
   });
 
-  const summaryMonth = filterMonth || new Date().toISOString().slice(0, 7);
+  const summaryMonth = filterMonth || getIstMonthIso();
   const monthlySummary = computeMonthlyOwnerExceptionSummary(exceptions, summaryMonth);
   const pendingApprovalCount = exceptions.filter((e) => e.status === 'PENDING_APPROVAL').length;
   const unresolvedCount = exceptions.filter((e) => !e.resolved).length;

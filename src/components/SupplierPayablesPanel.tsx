@@ -32,6 +32,7 @@ import {
   EXCEPTION_META
 } from '../lib/exceptionEngine';
 import { ExceptionOverrideDialog } from './ExceptionOverrideDialog';
+import { addDaysIst, getIstDateIso } from '../lib/istDate';
 
 interface Props {
   user: UserProfile;
@@ -77,7 +78,7 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
   const [showDirectBillForm, setShowDirectBillForm] = useState<boolean>(false);
   const [dirBillNo, setDirBillNo] = useState<string>('');
   const [dirPrincipalId, setDirPrincipalId] = useState<string>(principals[0]?.id ?? '');
-  const [dirBillDate, setDirBillDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [dirBillDate, setDirBillDate] = useState<string>(() => getIstDateIso());
   const [dirBillTotal, setDirBillTotal] = useState<number>(10000);
   const [pendingBillException, setPendingBillException] = useState<DetectedExceptionPrompt | null>(null);
   const [pendingBillId, setPendingBillId] = useState<string>('');
@@ -99,7 +100,7 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
         dnTaxable,
         dnReason,
         `DN/26-27/${String(debitNotes.length + 1).padStart(3, '0')}`,
-        new Date().toISOString().slice(0, 10),
+        getIstDateIso(),
         dnNotes
       )
     : null;
@@ -127,8 +128,7 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
     const taxable = roundMoney(dirBillTotal / 1.18);
     const totalTax = subMoney(dirBillTotal, taxable);
     const halfTax = roundMoney(totalTax / 2);
-    const baseMs = new Date(`${dirBillDate}T00:00:00Z`).getTime();
-    const dueDate = new Date(baseMs + (principal.paymentTermsDays || 21) * 86400000).toISOString().slice(0, 10);
+    const dueDate = addDaysIst(dirBillDate, principal.paymentTermsDays || 21);
 
     const newBill: PurchaseInvoice = {
       id: billId,
@@ -209,7 +209,7 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
   const handlePaySupplier = () => {
     const activePrincipalId = payPrincipalId || principals[0]?.id;
     if (!activePrincipalId || payAmount <= 0) return;
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getIstDateIso();
     const dup = supplierPayments.find(
       (p) =>
         p.principalId === activePrincipalId &&
@@ -231,7 +231,7 @@ export const SupplierPayablesPanel: React.FC<Props> = ({
       amount: payAmount,
       mode: payMode,
       referenceNo: payRef,
-      date: new Date().toISOString().slice(0, 10),
+      date: getIstDateIso(),
       paidBy: user.displayName
     };
     onRecordSupplierPayment(payment, updatedBills);

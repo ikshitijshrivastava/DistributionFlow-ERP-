@@ -1,3 +1,5 @@
+import { isVendorPortalUrl, VENDOR_ROLE_LABELS } from './vendorUrlGuard';
+export { isVendorPortalUrl, VENDOR_ROLE_LABELS };
 import {
   VendorLead,
   VendorMember,
@@ -33,13 +35,6 @@ export type VendorPermission =
   | 'manage_platform_config'
   | 'launch_distributor_demo';
 
-export const VENDOR_ROLE_LABELS: Record<VendorRole, string> = {
-  vendor_super_admin: 'Vendor Super-Admin (Founder)',
-  vendor_commercial: 'Commercial & Pricing Head',
-  vendor_sales: 'Vendor Sales & BD',
-  vendor_finance: 'Vendor Finance & GST',
-  vendor_support: 'Customer Success & Support'
-};
 
 const VENDOR_ROLE_PERMISSIONS: Record<VendorRole, VendorPermission[]> = {
   vendor_super_admin: [
@@ -94,11 +89,6 @@ export function getAllowedVendorTabs(role: VendorRole | null | undefined): Vendo
  * Checks whether the current URL explicitly targets the Parent Company Vendor Portal (?portal=vendor or #vendor).
  * Regular public URLs NEVER expose vendor preview buttons to distributors.
  */
-export function isVendorPortalUrl(search: string = '', hash: string = ''): boolean {
-  const s = search.toLowerCase();
-  const h = hash.toLowerCase();
-  return s.includes('portal=vendor') || h === '#vendor' || h === '#vendor-portal';
-}
 
 export interface SalesPipelineSummary {
   totalLeads: number;

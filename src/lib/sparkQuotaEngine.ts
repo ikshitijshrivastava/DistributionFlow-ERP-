@@ -1,3 +1,4 @@
+import { addDaysIst, getIstDateIso } from './istDate';
 export const SPARK_DAILY_READ_LIMIT = 50000;
 export const DEFAULT_HISTORY_WINDOW_DAYS = 90;
 export const HISTORY_WINDOW_STEPS: Array<number | null> = [90, 180, 365, null];
@@ -18,7 +19,7 @@ export function getTodayIsoDate(referenceDate?: string): string {
   if (referenceDate && /^\d{4}-\d{2}-\d{2}/.test(referenceDate)) {
     return referenceDate.slice(0, 10);
   }
-  return new Date().toISOString().slice(0, 10);
+  return getIstDateIso();
 }
 
 /**
@@ -31,9 +32,7 @@ export function computeHistoryCutoffDate(
 ): string | null {
   if (windowDays === null || windowDays <= 0) return null;
   const baseStr = getTodayIsoDate(referenceDate);
-  const baseMs = new Date(`${baseStr}T00:00:00Z`).getTime();
-  const cutoffMs = baseMs - windowDays * 24 * 60 * 60 * 1000;
-  return new Date(cutoffMs).toISOString().slice(0, 10);
+  return addDaysIst(baseStr, -windowDays);
 }
 
 /**

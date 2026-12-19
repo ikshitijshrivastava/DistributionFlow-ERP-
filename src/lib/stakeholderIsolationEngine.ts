@@ -16,6 +16,7 @@ import { AppTabId } from './helpIndex';
 import { OperationalAlert } from './cashbookAndStockAuditEngine';
 import { getNearExpiryBatches } from './fefoEngine';
 import { round2 } from './gstEngine';
+import { getIstDateIso } from './istDate';
 
 /**
  * Filters retailers strictly by stakeholder role:
@@ -82,7 +83,7 @@ export function buildLiveDistributorSnapshots(input: {
   claims: PrincipalClaim[];
   asOfDate?: string;
 }): DistributorSnapshot[] {
-  const today = input.asOfDate ?? new Date().toISOString().slice(0, 10);
+  const today = input.asOfDate ?? getIstDateIso();
   const nearExpiryIds = new Set(getNearExpiryBatches(input.batches, 60, today).map((b) => b.id));
 
   const totalClosingStock = round2(

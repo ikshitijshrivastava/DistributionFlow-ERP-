@@ -19,6 +19,7 @@ import { generateDocumentId } from './idGenerator';
 import { round2 } from './gstEngine';
 import { buildCashbookLedger, CashbookEntry } from './cashbookAndStockAuditEngine';
 import { buildCsvReport } from './principalBiEngine';
+import { getIstDateIso } from './istDate';
 
 export interface AccountDefinition {
   code: AccountCode;
@@ -166,7 +167,7 @@ export function createReversalJournalEntry(
   voucherNumber: string,
   reason: string,
   createdBy: string,
-  date: string = new Date().toISOString().slice(0, 10)
+  date: string = getIstDateIso()
 ): JournalEntry {
   const reversedLines: JournalLine[] = original.lines.map((l) => ({
     ...l,

@@ -19,6 +19,7 @@ import {
 } from '../types/domain';
 import { round2 } from './gstEngine';
 import { generateDocumentId } from './idGenerator';
+import { diffDaysIst, getIstDateIso, getIstWeekdayCode } from './istDate';
 
 export const BEAT_DAYS: ReadonlyArray<{ code: BeatDayOfWeek; en: string; hinglish: string }> = [
   { code: 'MON', en: 'Monday', hinglish: 'सोमवार (Mon)' },
@@ -109,12 +110,8 @@ export function getChannelLabel(channel: RetailerChannel | undefined, lang: AppL
   return found ? pickLabel(lang, found) : channel;
 }
 
-const JS_DAY_TO_BEAT_DAY: BeatDayOfWeek[] = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-
 export function getTodayBeatDayOfWeek(dateIso?: string): BeatDayOfWeek {
-  const d = dateIso ? new Date(`${dateIso.slice(0, 10)}T12:00:00Z`) : new Date();
-  const idx = Number.isNaN(d.getUTCDay()) ? 1 : d.getUTCDay();
-  return JS_DAY_TO_BEAT_DAY[idx] ?? 'MON';
+  return getIstWeekdayCode(dateIso ? dateIso.slice(0, 10) : new Date());
 }
 
 export function reorderBeatRetailers(
@@ -395,23 +392,17 @@ export function calculateClaimAgeing(
   claim: PrincipalClaim,
   referenceDateIso?: string
 ): ClaimAgeingInfo {
-  const refIso = (referenceDateIso || new Date().toISOString()).slice(0, 10);
+  const refIso = referenceDateIso ? referenceDateIso.slice(0, 10) : getIstDateIso();
   const startIso = (claim.submittedDate || claim.date || refIso).slice(0, 10);
-  const refMs = new Date(`${refIso}T00:00:00Z`).getTime();
-  const startMs = new Date(`${startIso}T00:00:00Z`).getTime();
 
   const isClosed = claim.status === 'SETTLED' || claim.status === 'REJECTED';
-  const rawAge = Number.isFinite(refMs) && Number.isFinite(startMs)
-    ? Math.max(0, Math.floor((refMs - startMs) / 86400000))
-    : 0;
+  const rawAge = Math.max(0, diffDaysIst(startIso, refIso));
   const ageDays = isClosed ? 0 : rawAge;
 
   let overdueDays = 0;
   if (!isClosed && claim.expectedDate) {
-    const expMs = new Date(`${claim.expectedDate.slice(0, 10)}T00:00:00Z`).getTime();
-    if (Number.isFinite(expMs) && refMs > expMs) {
-      overdueDays = Math.floor((refMs - expMs) / 86400000);
-    }
+    const pastDue = diffDaysIst(claim.expectedDate.slice(0, 10), refIso);
+    if (pastDue > 0) overdueDays = pastDue;
   }
 
   let bucket: ClaimAgeBucket = '0-15d';

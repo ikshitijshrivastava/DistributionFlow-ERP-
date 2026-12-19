@@ -41,6 +41,7 @@ import {
   EXCEPTION_META
 } from '../lib/exceptionEngine';
 import { buildChequeRegisterSummary, detectInitialChequeStatus, getRetailerAdvanceCredit } from '../lib/enhancedPaymentsEngine';
+import { getIstDateIso } from '../lib/istDate';
 
 interface ProcurementProps {
   user: UserProfile;
@@ -292,7 +293,7 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
   onRecordException,
   onNotify
 }) => {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getIstDateIso();
   const [receiptType, setReceiptType] = useState<PaymentReceiptType>('INVOICE_SETTLEMENT');
   const [payDate, setPayDate] = useState<string>(todayIso);
   const [settlementDiscount, setSettlementDiscount] = useState<number>(0);

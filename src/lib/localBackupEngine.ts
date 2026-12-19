@@ -1,5 +1,6 @@
 import { buildCsvReport } from './principalBiEngine';
 import { buildTenantBackupPayload } from './saasEngine';
+import { addDaysIst, diffDaysIst, getIstDateIso } from './istDate';
 
 export const WEEKLY_BACKUP_INTERVAL_DAYS = 7;
 const LAST_BACKUP_PREFIX = 'distflow_last_backup_v1_';
@@ -39,7 +40,7 @@ function writeStr(key: string, val: string, mem: Map<string, string>): void {
 
 export function recordLocalBackupCompleted(
   tenantId: string,
-  dateIso: string = new Date().toISOString().slice(0, 10)
+  dateIso: string = getIstDateIso()
 ): void {
   writeStr(`${LAST_BACKUP_PREFIX}${tenantId}`, dateIso.slice(0, 10), memoryLastBackup);
 }
@@ -47,17 +48,16 @@ export function recordLocalBackupCompleted(
 export function snoozeWeeklyBackupReminder(
   tenantId: string,
   days: number = WEEKLY_BACKUP_INTERVAL_DAYS,
-  referenceDate: string = new Date().toISOString().slice(0, 10)
+  referenceDate: string = getIstDateIso()
 ): string {
-  const baseMs = new Date(`${referenceDate.slice(0, 10)}T00:00:00Z`).getTime();
-  const until = new Date(baseMs + Math.max(1, days) * 86400000).toISOString().slice(0, 10);
+  const until = addDaysIst(referenceDate.slice(0, 10), Math.max(1, days));
   writeStr(`${SNOOZE_BACKUP_PREFIX}${tenantId}`, until, memorySnoozeBackup);
   return until;
 }
 
 export function getWeeklyBackupReminder(
   tenantId: string,
-  referenceDate: string = new Date().toISOString().slice(0, 10)
+  referenceDate: string = getIstDateIso()
 ): WeeklyBackupReminderState {
   const today = referenceDate.slice(0, 10);
   const lastBackupDate = readStr(`${LAST_BACKUP_PREFIX}${tenantId}`, memoryLastBackup);
@@ -74,9 +74,7 @@ export function getWeeklyBackupReminder(
     };
   }
 
-  const todayMs = new Date(`${today}T00:00:00Z`).getTime();
-  const lastMs = new Date(`${lastBackupDate}T00:00:00Z`).getTime();
-  const daysSinceLastBackup = Math.max(0, Math.floor((todayMs - lastMs) / 86400000));
+  const daysSinceLastBackup = Math.max(0, diffDaysIst(lastBackupDate, today));
   const isDue = !isSnoozed && daysSinceLastBackup >= WEEKLY_BACKUP_INTERVAL_DAYS;
 
   return {
@@ -168,7 +166,7 @@ export function triggerFileDownload(content: string, filename: string, mimeType:
 export function downloadLocalJsonBackup(
   tenantId: string,
   collections: Record<string, unknown[]>,
-  todayIso: string = new Date().toISOString().slice(0, 10)
+  todayIso: string = getIstDateIso()
 ): string {
   const json = buildTenantBackupPayload(tenantId, collections);
   const filename = `distributionflow-backup-${tenantId}-${todayIso}.json`;
@@ -180,7 +178,7 @@ export function downloadLocalJsonBackup(
 export function downloadLocalCsvBackup(
   tenantId: string,
   collections: Record<string, unknown[]>,
-  todayIso: string = new Date().toISOString().slice(0, 10)
+  todayIso: string = getIstDateIso()
 ): string {
   const csv = buildWorkspaceCsvBackup(tenantId, collections);
   const filename = `distributionflow-backup-${tenantId}-${todayIso}.csv`;

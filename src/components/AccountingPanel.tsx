@@ -33,6 +33,7 @@ import {
 import { formatINR } from '../lib/indianFormat';
 import { hasPermission } from '../lib/rbac';
 import { NumericInput } from './NumericInput';
+import { getIstDateIso } from '../lib/istDate';
 
 type SubView = 'trial_balance' | 'balance_sheet' | 'supplier_ledger' | 'bank_recon' | 'journal';
 
@@ -76,7 +77,7 @@ export const AccountingPanel: React.FC<Props> = ({
   const [subView, setSubView] = useState<SubView>('trial_balance');
   const [selectedPrincipalId, setSelectedPrincipalId] = useState<string>(principals[0]?.id ?? '');
 
-  const [jDate, setJDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [jDate, setJDate] = useState<string>(getIstDateIso());
   const [jNarration, setJNarration] = useState<string>('');
   const [jDebitAcc, setJDebitAcc] = useState<AccountCode>('1010');
   const [jCreditAcc, setJCreditAcc] = useState<AccountCode>('3000');
@@ -499,7 +500,7 @@ export const AccountingPanel: React.FC<Props> = ({
                           voucherNumber: entry.voucherNumber,
                           date: entry.date,
                           cleared: !entry.cleared,
-                          bankStatementDate: !entry.cleared ? new Date().toISOString().slice(0, 10) : '',
+                          bankStatementDate: !entry.cleared ? getIstDateIso() : '',
                           reconciledBy: user.displayName,
                           updatedAt: new Date().toISOString()
                         })

@@ -60,6 +60,7 @@ import { BarcodeScannerModal } from './BarcodeScannerModal';
 import { VoiceSearchButton } from './VoiceSearchButton';
 import { clearDraft, formatDraftSavedTime, loadDraft, saveDraft } from '../lib/draftPersistenceEngine';
 import { t } from '../lib/i18n';
+import { addDaysIst, getIstDateIso } from '../lib/istDate';
 
 interface StepCartRow {
   rowId: string;
@@ -154,7 +155,7 @@ export const StepBillingWizard: React.FC<Props> = ({
   // Step 3: Review
   const [documentType, setDocumentType] = useState<QuickSaleDocumentType>(initialDraft?.data.documentType ?? defaultDocType);
   const [paymentMode, setPaymentMode] = useState<'CASH' | 'UPI' | 'CREDIT'>(initialDraft?.data.paymentMode ?? 'CASH');
-  const [billDate, setBillDate] = useState<string>(() => initialDraft?.data.billDate || new Date().toISOString().slice(0, 10));
+  const [billDate, setBillDate] = useState<string>(() => initialDraft?.data.billDate || getIstDateIso());
   const [useManualRoundOff, setUseManualRoundOff] = useState(false);
   const [manualRoundOff, setManualRoundOff] = useState(0);
   const [inlineExceptionReason, setInlineExceptionReason] = useState('');
@@ -285,7 +286,7 @@ export const StepBillingWizard: React.FC<Props> = ({
   // Live inline exception check on Step 3 (Review)
   const detectedReviewException = useMemo(() => {
     if (cart.length === 0) return null;
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getIstDateIso();
     if (documentType === 'ESTIMATE_CHALLAN') {
       if (totals.belowCostAlerts.length > 0) {
         const b = totals.belowCostAlerts[0];
@@ -392,10 +393,7 @@ export const StepBillingWizard: React.FC<Props> = ({
         return;
       }
 
-      const baseMs = new Date(`${billDate}T00:00:00Z`).getTime();
-      const dueDate = new Date((Number.isFinite(baseMs) ? baseMs : Date.now()) + (paymentMode === 'CREDIT' ? 15 : 0) * 86400000)
-        .toISOString()
-        .slice(0, 10);
+      const dueDate = addDaysIst(billDate, paymentMode === 'CREDIT' ? 15 : 0);
 
       const draftInv: Omit<GSTInvoice, 'invoiceNumber'> = {
         id: generateDocumentId('inv-sw'),

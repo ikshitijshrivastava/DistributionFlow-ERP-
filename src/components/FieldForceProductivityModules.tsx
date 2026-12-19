@@ -50,6 +50,7 @@ import { formatINR } from '../lib/indianFormat';
 import { generateDocumentId } from '../lib/idGenerator';
 import { t } from '../lib/i18n';
 import { NumericInput } from './NumericInput';
+import { getIstDateIso, getIstMonthIso } from '../lib/istDate';
 
 interface AttendanceProps {
   user: UserProfile;
@@ -69,7 +70,7 @@ export const FosAttendanceCard: React.FC<AttendanceProps> = ({
   onNotify
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getIstDateIso();
   const myToday = attendance.find((a) => a.salespersonUid === user.uid && a.date === todayIso) ?? null;
 
   const [showLeaveForm, setShowLeaveForm] = useState(false);
@@ -923,7 +924,7 @@ export const MonthlyFosTargetsCard: React.FC<MultiKpiTargetsProps> = ({
   onNotify
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
-  const defaultMonth = new Date().toISOString().slice(0, 7);
+  const defaultMonth = getIstMonthIso();
   const fosList = teamMembers.filter(
     (m) => m.active && (m.role === 'sales_rep' || m.role === 'sales_manager' || m.role === 'distributor_owner')
   );

@@ -37,6 +37,7 @@ import {
   markChequeAsDeposited
 } from '../lib/enhancedPaymentsEngine';
 import type { AppHandlerContext } from './appHandlerContext';
+import { getIstDateIso } from '../lib/istDate';
 
 export function createBillingAndPaymentsHandlers(ctx: AppHandlerContext) {
   const {
@@ -310,7 +311,7 @@ export function createBillingAndPaymentsHandlers(ctx: AppHandlerContext) {
     if (inFlightPaymentRef.current) return;
     const activeRetailerId = payRetailerId || retailers[0]?.id || '';
     if (payAmount <= 0 || !activeRetailerId) return;
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getIstDateIso();
     const directReconcile = canDirectlyReconcileCollections(user);
     const candidateOpenInvoiceIds = invoices
       .filter((i) => i.retailerId === activeRetailerId && i.status !== 'CANCELLED' && i.balanceDue > 0)

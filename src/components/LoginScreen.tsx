@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Lock, Mail, User, Building2, Eye, EyeOff, ShieldCheck, KeyRound, Crown } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { isVendorPortalUrl } from '../lib/vendorConsoleEngine';
+import { isVendorPortalUrl } from '../lib/vendorUrlGuard';
 import { APP_VERSION_INFO, isDemoBuildEnabled } from '../lib/appVersion';
 
 type AuthMode = 'signin' | 'signup' | 'reset';

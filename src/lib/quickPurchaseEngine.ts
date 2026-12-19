@@ -18,6 +18,7 @@ import {
   convertUnitPriceToBaseUnitPrice,
   hasUnitConversion
 } from './unitConversionEngine';
+import { addDaysIst, getIstDateIso } from './istDate';
 
 export interface InlineSupplierInput {
   name: string;
@@ -153,9 +154,8 @@ export interface QuickPurchaseBillPayload {
 }
 
 export function defaultOptionalExpiryDate(billDate: string): string {
-  const baseMs = new Date(`${billDate}T00:00:00Z`).getTime();
-  if (!Number.isFinite(baseMs)) return '2028-12-31';
-  return new Date(baseMs + 730 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}/.test((billDate || '').trim())) return '2028-12-31';
+  return addDaysIst(billDate, 730);
 }
 
 export function buildQuickPurchaseBillPayload(input: {
@@ -178,7 +178,7 @@ export function buildQuickPurchaseBillPayload(input: {
   const supplierState = input.supplier.stateCode || buyerState;
   const isIntra = supplierState === buyerState;
   const cleanBillNo = input.supplierInvoiceNo.trim() || `QPB/${Date.now().toString().slice(-5)}`;
-  const billDate = input.billDate || new Date().toISOString().slice(0, 10);
+  const billDate = input.billDate || getIstDateIso();
   const ts = Date.now();
   const nowIso = new Date().toISOString();
   const dateCompact = billDate.replace(/-/g, '').slice(2);
@@ -246,11 +246,8 @@ export function buildQuickPurchaseBillPayload(input: {
   });
 
   const grandTotal = Math.round(sumMoney([taxableValue, cgstAmount, sgstAmount, igstAmount]));
-  const baseMs = new Date(`${billDate}T00:00:00Z`).getTime();
   const terms = input.supplier.paymentTermsDays || 15;
-  const dueDate = new Date((Number.isFinite(baseMs) ? baseMs : Date.now()) + terms * 86400000)
-    .toISOString()
-    .slice(0, 10);
+  const dueDate = addDaysIst(billDate, terms);
 
   const purchaseInvoice: PurchaseInvoice = {
     id: input.billId || generateDocumentId('pinv-qb'),

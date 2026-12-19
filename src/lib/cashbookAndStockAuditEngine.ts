@@ -21,6 +21,7 @@ import { escapeXml, formatTallyDate } from './erpIntegrationEngine';
 import { buildCsvReport } from './principalBiEngine';
 import { AppTabId } from './helpIndex';
 import { formatINR } from './indianFormat';
+import { getIstDateIso } from './istDate';
 
 export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   FUEL_FREIGHT: 'Van Fuel & Local Freight',
@@ -498,7 +499,7 @@ export function buildOperationalAlerts(input: {
   asOfDate?: string;
 }): OperationalAlert[] {
   const alerts: OperationalAlert[] = [];
-  const today = input.asOfDate ?? new Date().toISOString().slice(0, 10);
+  const today = input.asOfDate ?? getIstDateIso();
 
   // 1. Cloud Sync Failures
   if (input.pendingSyncCount > 0) {

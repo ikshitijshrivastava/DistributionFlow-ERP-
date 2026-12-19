@@ -59,6 +59,7 @@ import {
 import { VendorPlanDesignerPro } from './VendorPlanDesignerPro';
 import { VendorReleaseControlsHub } from './VendorReleaseControlsHub';
 import { resolveAddonPacks, resolvePlanCatalog } from '../lib/vendorUpgradeEngine';
+import { getIstDateIso, parseIstDateEndMs } from '../lib/istDate';
 
 interface Props {
   user: UserProfile;
@@ -202,7 +203,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
 
   const handlePlanChange = (org: TenantOrganisation, planId: SubscriptionPlanId) => {
     if (!canManagePlans) return;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getIstDateIso();
     const nextExp =
       planId === 'TRIAL'
         ? org.trialEndsAt || computeExtendedExpiry(undefined, platformConfig.defaultTrialDays || 14, today)
@@ -212,7 +213,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       planId,
       status: planId === 'TRIAL' ? 'TRIAL' : 'ACTIVE',
       licenseExpiresAt: planId === 'TRIAL' ? org.licenseExpiresAt : nextExp,
-      accessExpiresAtMs: new Date(`${nextExp}T23:59:59Z`).getTime(),
+      accessExpiresAtMs: parseIstDateEndMs(nextExp),
       suspendedReason: ''
     };
     void onUpdateTenant(updated);
@@ -221,7 +222,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
 
   const handleExtendDays = (org: TenantOrganisation, days: number) => {
     if (!canManagePlans && !(canExtendGrace && days <= 14)) return;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getIstDateIso();
     const isTrial = org.planId === 'TRIAL';
     const currentExp = isTrial ? org.trialEndsAt : org.licenseExpiresAt;
     const nextExp = computeExtendedExpiry(currentExp, days, today);
@@ -230,7 +231,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       status: isTrial ? 'TRIAL' : 'ACTIVE',
       trialEndsAt: isTrial ? nextExp : org.trialEndsAt,
       licenseExpiresAt: isTrial ? org.licenseExpiresAt : nextExp,
-      accessExpiresAtMs: new Date(`${nextExp}T23:59:59Z`).getTime(),
+      accessExpiresAtMs: parseIstDateEndMs(nextExp),
       suspendedReason: ''
     };
     void onUpdateTenant(updated);
@@ -426,7 +427,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `distributionflow-saas-revenue-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `distributionflow-saas-revenue-${getIstDateIso()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     onNotify('Exported SaaS Revenue & GST CSV.');

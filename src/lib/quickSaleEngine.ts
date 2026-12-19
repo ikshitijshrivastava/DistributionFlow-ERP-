@@ -22,6 +22,7 @@ import {
   convertUnitPriceToBaseUnitPrice,
   hasUnitConversion
 } from './unitConversionEngine';
+import { addDaysIst, getIstDateIso } from './istDate';
 
 export const WALKIN_RETAILER_ID = 'ret-walkin-cash';
 
@@ -245,7 +246,7 @@ export function convertEstimateToInvoiceDraft(input: {
   targetDocType?: 'TAX_INVOICE' | 'BILL_OF_SUPPLY';
   invoiceDate?: string;
 }): Omit<GSTInvoice, 'invoiceNumber'> {
-  const effectiveDate = input.invoiceDate ?? new Date().toISOString().slice(0, 10);
+  const effectiveDate = input.invoiceDate ?? getIstDateIso();
   const hasValidSellerGstin = Boolean(input.companySettings.gstin && isValidGSTIN(input.companySettings.gstin));
   const docType: 'TAX_INVOICE' | 'BILL_OF_SUPPLY' =
     input.targetDocType ?? (hasValidSellerGstin ? 'TAX_INVOICE' : 'BILL_OF_SUPPLY');
@@ -286,10 +287,7 @@ export function convertEstimateToInvoiceDraft(input: {
     schemes: input.schemes ?? []
   });
 
-  const baseMs = new Date(`${effectiveDate}T00:00:00Z`).getTime();
-  const dueDate = new Date((Number.isFinite(baseMs) ? baseMs : Date.now()) + 15 * 86400000)
-    .toISOString()
-    .slice(0, 10);
+  const dueDate = addDaysIst(effectiveDate, input.paymentMode === 'CREDIT' ? 15 : 0);
 
   return {
     id: generateDocumentId('inv-est'),
@@ -323,7 +321,7 @@ export function convertEstimateToInvoiceDraft(input: {
 
 export function canSameDayEditOrCancelInvoice(
   invoice: GSTInvoice,
-  todayIso: string = new Date().toISOString().slice(0, 10)
+  todayIso: string = getIstDateIso()
 ): {
   allowed: boolean;
   useCreditNote: boolean;
@@ -371,7 +369,7 @@ export function applySameDayInvoiceEdit(input: {
       updatedRetailer: Retailer | null;
     }
   | { ok: false; error: string } {
-  const today = input.todayIso ?? new Date().toISOString().slice(0, 10);
+  const today = input.todayIso ?? getIstDateIso();
   const eligibility = canSameDayEditOrCancelInvoice(input.invoice, today);
   if (!eligibility.allowed) {
     return { ok: false, error: eligibility.reason || 'Invoice cannot be edited.' };

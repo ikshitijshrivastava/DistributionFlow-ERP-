@@ -19,6 +19,7 @@ import {
   isValidIndianMobile,
   normalizeIndianPhoneForLinks
 } from './indianFormat';
+import { getIstDateIso } from './istDate';
 
 // ===== 1. BULK CSV PARSER & VALIDATORS =====
 
@@ -272,7 +273,7 @@ export function parseBatchesCsv(
 
     const skuKey = get('skuCode') || get('skuId');
     const batchNumber = get('batchNumber').toUpperCase();
-    const mfgDate = get('mfgDate') || new Date().toISOString().slice(0, 10);
+    const mfgDate = get('mfgDate') || getIstDateIso();
     const expiryDate = get('expiryDate');
     const qtyAvailable = Math.floor(Number(get('qtyAvailable')));
 
@@ -301,7 +302,7 @@ export function parseBatchesCsv(
       skuId: matchedSku.id,
       warehouseId: defaultWarehouseId,
       batchNumber,
-      mfgDate: isoDateRe.test(mfgDate) ? mfgDate : new Date().toISOString().slice(0, 10),
+      mfgDate: isoDateRe.test(mfgDate) ? mfgDate : getIstDateIso(),
       expiryDate,
       qtyAvailable,
       mrp: matchedSku.mrp,

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, Search, ArrowUpRight, Tag, Headphones, Send, CheckCircle2, Copy, Shield } from 'lucide-react';
+import { BookOpen, Search, ArrowUpRight, Tag, Headphones, Send, CheckCircle2, Copy, Shield, Bug, Download, Trash2 } from 'lucide-react';
 import {
   SupportTicketCategory,
   SupportTicketPriority,
@@ -7,6 +7,14 @@ import {
 } from '../types/domain';
 import { AppTabId, filterHelpArticles } from '../lib/helpIndex';
 import { APP_VERSION_INFO, buildPrivacySafeDiagnostics, DiagnosticsSnapshotInput } from '../lib/appVersion';
+import {
+  buildErrorLogJson,
+  buildShareableErrorLogText,
+  clearAppErrorLogs,
+  getAppErrorLogs,
+  MAX_ERROR_LOG_ENTRIES
+} from '../lib/errorLogEngine';
+import { getIstDateIso } from '../lib/istDate';
 
 interface Props {
   initialArticleId?: string | null;
@@ -46,6 +54,8 @@ export const HelpCenterPanel: React.FC<Props> = ({
   onGoToTab
 }) => {
   const [diagCopied, setDiagCopied] = useState(false);
+  const [errorLogs, setErrorLogs] = useState(() => getAppErrorLogs());
+  const [errLogCopied, setErrLogCopied] = useState(false);
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
 
@@ -142,6 +152,91 @@ export const HelpCenterPanel: React.FC<Props> = ({
         <p className="text-[11px] text-slate-500">
           Copies app version, plan, enabled modules, last sync time, browser and offline queue size — never copies any personal, customer, or financial data.
         </p>
+      </div>
+
+      {/* Free In-App Error Log Card (Last 50 Local Errors — Privacy-Safe & Shareable) */}
+      <div data-testid="help-error-log-card" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3 text-xs sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Bug className="h-5 w-5 text-amber-600" />
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                In-App Error Log ({errorLogs.length}/{MAX_ERROR_LOG_ENTRIES})
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Stored free on this device (IST time, version &amp; screen, no personal data).
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              data-testid="help-copy-error-log-btn"
+              onClick={() => {
+                const text = buildShareableErrorLogText(MAX_ERROR_LOG_ENTRIES);
+                if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                  void navigator.clipboard.writeText(text).catch(() => {});
+                }
+                setErrLogCopied(true);
+                window.setTimeout(() => setErrLogCopied(false), 2500);
+              }}
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-100"
+            >
+              {errLogCopied ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+              <span>{errLogCopied ? 'Log Copied' : 'Copy Log'}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="help-download-error-log-btn"
+              onClick={() => {
+                const json = buildErrorLogJson();
+                const blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `distributionflow-error-log-${getIstDateIso()}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+            >
+              <Download className="h-4 w-4" />
+              <span>Export JSON</span>
+            </button>
+            {errorLogs.length > 0 && (
+              <button
+                type="button"
+                data-testid="help-clear-error-log-btn"
+                onClick={() => {
+                  clearAppErrorLogs();
+                  setErrorLogs([]);
+                }}
+                className="flex min-h-[44px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>Clear</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {errorLogs.length === 0 ? (
+          <p data-testid="help-error-log-empty" className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-[11px] font-semibold text-emerald-800">
+            No errors recorded on this device. Everything is running cleanly.
+          </p>
+        ) : (
+          <div data-testid="help-error-log-list" className="max-h-56 space-y-1.5 overflow-y-auto">
+            {errorLogs.map((entry) => (
+              <div key={entry.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-[11px] space-y-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-1 font-mono text-[10px] text-slate-500">
+                  <span className="font-bold text-amber-800">{entry.source} • {entry.screen}</span>
+                  <span>{entry.timestampIst} • v{entry.version}</span>
+                </div>
+                <p className="break-words font-semibold text-slate-800">{entry.message}</p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Direct Customer Support Ticket Card (Closes the Loop with Parent Company Support Desk) */}

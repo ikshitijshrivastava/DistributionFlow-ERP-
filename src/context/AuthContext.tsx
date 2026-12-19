@@ -15,7 +15,7 @@ import {
   resolveUserProfileFromFirestore,
   resolveVendorAdminAccess
 } from '../lib/storageService';
-import { VENDOR_ROLE_LABELS } from '../lib/vendorConsoleEngine';
+import { VENDOR_ROLE_LABELS } from '../lib/vendorUrlGuard';
 import { buildDemoPracticeUser, parseDemoUrlParams } from '../lib/demoRecordingEngine';
 
 interface AuthContextValue {

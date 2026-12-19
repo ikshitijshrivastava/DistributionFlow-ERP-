@@ -3,6 +3,7 @@ import { X, CheckCircle2, PackageCheck } from 'lucide-react';
 import { GrnLineInput, ProductSKU, PurchaseOrder } from '../types/domain';
 import { validateGrnBatchEntries } from '../lib/grnAndFieldReconciliationEngine';
 import { NumericInput } from './NumericInput';
+import { addDaysIst, getIstDateIso } from '../lib/istDate';
 
 interface Props {
   po: PurchaseOrder;
@@ -19,8 +20,8 @@ export const ReceiveGrnModal: React.FC<Props> = ({
   onClose,
   onConfirmGrn
 }) => {
-  const today = new Date().toISOString().slice(0, 10);
-  const defaultExp = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const today = getIstDateIso();
+  const defaultExp = addDaysIst(today, 365);
 
   const [supplierInvoiceNo, setSupplierInvoiceNo] = useState<string>(
     `SUP/${po.poNumber.replace(/^PO\//, '')}`

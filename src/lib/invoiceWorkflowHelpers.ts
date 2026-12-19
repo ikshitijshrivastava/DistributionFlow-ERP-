@@ -10,6 +10,7 @@ import {
 import { calculateQuickSaleTotals } from './quickSaleEngine';
 import { getDefaultDocumentTypeForCompany } from './partyPricingEngine';
 import { generateDocumentId } from './idGenerator';
+import { addDaysIst, getIstDateIso } from './istDate';
 
 export function buildInvoiceDraftFromSalesOrder(input: {
   order: SalesOrder;
@@ -45,11 +46,8 @@ export function buildInvoiceDraftFromSalesOrder(input: {
     schemes
   });
 
-  const today = input.todayIso ?? new Date().toISOString().slice(0, 10);
-  const baseMs = new Date(`${today}T00:00:00Z`).getTime();
-  const due = new Date((Number.isFinite(baseMs) ? baseMs : Date.now()) + 15 * 86400000)
-    .toISOString()
-    .slice(0, 10);
+  const today = input.todayIso ?? getIstDateIso();
+  const due = addDaysIst(today, 15);
 
   const draft: Omit<GSTInvoice, 'invoiceNumber'> = {
     id: generateDocumentId('inv-so'),

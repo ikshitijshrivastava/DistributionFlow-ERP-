@@ -38,6 +38,7 @@ import {
   FosAttendanceCard,
   MonthlyFosTargetsCard
 } from './FieldForceProductivityModules';
+import { getIstDateIso } from '../lib/istDate';
 
 interface Props {
   mode: 'sfa' | 'delivery';
@@ -182,7 +183,7 @@ export const SfaDeliveryPanel: React.FC<Props> = ({
       retailerName: ret.name,
       territory: ret.territory,
       salespersonUid: user.uid,
-      date: new Date().toISOString().slice(0, 10),
+      date: getIstDateIso(),
       status: 'PLANNED',
       gpsConsent: true
     };

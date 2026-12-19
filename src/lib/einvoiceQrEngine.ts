@@ -5,6 +5,7 @@ import {
   isValidGSTINWithChecksum
 } from './indianFormat';
 import { roundMoney } from './moneyMath';
+import { formatIstDDMMYYYY, getIstDateIso } from './istDate';
 
 export interface ParsedEInvoiceQr {
   sellerGstin: string;
@@ -71,7 +72,7 @@ export function normalizeIndianQrDate(raw: string): string {
   if (ymdSlash) {
     return `${ymdSlash[1]}-${ymdSlash[2]}-${ymdSlash[3]}`;
   }
-  return new Date().toISOString().slice(0, 10);
+  return getIstDateIso();
 }
 
 function pickField(obj: Record<string, unknown>, keys: string[]): unknown {
@@ -258,17 +259,14 @@ export function buildSampleEInvoiceQrJwt(overrides?: {
 }): string {
   const validSeller = overrides?.sellerGstin ?? `27AAACH1111A1Z${computeGstinChecksumChar('27AAACH1111A1Z')}`;
   const validBuyer = overrides?.buyerGstin ?? `29AABCU9603R1Z${computeGstinChecksumChar('29AABCU9603R1Z')}`;
-  const today = new Date();
-  const dd = String(today.getDate()).padStart(2, '0');
-  const mm = String(today.getMonth() + 1).padStart(2, '0');
-  const yyyy = today.getFullYear();
+  const todayDdMmYyyy = formatIstDDMMYYYY();
 
   const innerData = {
     SellerGstin: validSeller,
     BuyerGstin: validBuyer,
     DocNo: overrides?.docNo ?? `HCG/26-27/${String(Date.now()).slice(-4)}`,
     DocTyp: 'INV',
-    DocDt: overrides?.docDt ?? `${dd}/${mm}/${yyyy}`,
+    DocDt: overrides?.docDt ?? todayDdMmYyyy,
     TotInvVal: overrides?.totInvVal ?? 14160,
     ItemCnt: overrides?.itemCnt ?? 2,
     MainHsnCode: overrides?.mainHsnCode ?? '34011190',

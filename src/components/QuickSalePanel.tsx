@@ -60,6 +60,7 @@ import {
   getPartyRateSuggestion,
   setPartyCustomRate
 } from '../lib/partyPricingEngine';
+import { addDaysIst, getIstDateIso } from '../lib/istDate';
 
 interface QuickCartLine {
   rowId: string;
@@ -136,7 +137,7 @@ export const QuickSalePanel: React.FC<Props> = ({
   const [doorstepTarget, setDoorstepTarget] = useState<EstimateChallan | null>(null);
   const [estimateSubLabel, setEstimateSubLabel] = useState<'ESTIMATE' | 'DELIVERY_CHALLAN'>('ESTIMATE');
   const [paymentMode, setPaymentMode] = useState<'CASH' | 'UPI' | 'CREDIT'>('CASH');
-  const [saleDate, setSaleDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [saleDate, setSaleDate] = useState<string>(() => getIstDateIso());
   const [itemSearch, setItemSearch] = useState<string>('');
   const [showScanner, setShowScanner] = useState<boolean>(false);
   const savedQsDraft = loadDraft<{ useWalkIn: boolean; selectedRetailerId: string; walkInName: string; walkInPhone: string; documentType: QuickSaleDocumentType; paymentMode: 'CASH' | 'UPI' | 'CREDIT'; saleDate: string; cart: QuickCartLine[] }>(user.tenantId, 'quick_sale');
@@ -234,7 +235,7 @@ export const QuickSalePanel: React.FC<Props> = ({
     if (isSaving || cart.length === 0) return;
     setIsSaving(true);
     try {
-      const effectiveDate = saleDate || new Date().toISOString().slice(0, 10);
+      const effectiveDate = saleDate || getIstDateIso();
       const walkInToEnsure = useWalkIn && !existingWalkIn ? activeRetailer : undefined;
 
       if (documentType === 'ESTIMATE_CHALLAN') {
@@ -259,10 +260,7 @@ export const QuickSalePanel: React.FC<Props> = ({
         return;
       }
 
-      const baseMs = new Date(`${effectiveDate}T00:00:00Z`).getTime();
-      const dueDate = new Date((Number.isFinite(baseMs) ? baseMs : Date.now()) + (paymentMode === 'CREDIT' ? 15 : 0) * 86400000)
-        .toISOString()
-        .slice(0, 10);
+      const dueDate = addDaysIst(effectiveDate, paymentMode === 'CREDIT' ? 15 : 0);
 
       const draftInv: Omit<GSTInvoice, 'invoiceNumber'> = {
         id: draftId,
@@ -313,8 +311,8 @@ export const QuickSalePanel: React.FC<Props> = ({
   const handlePrimarySubmit = async () => {
     if (cart.length === 0 || isSaving) return;
     const draftId = generateDocumentId('inv-qs');
-    const effectiveDate = saleDate || new Date().toISOString().slice(0, 10);
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const effectiveDate = saleDate || getIstDateIso();
+    const todayIso = getIstDateIso();
 
     // Check Below-Cost Rate or Backdated Entry on Estimates too!
     if (documentType === 'ESTIMATE_CHALLAN') {
