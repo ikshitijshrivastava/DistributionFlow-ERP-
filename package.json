@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "52.0.0-retailflow-base",
+  "version": "52.0.1-retailflow-base",
   "type": "module",
   "scripts": {
     "dev": "vite",

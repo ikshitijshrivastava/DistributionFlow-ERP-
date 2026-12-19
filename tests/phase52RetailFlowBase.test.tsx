@@ -317,7 +317,7 @@ describe('Phase 52: RetailFlow Base (Wizard, GST Rounding, MRP Guard, Slabs & Ti
       });
       expect(attempt.ok).toBe(false);
       creds = attempt.updatedCredentials;
-      if (i === PIN_MAX_FAILED_ATTEMPTS - 1) {
+      if (!attempt.ok && i === PIN_MAX_FAILED_ATTEMPTS - 1) {
         expect(attempt.lockedOut).toBe(true);
       }
     }

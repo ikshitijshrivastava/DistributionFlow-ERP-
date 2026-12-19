@@ -405,10 +405,12 @@ export function createRetailPosBill(input: {
         exceptionId: generateDocumentId('exc-mrp'),
         type: 'BELOW_COST_RATE',
         reason: `MRP Override: ${calc.mrpOverrideReasons.join('; ')}`.slice(0, 240),
+        status: 'APPROVED',
         requestedBy: input.cashierName,
         requestedByUid: input.cashierUid,
-        approved: true,
-        timestamp: nowIst
+        approvedBy: input.cashierName,
+        approvedByUid: input.cashierUid,
+        createdAt: nowIst
       }
     : undefined;
 
@@ -510,14 +512,13 @@ export function createRetailPosBill(input: {
     id: `${billId}_jrnl`,
     voucherNumber: `RF-JV-${billNumber}`,
     date: billDate,
-    source: 'INVOICE',
-    referenceId: bill.id,
+    sourceType: 'GST_INVOICE',
+    sourceId: bill.id,
     narration: `RetailFlow ${bill.documentType} ${billNumber} (${bill.paymentMode})`,
     lines: journalLines,
     totalDebit: calc.grandTotal,
     totalCredit: calc.grandTotal,
-    createdBy: input.cashierName,
-    createdAt: nowIst
+    createdBy: input.cashierName
   };
 
   return { ok: true, bill, updatedTill, stockMovements, journalEntry };
@@ -679,14 +680,13 @@ export function processRetailReturnOrVoid(input: {
     id: `${creditNote.id}_rjrnl`,
     voucherNumber: `RF-CNJV-${cnNumber}`,
     date: todayIso,
-    source: 'CREDIT_NOTE',
-    referenceId: creditNote.id,
+    sourceType: 'CREDIT_NOTE',
+    sourceId: creditNote.id,
     narration: `RetailFlow ${input.kind} ${cnNumber} against ${input.originalBill.billNumber}: ${cleanReason}`,
     lines: revLines,
     totalDebit: totalCreditINR,
     totalCredit: totalCreditINR,
-    createdBy: pinCheck.manager.displayName,
-    createdAt: nowIst
+    createdBy: pinCheck.manager.displayName
   };
 
   return { ok: true, updatedBill, creditNote, returnMovements, reversingJournal };
