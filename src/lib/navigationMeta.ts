@@ -3,6 +3,7 @@ import { AppTabId } from './helpIndex';
 
 export type NavGroupId =
   | 'sales'
+  | 'buy'
   | 'stock'
   | 'money'
   | 'field'
@@ -65,6 +66,24 @@ export const NAV_GROUP_META: Record<NavGroupId, NavGroupVisualMeta> = {
     dotColor: 'bg-indigo-600',
     iconBoxBg: 'bg-indigo-100',
     iconColor: 'text-indigo-700'
+  },
+  buy: {
+    id: 'buy',
+    shortChipEn: 'Buy',
+    shortChipHi: 'खरीद',
+    shortChipHinglish: 'Buy (खरीद)',
+    titleEn: 'Buy & Suppliers',
+    titleHi: 'खरीद और सप्लायर',
+    titleHinglish: 'Buy (खरीद और सप्लायर)',
+    subtitleEn: 'Purchase bills, e-Invoice QR, GRN & supplier dues',
+    subtitleHi: 'खरीद बिल, e-Invoice QR, GRN और सप्लायर बकाया',
+    subtitleHinglish: 'Purchase Bill, e-Invoice QR, GRN और Supplier बकाया',
+    headerBg: 'bg-teal-50/90',
+    headerText: 'text-teal-950',
+    accentBar: 'border-l-teal-600',
+    dotColor: 'bg-teal-600',
+    iconBoxBg: 'bg-teal-100',
+    iconColor: 'text-teal-700'
   },
   stock: {
     id: 'stock',

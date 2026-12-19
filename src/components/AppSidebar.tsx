@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import {
-  Building, ChevronDown, ChevronRight, ClipboardCheck, FileText, Grid,
+  BarChart3, Building, ChevronDown, ChevronRight, ClipboardCheck, Eye, FileText, Grid,
   IndianRupee, LayoutDashboard, Lock, MapPin, Package, PanelLeftClose,
-  PanelLeftOpen, Search, Sliders, Truck, X
+  PanelLeftOpen, Search, Settings, ShoppingBag, ShoppingCart, Sliders, Store, Truck, X
 } from 'lucide-react';
 import { AppLanguage, SaasFeatureFlag, UserProfile } from '../types/domain';
 import { APP_VERSION_INFO } from '../lib/appVersion';
+import { BusinessProfileConfig, getBusinessProfileMeta } from '../lib/businessProfilePreset';
 import { AppTabId } from '../lib/helpIndex';
 import { ROLE_LABELS } from '../lib/rbac';
 import { getIndianFinancialYear } from '../lib/indianFormat';
@@ -38,6 +39,11 @@ interface SidebarProps {
   setMobileMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   displayedSidebarGroups: SidebarGroup[];
   allSidebarGroups?: SidebarGroup[];
+  moreMenuGroups?: SidebarGroup[];
+  businessProfile?: BusinessProfileConfig;
+  hiddenByProfileCount?: number;
+  onOpenBusinessProfile?: () => void;
+  onShowEverything?: () => void;
   allowedTabsSet: Set<AppTabId>;
   lockedTabsMap?: Partial<Record<AppTabId, SaasFeatureFlag>>;
   unresolvedExceptionsCount?: number;
@@ -59,6 +65,11 @@ export const AppSidebar: React.FC<SidebarProps> = ({
   setMobileMenuOpen,
   displayedSidebarGroups,
   allSidebarGroups,
+  moreMenuGroups,
+  businessProfile,
+  hiddenByProfileCount = 0,
+  onOpenBusinessProfile,
+  onShowEverything,
   allowedTabsSet,
   lockedTabsMap = {},
   unresolvedExceptionsCount = 0,
@@ -90,7 +101,18 @@ export const AppSidebar: React.FC<SidebarProps> = ({
     .slice(0, 4);
   const primaryBottomSet = new Set<AppTabId>(primaryBottomFour.map(([id]) => id));
 
-  const fullRoleGroups = (allSidebarGroups ?? displayedSidebarGroups).map((g) => {
+  const GROUP_ICONS: Record<NavGroupId, React.ComponentType<{ className?: string }>> = {
+    simple: Store,
+    sales: ShoppingBag,
+    buy: ShoppingCart,
+    stock: Package,
+    money: IndianRupee,
+    field: MapPin,
+    reports: BarChart3,
+    setup: Settings
+  };
+
+  const fullRoleGroups = (moreMenuGroups ?? allSidebarGroups ?? displayedSidebarGroups).map((g) => {
     const gid = g.id ?? inferGroupIdFromTitle(g.title);
     const meta = NAV_GROUP_META[gid];
     return {
@@ -281,6 +303,45 @@ export const AppSidebar: React.FC<SidebarProps> = ({
             );
           })}
         </nav>
+              {!sidebarCollapsed && businessProfile && onOpenBusinessProfile && (
+          <div className="border-t border-slate-100 p-2.5 space-y-1.5">
+            <button
+              type="button"
+              data-testid="sidebar-business-profile-btn"
+              onClick={onOpenBusinessProfile}
+              className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-left text-[11px] font-bold text-indigo-900 hover:bg-indigo-100"
+            >
+              <span className="flex items-center gap-1.5 truncate">
+                <Store className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                <span className="truncate">
+                  {businessProfile.showEverything
+                    ? (lang === 'hinglish' || lang === 'hi' ? 'सब कुछ चालू' : 'Show Everything')
+                    : (lang === 'hinglish' || lang === 'hi'
+                        ? getBusinessProfileMeta(businessProfile.profile).titleHinglish.split('(')[0].trim()
+                        : getBusinessProfileMeta(businessProfile.profile).titleEn)}
+                </span>
+              </span>
+              <span className="shrink-0 text-[10px] underline">
+                {lang === 'hinglish' || lang === 'hi' ? 'बदलें' : 'Change'}
+              </span>
+            </button>
+            {hiddenByProfileCount > 0 && onShowEverything && (
+              <button
+                type="button"
+                data-testid="sidebar-show-everything-btn"
+                onClick={onShowEverything}
+                className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                <span>
+                  {lang === 'hinglish' || lang === 'hi'
+                    ? `सब कुछ दिखाएँ (+${hiddenByProfileCount})`
+                    : `Show everything (+${hiddenByProfileCount})`}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
       </aside>
 
       {/* Mobile Slide-Out Drawer (Fallback if opened programmatically) */}
@@ -404,6 +465,43 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                 </button>
               )}
 
+              {businessProfile && onOpenBusinessProfile && (
+                <button
+                  type="button"
+                  data-testid="mobile-business-profile-btn"
+                  onClick={() => {
+                    setMoreGridOpen(false);
+                    onOpenBusinessProfile();
+                  }}
+                  className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800"
+                >
+                  <Store className="h-3.5 w-3.5" />
+                  <span>
+                    {businessProfile.showEverything
+                      ? (lang === 'hinglish' || lang === 'hi' ? 'सब कुछ चालू' : 'Showing All')
+                      : (lang === 'hinglish' || lang === 'hi'
+                          ? getBusinessProfileMeta(businessProfile.profile).titleHinglish.split('(')[0].trim()
+                          : getBusinessProfileMeta(businessProfile.profile).titleEn)}
+                  </span>
+                </button>
+              )}
+
+              {hiddenByProfileCount > 0 && onShowEverything && (
+                <button
+                  type="button"
+                  data-testid="mobile-show-everything-btn"
+                  onClick={onShowEverything}
+                  className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  <span>
+                    {lang === 'hinglish' || lang === 'hi'
+                      ? `सब कुछ दिखाएँ (+${hiddenByProfileCount})`
+                      : `Show everything (+${hiddenByProfileCount})`}
+                  </span>
+                </button>
+              )}
+
               {onChangeLang && (
                 <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
                   {([
@@ -445,22 +543,26 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                 >
                   {lang === 'hi' || lang === 'hinglish' ? 'सभी' : 'All'} ({totalRoleScreenCount})
                 </button>
-                {fullRoleGroups.map((g) => (
-                  <button
-                    key={g.resolvedId}
-                    type="button"
-                    data-compact-touch="true"
-                    data-testid={`mobile-cat-chip-${g.resolvedId}`}
-                    onClick={() => setSelectedCategory(g.resolvedId)}
-                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                      selectedCategory === g.resolvedId
-                        ? 'bg-indigo-600 text-white'
-                        : `${g.meta.headerBg} ${g.meta.headerText}`
-                    }`}
-                  >
-                    {getGroupChipForLang(g.meta, lang)} ({g.items.length})
-                  </button>
-                ))}
+                {fullRoleGroups.map((g) => {
+                  const GroupIcon = GROUP_ICONS[g.resolvedId] ?? Settings;
+                  return (
+                    <button
+                      key={g.resolvedId}
+                      type="button"
+                      data-compact-touch="true"
+                      data-testid={`mobile-cat-chip-${g.resolvedId}`}
+                      onClick={() => setSelectedCategory(g.resolvedId)}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                        selectedCategory === g.resolvedId
+                          ? 'bg-indigo-600 text-white'
+                          : `${g.meta.headerBg} ${g.meta.headerText}`
+                      }`}
+                    >
+                      <GroupIcon className="h-3.5 w-3.5 shrink-0" />
+                      <span>{getGroupChipForLang(g.meta, lang)} ({g.items.length})</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -488,7 +590,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${group.meta.dotColor}`} />
+                          {(() => { const GroupIcon = GROUP_ICONS[group.resolvedId] ?? Settings; return <GroupIcon className="h-4 w-4 shrink-0" />; })()}
                           <h3 className="truncate text-xs font-extrabold uppercase tracking-wider">
                             {group.displayTitle}
                           </h3>

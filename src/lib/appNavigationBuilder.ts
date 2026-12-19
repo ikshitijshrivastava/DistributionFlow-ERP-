@@ -11,6 +11,7 @@ import { canAccessTab, TAB_FEATURE_REQUIREMENT } from './rbac';
 import { hasEffectiveFeature } from './ownerConsoleEngine';
 import { t } from './i18n';
 import { getGroupSubtitleForLang, getGroupTitleForLang, NAV_GROUP_META } from './navigationMeta';
+import { BusinessProfileConfig, getAllowedTabsForBusinessProfile, getFriendlyScreenName } from './businessProfilePreset';
 import type { SidebarGroup } from '../components/AppSidebar';
 
 export function buildEntitledNavigationGroups(input: {
@@ -127,4 +128,130 @@ export function buildEntitledNavigationGroups(input: {
   );
 
   return { sidebarGroups, allowedTabsSet, lockedTabsMap };
+}
+
+/**
+ * Builds the 7 iconic More-menu groups: Sell, Buy, Stock, Money, Field, Reports, and Settings,
+ * using plain-English & Devanagari Hinglish friendly names and honoring the chosen Business Profile preset.
+ */
+export function buildSevenGroupMoreMenu(input: {
+  user: UserProfile;
+  lang: AppLanguage;
+  isSuperAdmin: boolean;
+  currentTenantOrg: TenantOrganisation | null;
+  businessProfile?: BusinessProfileConfig;
+}): {
+  moreMenuGroups: SidebarGroup[];
+  hiddenByProfileCount: number;
+} {
+  const { user, lang, isSuperAdmin, currentTenantOrg, businessProfile } = input;
+  const isHi = lang === 'hinglish' || lang === 'hi';
+  const presetAllowed =
+    !isSuperAdmin && businessProfile ? getAllowedTabsForBusinessProfile(businessProfile) : null;
+
+  const lbl = (id: AppTabId) => getFriendlyScreenName(id, lang);
+
+  const rawSevenGroups: SidebarGroup[] = [
+    {
+      id: 'sales',
+      title: isHi ? 'Sell (बिक्री)' : 'Sell',
+      subtitle: getGroupSubtitleForLang(NAV_GROUP_META.sales, lang),
+      items: [
+        ['dashboard', lbl('dashboard'), LayoutDashboard],
+        ['billing', lbl('billing'), FileText],
+        ['orders', lbl('orders'), ClipboardCheck],
+        ['schemes', lbl('schemes'), Percent]
+      ]
+    },
+    {
+      id: 'buy',
+      title: isHi ? 'Buy (खरीद)' : 'Buy',
+      subtitle: getGroupSubtitleForLang(NAV_GROUP_META.buy, lang),
+      items: [
+        ['procurement', lbl('procurement'), ShoppingCart],
+        ['payables', lbl('payables'), Wallet]
+      ]
+    },
+    {
+      id: 'stock',
+      title: isHi ? 'Stock (स्टॉक)' : 'Stock',
+      subtitle: getGroupSubtitleForLang(NAV_GROUP_META.stock, lang),
+      items: [
+        ['inventory', lbl('inventory'), Package],
+        ['stockAudit', lbl('stockAudit'), Scale]
+      ]
+    },
+    {
+      id: 'money',
+      title: isHi ? 'Money (पैसा व खाता)' : 'Money',
+      subtitle: getGroupSubtitleForLang(NAV_GROUP_META.money, lang),
+      items: [
+        ['collections', lbl('collections'), IndianRupee],
+        ['dayClose', lbl('dayClose'), Lock],
+        ['ledger', lbl('ledger'), BookText],
+        ['cashbook', lbl('cashbook'), Landmark],
+        ['accounting', lbl('accounting'), BookOpen]
+      ]
+    },
+    {
+      id: 'field',
+      title: isHi ? 'Field (फील्ड टीम)' : 'Field',
+      subtitle: getGroupSubtitleForLang(NAV_GROUP_META.field, lang),
+      items: [
+        ['sfa', lbl('sfa'), MapPin],
+        ['delivery', lbl('delivery'), Truck]
+      ]
+    },
+    {
+      id: 'reports',
+      title: isHi ? 'Reports (रिपोर्ट्स)' : 'Reports',
+      subtitle: getGroupSubtitleForLang(NAV_GROUP_META.reports, lang),
+      items: [
+        ['analytics', lbl('analytics'), BarChart3],
+        ['erp', lbl('erp'), Database],
+        ['principal', lbl('principal'), Building]
+      ]
+    },
+    {
+      id: 'setup',
+      title: isHi ? 'Settings (सेटिंग्स)' : 'Settings',
+      subtitle: getGroupSubtitleForLang(NAV_GROUP_META.setup, lang),
+      items: [
+        ['masters', lbl('masters'), Building2],
+        ['team', lbl('team'), Users],
+        ['settings', lbl('settings'), Settings],
+        ['exceptions', lbl('exceptions'), ShieldAlert],
+        ['saas', lbl('saas'), Database],
+        ...(isSuperAdmin
+          ? [['ownerConsole', lbl('ownerConsole'), Crown] as [AppTabId, string, React.ComponentType<{ className?: string }>]]
+          : []),
+        ['audit', lbl('audit'), ShieldCheck],
+        ['help', lbl('help'), HelpCircle]
+      ]
+    }
+  ];
+
+  // Count how many role-accessible items are hidden by the Business Profile preset
+  let hiddenByProfileCount = 0;
+
+  const moreMenuGroups: SidebarGroup[] = rawSevenGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(([id]) => {
+        if (!canAccessTab(user, id, isSuperAdmin)) return false;
+        // Keep locked modules visible with lock icon; only hide non-preset tabs when preset filter is active
+        const isLockedByVendor =
+          !isSuperAdmin &&
+          Boolean(TAB_FEATURE_REQUIREMENT[id]) &&
+          !hasEffectiveFeature(currentTenantOrg, TAB_FEATURE_REQUIREMENT[id]!);
+        if (presetAllowed && !presetAllowed.has(id) && !isLockedByVendor) {
+          hiddenByProfileCount += 1;
+          return false;
+        }
+        return true;
+      })
+    }))
+    .filter((group) => group.items.length > 0);
+
+  return { moreMenuGroups, hiddenByProfileCount };
 }

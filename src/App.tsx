@@ -30,6 +30,14 @@ import { OfflineSyncStatusBar } from './components/OfflineSyncStatusBar';
 import { setCurrentErrorScreen } from './lib/errorLogEngine';
 import { AppUpdateNoticeBar } from './components/AppUpdateNoticeBar';
 import { WhatsNewModal } from './components/WhatsNewModal';
+import { BusinessProfileModal } from './components/BusinessProfileModal';
+import {
+  BusinessProfileConfig,
+  BusinessProfileId,
+  loadBusinessProfileConfig,
+  saveBusinessProfileConfig,
+  shouldPromptBusinessProfileOnFirstRun
+} from './lib/businessProfilePreset';
 import { LockedModuleGate, QuotaWarningsBanner } from './components/LockedModuleGate';
 import { useAppHistoryNavigation } from './hooks/useAppHistoryNavigation';
 import { hasSeenWhatsNewForVersion, markWhatsNewSeen, resolveEffectiveWhatsNew } from './lib/appVersion';
@@ -43,7 +51,7 @@ import { buildLiveDistributorSnapshots, filterAlertsForUser } from './lib/stakeh
 import { countOfflineOrderQueue, getEffectiveSyncStatus, syncOfflineOrdersWithStockCheck } from './lib/offlineOrderSyncEngine';
 import { computeFirstLoginWizardProgress, isSetupWizardDismissed, setSetupWizardDismissed } from './lib/setupWizardEngine';
 import { filterSidebarGroupsForMode, loadSimpleModePreference, saveSimpleModePreference } from './lib/simpleModeConfig';
-import { buildEntitledNavigationGroups } from './lib/appNavigationBuilder';
+import { buildEntitledNavigationGroups, buildSevenGroupMoreMenu } from './lib/appNavigationBuilder';
 import { getActiveUndoDeletions, UndoDeletionEntry } from './lib/undoDeletionEngine';
 import { UndoDeletionToast } from './components/UndoDeletionToast';
 import { NegativeStockClearanceOffer } from './lib/selfHealingEngine';
@@ -66,6 +74,17 @@ export default function App() {
     }
     setPracticeMode(isPracticeModeEnabled(user.tenantId));
     setRecentDeletions(getActiveUndoDeletions(user.tenantId));
+    setBusinessProfile(loadBusinessProfileConfig(user.tenantId));
+    if (
+      shouldPromptBusinessProfileOnFirstRun({
+        tenantId: user.tenantId,
+        role: user.role,
+        isSuperAdmin,
+        recordingMode: urlDemoCfg.recordingMode
+      })
+    ) {
+      setShowBusinessProfileModal(true);
+    }
   }, [user]);
   const urlDemoCfg = parseDemoUrlParams();
   const tenantData = useTenantData(user, demoMode, companyName, isSuperAdmin, practiceMode, urlDemoMode);
@@ -149,6 +168,12 @@ export default function App() {
   const [editingPrincipal, setEditingPrincipal] = useState<PrincipalCompany | null>(null);
   const [openCustomReportId, setOpenCustomReportId] = useState<string | null>(null);
   const [showWhatsNew, setShowWhatsNew] = useState<boolean>(false);
+  const [businessProfile, setBusinessProfile] = useState<BusinessProfileConfig>({
+    profile: 'DISTRIBUTOR_FIELD',
+    showEverything: false,
+    chosenByUser: false
+  });
+  const [showBusinessProfileModal, setShowBusinessProfileModal] = useState<boolean>(false);
   const [bulkImportKind, setBulkImportKind] = useState<BulkImportKind | null>(null);
 
   // Collections Form State
@@ -297,9 +322,10 @@ export default function App() {
   const hasAnyOpenOverlay = Boolean(
     showGlobalSearch || showAlerts || mobileMenuOpen || profileMenuOpen ||
     crudModal || bulkImportKind || showScanner || showSetupWizard ||
-    showWhatsNew || showLogoutGuard
+    showWhatsNew || showBusinessProfileModal || showLogoutGuard
   );
   const handleCloseTopOverlay = () => {
+    if (showBusinessProfileModal) { setShowBusinessProfileModal(false); return; }
     if (showWhatsNew) { markWhatsNewSeen(effectiveWhatsNew.version); setShowWhatsNew(false); return; }
     if (showGlobalSearch) { setShowGlobalSearch(false); return; }
     if (showAlerts) { setShowAlerts(false); return; }
@@ -421,6 +447,30 @@ export default function App() {
     isSuperAdmin,
     currentTenantOrg
   });
+
+  const { moreMenuGroups, hiddenByProfileCount } = buildSevenGroupMoreMenu({
+    user,
+    lang,
+    isSuperAdmin,
+    currentTenantOrg,
+    businessProfile
+  });
+
+  const handleSelectBusinessProfile = (profile: BusinessProfileId) => {
+    const next: BusinessProfileConfig = { profile, showEverything: false, chosenByUser: true };
+    setBusinessProfile(next);
+    saveBusinessProfileConfig(user.tenantId, next);
+    setShowBusinessProfileModal(false);
+  };
+
+  const handleShowEverything = () => {
+    const next: BusinessProfileConfig = { ...businessProfile, showEverything: true, chosenByUser: true };
+    setBusinessProfile(next);
+    saveBusinessProfileConfig(user.tenantId, next);
+    setShowBusinessProfileModal(false);
+    setSimpleMode(false);
+    saveSimpleModePreference(false);
+  };
 
   const {
     displayedGroups: displayedSidebarGroups,
@@ -549,6 +599,11 @@ export default function App() {
         setMobileMenuOpen={setMobileMenuOpen}
         displayedSidebarGroups={displayedSidebarGroups}
         allSidebarGroups={sidebarGroups}
+        moreMenuGroups={moreMenuGroups}
+        businessProfile={businessProfile}
+        hiddenByProfileCount={hiddenByProfileCount}
+        onOpenBusinessProfile={() => setShowBusinessProfileModal(true)}
+        onShowEverything={handleShowEverything}
         allowedTabsSet={allowedTabsSet}
         lockedTabsMap={lockedTabsMap}
         unresolvedExceptionsCount={unresolvedExceptionsCount}
@@ -1072,6 +1127,19 @@ export default function App() {
       />
 
       <RecordingModeOverlay active={urlDemoCfg.recordingMode} />
+      <BusinessProfileModal
+        isOpen={showBusinessProfileModal}
+        lang={lang}
+        currentConfig={businessProfile}
+        onSelectProfile={handleSelectBusinessProfile}
+        onShowEverything={handleShowEverything}
+        onClose={() => {
+          const next = { ...businessProfile, chosenByUser: true };
+          setBusinessProfile(next);
+          saveBusinessProfileConfig(user.tenantId, next);
+          setShowBusinessProfileModal(false);
+        }}
+      />
       <WhatsNewModal
         isOpen={showWhatsNew}
         lang={lang}

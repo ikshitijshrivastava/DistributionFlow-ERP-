@@ -1,4 +1,4 @@
-name: DistributionFlow-ERP v40 CI/CD (Backup, Unit QA, Firestore Emulator & Deploy)
+name: DistributionFlow-ERP v41 CI/CD (Backup, Unit QA, Firestore Emulator & Deploy)
 
 on:
   push:
@@ -79,7 +79,7 @@ jobs:
       - name: TypeScript Strict Type Check
         run: npm run typecheck
 
-      - name: Run 52 Unit, UI, E2E, Financial, i18n & A11y Test Suites (Excludes Emulator)
+      - name: Run 53 Unit, UI, E2E, Financial, i18n & A11y Test Suites (Excludes Emulator)
         run: npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json
 
       - name: Run Real Firebase Firestore Emulator Security Rules Suite (50 Live Allow/Deny & Concurrency Tests)
@@ -99,7 +99,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phase40-trustworthy-reports-qa-reports
+          name: phase41-simple-distributor-qa-reports
           path: |
             test-report.json
             emulator-test-report.json

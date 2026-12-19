@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -111,6 +111,21 @@ export const CustomReportBuilder: React.FC<Props> = ({
   const isHi = lang === 'hinglish' || lang === 'hi';
   const [draft, setDraft] = useState<CustomReportDefinition>(initialDraft);
   const [step, setStep] = useState<BuilderStep>('DATA');
+  const [isPhoneViewport, setIsPhoneViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+  const [phoneSimpleMode, setPhoneSimpleMode] = useState<boolean>(true);
+  const [phoneStep, setPhoneStep] = useState<1 | 2 | 3>(1);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsPhoneViewport(window.innerWidth < 768);
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const showPhoneWizard = isPhoneViewport && phoneSimpleMode;
   const [activeChartIdx, setActiveChartIdx] = useState<number>(0);
   const [drillKey, setDrillKey] = useState<string | null>(null);
   const [busyExport, setBusyExport] = useState<'pdf' | 'wa' | null>(null);
@@ -439,6 +454,251 @@ export const CustomReportBuilder: React.FC<Props> = ({
         </div>
       )}
 
+      {/* Phone 3-Step Simple Wizard (<768px) vs Tablet/Desktop Advanced Editor (>=768px) */}
+      {isPhoneViewport && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-xs">
+          <span className="font-extrabold text-indigo-950">
+            {showPhoneWizard
+              ? biText(lang, 'Simple 3-Step Phone Builder', 'आसान 3-स्टेप फ़ोन बिल्डर')
+              : biText(lang, 'Advanced Tablet Editor', 'एडवांस एडिटर')}
+          </span>
+          <button
+            type="button"
+            data-testid="builder-toggle-phone-wizard-btn"
+            onClick={() => setPhoneSimpleMode((v) => !v)}
+            className="min-h-[40px] rounded-xl border border-indigo-300 bg-white px-3 py-1.5 text-xs font-bold text-indigo-800"
+          >
+            {showPhoneWizard
+              ? biText(lang, 'Advanced Editor', 'एडवांस एडिटर')
+              : biText(lang, '3-Step Wizard', 'आसान 3-स्टेप')}
+          </button>
+        </div>
+      )}
+
+      {showPhoneWizard ? (
+        <div data-testid="phone-report-wizard" className="space-y-4">
+          {/* 3-Step Progress Bar */}
+          <div className="grid grid-cols-3 gap-1.5">
+            {([
+              [1, biText(lang, '1. What data?', '1. कौन सा डेटा?')],
+              [2, biText(lang, '2. Columns?', '2. कौन से कॉलम?')],
+              [3, biText(lang, '3. Chart?', '3. कौन सा Chart?')]
+            ] as const).map(([num, label]) => (
+              <button
+                key={num}
+                type="button"
+                data-testid={`phone-wizard-step-tab-${num}`}
+                onClick={() => setPhoneStep(num)}
+                className={`min-h-[44px] rounded-xl border px-2 py-2 text-center text-xs font-extrabold transition ${
+                  phoneStep === num
+                    ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                    : 'border-slate-200 bg-white text-slate-700'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className={`rounded-2xl border p-4 shadow-sm space-y-4 ${cardCls}`}>
+            {phoneStep === 1 && (
+              <div data-testid="phone-wizard-step-1" className="space-y-3">
+                <p className="text-sm font-extrabold">
+                  {biText(lang, 'Step 1: What data do you want to see?', 'स्टेप 1: आप कौन सा डेटा देखना चाहते हैं?')}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {permittedSources.map((src) => {
+                    const active = draft.source === src.id;
+                    return (
+                      <button
+                        key={src.id}
+                        type="button"
+                        data-testid={`phone-wizard-source-${src.id}`}
+                        onClick={() => handleSourceChange(src.id)}
+                        className={`min-h-[48px] rounded-xl border-2 px-3 py-2.5 text-left text-xs font-bold transition ${
+                          active
+                            ? 'border-indigo-600 bg-indigo-50 text-indigo-950'
+                            : 'border-slate-200 bg-white text-slate-800'
+                        }`}
+                      >
+                        {isHi ? src.labelHinglish : src.labelEn}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold">{biText(lang, 'Report Name', 'रिपोर्ट का नाम')}</label>
+                  <input
+                    type="text"
+                    value={draft.name}
+                    onChange={(e) => setDraft((p) => ({ ...p, name: e.target.value }))}
+                    placeholder={biText(lang, 'e.g. Monthly Customer Sales', 'जैसे: मासिक Customer Sales')}
+                    className={`w-full rounded-xl border px-3 py-2.5 text-base font-bold ${inputCls}`}
+                  />
+                </div>
+                <button
+                  type="button"
+                  data-testid="phone-wizard-next-1"
+                  onClick={() => setPhoneStep(2)}
+                  className="min-h-[48px] w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-extrabold text-white"
+                >
+                  {biText(lang, 'Next: Choose Columns →', 'आगे: कॉलम चुनें →')}
+                </button>
+              </div>
+            )}
+
+            {phoneStep === 2 && (
+              <div data-testid="phone-wizard-step-2" className="space-y-3">
+                <p className="text-sm font-extrabold">
+                  {biText(lang, 'Step 2: Which columns & grouping?', 'स्टेप 2: कौन से कॉलम और ग्रुप चाहिए?')}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {permittedCols.map((col) => {
+                    const checked = draft.selectedColumns.includes(col.key);
+                    return (
+                      <button
+                        key={col.key}
+                        type="button"
+                        data-testid={`phone-wizard-col-${col.key}`}
+                        onClick={() => handleToggleColumn(col.key)}
+                        className={`min-h-[44px] rounded-xl border-2 px-3 py-2 text-xs font-bold ${
+                          checked
+                            ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
+                            : 'border-slate-200 bg-white text-slate-600'
+                        }`}
+                      >
+                        {checked ? '✓ ' : '+ '}
+                        {isHi ? col.labelHinglish : col.labelEn}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold">{biText(lang, 'Group By', 'किसके अनुसार ग्रुप करें')}</label>
+                  <select
+                    value={draft.groupBy1}
+                    onChange={(e) => setDraft((p) => ({ ...p, groupBy1: e.target.value }))}
+                    className={`w-full rounded-xl border px-3 py-2.5 text-base font-bold ${inputCls}`}
+                  >
+                    <option value="">{biText(lang, 'No grouping (detail rows)', 'बिना ग्रुप (सभी पंक्तियाँ)')}</option>
+                    {groupableCols.map((c) => (
+                      <option key={c.key} value={c.key}>{isHi ? c.labelHinglish : c.labelEn}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    data-testid="phone-wizard-back-2"
+                    onClick={() => setPhoneStep(1)}
+                    className="min-h-[48px] rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-xs font-extrabold text-slate-800"
+                  >
+                    {biText(lang, '← Back', '← वापस')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="phone-wizard-next-2"
+                    onClick={() => setPhoneStep(3)}
+                    className="min-h-[48px] rounded-xl bg-indigo-600 px-4 py-3 text-xs font-extrabold text-white"
+                  >
+                    {biText(lang, 'Next: Pick Chart →', 'आगे: Chart चुनें →')}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {phoneStep === 3 && (
+              <div data-testid="phone-wizard-step-3" className="space-y-3">
+                <p className="text-sm font-extrabold">
+                  {biText(lang, 'Step 3: Which chart & save?', 'स्टेप 3: कौन सा Chart चुनें और सेव करें?')}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {([
+                    ['bar', biText(lang, 'Bar Chart', 'Bar Chart')],
+                    ['horizontal_bar', biText(lang, 'Ranked Bars', 'रैंक बार')],
+                    ['line', biText(lang, 'Trend Line', 'ट्रेंड लाइन')],
+                    ['donut', biText(lang, 'Donut Share', 'डोनट चार्ट')],
+                    ['table', biText(lang, 'Table Only', 'सिर्फ़ टेबल')]
+                  ] as const).map(([ctype, clabel]) => {
+                    const selected = activeChart.type === ctype;
+                    return (
+                      <button
+                        key={ctype}
+                        type="button"
+                        data-testid={`phone-wizard-chart-${ctype}`}
+                        onClick={() => handleUpdateChart(0, { type: ctype })}
+                        className={`min-h-[48px] rounded-xl border-2 px-3 py-2.5 text-xs font-bold ${
+                          selected
+                            ? 'border-indigo-600 bg-indigo-600 text-white'
+                            : 'border-slate-200 bg-white text-slate-800'
+                        }`}
+                      >
+                        {clabel}
+                      </button>
+                    );
+                  })}
+                </div>
+                {numericCols.length > 0 && (
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">{biText(lang, 'Value / Metric', 'कौन सी रकम / संख्या दिखाएँ')}</label>
+                    <select
+                      value={draft.metricField}
+                      onChange={(e) => {
+                        const mf = e.target.value;
+                        setDraft((p) => ({
+                          ...p,
+                          metricField: mf,
+                          charts: p.charts.map((ch, idx) => (idx === 0 ? { ...ch, metricField: mf } : ch))
+                        }));
+                      }}
+                      className={`w-full rounded-xl border px-3 py-2.5 text-base font-bold ${inputCls}`}
+                    >
+                      {numericCols.map((c) => (
+                        <option key={c.key} value={c.key}>{isHi ? c.labelHinglish : c.labelEn}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    data-testid="phone-wizard-back-3"
+                    onClick={() => setPhoneStep(2)}
+                    className="min-h-[48px] rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-xs font-extrabold text-slate-800"
+                  >
+                    {biText(lang, '← Back', '← वापस')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="phone-wizard-save-btn"
+                    onClick={() => handleSave(false)}
+                    className="min-h-[48px] rounded-xl bg-emerald-600 px-4 py-3 text-xs font-extrabold text-white"
+                  >
+                    {biText(lang, 'Save Report', 'Report सेव करें')}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Live Preview on Phone Wizard */}
+          <div data-testid="builder-live-preview" className={`rounded-2xl border p-4 shadow-sm space-y-3 ${cardCls}`}>
+            <p className="text-xs font-extrabold text-indigo-700">
+              {biText(lang, 'Live Preview', 'लाइव प्रीव्यू')} ({execution.rows.length} {biText(lang, 'rows', 'पंक्तियाँ')})
+            </p>
+            {execution.charts[0] && execution.charts[0].config.type !== 'table' && (
+              <ReportChartRenderer
+                spec={execution.charts[0].spec}
+                darkMode={darkMode}
+                activeDrillKey={drillKey}
+                onSelectBar={(k) => setDrillKey((cur) => (cur === k ? null : k))}
+                svgRef={mainSvgRef}
+              />
+            )}
+          </div>
+        </div>
+      ) : (
+      <>
       {/* 5 Phone-First Step Pills */}
       <div className="flex flex-wrap gap-1.5">
         {stepTabs.map((st) => (
@@ -1357,6 +1617,8 @@ export const CustomReportBuilder: React.FC<Props> = ({
           </div>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 };

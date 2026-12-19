@@ -11,6 +11,7 @@ import {
   VendorMember, VendorRole, VendorSupportTicket
 } from '../types/domain';
 import { AppTabId } from '../lib/helpIndex';
+import { isOwnerLevelRole } from '../lib/rbac';
 import type { CustomReportDefinition } from '../lib/reports/customReportTypes';
 import { AgeingBuckets } from '../lib/orderToCashEngine';
 import { Gstr3bSummary } from '../lib/payablesAndGstr3bEngine';
@@ -22,6 +23,7 @@ import type { DoorstepLineEdit } from '../lib/challanDoorstepEngine';
 import type { UndoDeletionEntry } from '../lib/undoDeletionEngine';
 import type { DiagnosticsSnapshotInput } from '../lib/appVersion';
 import type { DataHealthFixAction } from '../lib/dataHealthEngine';
+import { ScreenEmptyStateGuide } from './ScreenEmptyStateGuide';
 
 const OwnerConsolePanel = lazy(() => import('./OwnerConsolePanel').then((m) => ({ default: m.OwnerConsolePanel })));
 const DashboardPanel = lazy(() => import('./DashboardPanel').then((m) => ({ default: m.DashboardPanel })));
@@ -534,6 +536,40 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
 }) => {
   return (
     <Suspense fallback={<PanelLoadingFallback />}>
+      <ScreenEmptyStateGuide
+        activeTab={activeTab}
+        lang={lang}
+        counts={{
+          invoices: invoices.length,
+          salesOrders: salesOrders.length,
+          schemes: schemes.length,
+          purchaseOrders: purchaseOrders.length,
+          purchaseInvoices: purchaseInvoices.length,
+          batches: batches.length,
+          stockAdjustments: stockAdjustments.length,
+          payments: payments.length,
+          dayCloses: dayCloses.length,
+          retailers: retailers.length,
+          products: products.length,
+          expenses: expenses.length,
+          journals: manualJournals.length,
+          visits: visits.length,
+          deliveries: deliveries.length,
+          principals: principals.length,
+          claims: claims.length,
+          exceptions: exceptions.length,
+          teamMembers: teamMembers.length,
+          invites: invites.length,
+          auditLogs: auditLogs.length
+        }}
+        onNavigateTab={setActiveTab}
+        onQuickAddRetailer={() => onOpenCrudModal('retailer')}
+        onQuickAddProduct={() => onOpenCrudModal('product')}
+        onQuickAddPrincipal={() => onOpenCrudModal('principal')}
+        onQuickAddPO={() => onOpenCrudModal('po')}
+        onLoadSampleData={isOwnerLevelRole(user.role) ? () => void onLoadSampleData() : undefined}
+      />
+
       {activeTab === 'ownerConsole' && (
         <OwnerConsolePanel
           user={user}
@@ -1086,6 +1122,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
       {activeTab === 'help' && (
         <HelpCenterPanel
           initialArticleId={activeHelpId}
+          lang={lang}
           isSuperAdmin={isSuperAdmin}
           allowedTabs={allowedTabsSet}
           mySupportTickets={mySupportTickets}

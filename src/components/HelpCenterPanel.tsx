@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { BookOpen, Search, ArrowUpRight, Tag, Headphones, Send, CheckCircle2, Copy, Shield, Bug, Download, Trash2 } from 'lucide-react';
+import { BookOpen, Search, ArrowUpRight, Tag, Headphones, Send, CheckCircle2, Copy, Shield, Bug, Download, Trash2, HelpCircle, ChevronDown, ChevronRight } from 'lucide-react';
 import {
+  AppLanguage,
   SupportTicketCategory,
   SupportTicketPriority,
   VendorSupportTicket
@@ -15,9 +16,11 @@ import {
   MAX_ERROR_LOG_ENTRIES
 } from '../lib/errorLogEngine';
 import { getIstDateIso } from '../lib/istDate';
+import { filterHowDoIGuides, getHowDoIGuideText, HOW_DO_I_CATEGORIES, HowDoICategory } from '../lib/howDoIGuides';
 
 interface Props {
   initialArticleId?: string | null;
+  lang?: AppLanguage;
   isSuperAdmin?: boolean;
   allowedTabs?: Set<AppTabId>;
   mySupportTickets?: VendorSupportTicket[];
@@ -45,6 +48,7 @@ const ALL_CATEGORIES = [
 
 export const HelpCenterPanel: React.FC<Props> = ({
   initialArticleId,
+  lang = 'en',
   isSuperAdmin = false,
   allowedTabs,
   mySupportTickets = [],
@@ -57,6 +61,9 @@ export const HelpCenterPanel: React.FC<Props> = ({
   const [errorLogs, setErrorLogs] = useState(() => getAppErrorLogs());
   const [errLogCopied, setErrLogCopied] = useState(false);
   const [query, setQuery] = useState('');
+  const [howDoIQuery, setHowDoIQuery] = useState('');
+  const [howDoICategory, setHowDoICategory] = useState<'ALL' | HowDoICategory>('ALL');
+  const [openGuideId, setOpenGuideId] = useState<string | null>('hdi-01-quick-bill');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
 
   const visibleBase = filterHelpArticles('', 'ALL', { isSuperAdmin, allowedTabs });
@@ -98,6 +105,133 @@ export const HelpCenterPanel: React.FC<Props> = ({
 
   return (
     <div className="space-y-6">
+      {/* Searchable "How do I...?" 20-Task Guided Help List (English & Devanagari Hinglish) */}
+      <div data-testid="how-do-i-section" className="rounded-2xl border-2 border-indigo-200 bg-white p-4 shadow-sm space-y-3.5 text-xs sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <HelpCircle className="h-5 w-5 text-indigo-600 shrink-0" />
+            <div>
+              <h2 className="text-sm font-extrabold text-slate-900">
+                {lang === 'hinglish' || lang === 'hi'
+                  ? 'मैं यह काम कैसे करूँ? (How do I…? — 20 आसान गाइड)'
+                  : 'How do I…? (20 Guided Tasks)'}
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                {lang === 'hinglish' || lang === 'hi'
+                  ? 'कोई भी काम खोजें और आसान स्टेप-बाय-स्टेप गाइड देखें।'
+                  : 'Search any everyday task to open a short step-by-step guide and jump straight to the screen.'}
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-extrabold text-indigo-700">
+            {filterHowDoIGuides(howDoIQuery, howDoICategory, allowedTabs).length} {lang === 'hinglish' || lang === 'hi' ? 'गाइड' : 'guides'}
+          </span>
+        </div>
+
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+          <input
+            type="text"
+            data-testid="how-do-i-search-input"
+            aria-label="Search How do I help tasks"
+            value={howDoIQuery}
+            onChange={(e) => setHowDoIQuery(e.target.value)}
+            placeholder={
+              lang === 'hinglish' || lang === 'hi'
+                ? 'खोजें: GST bill, WhatsApp, QR, Day Close, Stock, Backup...'
+                : 'Search: GST bill, WhatsApp, QR, Day Close, Stock, Backup...'
+            }
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pl-10 pr-3 text-base focus:border-indigo-500 focus:bg-white focus:outline-none"
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {(['ALL', ...HOW_DO_I_CATEGORIES] as const).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              data-testid={`how-do-i-cat-${cat}`}
+              onClick={() => setHowDoICategory(cat)}
+              className={`min-h-[40px] rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                howDoICategory === cat
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              {cat === 'ALL' ? (lang === 'hinglish' || lang === 'hi' ? 'सभी (20)' : 'All (20)') : cat}
+            </button>
+          ))}
+        </div>
+
+        <div data-testid="how-do-i-list" className="space-y-2 max-h-[420px] overflow-y-auto pr-0.5">
+          {(() => {
+            const matchedGuides = filterHowDoIGuides(howDoIQuery, howDoICategory, allowedTabs);
+            if (matchedGuides.length === 0) {
+              return (
+                <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+                  {lang === 'hinglish' || lang === 'hi'
+                    ? `"${howDoIQuery}" से मिलता कोई गाइड नहीं मिला।`
+                    : `No guided tasks match "${howDoIQuery}".`}
+                </p>
+              );
+            }
+            return matchedGuides.map((g) => {
+              const isOpen = openGuideId === g.id;
+              const txt = getHowDoIGuideText(g, lang);
+              return (
+                <div
+                  key={g.id}
+                  data-testid={`how-do-i-item-${g.id}`}
+                  className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/60"
+                >
+                  <button
+                    type="button"
+                    data-testid={`how-do-i-toggle-${g.id}`}
+                    onClick={() => setOpenGuideId((cur) => (cur === g.id ? null : g.id))}
+                    className="flex min-h-[48px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-indigo-50/50"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-[11px] font-extrabold text-indigo-800">
+                        {g.number}
+                      </span>
+                      <span className="font-bold text-slate-900 leading-snug">{txt.question}</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="hidden rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600 sm:inline">
+                        {g.category}
+                      </span>
+                      {isOpen ? (
+                        <ChevronDown className="h-4 w-4 text-indigo-600" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 text-slate-400" />
+                      )}
+                    </div>
+                  </button>
+                  {isOpen && (
+                    <div data-testid={`how-do-i-steps-${g.id}`} className="border-t border-slate-200 bg-white px-4 py-3 space-y-2.5">
+                      <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-slate-700">
+                        {txt.steps.map((st, idx) => (
+                          <li key={idx} className="font-medium">{st}</li>
+                        ))}
+                      </ol>
+                      <button
+                        type="button"
+                        data-testid={`how-do-i-open-${g.id}`}
+                        onClick={() => onGoToTab(g.targetTab)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                      >
+                        <span>{txt.cta}</span>
+                        <ArrowUpRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            });
+          })()}
+        </div>
+      </div>
+
       {/* App Version & Privacy-Safe Diagnostics Card */}
       <div data-testid="help-version-diagnostics-card" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3 text-xs sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
