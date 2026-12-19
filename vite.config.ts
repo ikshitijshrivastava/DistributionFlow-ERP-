@@ -41,6 +41,12 @@ export default defineConfig({
           ) {
             return 'vendor-console';
           }
+          if (norm.includes('/src/components/retail/') || norm.includes('/RetailFlowWorkspacePanel') || norm.includes('/src/lib/retail')) {
+            return 'retailflow';
+          }
+          if (norm.includes('node_modules/@zxing')) {
+            return 'zxing-barcode';
+          }
           if (norm.includes('node_modules/jspdf')) {
             return 'pdf-export';
           }

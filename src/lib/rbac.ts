@@ -81,6 +81,9 @@ const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   ],
   retail_cashier: [
     'generate_gst_invoice', 'record_collections', 'view_inventory'
+  ],
+  retail_delivery_boy: [
+    'manage_deliveries', 'record_collections', 'view_inventory'
   ]
 };
 
@@ -111,7 +114,8 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   principal_admin: 'Principal Admin',
   retail_owner: 'Retail Shop Owner',
   retail_manager: 'Retail Shop Manager',
-  retail_cashier: 'Retail Cashier'
+  retail_cashier: 'Retail Cashier',
+  retail_delivery_boy: 'Retail Delivery Boy'
 };
 
 export const ROLE_HOME_TAB: Record<UserRole, AppTabId> = {
@@ -126,7 +130,8 @@ export const ROLE_HOME_TAB: Record<UserRole, AppTabId> = {
   principal_admin: 'principal',
   retail_owner: 'retail',
   retail_manager: 'retail',
-  retail_cashier: 'retail'
+  retail_cashier: 'retail',
+  retail_delivery_boy: 'retail'
 };
 
 const ROLE_ALLOWED_TABS: Record<UserRole, AppTabId[]> = {
@@ -177,6 +182,9 @@ const ROLE_ALLOWED_TABS: Record<UserRole, AppTabId[]> = {
   ],
   retail_cashier: [
     'retail', 'collections', 'inventory', 'help'
+  ],
+  retail_delivery_boy: [
+    'retail', 'delivery', 'collections', 'help'
   ]
 };
 

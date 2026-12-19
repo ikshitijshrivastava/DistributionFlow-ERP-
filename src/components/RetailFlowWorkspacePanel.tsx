@@ -1,35 +1,80 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Download, Lock, Send, ShieldCheck, Store, WifiOff } from 'lucide-react';
-import { AppLanguage, SaasFeatureFlag, TenantOrganisation } from '../types/domain';
+import { CheckCircle2, Download, Lock, Send, ShieldCheck, ShoppingBag, Store, WifiOff } from 'lucide-react';
+import type {
+  AppLanguage,
+  CompanySettings,
+  JournalEntry,
+  ProductSKU,
+  SaasFeatureFlag,
+  StockMovement,
+  TenantOrganisation,
+  UserProfile
+} from '../types/domain';
 import { getModulesForProduct } from '../lib/productCatalogue';
 import { isFlagEntitled } from '../lib/entitlementsEngine';
 import { AppTabId } from '../lib/helpIndex';
+import { DEFAULT_DEMO_COMPANY_SETTINGS } from '../lib/teamCompanyEngine';
+import { RetailPosCounterPanel } from './retail/RetailPosCounterPanel';
 
 interface Props {
   lang: AppLanguage;
   companyName: string;
   currentTenantOrg: TenantOrganisation | null;
   isSuperAdmin?: boolean;
+  user?: UserProfile;
+  companySettings?: CompanySettings;
+  products?: ProductSKU[];
+  outletId?: string;
+  isOnline?: boolean;
+  onSyncRetailDoc?: (collectionName: string, docId: string, record: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
+  onPostSharedStockMovements?: (movements: StockMovement[]) => void;
+  onPostSharedJournal?: (entry: JournalEntry) => void;
   onAskVendorToEnable: (feature: SaasFeatureFlag, moduleTitle: string) => Promise<void> | void;
   onNavigateTab: (tab: AppTabId) => void;
   onExportData?: () => void;
+  onNotify?: (msg: string) => void;
 }
+
+const EMPTY_PRODUCTS: ProductSKU[] = [];
 
 export const RetailFlowWorkspacePanel: React.FC<Props> = ({
   lang,
   companyName,
   currentTenantOrg,
   isSuperAdmin = false,
+  user,
+  companySettings,
+  products = EMPTY_PRODUCTS,
+  outletId = 'shop-main-01',
+  isOnline = true,
+  onSyncRetailDoc,
+  onPostSharedStockMovements,
+  onPostSharedJournal,
   onAskVendorToEnable,
   onNavigateTab,
-  onExportData
+  onExportData,
+  onNotify
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
   const [requested, setRequested] = useState<Record<string, boolean>>({});
+  const [viewMode, setViewMode] = useState<'COUNTER' | 'MODULES'>('COUNTER');
   const retailModules = getModulesForProduct('RETAILFLOW');
 
   const isModEnabled = (modId: SaasFeatureFlag) =>
     isSuperAdmin || isFlagEntitled(currentTenantOrg, modId);
+
+  const coreBillingEnabled = isModEnabled('RETAIL_CORE_BILLING');
+
+  const fallbackUser: UserProfile = user ?? {
+    uid: 'rf-default-user',
+    email: 'owner@retailflow.local',
+    displayName: 'Shop Owner',
+    role: 'retail_owner',
+    tenantId: currentTenantOrg?.tenantId ?? 'retail-local',
+    branchIds: [outletId],
+    territoryIds: ['*'],
+    active: true
+  };
 
   return (
     <div data-testid="retailflow-workspace-panel" className="space-y-4">
@@ -54,6 +99,21 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {coreBillingEnabled && (
+            <button
+              type="button"
+              data-testid="retailflow-toggle-view-btn"
+              onClick={() => setViewMode((v) => (v === 'COUNTER' ? 'MODULES' : 'COUNTER'))}
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900"
+            >
+              <ShoppingBag className="h-4 w-4" />
+              <span>
+                {viewMode === 'COUNTER'
+                  ? isHi ? 'सभी 13 मॉड्यूल देखें' : 'View All 13 Modules'
+                  : isHi ? 'काउंटर POS खोलें' : 'Open Counter POS'}
+              </span>
+            </button>
+          )}
           {onExportData && (
             <button
               type="button"
@@ -76,6 +136,23 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         </div>
       </div>
 
+      {/* Live RetailFlow Counter POS (Strictly Gated by RETAIL_CORE_BILLING!) */}
+      {coreBillingEnabled && viewMode === 'COUNTER' && (
+        <RetailPosCounterPanel
+          user={fallbackUser}
+          lang={lang}
+          companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
+          products={products}
+          outletId={outletId}
+          isOnline={isOnline}
+          onSyncRetailDoc={onSyncRetailDoc}
+          onPostSharedStockMovements={onPostSharedStockMovements}
+          onPostSharedJournal={onPostSharedJournal}
+          onNotify={(m) => onNotify?.(m)}
+        />
+      )}
+
+      {/* Guarantees + All 13 Modules Matrix (Always shown below or when toggled) */}
       <div className="grid gap-2.5 sm:grid-cols-2">
         <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
           <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
@@ -130,10 +207,13 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
                   <button
                     type="button"
                     data-testid={`retail-module-open-${mod.id}`}
-                    onClick={() => onNavigateTab(mod.id === 'RETAIL_REPORTS' ? 'analytics' : mod.id === 'RETAIL_MULTI_OUTLET' ? 'masters' : 'billing')}
+                    onClick={() => {
+                      if (mod.id === 'RETAIL_CORE_BILLING') setViewMode('COUNTER');
+                      else onNavigateTab(mod.id === 'RETAIL_REPORTS' ? 'analytics' : mod.id === 'RETAIL_MULTI_OUTLET' ? 'masters' : 'billing');
+                    }}
                     className="min-h-[44px] w-full rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"
                   >
-                    {isHi ? 'खोलें' : 'Open Shared Core'}
+                    {mod.id === 'RETAIL_CORE_BILLING' ? (isHi ? 'काउंटर खोलें' : 'Open Counter POS') : (isHi ? 'खोलें' : 'Open Shared Core')}
                   </button>
                 ) : requested[mod.id] ? (
                   <p className="text-center text-[11px] font-bold text-emerald-700 py-2">

@@ -95,6 +95,24 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 52,
+    tag: 'v52.0',
+    titleEn: "What's New in v52.0 — RetailFlow POS Base (Offline Counter Billing)",
+    titleHinglish: 'v52.0 में क्या नया है — RetailFlow दुकान POS (तेज़ Offline Billing)',
+    highlightsEn: [
+      'RetailFlow First-Run Wizard (shop type, size, GST status & language) automatically picks Cash Memo, Bill of Supply, or Tax Invoice and matching screens.',
+      '15-second Counter POS: Camera BarcodeDetector + ZXing-js fallback, USB/Bluetooth scanner typing, Hindi/nickname & voice search, quick-key tiles, loose/weighed items by weight or ₹ amount, price tiers, quantity slabs, strict MRP guard, hold/resume & missed-sale log.',
+      'Registered Till PIN login with 5-attempt lockout & idle lock, never-repeating per-till bill series with tamper-detection hash chain, manager-PIN returns/exchanges/voids, 58mm & 80mm thermal receipts, PDF & 1-tap WhatsApp.',
+      'Fully offline-first with visible sync status, sharing the Item Catalogue, Stock Ledger & Accounting engine with DistributionFlow.'
+    ],
+    highlightsHinglish: [
+      'RetailFlow फर्स्ट-रन विजार्ड (दुकान का प्रकार, आकार, GST स्थिति और भाषा) अपने आप Cash Memo, Bill of Supply या Tax Invoice चुनता है।',
+      '15 सेकंड में 5 आइटम Billing: कैमरा Barcode + ZXing-js, स्कैनर टाइपिंग, हिंदी/लोकल नाम व वॉइस सर्च, Quick-Key टाइल्स, खुले/तौल वाले आइटम (वज़न या ₹ से), स्लैब छूट, MRP सुरक्षा, Hold/Resume और Missed-Sale लॉग।',
+      'रजिस्टर्ड Till पर PIN लॉगिन (5 गलत प्रयास पर लॉक व Idle Lock), न दोहराने वाली बिल सीरीज़ + हैश चेन, Manager PIN से Return/Exchange/Void, 58mm/80mm थर्मल रसीद, PDF व 1-टैप WhatsApp।',
+      'पूरी तरह offline-first सिंक बार के साथ — Items, Stock Ledger और Accounts सीधे DistributionFlow के साथ साझा होते हैं।'
+    ]
+  },
+  {
     major: 51,
     tag: 'v51.0',
     titleEn: "What's New in v51.0 — Suite Vendor Console (DistributionFlow + RetailFlow)",

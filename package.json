@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "51.0.1-vendor-suite-console",
+  "version": "52.0.0-retailflow-base",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -22,7 +22,9 @@
     "react-dom": "^18.3.1",
     "jspdf": "^4.2.1",
     "qrcode": "^1.5.4",
-    "jsqr": "^1.4.0"
+    "jsqr": "^1.4.0",
+    "@zxing/browser": "^0.1.5",
+    "@zxing/library": "^0.21.3"
   },
   "devDependencies": {
     "@types/react": "^18.3.11",

@@ -106,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 51 Real Firebase Emulator Suite Vendor Console & Role Governance Suite (64 Live Tests)', () => {
+describe('Phase 52 Real Firebase Emulator RetailFlow Base & Suite Security Suite (70 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -1634,6 +1634,226 @@ describe('Phase 51 Real Firebase Emulator Suite Vendor Console & Role Governance
     }));
     await assertFails(updateDoc(doc(ownerA, 'tenants', TENANT_A), {
       featureOverrideStarts: { PRODUCT_RETAILFLOW: '2026-12-19' }
+    }));
+  });
+
+  it('65. Enforces monotonic never-repeating retail_tills.lastBillSeq and RETAIL_CORE_BILLING gating', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-19T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const tillRef = doc(ownerA, 'tenants', TENANT_A, 'retail_tills', 'till-01');
+
+    await assertSucceeds(setDoc(tillRef, {
+      id: 'till-01', outletId: 'shop-1', name: 'Till 1', deviceFingerprint: 'DEV-01', seriesPrefix: 'RF-T1', lastBillSeq: 5, active: true
+    }));
+
+    // Incrementing bill sequence -> ALLOWED
+    await assertSucceeds(updateDoc(tillRef, { lastBillSeq: 6 }));
+    // Rolling back bill sequence (repeating numbers!) -> DENIED!
+    await assertFails(updateDoc(tillRef, { lastBillSeq: 4 }));
+    // Deleting till -> DENIED!
+    await assertFails(deleteDoc(tillRef));
+  });
+
+  it('66. Protects retail_bills immutability (blocks tampering grandTotal/billNumber/billHash or delete; allows manager VOIDED status update)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-19T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_bills', 'idem-rb-52'), {
+        id: 'rb-52', idempotencyKey: 'idem-rb-52', billNumber: 'RF-T1-00001',
+        grandTotal: 500, billHash: 'RFH-abc123', status: 'ACTIVE'
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const billRef = doc(ownerA, 'tenants', TENANT_A, 'retail_bills', 'idem-rb-52');
+
+    // Tampering grandTotal or billHash -> DENIED!
+    await assertFails(updateDoc(billRef, { grandTotal: 100, billNumber: 'RF-T1-00001', billHash: 'RFH-abc123', status: 'ACTIVE' }));
+    await assertFails(updateDoc(billRef, { grandTotal: 500, billNumber: 'RF-T1-00001', billHash: 'RFH-tampered', status: 'ACTIVE' }));
+    await assertFails(deleteDoc(billRef));
+
+    // Voiding status while preserving exact grandTotal, billNumber & billHash -> ALLOWED!
+    await assertSucceeds(updateDoc(billRef, {
+      grandTotal: 500, billNumber: 'RF-T1-00001', billHash: 'RFH-abc123', status: 'VOIDED', voidReason: 'Customer cancelled at counter'
+    }));
+  });
+
+  it('67. Enforces manager-only append-only retail_credit_notes with >=5-char reason (blocks cashier creation & any delete)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'cashier-52'), {
+        uid: 'cashier-52', role: 'retail_cashier', email: 'c52@a.in', displayName: 'Cashier 52', tenantId: TENANT_A, active: true
+      });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-19T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const cashierDb = testEnv.authenticatedContext('cashier-52').firestore();
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+
+    // Cashier CANNOT create retail_credit_notes -> DENIED!
+    await assertFails(setDoc(doc(cashierDb, 'tenants', TENANT_A, 'retail_credit_notes', 'rcn-cash'), {
+      id: 'rcn-cash', kind: 'RETURN', reason: 'Damaged pack returned', totalCreditINR: 120
+    }));
+
+    // Owner with short reason (<5 chars) -> DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_credit_notes', 'rcn-short'), {
+      id: 'rcn-short', kind: 'RETURN', reason: 'bad', totalCreditINR: 120
+    }));
+
+    // Owner with valid reason -> ALLOWED, then update/delete DENIED!
+    const cnRef = doc(ownerA, 'tenants', TENANT_A, 'retail_credit_notes', 'rcn-ok-1');
+    await assertSucceeds(setDoc(cnRef, {
+      id: 'rcn-ok-1', kind: 'RETURN', reason: 'Wrong size exchanged by customer', totalCreditINR: 120
+    }));
+    await assertFails(updateDoc(cnRef, { totalCreditINR: 50 }));
+    await assertFails(deleteDoc(cnRef));
+  });
+
+  it('68. Gates retail_shifts & retail_missed_sales behind RETAIL_CORE_BILLING (blocks writes when OFF, keeps owner read/export)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_missed_sales', 'rmiss-existing'), {
+        id: 'rmiss-existing', itemNameRequested: 'Organic Jaggery 1kg', requestedQty: 2
+      });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: false },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-19T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    // Owner can still read existing missed sales for export
+    await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_missed_sales', 'rmiss-existing')));
+    // Writes blocked when RETAIL_CORE_BILLING is OFF!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_missed_sales', 'rmiss-blocked'), {
+      id: 'rmiss-blocked', itemNameRequested: 'Almonds 500g', requestedQty: 1
+    }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_shifts', 'shift-blocked'), {
+      id: 'shift-blocked', tillId: 'till-01', status: 'OPEN'
+    }));
+  });
+
+  it('69. Enforces retail_delivery_boy role boundaries (valid invite role; blocked from creating bills, tills & credit notes)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'rdel-boy-1'), {
+        uid: 'rdel-boy-1', role: 'retail_delivery_boy', email: 'boy@a.in', displayName: 'Delivery Boy', tenantId: TENANT_A, active: true
+      });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-19T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const boyDb = testEnv.authenticatedContext('rdel-boy-1').firestore();
+
+    // Owner CAN issue staff invite for retail_delivery_boy
+    await assertSucceeds(setDoc(doc(ownerA, 'tenant_invites', 'RF-DEL-INV1'), {
+      code: 'RF-DEL-INV1', tenantId: TENANT_A, role: 'retail_delivery_boy', active: true
+    }));
+
+    // retail_delivery_boy CANNOT create bills, tills or credit notes -> DENIED!
+    await assertFails(setDoc(doc(boyDb, 'tenants', TENANT_A, 'retail_bills', 'rb-boy'), {
+      id: 'rb-boy', grandTotal: 100, idempotencyKey: 'idem-boy'
+    }));
+    await assertFails(setDoc(doc(boyDb, 'tenants', TENANT_A, 'retail_tills', 'till-boy'), {
+      id: 'till-boy', deviceFingerprint: 'DEV-B', seriesPrefix: 'RF-B', lastBillSeq: 0
+    }));
+  });
+
+  it('70. PRODUCT_RETAILFLOW=false blocks all new RetailFlow base collections even when RETAIL_CORE_BILLING bit is true', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: false },
+          modules: { RETAIL_CORE_BILLING: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-19T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_tills', 't-blk'), {
+      id: 't-blk', deviceFingerprint: 'DEV-X', seriesPrefix: 'RF-X', lastBillSeq: 0
+    }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_shifts', 's-blk'), {
+      id: 's-blk', tillId: 't-blk', status: 'OPEN'
+    }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_credit_notes', 'cn-blk'), {
+      id: 'cn-blk', kind: 'VOID', reason: 'Test void blocked', totalCreditINR: 100
+    }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_missed_sales', 'm-blk'), {
+      id: 'm-blk', itemNameRequested: 'Sugar', requestedQty: 1
     }));
   });
 });

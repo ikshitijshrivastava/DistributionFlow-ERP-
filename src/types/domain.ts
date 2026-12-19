@@ -10,7 +10,8 @@ export type UserRole =
   | 'principal_admin'
   | 'retail_owner'
   | 'retail_manager'
-  | 'retail_cashier';
+  | 'retail_cashier'
+  | 'retail_delivery_boy';
 
 export interface UserProfile {
   uid: string;
@@ -106,6 +107,13 @@ export interface ProductSKU {
   conversionFactor?: number;
   importSource?: 'MANUAL' | 'BULK_CSV';
   channels?: Array<'distribution' | 'retail'>;
+  // Phase 52: RetailFlow POS catalogue extensions (shared core)
+  localNicknames?: string[];
+  isLooseItem?: boolean;
+  looseUnit?: 'KG' | 'LTR';
+  quickKeyFavorite?: boolean;
+  quantitySlabs?: Array<{ minQty: number; discountPercent: number }>;
+  tierPrices?: Partial<Record<RetailPriceTier, number>>;
 }
 
 export interface InventoryBatch {
@@ -770,7 +778,10 @@ export type StaffInviteRole =
   | 'accountant'
   | 'warehouse_manager'
   | 'sales_rep'
-  | 'delivery_exec';
+  | 'delivery_exec'
+  | 'retail_manager'
+  | 'retail_cashier'
+  | 'retail_delivery_boy';
 
 export interface TenantInvite {
   id: string; // Uppercase invite code
@@ -1469,4 +1480,218 @@ export interface DayCloseRecord {
   lockedBy: string;
   lockedByUid: string;
   ownerNote: string;
+}
+
+
+// ===== PHASE 52: RETAILFLOW BASE (SETUP WIZARD, TILLS, SHIFTS, HASH-CHAIN BILLS, PIN AUTH, RETURNS & MISSED SALES) =====
+
+export type RetailShopType =
+  | 'GENERAL_KIRANA'
+  | 'GARMENTS_FOOTWEAR'
+  | 'MOBILE_ELECTRONICS'
+  | 'HARDWARE_ELECTRICAL';
+
+export type RetailShopSize = 'MICRO' | 'SMALL' | 'MEDIUM' | 'LARGE';
+
+export type RetailGstStatus = 'UNREGISTERED' | 'COMPOSITION' | 'REGULAR';
+
+export type RetailDocumentType = 'CASH_MEMO' | 'BILL_OF_SUPPLY' | 'TAX_INVOICE';
+
+export type RetailPriceTier = 'RETAIL_STANDARD' | 'VIP_REGULAR' | 'WHOLESALE_BULK';
+
+export type RetailScreenKey =
+  | 'counter_pos'
+  | 'quick_keys'
+  | 'weighed_loose'
+  | 'serial_imei'
+  | 'size_color_tags'
+  | 'hold_resume'
+  | 'returns_voids'
+  | 'missed_sales'
+  | 'shifts_tills'
+  | 'thermal_receipts'
+  | 'customer_tiers';
+
+export interface RetailShopConfig {
+  shopType: RetailShopType;
+  shopSize: RetailShopSize;
+  gstStatus: RetailGstStatus;
+  language: 'en' | 'hinglish';
+  documentType: RetailDocumentType;
+  enabledScreens: RetailScreenKey[];
+  wizardCompleted: boolean;
+  updatedAt: string;
+}
+
+export interface RetailTill {
+  id: string;
+  outletId: string;
+  name: string;
+  deviceFingerprint: string;
+  seriesPrefix: string; // e.g. RF-T1
+  lastBillSeq: number;
+  lastBillHash: string;
+  idleLockMinutes: number;
+  active: boolean;
+  registeredAt: string;
+  registeredBy: string;
+}
+
+export interface RetailPinCredential {
+  uid: string;
+  displayName: string;
+  role: 'retail_owner' | 'retail_manager' | 'retail_cashier' | 'retail_delivery_boy';
+  pinSalt: string;
+  pinHash: string;
+  allowedTillIds: string[]; // empty or ['*'] = any registered till
+  failedAttempts: number;
+  lockedUntilMs?: number;
+  active: boolean;
+}
+
+export interface RetailShift {
+  id: string;
+  outletId: string;
+  tillId: string;
+  cashierUid: string;
+  cashierName: string;
+  openedAt: string;
+  closedAt?: string;
+  openingFloatINR: number;
+  cashSalesINR: number;
+  upiSalesINR: number;
+  cardSalesINR: number;
+  creditSalesINR: number;
+  returnsINR: number;
+  billsCount: number;
+  closingCashINR?: number;
+  varianceINR?: number;
+  status: 'OPEN' | 'CLOSED';
+}
+
+export interface RetailBillLine {
+  skuId: string;
+  skuCode: string;
+  barcode: string;
+  skuName: string;
+  hsnCode: string;
+  qty: number;
+  uom: string;
+  isLooseItem?: boolean;
+  weightGrams?: number;
+  mrp: number;
+  unitPriceInclusive: number; // shelf/applied MRP-inclusive price per unit
+  slabDiscountPercent: number;
+  lineDiscountINR: number;
+  taxableValue: number;
+  gstRate: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  lineTotal: number;
+  mrpOverrideReason?: string;
+}
+
+export interface RetailBill {
+  id: string;
+  idempotencyKey: string;
+  billNumber: string; // Never repeats per till, e.g. RF-T1-00001
+  billSeq: number;
+  outletId: string;
+  tillId: string;
+  shiftId: string;
+  documentType: RetailDocumentType;
+  gstStatus: RetailGstStatus;
+  billDate: string; // YYYY-MM-DD IST
+  createdAt: string; // IST timestamp
+  cashierUid: string;
+  cashierName: string;
+  customerId?: string;
+  customerName: string;
+  customerPhone?: string;
+  priceTier: RetailPriceTier;
+  lines: RetailBillLine[];
+  subtotalInclusive: number;
+  totalDiscountINR: number;
+  totalTaxableValue: number;
+  totalCgst: number;
+  totalSgst: number;
+  totalIgst: number;
+  roundOff: number;
+  grandTotal: number;
+  paymentMode: PaymentMode;
+  amountTendered?: number;
+  changeReturned?: number;
+  previousBillHash: string;
+  billHash: string;
+  status: 'ACTIVE' | 'VOIDED' | 'PARTIAL_RETURN' | 'RETURNED';
+  voidReason?: string;
+  voidedByManager?: string;
+  voidedAt?: string;
+  linkedCreditNoteIds?: string[];
+  exchangeCreditNoteId?: string;
+  exchangeCreditAppliedINR?: number;
+  exceptionOverride?: RecordExceptionFlag;
+  syncStatus: 'LOCAL_ONLY' | 'SYNCED' | 'SYNC_ERROR';
+  syncedAt?: string;
+  syncError?: string;
+}
+
+export interface RetailHeldBill {
+  id: string;
+  heldAt: string;
+  label: string;
+  customerName: string;
+  customerPhone?: string;
+  priceTier: RetailPriceTier;
+  items: Array<{
+    skuId: string;
+    qty: number;
+    customUnitPrice?: number;
+    mrpOverrideReason?: string;
+    weightGrams?: number;
+  }>;
+}
+
+export interface RetailCreditNote {
+  id: string;
+  creditNoteNumber: string;
+  originalBillId: string;
+  originalBillNumber: string;
+  outletId: string;
+  tillId: string;
+  kind: 'RETURN' | 'EXCHANGE' | 'VOID';
+  date: string;
+  createdAt: string;
+  reason: string;
+  approvedByManagerUid: string;
+  approvedByManagerName: string;
+  returnedLines: RetailBillLine[];
+  taxableRefund: number;
+  gstRefund: number;
+  totalCreditINR: number;
+  redeemedOnBillId?: string;
+  syncStatus: 'LOCAL_ONLY' | 'SYNCED';
+}
+
+export interface RetailMissedSale {
+  id: string;
+  outletId: string;
+  tillId: string;
+  date: string;
+  createdAt: string;
+  itemNameRequested: string;
+  requestedQty: number;
+  customerNote?: string;
+  loggedBy: string;
+  syncStatus: 'LOCAL_ONLY' | 'SYNCED';
+}
+
+export interface PaidMessagingAdapter {
+  providerName: string;
+  sendReceiptMessage: (input: {
+    phone: string;
+    messageText: string;
+    pdfBase64?: string;
+  }) => Promise<{ ok: boolean; externalId?: string; error?: string }>;
 }

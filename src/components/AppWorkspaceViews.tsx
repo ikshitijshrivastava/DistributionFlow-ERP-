@@ -27,7 +27,7 @@ import type { DiagnosticsSnapshotInput } from '../lib/appVersion';
 import type { DataHealthFixAction } from '../lib/dataHealthEngine';
 import { ScreenEmptyStateGuide } from './ScreenEmptyStateGuide';
 import { SuiteHomePanel } from './SuiteHomePanel';
-import { RetailFlowWorkspacePanel } from './RetailFlowWorkspacePanel';
+const RetailFlowWorkspacePanel = lazy(() => import('./RetailFlowWorkspacePanel').then((m) => ({ default: m.RetailFlowWorkspacePanel })));
 
 const OwnerConsolePanel = lazy(() => import('./OwnerConsolePanel').then((m) => ({ default: m.OwnerConsolePanel })));
 const DashboardPanel = lazy(() => import('./DashboardPanel').then((m) => ({ default: m.DashboardPanel })));
@@ -230,6 +230,7 @@ interface WorkspaceViewsProps {
   onAskVendorToEnable?: (feature: SaasFeatureFlag, moduleTitle: string) => Promise<void> | void;
   activeProduct?: SuiteProductId;
   onSelectProduct?: (productId: SuiteProductId) => void;
+  onPostRetailStockMovements?: (movements: StockMovement[]) => void;
   activeHelpId: string | null;
   recordLimit: number;
   historyWindowDays: number | null;
@@ -466,6 +467,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   onAskVendorToEnable,
   activeProduct = 'DISTRIBUTIONFLOW',
   onSelectProduct,
+  onPostRetailStockMovements,
   activeHelpId,
   recordLimit,
   historyWindowDays,
@@ -595,9 +597,17 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           companyName={activeCompanyTitle}
           currentTenantOrg={currentTenantOrg}
           isSuperAdmin={isSuperAdmin}
+          user={user}
+          companySettings={companySettings}
+          products={products}
+          outletId={branches.find((b) => b.type === 'shop')?.id ?? branches[0]?.id ?? 'shop-main-01'}
+          isOnline={isOnline}
+          onPostSharedStockMovements={onPostRetailStockMovements}
+          onPostSharedJournal={onAddManualJournal}
           onAskVendorToEnable={(feat, modTitle) => onAskVendorToEnable?.(feat, modTitle)}
           onNavigateTab={setActiveTab}
           onExportData={() => setActiveTab('saas')}
+          onNotify={onNotify}
         />
       )}
 
