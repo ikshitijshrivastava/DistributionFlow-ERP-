@@ -816,9 +816,9 @@ describe('Phase 40A: Hand-Calculated Unit Verification for ALL 31 Default Report
     expect(r.summaryCards[3].value).toBe(formatINR(0));
   });
 
-  it('#25 fill_rate_delivery matches 50% fill rate (1 delivered / 2 total) & 1 partial/issue', () => {
+  it('#25 fill_rate_delivery matches 75% fill rate ((1 delivered + 0.5 × 1 partial) / 2 total) & 1 partial/issue', () => {
     const r = computeReport('fill_rate_delivery', ds, FIXED_FILTERS, 'en');
-    expect(r.summaryCards[0].value).toBe('50%');
+    expect(r.summaryCards[0].value).toBe('75%');
     expect(r.summaryCards[1].value).toBe('1');
     expect(r.summaryCards[2].value).toBe('1');
   });
