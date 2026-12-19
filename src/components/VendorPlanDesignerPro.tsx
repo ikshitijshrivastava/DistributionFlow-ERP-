@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Archive,
   Copy,
@@ -93,6 +93,10 @@ export const VendorPlanDesignerPro: React.FC<Props> = ({
   const [addonYearly, setAddonYearly] = useState(4990);
 
   const selectedPlan = plans.find((p) => p.planId === selectedPlanId) ?? plans[0];
+  const [renameDraft, setRenameDraft] = useState<string>(selectedPlan?.name ?? '');
+  useEffect(() => {
+    setRenameDraft(selectedPlan?.name ?? '');
+  }, [selectedPlan?.planId, selectedPlan?.name]);
 
   const handleCreateOrClonePlan = async (sourcePlan: CustomPlanRecord, isClone: boolean) => {
     if (!canEdit) return;
@@ -386,17 +390,34 @@ export const VendorPlanDesignerPro: React.FC<Props> = ({
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-bold text-slate-700">{vText(lang, 'Plan Display Name', 'प्लान का नाम')}</label>
-              <input
-                type="text"
-                disabled={!canEdit}
-                data-testid="plan-rename-input"
-                value={selectedPlan.name}
-                onChange={(e) => {
-                  const nextName = e.target.value;
-                  void handleUpdateSelectedPlan({ name: nextName }, 'name', selectedPlan.name, nextName);
-                }}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base font-bold"
-              />
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  disabled={!canEdit}
+                  data-testid="plan-rename-input"
+                  value={renameDraft}
+                  onChange={(e) => setRenameDraft(e.target.value)}
+                  onBlur={() => {
+                    const trimmed = renameDraft.trim();
+                    if (canEdit && trimmed && trimmed !== selectedPlan.name) {
+                      void handleUpdateSelectedPlan({ name: trimmed }, 'name', selectedPlan.name, trimmed);
+                    }
+                  }}
+                  className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-base font-bold"
+                />
+                {canEdit && renameDraft.trim() && renameDraft.trim() !== selectedPlan.name && (
+                  <button
+                    type="button"
+                    data-testid="plan-rename-save-btn"
+                    onClick={() =>
+                      void handleUpdateSelectedPlan({ name: renameDraft.trim() }, 'name', selectedPlan.name, renameDraft.trim())
+                    }
+                    className="min-h-[44px] shrink-0 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white"
+                  >
+                    {vText(lang, 'Save Name', 'नाम सेव')}
+                  </button>
+                )}
+              </div>
             </div>
             <div>
               <label className="mb-1 block text-xs font-bold text-slate-700">{vText(lang, 'Monthly Price (₹)', 'मासिक कीमत (₹)')}</label>

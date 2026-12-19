@@ -227,7 +227,7 @@ describe('Phase 37: Upgraded Vendor Console (Versioned Plan Designer, Add-ons, U
     expect(container.querySelector('[data-testid="vendor-demo-buttons-box"]')).not.toBeNull();
   });
 
-  it('renders VendorPlanDesignerPro and VendorReleaseControlsHub cleanly at 375/390/768px in Devanagari Hinglish (zero Roman Hindi), handles requests queue & Read-Only Support Preview consent', () => {
+  it('renders VendorPlanDesignerPro and VendorReleaseControlsHub cleanly at 375/390/768px in Devanagari Hinglish (zero Roman Hindi), handles requests queue & Read-Only Support Preview consent', async () => {
     const vendorUser = makeVendorUser();
     let plans: CustomPlanRecord[] = buildDefaultPlanCatalog();
     let addons: AddonPackDefinition[] = [...DEFAULT_ADDON_PACKS];
@@ -315,11 +315,14 @@ describe('Phase 37: Upgraded Vendor Console (Versioned Plan Designer, Add-ons, U
       (container.querySelector('[data-testid="release-hub-tab-REQUESTS"]') as HTMLButtonElement).click();
     });
     expect(container.querySelector('[data-testid="module-request-row-vtkt-mod-01"]')).not.toBeNull();
-    act(() => {
+    await act(async () => {
       (container.querySelector('[data-testid="approve-req-btn-vtkt-mod-01"]') as HTMLButtonElement).click();
+      await Promise.resolve();
+      await Promise.resolve();
     });
     expect(updatedTickets[0]?.approvalStatus).toBe('APPROVED');
     expect(updatedOrgs.some((o) => o.tenantId === 't-beta' && o.featureOverrides?.CLAIMS_MANAGEMENT === true)).toBe(true);
+    expect(loggedChanges.some((c) => c.targetType === 'MODULE_REQUEST' && c.newValue === 'APPROVED')).toBe(true);
 
     const rulesSrc = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf-8');
     expect(rulesSrc).toContain('match /vendor_change_logs/{logId}');
