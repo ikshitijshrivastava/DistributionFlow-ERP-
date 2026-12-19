@@ -72,7 +72,7 @@ function buildHandCalculatedDataset(): ReportDataset {
         name: 'Bharat FMCG Ltd',
         gstin: '29AABCB1234R1Z5',
         stateCode: '29',
-        contactPerson: 'Suresh',
+        contactName: 'Suresh',
         phone: '9845000001',
         paymentTermsDays: 21,
         active: true
@@ -87,7 +87,7 @@ function buildHandCalculatedDataset(): ReportDataset {
         city: 'Bengaluru',
         stateCode: '29',
         territory: 'BLR-East',
-        segment: 'A_VIP',
+        segment: 'A_KEY',
         outletClass: 'A',
         channel: 'KIRANA',
         creditLimit: 10000,
@@ -124,7 +124,8 @@ function buildHandCalculatedDataset(): ReportDataset {
         category: 'Personal Care',
         hsnCode: '3401',
         gstRate: 18,
-        unit: 'PCS',
+        cessRate: 0,
+        uom: 'PCS',
         mrp: 120,
         purchasePrice: 80,
         sellingPrice: 100,
@@ -142,7 +143,8 @@ function buildHandCalculatedDataset(): ReportDataset {
         category: 'Edible Oil',
         hsnCode: '1512',
         gstRate: 5,
-        unit: 'PCS',
+        cessRate: 0,
+        uom: 'PCS',
         mrp: 200,
         purchasePrice: 150,
         sellingPrice: 180,
@@ -183,11 +185,9 @@ function buildHandCalculatedDataset(): ReportDataset {
         id: 'sch-1',
         name: 'Soap 10% Promo',
         skuId: 'sku-1',
-        type: 'DISCOUNT_PERCENT',
+        type: 'SLAB_DISCOUNT',
         minQty: 10,
         discountPercent: 10,
-        validFrom: '2026-12-01',
-        validTo: '2026-12-31',
         active: true
       }
     ],
@@ -199,7 +199,8 @@ function buildHandCalculatedDataset(): ReportDataset {
         warehouseId: 'br-1',
         orderDate: '2026-12-10',
         status: 'ORDERED', // 1 Pending GRN PO
-        lines: [{ skuId: 'sku-1', qtyOrdered: 100, purchasePrice: 80, gstRate: 18 }]
+        lines: [{ skuId: 'sku-1', qtyOrdered: 100, purchasePrice: 80, gstRate: 18 }],
+        totalAmount: 9440
       }
     ],
     purchaseInvoices: [
@@ -228,6 +229,7 @@ function buildHandCalculatedDataset(): ReportDataset {
       {
         id: 'inv-1',
         invoiceNumber: 'HC/26-27/001',
+        salesOrderId: 'so-hc-1',
         retailerId: 'ret-1',
         retailerName: 'Ganesh Kirana',
         sellerName: 'HandCalc Traders',
@@ -242,9 +244,6 @@ function buildHandCalculatedDataset(): ReportDataset {
             skuId: 'sku-1',
             skuName: 'Glow Soap 100g',
             hsnCode: '3401',
-            batchId: 'bat-1',
-            batchNumber: 'B-SOAP-1',
-            expiryDate: '2027-01-10',
             qty: 60, // >= 50 -> FAST mover!
             freeQty: 0,
             unitPrice: 100,
@@ -252,6 +251,7 @@ function buildHandCalculatedDataset(): ReportDataset {
             discountAmount: 600, // gross = 6000, disc = 600 (10%)
             taxableValue: 5400,
             gstRate: 18,
+            cessRate: 0,
             cgstAmount: 486,
             sgstAmount: 486,
             igstAmount: 0,
@@ -274,6 +274,7 @@ function buildHandCalculatedDataset(): ReportDataset {
       {
         id: 'inv-2',
         invoiceNumber: 'HC/26-27/002',
+        salesOrderId: 'so-hc-2',
         retailerId: 'ret-2',
         retailerName: 'Lakshmi Supermart',
         sellerName: 'HandCalc Traders',
@@ -288,9 +289,6 @@ function buildHandCalculatedDataset(): ReportDataset {
             skuId: 'sku-1',
             skuName: 'Glow Soap 100g',
             hsnCode: '3401',
-            batchId: 'bat-1',
-            batchNumber: 'B-SOAP-1',
-            expiryDate: '2027-01-10',
             qty: 40,
             freeQty: 0,
             unitPrice: 100,
@@ -298,6 +296,7 @@ function buildHandCalculatedDataset(): ReportDataset {
             discountAmount: 0,
             taxableValue: 4000,
             gstRate: 18,
+            cessRate: 0,
             cgstAmount: 360,
             sgstAmount: 360,
             igstAmount: 0,
@@ -322,6 +321,7 @@ function buildHandCalculatedDataset(): ReportDataset {
     payments: [
       {
         id: 'pay-1',
+        receiptNumber: 'RCP/26-27/001',
         retailerId: 'ret-1',
         amount: 2500,
         mode: 'UPI',
@@ -334,6 +334,7 @@ function buildHandCalculatedDataset(): ReportDataset {
       },
       {
         id: 'pay-2',
+        receiptNumber: 'RCP/26-27/002',
         retailerId: 'ret-2',
         amount: 1500,
         mode: 'CHEQUE',
@@ -356,7 +357,8 @@ function buildHandCalculatedDataset(): ReportDataset {
         retailerIds: ['ret-1', 'ret-2'],
         assignedFosUid: 'fos-1',
         assignedFosName: 'Ravi Kumar',
-        active: true
+        active: true,
+        createdAt: '2026-12-01T09:00:00+05:30'
       }
     ],
     attendance: [
@@ -435,11 +437,12 @@ function buildHandCalculatedDataset(): ReportDataset {
         id: 'del-1',
         invoiceId: 'inv-1',
         invoiceNumber: 'HC/26-27/001',
+        retailerId: 'ret-1',
         retailerName: 'Ganesh Kirana',
         routeName: 'East Route',
         assignedUid: 'del-u1',
         assignedTo: 'Manoj Driver',
-        assignedDate: '2026-12-19',
+        updatedAt: '2026-12-19T12:00:00+05:30',
         invoiceAmount: 6372,
         cashCollected: 1372,
         status: 'DELIVERED'
@@ -448,11 +451,12 @@ function buildHandCalculatedDataset(): ReportDataset {
         id: 'del-2',
         invoiceId: 'inv-2',
         invoiceNumber: 'HC/26-27/002',
+        retailerId: 'ret-2',
         retailerName: 'Lakshmi Supermart',
         routeName: 'East Route',
         assignedUid: 'del-u1',
         assignedTo: 'Manoj Driver',
-        assignedDate: '2026-12-19',
+        updatedAt: '2026-12-19T15:00:00+05:30',
         invoiceAmount: 4720,
         cashCollected: 0,
         status: 'PARTIAL'
@@ -504,15 +508,17 @@ function buildHandCalculatedDataset(): ReportDataset {
     exceptions: [
       {
         id: 'exc-1',
-        tenantId: 'tenant-p40',
         type: 'BELOW_COST_RATE',
+        title: 'Below-Cost Rate Sale',
+        problemSummary: 'Sold below cost on VIP clearance',
         entityType: 'invoice',
         entityId: 'inv-1',
-        entityNumber: 'HC/26-27/001',
+        entityReference: 'HC/26-27/001',
         date: '2026-12-19',
         reason: 'Clearance offer for VIP',
         requestedBy: 'Ravi Kumar',
         requestedByUid: 'fos-1',
+        requestedByRole: 'sales_rep',
         status: 'PENDING_APPROVAL',
         resolved: false,
         amountINR: 600,
@@ -523,8 +529,6 @@ function buildHandCalculatedDataset(): ReportDataset {
       {
         id: 'dc-1',
         date: '2026-12-19',
-        cashReceiptsINR: 2500,
-        cashExpensesINR: 500,
         systemCashINR: 2000,
         cashInHandINR: 1950,
         cashVarianceINR: -50,
@@ -537,7 +541,8 @@ function buildHandCalculatedDataset(): ReportDataset {
         locked: true,
         lockedBy: 'Rajesh Owner',
         lockedByUid: 'owner-p40',
-        lockedAt: '2026-12-19T20:00:00+05:30'
+        lockedAt: '2026-12-19T20:00:00+05:30',
+        ownerNote: '₹50 petty cash shortage noted'
       }
     ],
     stockMovements: [
@@ -571,22 +576,25 @@ function buildHandCalculatedDataset(): ReportDataset {
         requestedByUid: 'owner-p40',
         requestedByName: 'Rajesh Owner',
         requestedAt: '2026-12-19T14:00:00+05:30',
+        note: 'Weekly rack A1 physical count',
         status: 'APPROVED',
         variances: [
           {
             skuId: 'sku-1',
+            skuCode: 'SOAP-01',
             skuName: 'Glow Soap 100g',
+            warehouseId: 'br-1',
             batchId: 'bat-1',
             batchNumber: 'B-SOAP-1',
             systemQty: 100,
             physicalQty: 98,
             varianceQty: -2,
             unitCost: 80,
-            varianceValueINR: -160,
-            reason: 'DAMAGED'
+            varianceValueINR: -160
           }
         ],
-        totalVarianceValueINR: -160
+        netVarianceUnits: -2,
+        netVarianceValueINR: -160
       }
     ]
   };
@@ -665,10 +673,11 @@ describe('Phase 40A: Hand-Calculated Unit Verification for ALL 31 Default Report
     expect(r.summaryCards[2].value).toBe('1');
   });
 
-  it('#5 call_productivity_trend matches 50% productive & 4 avg lines/call', () => {
+  it('#5 call_productivity_trend matches 75% avg productive (100% Oct W1 + 50% Dec W3) & 2.5 avg lines/call across 2 weeks', () => {
     const r = computeReport('call_productivity_trend', ds, FIXED_FILTERS, 'en');
-    expect(r.summaryCards[0].value).toBe('50%');
-    expect(r.summaryCards[1].value).toBe('4');
+    expect(r.summaryCards[0].value).toBe('75%');
+    expect(r.summaryCards[1].value).toBe('2.5');
+    expect(r.summaryCards[2].value).toBe('2');
   });
 
   it('#6 new_retailer_adds matches 4 adds, 100% 1st-order conversion & 2 active retailers', () => {

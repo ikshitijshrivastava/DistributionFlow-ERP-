@@ -191,8 +191,8 @@ function resolveReportSourceCoverage(
       countBatches();
       break;
     case 'fill_rate_delivery': {
-      const del = dataset.deliveries.filter((d) => isDateInRange(d.assignedDate, filters.fromDate, filters.toDate));
-      dates = del.map((d) => (d.assignedDate || '').slice(0, 10)).filter(Boolean);
+      const del = dataset.deliveries.filter((d) => isDateInRange(d.updatedAt.slice(0, 10), filters.fromDate, filters.toDate));
+      dates = del.map((d) => (d.updatedAt || '').slice(0, 10)).filter(Boolean);
       recordsUsed = del.length;
       unitEn = del.length === 1 ? 'delivery' : 'deliveries';
       unitHi = 'deliveries';

@@ -362,7 +362,7 @@ export function computeFosAndSalesReport(
           ? 100
           : 0;
 
-    const monthInvs = activeInvoices.filter((inv) => inv.invoiceDate.startsWith(workingPace.monthIso));
+    const monthInvs = invoices.filter((inv) => inv.invoiceDate.startsWith(workingPace.monthIso));
     const monthInvsTotal = round2(monthInvs.reduce((s, inv) => s + inv.grandTotal, 0));
     const wdList = workingPace.workingDates;
     const checkpointIndices = (() => {
