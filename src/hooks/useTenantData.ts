@@ -986,33 +986,35 @@ export function useTenantData(
 
   const resetPracticeSampleData = () => {
     if (urlDemoMode) {
-      const det = buildDeterministicDemoDataset();
-      setBranches(det.branches);
-      setPrincipals(det.principals);
-      setRetailers(det.retailers);
-      setProducts(det.products);
-      setBatches(det.batches);
-      setSchemes(det.schemes);
-      setStockMovements([]);
-      setPurchaseOrders(det.purchaseOrders);
-      setSalesOrders(det.salesOrders);
-      setEstimates(det.estimates);
-      setInvoices(det.invoices);
-      setCreditNotes([]);
-      setPayments(det.payments);
-      setPurchaseInvoices(det.purchaseInvoices);
-      setExpenses(det.expenses);
-      setExceptions(det.exceptions);
-      setDayCloses(det.dayCloses);
-      setDeliveries(det.deliveries);
-      setStockAdjustments(det.stockAdjustments);
-      setBeats(det.beats);
-      setAttendance(det.attendance);
-      setVisits(det.visits);
-      setTargets(det.targets);
-      setClaims(det.claims);
-      setCustomReports(det.customReports);
-      setCompanySettings(det.companySettings);
+      void import('../lib/demoRecordingEngine').then(({ buildDeterministicDemoDataset }) => {
+        const det = buildDeterministicDemoDataset();
+        setBranches(det.branches);
+        setPrincipals(det.principals);
+        setRetailers(det.retailers);
+        setProducts(det.products);
+        setBatches(det.batches);
+        setSchemes(det.schemes);
+        setStockMovements([]);
+        setPurchaseOrders(det.purchaseOrders);
+        setSalesOrders(det.salesOrders);
+        setEstimates(det.estimates);
+        setInvoices(det.invoices);
+        setCreditNotes([]);
+        setPayments(det.payments);
+        setPurchaseInvoices(det.purchaseInvoices);
+        setExpenses(det.expenses);
+        setExceptions(det.exceptions);
+        setDayCloses(det.dayCloses);
+        setDeliveries(det.deliveries);
+        setStockAdjustments(det.stockAdjustments);
+        setBeats(det.beats);
+        setAttendance(det.attendance);
+        setVisits(det.visits);
+        setTargets(det.targets);
+        setClaims(det.claims);
+        setCustomReports(det.customReports);
+        setCompanySettings(det.companySettings);
+      });
       return;
     }
     const starter = buildPracticeStarterBundle();

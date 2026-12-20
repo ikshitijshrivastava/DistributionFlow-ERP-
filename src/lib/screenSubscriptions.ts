@@ -11,7 +11,15 @@ export type SubscriptionGroup =
 
 export function getRequiredSubscriptionGroupsForTab(tab?: AppTabId | null): Set<SubscriptionGroup> {
   if (!tab) {
-    return new Set<SubscriptionGroup>(['CORE', 'SALES_BILLING', 'PROCUREMENT', 'FIELD_FORCE', 'ACCOUNTING', 'REPORTS', 'AUDIT_EXCEPTIONS']);
+    return new Set<SubscriptionGroup>([
+      'CORE',
+      'SALES_BILLING',
+      'PROCUREMENT',
+      'FIELD_FORCE',
+      'ACCOUNTING',
+      'REPORTS',
+      'AUDIT_EXCEPTIONS'
+    ]);
   }
   switch (tab) {
     case 'retail':
@@ -21,7 +29,7 @@ export function getRequiredSubscriptionGroupsForTab(tab?: AppTabId | null): Set<
     case 'orders':
     case 'schemes':
     case 'collections':
-    case 'partyLedger':
+    case 'ledger':
       return new Set<SubscriptionGroup>(['CORE', 'SALES_BILLING']);
     case 'inventory':
     case 'masters':
@@ -30,21 +38,27 @@ export function getRequiredSubscriptionGroupsForTab(tab?: AppTabId | null): Set<
     case 'stockAudit':
       return new Set<SubscriptionGroup>(['CORE', 'PROCUREMENT']);
     case 'sfa':
-    case 'fieldForce':
-    case 'claims':
+    case 'delivery':
       return new Set<SubscriptionGroup>(['CORE', 'SALES_BILLING', 'FIELD_FORCE']);
     case 'accounting':
     case 'cashbook':
     case 'dayClose':
-    case 'integrations':
+    case 'erp':
       return new Set<SubscriptionGroup>(['CORE', 'SALES_BILLING', 'PROCUREMENT', 'ACCOUNTING']);
     case 'analytics':
-    case 'principalBi':
+    case 'principal':
     case 'dashboard':
-      return new Set<SubscriptionGroup>(['CORE', 'SALES_BILLING', 'PROCUREMENT', 'FIELD_FORCE', 'ACCOUNTING', 'REPORTS', 'AUDIT_EXCEPTIONS']);
+      return new Set<SubscriptionGroup>([
+        'CORE',
+        'SALES_BILLING',
+        'PROCUREMENT',
+        'FIELD_FORCE',
+        'ACCOUNTING',
+        'REPORTS',
+        'AUDIT_EXCEPTIONS'
+      ]);
     case 'audit':
     case 'exceptions':
-    case 'backup':
     case 'team':
     case 'settings':
     case 'saas':

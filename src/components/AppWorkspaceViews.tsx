@@ -817,7 +817,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         </div>
       )}
 
-      {activeTab === 'principal' && (
+      {IS_DISTRIBUTIONFLOW_INCLUDED && activeTab === 'principal' && (
         <PrincipalBiPanel
           mode="principal"
           user={user}
@@ -934,7 +934,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         />
       )}
 
-      {activeTab === 'erp' && (
+      {IS_DISTRIBUTIONFLOW_INCLUDED && activeTab === 'erp' && (
         <ErpIntegrationPanel
           user={user}
           companySettings={companySettings}
@@ -948,7 +948,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         />
       )}
 
-      {(activeTab === 'sfa' || activeTab === 'delivery') && (
+      {IS_DISTRIBUTIONFLOW_INCLUDED && (activeTab === 'sfa' || activeTab === 'delivery') && (
         <SfaDeliveryPanel
           mode={activeTab}
           user={user}

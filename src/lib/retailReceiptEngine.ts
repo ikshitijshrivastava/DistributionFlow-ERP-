@@ -99,10 +99,11 @@ export function formatThermalReceiptText(
   return lines.join('\n');
 }
 
-export function buildRetailReceiptPdfBlob(
+export async function buildRetailReceiptPdfBlob(
   bill: RetailBill,
   company: Pick<CompanySettings, 'legalName' | 'gstin' | 'address' | 'phone' | 'upiId'>
-): Blob {
+): Promise<Blob> {
+  const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: [80, 180] });
   const text = formatThermalReceiptText(bill, company, '58mm');
   doc.setFont('courier', 'normal');
@@ -117,11 +118,11 @@ export function buildRetailReceiptPdfBlob(
   return doc.output('blob');
 }
 
-export function downloadRetailReceiptPdf(
+export async function downloadRetailReceiptPdf(
   bill: RetailBill,
   company: Pick<CompanySettings, 'legalName' | 'gstin' | 'address' | 'phone' | 'upiId'>
-): string {
-  const blob = buildRetailReceiptPdfBlob(bill, company);
+): Promise<string> {
+  const blob = await buildRetailReceiptPdfBlob(bill, company);
   const filename = `${bill.billNumber.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
   if (typeof window !== 'undefined' && typeof URL !== 'undefined') {
     const url = URL.createObjectURL(blob);

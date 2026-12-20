@@ -8,7 +8,7 @@ import {
   updateProfile
 } from 'firebase/auth';
 import { CustomerType, UserProfile, UserRole, VendorRole } from '../types/domain';
-import { auth, isFirebaseConfigured } from '../lib/firebase';
+import { auth, isFirebaseConfigured } from '../lib/firebaseAuth';
 import { VENDOR_ROLE_LABELS } from '../lib/vendorUrlGuard';
 import { buildDemoPracticeUser, parseDemoUrlParams } from '../lib/demoUrlLight';
 

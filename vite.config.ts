@@ -49,7 +49,8 @@ export default defineConfig({
           if (norm.includes('node_modules/@zxing')) return 'zxing-barcode';
           if (norm.includes('node_modules/jspdf')) return 'pdf-export';
           if (norm.includes('node_modules/fflate')) return 'excel-fflate';
-          if (norm.includes('node_modules/firebase') || norm.includes('node_modules/@firebase')) return 'firebase-sdk';
+          if (norm.includes('@firebase/firestore') || norm.includes('firebase/firestore')) return 'firebase-firestore';
+          if (norm.includes('node_modules/firebase') || norm.includes('node_modules/@firebase')) return 'firebase-auth';
           return undefined;
         }
       }

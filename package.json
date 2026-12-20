@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "58.0.1-performance-budgets",
+  "version": "58.0.2-performance-budgets",
   "type": "module",
   "scripts": {
     "dev": "vite",
