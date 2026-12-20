@@ -363,9 +363,9 @@ describe('Phase 55: RetailFlow Purchases (RETAIL_PURCHASES), Scan Purchase Bill 
     const products = makeProducts();
     const [soap, tea] = products;
     const batches: InventoryBatch[] = [
-      { id: 'b-fresh', skuId: soap.id, warehouseId: 'RACK-A', batchNumber: 'S1', mfgDate: '2026-12-10', expiryDate: '2027-08-01', qtyAvailable: 10, mrp: 45, purchasePrice: 30 },
-      { id: 'b-dead', skuId: tea.id, warehouseId: 'RACK-B', batchNumber: 'T-OLD', mfgDate: '2026-08-01', expiryDate: '2027-01-10', qtyAvailable: 5, mrp: 140, purchasePrice: 100 },
-      { id: 'b-exp', skuId: soap.id, warehouseId: 'RACK-A', batchNumber: 'S-EXP', mfgDate: '2025-12-01', expiryDate: '2026-12-01', qtyAvailable: 2, mrp: 45, purchasePrice: 30 }
+      { id: 'b-fresh', skuId: soap.id, warehouseId: 'RACK-A', batchNumber: 'S1', mfgDate: '2026-12-10', expiryDate: '2027-08-01', qtyAvailable: 10, mrp: 45, purchasePrice: 30, sellingPrice: 42 },
+      { id: 'b-dead', skuId: tea.id, warehouseId: 'RACK-B', batchNumber: 'T-OLD', mfgDate: '2026-08-01', expiryDate: '2027-01-10', qtyAvailable: 5, mrp: 140, purchasePrice: 100, sellingPrice: 132 },
+      { id: 'b-exp', skuId: soap.id, warehouseId: 'RACK-A', batchNumber: 'S-EXP', mfgDate: '2025-12-01', expiryDate: '2026-12-01', qtyAvailable: 2, mrp: 45, purchasePrice: 30, sellingPrice: 42 }
     ];
 
     // 1. Daily Mini-Count & Owner Self-Approval vs Manager PENDING_APPROVAL
@@ -469,7 +469,7 @@ describe('Phase 55: RetailFlow Purchases (RETAIL_PURCHASES), Scan Purchase Bill 
     const owner = makeOwner();
     const products = makeProducts();
     const batches: InventoryBatch[] = [
-      { id: 'b1', skuId: products[0].id, warehouseId: 'RACK-A', batchNumber: 'B1', mfgDate: '2026-12-01', expiryDate: '2027-06-01', qtyAvailable: 12, mrp: 45, purchasePrice: 30 }
+      { id: 'b1', skuId: products[0].id, warehouseId: 'RACK-A', batchNumber: 'B1', mfgDate: '2026-12-01', expiryDate: '2027-06-01', qtyAvailable: 12, mrp: 45, purchasePrice: 30, sellingPrice: 42 }
     ];
     const journals: JournalEntry[] = [];
     const movements: StockMovement[] = [];
