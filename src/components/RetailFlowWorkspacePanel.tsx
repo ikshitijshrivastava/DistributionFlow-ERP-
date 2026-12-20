@@ -32,6 +32,7 @@ import { RetailBankReconPanel } from './retail/RetailBankReconPanel';
 import { RetailReportsPanel } from './retail/RetailReportsPanel';
 import { RetailMultiOutletPanel } from './retail/RetailMultiOutletPanel';
 import { RetailDistributorLinkPanel } from './retail/RetailDistributorLinkPanel';
+import { RetailTillRegistrationPanel } from './retail/RetailTillRegistrationPanel';
 import { createDeliveryFromOrderAndBill } from '../lib/retailHomeDeliveryEngine';
 import { LockedModuleGate } from './LockedModuleGate';
 
@@ -84,7 +85,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
   const [requested, setRequested] = useState<Record<string, boolean>>({});
-  const [viewMode, setViewMode] = useState<'COUNTER' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'PURCHASES' | 'SCAN_BILL' | 'STOCK_CONTROL' | 'DAY_CLOSE' | 'BANK_RECON' | 'REPORTS' | 'MULTI_OUTLET' | 'DIST_LINK' | 'MODULES'>('COUNTER');
+  const [viewMode, setViewMode] = useState<'COUNTER' | 'TILLS_SYNC' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'PURCHASES' | 'SCAN_BILL' | 'STOCK_CONTROL' | 'DAY_CLOSE' | 'BANK_RECON' | 'REPORTS' | 'MULTI_OUTLET' | 'DIST_LINK' | 'MODULES'>('COUNTER');
   const [confirmedScannedBill, setConfirmedScannedBill] = useState<RetailPurchaseBill | null>(null);
   const [dispatchedDeliveries, setDispatchedDeliveries] = useState<RetailDelivery[]>([]);
   const retailModules = getModulesForProduct('RETAILFLOW');
@@ -152,6 +153,16 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               >
                 <ShoppingBag className="h-4 w-4" />
                 <span>{isHi ? 'काउंटर POS' : 'Counter POS'}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="retailflow-tab-TILLS_SYNC"
+                onClick={() => setViewMode('TILLS_SYNC')}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                  viewMode === 'TILLS_SYNC' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'
+                }`}
+              >
+                <span>{isHi ? 'Tills व Sync' : 'Tills & Sync'}</span>
               </button>
               <button
                 type="button"
@@ -286,6 +297,17 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
           onSyncRetailDoc={onSyncRetailDoc}
           onPostSharedStockMovements={onPostSharedStockMovements}
           onPostSharedJournal={onPostSharedJournal}
+          onNotify={(m) => onNotify?.(m)}
+        />
+      )}
+
+      {coreBillingEnabled && viewMode === 'TILLS_SYNC' && (
+        <RetailTillRegistrationPanel
+          user={fallbackUser}
+          lang={lang}
+          outletId={outletId}
+          outlets={branches}
+          isOnline={isOnline}
           onNotify={(m) => onNotify?.(m)}
         />
       )}

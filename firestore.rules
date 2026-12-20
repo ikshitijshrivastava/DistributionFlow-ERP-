@@ -450,6 +450,13 @@ service cloud.firestore {
         && math.abs((grandTotal - amountPaid) - balanceDue) <= 0.01;
     }
 
+    // Phase 57: Optimistic version locking on items, prices & customers (enforces next.version == prev.version + 1 when versioned)
+    function validOptimisticVersion(oldData, newData) {
+      return !('version' in oldData)
+        ? (!('version' in newData) || (newData.version is int && newData.version >= 1))
+        : (('version' in newData) && newData.version is int && newData.version == oldData.version + 1);
+    }
+
     function validAccountCode(code) {
       return code in ['1000', '1010', '1100', '1200', '1300', '2000', '2100', '3000', '4000', '4100', '5000', '5100'];
     }
@@ -519,7 +526,7 @@ service cloud.firestore {
         'debit_note', 'supplier_payment', 'sales_order', 'invoice', 'credit_note',
         'payment', 'expense', 'journal_entry', 'bank_reconciliation', 'visit',
         'target', 'delivery', 'integration', 'license_key', 'subscription_invoice',
-        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close', 'beat', 'attendance', 'custom_report', 'retail_bill', 'retail_order', 'retail_khata', 'retail_credit_note', 'retail_till', 'retail_shift', 'retail_missed_sale', 'retail_offer', 'retail_voucher', 'retail_loyalty', 'retail_payment', 'retail_delivery', 'retail_delivery_handover', 'retail_purchase', 'retail_supplier', 'retail_purchase_scan', 'retail_stock_count', 'retail_day_close', 'retail_bank_recon', 'retail_outlet_transfer', 'retail_distributor_link', 'entitlements'
+        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close', 'beat', 'attendance', 'custom_report', 'retail_bill', 'retail_order', 'retail_khata', 'retail_credit_note', 'retail_till', 'retail_shift', 'retail_missed_sale', 'retail_offer', 'retail_voucher', 'retail_loyalty', 'retail_payment', 'retail_delivery', 'retail_delivery_handover', 'retail_purchase', 'retail_supplier', 'retail_purchase_scan', 'retail_stock_count', 'retail_day_close', 'retail_bank_recon', 'retail_outlet_transfer', 'retail_distributor_link', 'retail_series_registry', 'retail_till_checkpoint', 'retail_stock_batch', 'entitlements'
       ];
     }
 
@@ -530,7 +537,7 @@ service cloud.firestore {
         'NEGATIVE_STOCK', 'CREDIT_LIMIT_EXCEEDED', 'BELOW_COST_RATE',
         'MISSING_GSTIN', 'NO_PO', 'BACKDATED_ENTRY',
         'EXPIRED_BATCH', 'DUPLICATE_BILL_NUMBER'
-      ];
+      , 'CLOSED_DAY_LATE_BILL'];
     }
 
     function hasValidExceptionFlag(data) {
@@ -881,19 +888,24 @@ service cloud.firestore {
             && request.resource.data.outstandingBalance == 0
           )
         );
-        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
+        allow update: if validOptimisticVersion(resource.data, request.resource.data) && (
+          hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
           || (
             hasActiveRole(tenantId, ['sales_rep'])
             && canSalesRepReadRetailerDoc(tenantId, retailerId, resource.data)
             && request.resource.data.creditLimit == resource.data.creditLimit
             && request.resource.data.outstandingBalance == resource.data.outstandingBalance
-          );
+          )
+        );
         allow delete: if hasActiveRole(tenantId, ['distributor_owner']);
       }
 
       match /products/{skuId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant', 'warehouse_manager', 'sales_manager', 'principal_admin']) || isSaasSuperAdmin();
-        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant']) && bulkImportAllowedIfCsv(tenantId, request.resource.data);
+        allow create: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant']) && bulkImportAllowedIfCsv(tenantId, request.resource.data);
+        allow update: if hasActiveRole(tenantId, ['distributor_owner', 'warehouse_manager', 'sales_manager', 'accountant'])
+          && bulkImportAllowedIfCsv(tenantId, request.resource.data)
+          && validOptimisticVersion(resource.data, request.resource.data);
         allow delete: if hasActiveRole(tenantId, ['distributor_owner']);
       }
 
@@ -1512,11 +1524,76 @@ service cloud.firestore {
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager'])
           && request.resource.data.deviceFingerprint is string
+          && request.resource.data.deviceFingerprint.size() >= 6
           && request.resource.data.seriesPrefix is string
+          && request.resource.data.seriesPrefix.size() >= 2
           && request.resource.data.lastBillSeq is int
           && request.resource.data.lastBillSeq >= 0;
         allow update: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier'])
+          && request.resource.data.lastBillSeq is int
+          && request.resource.data.lastBillSeq >= resource.data.lastBillSeq
+          && request.resource.data.deviceFingerprint == resource.data.deviceFingerprint
+          && request.resource.data.seriesPrefix == resource.data.seriesPrefix;
+        allow delete: if false;
+      }
+
+      // Phase 57: Immutable permanent bill-series registry (prevents two tills or retired series from ever colliding!)
+      match /retail_series_registry/{seriesPrefix} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager', 'retail_cashier']));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager'])
+          && request.resource.data.seriesPrefix == seriesPrefix
+          && request.resource.data.tillId is string
+          && request.resource.data.deviceFingerprint is string;
+        allow update, delete: if false;
+      }
+
+      // Phase 57: Consolidated 1-doc-per-bill RetailFlow stock movement batch (deterministic idempotency ID, immutable)
+      match /retail_stock_batches/{batchDocId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager', 'retail_cashier', 'warehouse_manager']));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
+          && request.resource.data.idempotencyKey is string
+          && request.resource.data.billNumber is string
+          && request.resource.data.lines is list
+          && request.resource.data.lines.size() >= 1;
+        allow update, delete: if false;
+      }
+
+      // Phase 57: Atomic per-bill RetailFlow balanced journal entries (deterministic idempotency ID, immutable)
+      match /retail_journals/{journalDocId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager']));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
+          && request.resource.data.totalDebit is number
+          && request.resource.data.totalCredit is number
+          && request.resource.data.totalDebit == request.resource.data.totalCredit
+          && validJournalEntryPayload(request.resource.data);
+        allow update, delete: if false;
+      }
+
+      // Phase 57: Per-till checkpoint written every 10 bills & at shift close (eliminates shared outlet hot document!)
+      match /retail_till_checkpoints/{tillId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager', 'retail_cashier']));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
+          && request.resource.data.tillId == tillId
+          && request.resource.data.deviceFingerprint is string
+          && request.resource.data.lastBillSeq is int
+          && request.resource.data.lastBillSeq >= 0;
+        allow update: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
+          && request.resource.data.tillId == resource.data.tillId
+          && request.resource.data.deviceFingerprint == resource.data.deviceFingerprint
           && request.resource.data.lastBillSeq is int
           && request.resource.data.lastBillSeq >= resource.data.lastBillSeq;
         allow delete: if false;
@@ -1616,12 +1693,19 @@ service cloud.firestore {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
           || (isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA') && hasRole(tenantId, ['retail_manager', 'retail_cashier', 'retail_delivery_boy']));
-        allow create, update: if isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA')
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
           && request.resource.data.creditLimitINR is number
           && request.resource.data.creditLimitINR >= 0
           && request.resource.data.currentBalanceINR is number
           && request.resource.data.currentBalanceINR >= 0;
+        allow update: if isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
+          && request.resource.data.creditLimitINR is number
+          && request.resource.data.creditLimitINR >= 0
+          && request.resource.data.currentBalanceINR is number
+          && request.resource.data.currentBalanceINR >= 0
+          && validOptimisticVersion(resource.data, request.resource.data);
         allow delete: if false;
       }
 
@@ -1860,10 +1944,15 @@ service cloud.firestore {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
           || (isFeatureEnabled(tenantId, 'RETAIL_MULTI_OUTLET') && isTenantMember(tenantId));
-        allow create, update: if isFeatureEnabled(tenantId, 'RETAIL_MULTI_OUTLET')
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_MULTI_OUTLET')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager'])
           && request.resource.data.overrideSellingPriceINR is number
           && request.resource.data.overrideSellingPriceINR > 0;
+        allow update: if isFeatureEnabled(tenantId, 'RETAIL_MULTI_OUTLET')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager'])
+          && request.resource.data.overrideSellingPriceINR is number
+          && request.resource.data.overrideSellingPriceINR > 0
+          && validOptimisticVersion(resource.data, request.resource.data);
         allow delete: if false;
       }
 

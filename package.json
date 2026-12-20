@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "56.0.4-retailflow-complete",
+  "version": "57.0.0-multi-device-safety",
   "type": "module",
   "scripts": {
     "dev": "vite",

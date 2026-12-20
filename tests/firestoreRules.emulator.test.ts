@@ -7,7 +7,11 @@ import {
   initializeTestEnvironment,
   RulesTestEnvironment
 } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, getDoc, runTransaction, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { buildAtomicBillSyncBundle, bundleToAtomicWrites, orderSyncQueueDeterministic, runRetailAtomicSyncCycle } from '../src/lib/retailAtomicSyncEngine';
+import { registerNewTabletTill } from '../src/lib/retailTillRegistryEngine';
+import { createRetailPosBill } from '../src/lib/retailFlowEngine';
+import type { ProductSKU, RetailAtomicSyncBundle, RetailTill } from '../src/types/domain';
 import { executeInvoiceTransactionCore } from '../src/lib/transactionEngine';
 import { buildFirestoreTxAdapter } from '../src/lib/storageService';
 
@@ -106,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 56 Real Firebase Emulator Complete RetailFlow Suite Security Suite (94 Live Tests)', () => {
+describe('Phase 57 Real Firebase Emulator Multi-Device Safety & 5-Till x 200-Bill Simulation Suite (100 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -2657,4 +2661,454 @@ describe('Phase 56 Real Firebase Emulator Complete RetailFlow Suite Security Sui
     await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_outlet_transfers', 'tr-no'), { id: 'tr-no', fromOutletId: 'a', toOutletId: 'b', status: 'IN_TRANSIT' }));
     await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_distributor_links', 'lk-no'), { id: 'lk-no', mode: 'SAME_TENANT_BOTH' }));
   });
+
+  it('95. Enforces Owner/Manager-only till & permanent series registration (blocks cashier registration, series reuse & device hijacking)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'cashier-57'), {
+        uid: 'cashier-57', role: 'retail_cashier', email: 'c57@a.in', displayName: 'Cashier 57', tenantId: TENANT_A, active: true
+      });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 5, maxWarehouses: 2, maxMonthlyInvoices: 5000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const cashierDb = testEnv.authenticatedContext('cashier-57').firestore();
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+
+    // Cashier CANNOT register a till or claim a bill series -> DENIED!
+    await assertFails(setDoc(doc(cashierDb, 'tenants', TENANT_A, 'retail_tills', 'till-c57'), {
+      id: 'till-c57', outletId: 'shop-1', name: 'Bad Till', deviceFingerprint: 'DEV-C57', seriesPrefix: 'RF-T9', lastBillSeq: 0, active: true
+    }));
+    await assertFails(setDoc(doc(cashierDb, 'tenants', TENANT_A, 'retail_series_registry', 'RF-T9'), {
+      seriesPrefix: 'RF-T9', tillId: 'till-c57', deviceFingerprint: 'DEV-C57'
+    }));
+
+    // Owner registers till & claims permanent series RF-T2 -> ALLOWED!
+    const tillRef = doc(ownerA, 'tenants', TENANT_A, 'retail_tills', 'till-57-2');
+    const regRef = doc(ownerA, 'tenants', TENANT_A, 'retail_series_registry', 'RF-T2');
+    await assertSucceeds(setDoc(regRef, { seriesPrefix: 'RF-T2', tillId: 'till-57-2', deviceFingerprint: 'DEV-TAB-2' }));
+    await assertSucceeds(setDoc(tillRef, {
+      id: 'till-57-2', outletId: 'shop-1', name: 'Counter Till 2', deviceFingerprint: 'DEV-TAB-2', seriesPrefix: 'RF-T2', lastBillSeq: 0, active: true
+    }));
+
+    // Reusing / overwriting series RF-T2 or hijacking till deviceFingerprint -> DENIED!
+    await assertFails(setDoc(regRef, { seriesPrefix: 'RF-T2', tillId: 'till-other', deviceFingerprint: 'DEV-OTHER' }));
+    await assertFails(updateDoc(tillRef, { deviceFingerprint: 'DEV-HIJACK', lastBillSeq: 1 }));
+    await assertFails(updateDoc(tillRef, { seriesPrefix: 'RF-T99', lastBillSeq: 1 }));
+    await assertFails(deleteDoc(regRef));
+  });
+
+  it('96. Enforces optimistic version locking (next.version == prev.version + 1) on products, retail_outlet_prices, retailers & retail_khata_accounts', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_PAYMENTS_KHATA: true, RETAIL_MULTI_OUTLET: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 5, maxWarehouses: 2, maxMonthlyInvoices: 5000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'products', 'sku-v57'), { id: 'sku-v57', name: 'Soap', sellingPrice: 45, version: 1 });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_outlet_prices', 'ov-v57'), { outletId: 'shop-1', skuId: 'sku-v57', overrideSellingPriceINR: 44, version: 2 });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_khata_accounts', 'kh-v57'), { id: 'kh-v57', creditLimitINR: 5000, currentBalanceINR: 500, version: 3 });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retailers', 'ret-v57'), { id: 'ret-v57', name: 'Mart V', creditLimit: 10000, outstandingBalance: 0, version: 1 });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+
+    // Stale version update (same version or skipped version) -> DENIED across all 4 collections!
+    await assertFails(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'products', 'sku-v57'), { sellingPrice: 46, version: 1 }));
+    await assertFails(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'products', 'sku-v57'), { sellingPrice: 46, version: 3 }));
+    await assertFails(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_outlet_prices', 'ov-v57'), { overrideSellingPriceINR: 43, version: 2 }));
+    await assertFails(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_khata_accounts', 'kh-v57'), { currentBalanceINR: 600, version: 3 }));
+    await assertFails(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-v57'), { name: 'Mart V2', version: 1 }));
+
+    // Exact version + 1 -> ALLOWED across all 4 collections!
+    await assertSucceeds(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'products', 'sku-v57'), { sellingPrice: 46, version: 2 }));
+    await assertSucceeds(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_outlet_prices', 'ov-v57'), { overrideSellingPriceINR: 43, version: 3 }));
+    await assertSucceeds(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_khata_accounts', 'kh-v57'), { currentBalanceINR: 600, version: 4 }));
+    await assertSucceeds(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-v57'), { name: 'Mart V2', version: 2 }));
+  });
+
+  it('97. Enforces atomic immutability on retail_stock_batches & retail_journals and monotonic device-locked retail_till_checkpoints', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 5, maxWarehouses: 2, maxMonthlyInvoices: 5000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+
+    // Unbalanced retail_journals -> DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_journals', 'jv-bad'), {
+      id: 'jv-bad', totalDebit: 100, totalCredit: 90,
+      lines: [
+        { accountCode: '1000', debit: 100, credit: 0 },
+        { accountCode: '4000', debit: 0, credit: 90 }
+      ]
+    }));
+
+    // Valid stock batch, balanced journal & checkpoint -> ALLOWED, immutable/monotonic enforced!
+    const stkRef = doc(ownerA, 'tenants', TENANT_A, 'retail_stock_batches', 'idem1_stk');
+    const jvRef = doc(ownerA, 'tenants', TENANT_A, 'retail_journals', 'idem1_jv');
+    const cpRef = doc(ownerA, 'tenants', TENANT_A, 'retail_till_checkpoints', 'till-cp-1');
+
+    await assertSucceeds(setDoc(stkRef, {
+      id: 'idem1_stk', idempotencyKey: 'idem1', billNumber: 'RF-T1-00001',
+      lines: [{ skuId: 'sku-1', quantityDelta: -2 }]
+    }));
+    await assertFails(updateDoc(stkRef, { billNumber: 'TAMPER' }));
+    await assertFails(deleteDoc(stkRef));
+
+    await assertSucceeds(setDoc(jvRef, {
+      id: 'idem1_jv', totalDebit: 100, totalCredit: 100,
+      lines: [
+        { accountCode: '1000', debit: 100, credit: 0 },
+        { accountCode: '4000', debit: 0, credit: 100 }
+      ]
+    }));
+    await assertFails(updateDoc(jvRef, { totalDebit: 200 }));
+    await assertFails(deleteDoc(jvRef));
+
+    await assertSucceeds(setDoc(cpRef, {
+      id: 'till-cp-1', tillId: 'till-cp-1', deviceFingerprint: 'DEV-CP1', lastBillSeq: 10
+    }));
+    await assertSucceeds(updateDoc(cpRef, { lastBillSeq: 20 }));
+    // Rollback sequence or hijack deviceFingerprint -> DENIED!
+    await assertFails(updateDoc(cpRef, { lastBillSeq: 15 }));
+    await assertFails(updateDoc(cpRef, { deviceFingerprint: 'DEV-EVIL', lastBillSeq: 25 }));
+    await assertFails(deleteDoc(cpRef));
+  });
+
+  it('98. Accepts late offline retail_bills carrying CLOSED_DAY_LATE_BILL exception note into next open day', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 5, maxWarehouses: 2, maxMonthlyInvoices: 5000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_bills', 'idem-late-1'), {
+      id: 'rb-late-1',
+      billNumber: 'RF-T2-00011',
+      billDate: '2026-12-20',
+      originalOfflineBillDate: '2026-12-19',
+      rolledFromClosedDay: true,
+      grandTotal: 150,
+      idempotencyKey: 'idem-late-1',
+      exceptionOverride: {
+        type: 'CLOSED_DAY_LATE_BILL',
+        reason: 'Offline bill from closed day 2026-12-19 accepted into next open day 2026-12-20',
+        approvedBy: 'Owner',
+        approvedByRole: 'retail_owner',
+        approvedAt: '2026-12-20T09:05:00+05:30',
+        ownerSelfApproved: true
+      }
+    }));
+  });
+
+  it('99. Switch-off gating: disabling RETAIL_CORE_BILLING blocks writes to Phase 57 atomic collections while preserving Owner read', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_stock_batches', 'old-stk'), { id: 'old-stk', idempotencyKey: 'old', billNumber: 'RF-T1-00001', lines: [{ skuId: 's1', quantityDelta: -1 }] });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: false },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 5, maxWarehouses: 2, maxMonthlyInvoices: 5000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_stock_batches', 'old-stk')));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_series_registry', 'RF-T9'), { seriesPrefix: 'RF-T9', tillId: 't9', deviceFingerprint: 'DEV-9' }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_stock_batches', 'new-stk'), { id: 'new-stk', idempotencyKey: 'new', billNumber: 'RF-T1-00002', lines: [{ skuId: 's1', quantityDelta: -1 }] }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_till_checkpoints', 't1'), { tillId: 't1', deviceFingerprint: 'DEV-1', lastBillSeq: 1 }));
+  });
+
+  it('100. MULTI-DEVICE SIMULATION (Firestore Emulator): 5 tills x 200 bills = 1,000 bills with random offline gaps, duplicate retries & closed-day roll-forward -> 0 duplicate bills, 0 lost bills, exact stock, ledger & day-close totals', async () => {
+    const SIM_TENANT = 'tenant-sim-57';
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', SIM_TENANT), {
+        tenantId: SIM_TENANT,
+        companyName: 'Sim Multi-Till Mart',
+        ownerUid: 'owner-sim',
+        planId: 'ENTERPRISE',
+        status: 'ACTIVE',
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_DAY_CLOSE: true },
+          quotas: { maxUsers: 20, maxConcurrentScreens: 10, maxWarehouses: 3, maxMonthlyInvoices: 10000, maxSavedReports: 20, maxScheduledReports: 10, maxReportExportsPerMonth: 200, maxFieldStaffUsers: 10 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'ENTERPRISE'
+        }
+      });
+      await setDoc(doc(db, 'tenants', SIM_TENANT, 'users', 'owner-sim'), {
+        uid: 'owner-sim', role: 'retail_owner', email: 'sim@mart.in', displayName: 'Sim Owner', tenantId: SIM_TENANT, active: true
+      });
+    });
+
+    const ownerDb = testEnv.authenticatedContext('owner-sim').firestore();
+    const soapSku: ProductSKU = {
+      id: 'sku-sim-soap',
+      skuCode: 'SIM-S1',
+      barcode: '890571',
+      name: 'Sim Soap 100g',
+      brand: 'SimBrand',
+      category: 'Personal Care',
+      principalId: 'pr-1',
+      hsnCode: '3401',
+      gstRate: 18,
+      cessRate: 0,
+      uom: 'PCS',
+      mrp: 50,
+      purchasePrice: 30,
+      sellingPrice: 50,
+      reorderLevel: 50,
+      active: true,
+      channels: ['retail']
+    };
+    const skuMap = new Map([[soapSku.id, soapSku]]);
+    const lockedClosedDays = new Set<string>(['2026-12-19']);
+
+    // 1. Register 5 separate tablet tills with unique series RF-T1..RF-T5 in Firestore!
+    const tills: RetailTill[] = [];
+    const claimed: string[] = [];
+    for (let t = 1; t <= 5; t++) {
+      const reg = registerNewTabletTill({
+        actorUid: 'owner-sim',
+        actorName: 'Sim Owner',
+        actorRole: 'retail_owner',
+        outletId: 'shop-sim-01',
+        tillName: `Sim Tablet ${t}`,
+        deviceFingerprint: `SIM-TAB-DEVICE-00${t}`,
+        existingTills: tills,
+        claimedSeriesPrefixes: claimed
+      });
+      expect(reg.ok).toBe(true);
+      if (!reg.ok) return;
+      tills.push(reg.till);
+      claimed.push(reg.seriesRegistryEntry.seriesPrefix);
+      await assertSucceeds(setDoc(doc(ownerDb, 'tenants', SIM_TENANT, 'retail_series_registry', reg.seriesRegistryEntry.seriesPrefix), reg.seriesRegistryEntry));
+      await assertSucceeds(setDoc(doc(ownerDb, 'tenants', SIM_TENANT, 'retail_tills', reg.till.id), reg.till));
+    }
+
+    // 2. Generate 200 bills per till (1,000 bills total!) offline, including deterministic pseudo-random offline gaps & late bills from closed day 2026-12-19!
+    let expectedGrandTotalINR = 0;
+    let expectedTotalStockUnits = 0;
+    let expectedClosedDayRolledCount = 0;
+    const expectedSalesByTill: Record<string, number> = {};
+    const queuesByTill: RetailAtomicSyncBundle[][] = [];
+
+    for (let ti = 0; ti < 5; ti++) {
+      let curTill = tills[ti];
+      const tillBundles: RetailAtomicSyncBundle[] = [];
+      let tillCumulativeSales = 0;
+
+      for (let seq = 1; seq <= 200; seq++) {
+        const qty = ((ti + seq) % 3) + 1; // 1, 2, or 3 soaps -> ₹50, ₹100, or ₹150
+        // Simulate 10% late offline bills from closed day 2026-12-19 (seq 1..20 on each till)
+        const rawBillDate = seq <= 20 ? '2026-12-19' : '2026-12-20';
+        const billRes = createRetailPosBill({
+          till: curTill,
+          shiftId: `sh-sim-${ti + 1}`,
+          gstStatus: 'REGULAR',
+          priceTier: 'RETAIL_STANDARD',
+          items: [{ sku: soapSku, qty }],
+          paymentMode: seq % 2 === 0 ? 'UPI' : 'CASH',
+          cashierUid: 'owner-sim',
+          cashierName: `Cashier T${ti + 1}`,
+          billDateIso: rawBillDate
+        });
+        expect(billRes.ok).toBe(true);
+        if (!billRes.ok) return;
+        curTill = billRes.updatedTill;
+        tillCumulativeSales = Math.round((tillCumulativeSales + billRes.bill.grandTotal) * 100) / 100;
+
+        const bundle = buildAtomicBillSyncBundle({
+          bill: billRes.bill,
+          till: curTill,
+          billSeq: seq,
+          productsById: skuMap,
+          isShiftClose: seq === 200,
+          cumulativeTillBillsSynced: seq,
+          cumulativeTillSalesSyncedINR: tillCumulativeSales,
+          lockedDayCloseDates: lockedClosedDays
+        });
+
+        expectedGrandTotalINR = Math.round((expectedGrandTotalINR + bundle.bill.grandTotal) * 100) / 100;
+        expectedTotalStockUnits += qty;
+        if (bundle.bill.rolledFromClosedDay) expectedClosedDayRolledCount += 1;
+        tillBundles.push(bundle);
+      }
+
+      expectedSalesByTill[curTill.id] = tillCumulativeSales;
+      queuesByTill.push(tillBundles);
+    }
+
+    expect(expectedClosedDayRolledCount).toBe(100); // 5 tills x 20 closed-day offline bills
+
+    // 3. Commit all 5 tills concurrently against the REAL Firestore Emulator in ordered batches of 20
+    //    with simulated random offline gaps (transient failure on every 37th batch) & duplicate retry check!
+    let transientDropCounter = 0;
+
+    const commitOneBillAtomically = async (ops: ReturnType<typeof bundleToAtomicWrites>, bundle: RetailAtomicSyncBundle) => {
+      transientDropCounter += 1;
+      // Simulate random transient network drop on first attempt of every 41st bill
+      if (bundle.attempts === 0 && transientDropCounter % 41 === 0) {
+        return { ok: false, error: 'Simulated temporary 4G drop' };
+      }
+      const batch = writeBatch(ownerDb);
+      for (const op of ops) {
+        const ref = doc(ownerDb, 'tenants', SIM_TENANT, op.collection, op.docId);
+        const clean = JSON.parse(JSON.stringify(op.data)) as Record<string, unknown>;
+        if (op.merge) batch.set(ref, clean, { merge: true });
+        else batch.set(ref, clean);
+      }
+      await batch.commit();
+      return { ok: true };
+    };
+
+    await Promise.all(
+      queuesByTill.map(async (initialQueue) => {
+        let queue = orderSyncQueueDeterministic(initialQueue);
+        let guard = 0;
+        while (queue.some((b) => b.status !== 'SYNCED') && guard < 25) {
+          guard += 1;
+          const res = await runRetailAtomicSyncCycle({
+            bundles: queue,
+            isOnline: true,
+            batchSize: 20,
+            forceRetryNow: true,
+            commitAtomicBatch: commitOneBillAtomically
+          });
+          queue = res.updatedBundles;
+        }
+        expect(queue.every((b) => b.status === 'SYNCED')).toBe(true);
+      })
+    );
+
+    // 4. Re-syncing an already-synced bundle (duplicate retry!) must remain completely harmless & never create a second doc!
+    const dupBundle = queuesByTill[0][0];
+    const dupRes = await commitOneBillAtomically(bundleToAtomicWrites(dupBundle), { ...dupBundle, attempts: 1 }).catch(async () => {
+      const existsSnap = await getDoc(doc(ownerDb, 'tenants', SIM_TENANT, 'retail_bills', dupBundle.billDocId));
+      return { ok: existsSnap.exists(), alreadyExists: existsSnap.exists() };
+    });
+    expect(dupRes.ok).toBe(true);
+
+    // 5. Read back ALL documents directly from Firestore Emulator & verify 100% mathematical reconciliation!
+    const [billsSnap, stockSnap, journalsSnap, checkpointsSnap] = await Promise.all([
+      getDocs(collection(ownerDb, 'tenants', SIM_TENANT, 'retail_bills')),
+      getDocs(collection(ownerDb, 'tenants', SIM_TENANT, 'retail_stock_batches')),
+      getDocs(collection(ownerDb, 'tenants', SIM_TENANT, 'retail_journals')),
+      getDocs(collection(ownerDb, 'tenants', SIM_TENANT, 'retail_till_checkpoints'))
+    ]);
+
+    expect(billsSnap.size).toBe(1000);
+    expect(stockSnap.size).toBe(1000);
+    expect(journalsSnap.size).toBe(1000);
+    expect(checkpointsSnap.size).toBe(5);
+
+    const uniqueBillNumbers = new Set<string>();
+    let actualBillsTotalINR = 0;
+    let actualOpenDay2026_12_20INR = 0;
+    let actualRolledCount = 0;
+
+    billsSnap.forEach((d) => {
+      const data = d.data() as { billNumber: string; grandTotal: number; billDate: string; rolledFromClosedDay?: boolean };
+      uniqueBillNumbers.add(data.billNumber);
+      actualBillsTotalINR = Math.round((actualBillsTotalINR + data.grandTotal) * 100) / 100;
+      if (data.billDate === '2026-12-20') {
+        actualOpenDay2026_12_20INR = Math.round((actualOpenDay2026_12_20INR + data.grandTotal) * 100) / 100;
+      }
+      if (data.rolledFromClosedDay) actualRolledCount += 1;
+    });
+
+    let actualStockUnitsDeducted = 0;
+    stockSnap.forEach((d) => {
+      const data = d.data() as { totalQtyDelta: number };
+      actualStockUnitsDeducted += Math.abs(data.totalQtyDelta);
+    });
+
+    let actualJournalDebit = 0;
+    let actualJournalCredit = 0;
+    journalsSnap.forEach((d) => {
+      const data = d.data() as { totalDebit: number; totalCredit: number };
+      actualJournalDebit = Math.round((actualJournalDebit + data.totalDebit) * 100) / 100;
+      actualJournalCredit = Math.round((actualJournalCredit + data.totalCredit) * 100) / 100;
+    });
+
+    let checkpointSalesSum = 0;
+    checkpointsSnap.forEach((d) => {
+      const cp = d.data() as { tillId: string; lastBillSeq: number; totalSalesSyncedINR: number };
+      expect(cp.lastBillSeq).toBe(200);
+      expect(cp.totalSalesSyncedINR).toBe(expectedSalesByTill[cp.tillId]);
+      checkpointSalesSum = Math.round((checkpointSalesSum + cp.totalSalesSyncedINR) * 100) / 100;
+    });
+
+    // Zero duplicate bill numbers, zero lost bills, exact stock, exact balanced ledger, exact day-close totals!
+    expect(uniqueBillNumbers.size).toBe(1000);
+    expect(actualBillsTotalINR).toBe(expectedGrandTotalINR);
+    expect(actualOpenDay2026_12_20INR).toBe(expectedGrandTotalINR); // All 100 closed-day bills cleanly accepted into 2026-12-20!
+    expect(actualRolledCount).toBe(100);
+    expect(actualStockUnitsDeducted).toBe(expectedTotalStockUnits);
+    expect(actualJournalDebit).toBe(expectedGrandTotalINR);
+    expect(actualJournalCredit).toBe(expectedGrandTotalINR);
+    expect(checkpointSalesSum).toBe(expectedGrandTotalINR);
+  }, 180_000);
 });

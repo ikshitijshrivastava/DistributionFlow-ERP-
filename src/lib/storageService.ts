@@ -1560,3 +1560,46 @@ export function subscribeFirestoreCollectionWhereLimited<T>(
     (err) => onError?.(err.message)
   );
 }
+
+
+export async function commitRetailAtomicBillBatchInFirestore(
+  tenantId: string,
+  ops: Array<{
+    collection: 'retail_bills' | 'retail_stock_batches' | 'retail_journals' | 'retail_till_checkpoints';
+    docId: string;
+    data: Record<string, unknown>;
+    merge?: boolean;
+  }>
+): Promise<{ ok: boolean; alreadyExists?: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) {
+    return { ok: true };
+  }
+  try {
+    const batch = writeBatch(db);
+    for (const op of ops) {
+      const ref = doc(db, 'tenants', tenantId, op.collection, op.docId);
+      const cleanData = JSON.parse(JSON.stringify(op.data)) as Record<string, unknown>;
+      if (op.merge) {
+        batch.set(ref, cleanData, { merge: true });
+      } else {
+        batch.set(ref, cleanData);
+      }
+    }
+    await batch.commit();
+    return { ok: true };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err ?? 'Batch commit failed');
+    try {
+      const billOp = ops.find((o) => o.collection === 'retail_bills');
+      if (billOp && db) {
+        const snap = await getDoc(doc(db, 'tenants', tenantId, 'retail_bills', billOp.docId));
+        if (snap.exists()) {
+          return { ok: true, alreadyExists: true };
+        }
+      }
+    } catch {
+      // ignore fallback check
+    }
+    return { ok: false, error: msg };
+  }
+}

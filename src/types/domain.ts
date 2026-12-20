@@ -72,6 +72,7 @@ export interface Retailer {
   creditLimit: number;
   outstandingBalance: number;
   active: boolean;
+  version?: number;
   detailsPending?: boolean;
   customPrices?: Record<string, number>;
   defaultDiscountPercent?: number;
@@ -102,6 +103,7 @@ export interface ProductSKU {
   sellingPrice: number;
   reorderLevel: number;
   active: boolean;
+  version?: number;
   rackLocation?: string;
   purchaseUom?: 'PCS' | 'BOX' | 'CASE' | 'KG' | 'LTR';
   conversionFactor?: number;
@@ -1334,7 +1336,8 @@ export type ExceptionType =
   | 'NO_PO'
   | 'BACKDATED_ENTRY'
   | 'EXPIRED_BATCH'
-  | 'DUPLICATE_BILL_NUMBER';
+  | 'DUPLICATE_BILL_NUMBER'
+  | 'CLOSED_DAY_LATE_BILL';
 
 export type ExceptionPolicyMode = 'ALLOWED' | 'NEEDS_APPROVAL' | 'BLOCKED';
 
@@ -1632,7 +1635,11 @@ export interface RetailBill {
   exchangeCreditNoteId?: string;
   exchangeCreditAppliedINR?: number;
   exceptionOverride?: RecordExceptionFlag;
-  syncStatus: 'LOCAL_ONLY' | 'SYNCED' | 'SYNC_ERROR';
+  syncStatus: 'LOCAL_ONLY' | 'SYNCING' | 'SYNCED' | 'SYNC_ERROR';
+  originalOfflineBillDate?: string;
+  rolledFromClosedDay?: boolean;
+  syncAttempts?: number;
+  nextSyncRetryAtMs?: number;
   syncedAt?: string;
   syncError?: string;
 }
@@ -1894,6 +1901,7 @@ export interface RetailKhataCustomer {
   lastPaymentDate?: string;
   oldestUnpaidDueDate?: string;
   active: boolean;
+  version?: number;
   createdAt: string;
 }
 
@@ -2582,6 +2590,7 @@ export interface RetailOutletPriceOverride {
   overrideSellingPriceINR: number;
   updatedAt: string;
   updatedBy: string;
+  version?: number;
 }
 
 export type RetailOutletTransferStatus = 'IN_TRANSIT' | 'RECEIVED' | 'CANCELLED';
@@ -2642,4 +2651,111 @@ export interface RetailLinkedDistributorOrder {
   deliveredAt?: string;
   billedInvoiceNumber?: string;
   paidAt?: string;
+}
+
+
+// ===== PHASE 57: MULTI-DEVICE SAFETY (TILL REGISTRY, INDEXEDDB, ATOMIC SYNC, CHECKPOINTS & OPTIMISTIC LOCKING) =====
+
+export interface RetailSeriesRegistryEntry {
+  seriesPrefix: string;
+  tillId: string;
+  outletId: string;
+  deviceFingerprint: string;
+  claimedByUid: string;
+  claimedByName: string;
+  claimedAt: string;
+}
+
+export interface RetailConsolidatedStockMovementDoc {
+  id: string;
+  idempotencyKey: string;
+  billId: string;
+  billNumber: string;
+  outletId: string;
+  tillId: string;
+  date: string;
+  type: 'SALES_OUT' | 'SALES_RETURN_IN';
+  lines: Array<{
+    skuId: string;
+    skuName: string;
+    batchId: string;
+    quantityDelta: number;
+    unitCostINR: number;
+  }>;
+  totalQtyDelta: number;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface RetailTillCheckpoint {
+  id: string;
+  tillId: string;
+  outletId: string;
+  seriesPrefix: string;
+  deviceFingerprint: string;
+  lastBillSeq: number;
+  lastBillNumber: string;
+  lastBillDate: string;
+  totalBillsSynced: number;
+  totalSalesSyncedINR: number;
+  reason: 'EVERY_10_BILLS' | 'SHIFT_CLOSE' | 'MANUAL_SYNC';
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export type RetailAtomicSyncStatus = 'LOCAL_ONLY' | 'SYNCING' | 'SYNCED' | 'FAILED';
+
+export interface RetailAtomicSyncBundle {
+  idempotencyKey: string;
+  tillId: string;
+  outletId: string;
+  billSeq: number;
+  billDocId: string;
+  bill: RetailBill;
+  stockBatchDocId: string;
+  stockBatchDoc: RetailConsolidatedStockMovementDoc;
+  journalDocId: string;
+  journalEntry: JournalEntry;
+  checkpointDoc?: RetailTillCheckpoint;
+  status: RetailAtomicSyncStatus;
+  attempts: number;
+  nextRetryAtMs: number;
+  lastError?: string;
+  createdAt: string;
+  syncedAt?: string;
+}
+
+export interface RetailInMemorySummary {
+  totalBillsCount: number;
+  todayBillsCount: number;
+  todaySalesINR: number;
+  pendingSyncCount: number;
+  syncingCount: number;
+  failedSyncCount: number;
+  syncedBillsCount: number;
+  lastBillSeqByTill: Record<string, number>;
+  lastUpdatedAt: string;
+}
+
+export interface RetailStorageHealth {
+  engine: 'INDEXED_DB' | 'MEMORY_FALLBACK';
+  persisted: boolean;
+  usageBytes: number;
+  quotaBytes: number;
+  usagePercent: number;
+  localBillCount: number;
+  warningLevel: 'OK' | 'WARN' | 'CRITICAL';
+  warningMessage?: string;
+}
+
+export interface OptimisticVersionConflict<T> {
+  entityType: 'PRODUCT' | 'OUTLET_PRICE' | 'RETAILER' | 'KHATA_CUSTOMER';
+  entityId: string;
+  entityLabel: string;
+  expectedVersion: number;
+  serverVersion: number;
+  serverRecord: T;
+  localDraft: Partial<T>;
+  messageEn: string;
+  messageHinglish: string;
 }

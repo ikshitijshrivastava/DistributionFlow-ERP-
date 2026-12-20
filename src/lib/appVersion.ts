@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 57,
+    tag: 'v57.0',
+    titleEn: "What's New in v57.0 — RetailFlow Multi-Device Safety (IndexedDB, Atomic Sync & Till Locks)",
+    titleHinglish: 'v57.0 में क्या नया है — RetailFlow मल्टी-डिवाइस सुरक्षा (IndexedDB, Atomic Sync और Till लॉक)',
+    highlightsEn: [
+      'Till Registration & Device Locks: Owner or Manager registers each tablet as a unique till with its own never-reused bill series (e.g. RF-T2); unregistered devices cannot bill and two tablets cannot share a till.',
+      'IndexedDB Offline Store: migrated safely from localStorage (with rollback snapshot kept) to 1 record per bill in IndexedDB, fast in-memory summaries, storage persistence request, size warnings & 1-tap export.',
+      'Atomic Cloud Sync & Optimistic Locking: each bill syncs atomically (bill + 1 consolidated stock doc + 1 journal + per-till checkpoint every 10 bills/shift close) in ordered batches of 20 with backoff, restart recovery, closed-day next-open-day roll-forward & version conflict guards.'
+    ],
+    highlightsHinglish: [
+      'Till रजिस्ट्रेशन और डिवाइस लॉक: केवल Owner या Manager नया टैबलेट रजिस्टर कर सकते हैं, हर Till की अलग बिल सीरीज़ (जैसे RF-T2) जो दोबारा इस्तेमाल नहीं होती; बिना रजिस्टर डिवाइस बिल नहीं बना सकता।',
+      'IndexedDB ऑफ़लाइन स्टोर: पुराने localStorage डेटा का सुरक्षित माइग्रेशन (रोलबैक सहित), हर बिल का अलग रिकॉर्ड, तेज़ मेमोरी सारांश, स्टोरेज चेतावनी और 1-टैप बैकअप।',
+      'Atomic Cloud Sync और वर्ज़न लॉक: हर बिल एक साथ (बिल + 1 स्टॉक डॉक + 1 जर्नल + हर 10 बिल पर Till चेकपॉइंट) 20 के बैच में सिंक होता है; बंद दिन का ऑफ़लाइन बिल अगले खुले दिन में एक्सेप्शन नोट के साथ स्वीकार होता है।'
+    ]
+  },
+  {
     major: 56,
     tag: 'v56.0',
     titleEn: "What's New in v56.0 — Complete RetailFlow Suite (Day Close, Bank Recon, 18 Reports, Multi-Outlet & Distributor Link)",

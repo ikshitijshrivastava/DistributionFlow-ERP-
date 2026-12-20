@@ -53,6 +53,18 @@ import {
   rText,
   saveRetailShopConfig
 } from '../../lib/retailFlowConfig';
+import { verifyDeviceAuthorizedForTill } from '../../lib/retailTillRegistryEngine';
+import {
+  migrateLegacyLocalStorageToIdb,
+  putAtomicSyncBundle,
+  requestPersistentRetailStorage
+} from '../../lib/retailIndexedDbStore';
+import {
+  buildAtomicBillSyncBundle,
+  runRetailAtomicSyncCycle
+} from '../../lib/retailAtomicSyncEngine';
+import { commitRetailAtomicBillBatchInFirestore } from '../../lib/storageService';
+import { getOrCreateLocalDeviceFingerprint } from '../../lib/retailPinAuth';
 import {
   countUnsyncedRetailRecords,
   loadRetailLocalState,
@@ -140,6 +152,22 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
 
   const effectiveLang: AppLanguage = config.language === 'hinglish' ? 'hinglish' : lang;
   const activeTill = localState.tills.find((t) => t.id === localState.activeTillId) ?? localState.tills[0];
+  const currentDeviceFp = useMemo(() => getOrCreateLocalDeviceFingerprint(), []);
+  const deviceTillCheck = useMemo(
+    () =>
+      verifyDeviceAuthorizedForTill({
+        tills: localState.tills,
+        requestedTillId: activeTill?.id,
+        currentDeviceFingerprint: currentDeviceFp
+      }),
+    [localState.tills, activeTill?.id, currentDeviceFp]
+  );
+
+  useEffect(() => {
+    void migrateLegacyLocalStorageToIdb(user.tenantId).then(() =>
+      requestPersistentRetailStorage(localState.bills.length)
+    );
+  }, [user.tenantId]);
   const openShift = localState.shifts.find((s) => s.tillId === activeTill?.id && s.status === 'OPEN') ?? localState.shifts[0];
 
   const persistState = (next: RetailLocalState) => {
@@ -315,6 +343,10 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
     touchActivity();
     setPosError(null);
     if (!activeTill || cart.length === 0) return;
+    if (!deviceTillCheck.ok) {
+      setBillError(effectiveLang === 'hinglish' ? deviceTillCheck.errorHinglish : deviceTillCheck.errorEn);
+      return;
+    }
 
     const res = createRetailPosBill({
       till: activeTill,
@@ -365,14 +397,37 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
     setActiveExchangeCredit(null);
     setReceiptBill(res.bill);
 
-    // 3. Best-effort background cloud sync when online (idempotent; failure never cancels the bill!)
-    if (isOnline && onSyncRetailDoc) {
-      const synced = await syncPendingRetailRecords({
-        state: savedState,
-        isOnline,
-        writeRecord: onSyncRetailDoc
-      });
-      persistState(synced.nextState);
+    // 3. Save 1 record per bill + complete atomic sync bundle into IndexedDB (bill + 1 stock doc + 1 journal + checkpoint every 10 bills)
+    const skuMap = new Map(products.map((p) => [p.id, p]));
+    const atomicBundle = buildAtomicBillSyncBundle({
+      bill: res.bill,
+      till: res.updatedTill,
+      billSeq: res.updatedTill.lastBillSeq,
+      productsById: skuMap,
+      cumulativeTillBillsSynced: savedState.bills.filter((b) => b.tillId === res.updatedTill.id).length,
+      cumulativeTillSalesSyncedINR: savedState.bills
+        .filter((b) => b.tillId === res.updatedTill.id && b.status !== 'VOIDED')
+        .reduce((s, b) => s + b.grandTotal, 0)
+    });
+    void putAtomicSyncBundle(user.tenantId, atomicBundle);
+
+    // 4. Best-effort background cloud sync when online (atomic & idempotent; failure never cancels the bill!)
+    if (isOnline) {
+      if (onSyncRetailDoc) {
+        const synced = await syncPendingRetailRecords({
+          state: savedState,
+          isOnline,
+          writeRecord: onSyncRetailDoc
+        });
+        persistState(synced.nextState);
+      } else {
+        void runRetailAtomicSyncCycle({
+          bundles: [atomicBundle],
+          isOnline: true,
+          commitAtomicBatch: (ops) => commitRetailAtomicBillBatchInFirestore(user.tenantId, ops),
+          onBundleStateChange: (updated) => putAtomicSyncBundle(user.tenantId, updated)
+        });
+      }
     }
   };
 
