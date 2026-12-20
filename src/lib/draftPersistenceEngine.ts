@@ -1,8 +1,11 @@
+import { getIstDateTimeIso } from './istDate';
 export type DraftKind =
   | 'step_billing'
   | 'gst_billing'
   | 'quick_sale'
-  | 'quick_purchase';
+  | 'quick_purchase'
+  | 'retail_cart'
+  | 'retail_day_close';
 
 export interface SavedDraftEnvelope<T> {
   kind: DraftKind;
@@ -22,7 +25,7 @@ export function saveDraft<T>(tenantId: string, kind: DraftKind, data: T): SavedD
   const envelope: SavedDraftEnvelope<T> = {
     kind,
     tenantId: tenantId || 'guest',
-    savedAt: new Date().toISOString(),
+    savedAt: getIstDateTimeIso(),
     data
   };
   const key = makeDraftKey(tenantId, kind);
@@ -86,7 +89,7 @@ export function formatDraftSavedTime(savedAtIso: string, nowMs: number = Date.no
   return savedAtIso.slice(0, 10);
 }
 
-const ALL_DRAFT_KINDS: DraftKind[] = ['step_billing', 'gst_billing', 'quick_sale', 'quick_purchase'];
+const ALL_DRAFT_KINDS: DraftKind[] = ['step_billing', 'gst_billing', 'quick_sale', 'quick_purchase', 'retail_cart', 'retail_day_close'];
 
 export function listActiveDraftKinds(tenantId: string): DraftKind[] {
   return ALL_DRAFT_KINDS.filter((kind) => loadDraft(tenantId, kind) !== null);

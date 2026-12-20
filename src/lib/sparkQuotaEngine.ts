@@ -164,3 +164,146 @@ export function resetDailyReadsStore(): void {
     // Ignore
   }
 }
+
+
+// ===== PHASE 59: FIRESTORE WRITES TRACKER + COMBINED SPARK QUOTA MONITOR (80% WARNING & PLAIN NEAR-LIMIT MESSAGE) =====
+
+export const SPARK_DAILY_WRITE_LIMIT = 20000;
+export const SPARK_WARNING_THRESHOLD_PCT = 80;
+export const SPARK_NEAR_LIMIT_THRESHOLD_PCT = 90;
+
+const WRITES_STORAGE_PREFIX = 'distflow_spark_writes_v1_';
+const writeListeners = new Set<() => void>();
+const memoryWriteStore = new Map<string, number>();
+
+export interface DailyWritesSnapshot {
+  date: string;
+  writes: number;
+  limit: number;
+  percentUsed: number;
+  status: 'SAFE' | 'MODERATE' | 'HIGH';
+}
+
+export interface SparkQuotaMonitorReport {
+  date: string;
+  reads: DailyReadsSnapshot;
+  writes: DailyWritesSnapshot;
+  highestPercentUsed: number;
+  warningAt80Percent: boolean;
+  nearFreeLimit: boolean;
+  severity: 'SAFE' | 'WARN_80' | 'NEAR_LIMIT';
+  plainMessageEn: string;
+  plainMessageHinglish: string;
+}
+
+function getWriteStorageKey(tenantId: string, date: string): string {
+  return `${WRITES_STORAGE_PREFIX}${tenantId || 'default'}_${date}`;
+}
+
+function readStoredWriteCount(key: string): number {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const raw = window.localStorage.getItem(key);
+      if (raw !== null) {
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed) && parsed >= 0) return Math.floor(parsed);
+      }
+    }
+  } catch {
+    // fallback
+  }
+  return memoryWriteStore.get(key) ?? 0;
+}
+
+function writeStoredWriteCount(key: string, value: number): void {
+  const safeVal = Math.max(0, Math.floor(value));
+  memoryWriteStore.set(key, safeVal);
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(key, String(safeVal));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function recordFirestoreWrites(tenantId: string, count: number, referenceDate?: string): number {
+  const delta = Math.max(0, Math.floor(count));
+  const date = getTodayIsoDate(referenceDate);
+  const key = getWriteStorageKey(tenantId, date);
+  const current = readStoredWriteCount(key);
+  if (delta === 0) return current;
+  const next = current + delta;
+  writeStoredWriteCount(key, next);
+  writeListeners.forEach((fn) => {
+    try { fn(); } catch { /* ignore */ }
+  });
+  return next;
+}
+
+export function getDailyFirestoreWrites(tenantId: string, referenceDate?: string): DailyWritesSnapshot {
+  const date = getTodayIsoDate(referenceDate);
+  const key = getWriteStorageKey(tenantId, date);
+  const writes = readStoredWriteCount(key);
+  const percentUsed = Math.min(100, Number(((writes / SPARK_DAILY_WRITE_LIMIT) * 100).toFixed(1)));
+  const status: DailyWritesSnapshot['status'] =
+    percentUsed >= SPARK_WARNING_THRESHOLD_PCT ? 'HIGH' : percentUsed >= 50 ? 'MODERATE' : 'SAFE';
+  return { date, writes, limit: SPARK_DAILY_WRITE_LIMIT, percentUsed, status };
+}
+
+export function subscribeDailyWrites(listener: () => void): () => void {
+  writeListeners.add(listener);
+  return () => { writeListeners.delete(listener); };
+}
+
+export function resetDailyWritesStore(): void {
+  memoryWriteStore.clear();
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const toRemove: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith(WRITES_STORAGE_PREFIX)) toRemove.push(k);
+      }
+      toRemove.forEach((k) => window.localStorage.removeItem(k));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function getSparkQuotaMonitorReport(tenantId: string, referenceDate?: string): SparkQuotaMonitorReport {
+  const reads = getDailyFirestoreReads(tenantId, referenceDate);
+  const writes = getDailyFirestoreWrites(tenantId, referenceDate);
+  const highestPercentUsed = Math.max(reads.percentUsed, writes.percentUsed);
+  const warningAt80Percent = highestPercentUsed >= SPARK_WARNING_THRESHOLD_PCT;
+  const nearFreeLimit = highestPercentUsed >= SPARK_NEAR_LIMIT_THRESHOLD_PCT;
+  const severity: SparkQuotaMonitorReport['severity'] = nearFreeLimit
+    ? 'NEAR_LIMIT'
+    : warningAt80Percent
+      ? 'WARN_80'
+      : 'SAFE';
+
+  let plainMessageEn = `Free daily cloud quota is healthy (${reads.reads.toLocaleString('en-IN')}/${reads.limit.toLocaleString('en-IN')} reads, ${writes.writes.toLocaleString('en-IN')}/${writes.limit.toLocaleString('en-IN')} writes).`;
+  let plainMessageHinglish = `आज का मुफ़्त क्लाउड कोटा सुरक्षित है (${reads.reads}/${reads.limit} रीड्स, ${writes.writes}/${writes.limit} राइट्स)।`;
+
+  if (nearFreeLimit) {
+    plainMessageEn = `Today's free cloud limit is nearly full (${highestPercentUsed}% used). Do not worry — keep billing normally! Bills stay saved on this tablet and will sync automatically when the daily limit resets.`;
+    plainMessageHinglish = `आज की मुफ़्त क्लाउड लिमिट लगभग पूरी हो गई है (${highestPercentUsed}% उपयोग)। घबराएँ नहीं — बिलिंग जारी रखें! सभी बिल इस डिवाइस पर सुरक्षित रहेंगे और कोटा रीसेट होते ही अपने-आप सिंक हो जाएँगे।`;
+  } else if (warningAt80Percent) {
+    plainMessageEn = `Heads up: You have used ${highestPercentUsed}% of today's free Firestore quota (80% warning). Avoid loading "All History" repeatedly; counter billing remains unaffected.`;
+    plainMessageHinglish = `सावधान: आज के मुफ़्त Firestore कोटा का ${highestPercentUsed}% उपयोग हो चुका है (80% चेतावनी)। बार-बार पूरा इतिहास न खोलें; काउंटर बिलिंग बिना रुके चलती रहेगी।`;
+  }
+
+  return {
+    date: reads.date,
+    reads,
+    writes,
+    highestPercentUsed,
+    warningAt80Percent,
+    nearFreeLimit,
+    severity,
+    plainMessageEn,
+    plainMessageHinglish
+  };
+}

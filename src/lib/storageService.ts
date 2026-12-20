@@ -64,7 +64,7 @@ import {
   RecordPaymentTxParams
 } from './transactionEngine';
 import { createCleanTenantBootstrap, validateInviteCode } from './teamCompanyEngine';
-import { recordFirestoreReads } from './sparkQuotaEngine';
+import { recordFirestoreReads, recordFirestoreWrites } from './sparkQuotaEngine';
 import { recordAppError } from './errorLogEngine';
 import {
   computeExtendedExpiry,
@@ -1043,6 +1043,7 @@ export async function reviewPrincipalAuthRequestInFirestore(
       );
     }
     await batch.commit();
+    recordFirestoreWrites(tenantId, ops.length);
     return { ok: true };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : 'Failed to review authorization request.' };

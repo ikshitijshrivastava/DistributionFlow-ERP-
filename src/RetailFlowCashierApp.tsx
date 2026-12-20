@@ -2,8 +2,9 @@ import React, { Suspense, lazy, useState } from 'react';
 import { LogOut, Store } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { APP_VERSION_INFO } from './lib/appVersion';
-import { DEMO_BRANCHES, DEMO_PRODUCTS, DEMO_BATCHES } from './data/demoData';
-import { DEFAULT_DEMO_COMPANY_SETTINGS } from './lib/teamCompanyEngine';
+import { buildKiranaDemoBatches, buildKiranaDemoProducts, KIRANA_DEMO_COMPANY_SETTINGS, KIRANA_DEMO_OUTLETS } from './lib/retailKiranaDemoData';
+import { getCachedRetailSummary } from './lib/retailIndexedDbStore';
+import { evaluateUnsyncedBillsGuard } from './lib/retailHardeningEngine';
 import { AppUpdateNoticeBar } from './components/AppUpdateNoticeBar';
 import type { AppLanguage } from './types/domain';
 
@@ -16,6 +17,8 @@ export default function RetailFlowCashierApp() {
   const { user, loading, isSuperAdmin, companyName, logout } = useAuth();
   const [lang, setLang] = useState<AppLanguage>('hinglish');
   const [toast, setToast] = useState<string | null>(null);
+  const kiranaProducts = React.useMemo(() => buildKiranaDemoProducts(), []);
+  const kiranaBatches = React.useMemo(() => buildKiranaDemoBatches(kiranaProducts), [kiranaProducts]);
 
   if (loading) {
     return (
@@ -53,7 +56,14 @@ export default function RetailFlowCashierApp() {
           </button>
           <button
             type="button"
-            onClick={() => void logout()}
+            onClick={() => {
+              const pend = getCachedRetailSummary(user.tenantId)?.pendingSyncCount ?? 0;
+              const guard = evaluateUnsyncedBillsGuard(pend);
+              if (guard.warnBeforeLogout && typeof window !== 'undefined' && !window.confirm(lang === 'hinglish' ? guard.logoutWarningHinglish : guard.logoutWarningEn)) {
+                return;
+              }
+              void logout();
+            }}
             aria-label="Sign out"
             className="flex min-h-[44px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-800"
           >
@@ -72,15 +82,15 @@ export default function RetailFlowCashierApp() {
         <Suspense fallback={<div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">Opening Counter POS...</div>}>
           <RetailFlowWorkspacePanel
             lang={lang}
-            companyName={companyName || DEFAULT_DEMO_COMPANY_SETTINGS.legalName}
+            companyName={companyName || KIRANA_DEMO_COMPANY_SETTINGS.legalName}
             currentTenantOrg={null}
             isSuperAdmin={isSuperAdmin}
             user={user}
-            companySettings={DEFAULT_DEMO_COMPANY_SETTINGS}
-            products={DEMO_PRODUCTS}
-            batches={DEMO_BATCHES}
-            branches={DEMO_BRANCHES}
-            outletId={DEMO_BRANCHES[0]?.id ?? 'shop-main-01'}
+            companySettings={KIRANA_DEMO_COMPANY_SETTINGS}
+            products={kiranaProducts}
+            batches={kiranaBatches}
+            branches={KIRANA_DEMO_OUTLETS}
+            outletId={KIRANA_DEMO_OUTLETS[0]?.id ?? 'shop-main-01'}
             isOnline={typeof navigator !== 'undefined' ? navigator.onLine : true}
             onAskVendorToEnable={(_, title) => setToast(`Requested vendor to enable ${title}.`)}
             onNavigateTab={() => {}}

@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 59,
+    tag: 'v59.0',
+    titleEn: "What's New in v59.0 — RetailFlow Hardening, Privacy Controls, Crash Recovery & Kirana Demo",
+    titleHinglish: 'v59.0 में क्या नया है — RetailFlow सुरक्षा, गोपनीयता, क्रैश रिकवरी और किराना डेमो',
+    highlightsEn: [
+      'Security & Privacy Hardening: outlet-scoped & module-gated firestore.rules across all RetailFlow collections (including RETAIL_REPORTS), zero card numbers stored, customer mobile consent with 1-tap export & delete-on-request, and mandatory audit trails for discounts, voids, returns, price changes, stock adjustments, till open/close, PIN failures & exceptions.',
+      'Crash Recovery, Dry-Run Restore & Spark Quota Monitor: automatic recovery for open carts & half-finished day closes, unsynced-bills logout warning + clear-data block, backup/restore with dry-run preview & rollback, and live Firestore read/write quota monitor with 80% warnings.',
+      'Kirana Demo Mode & 10 RetailFlow Demo Videos: realistic Annapurna Kirana sample shop preset and 10 new 30-second English & Devanagari Hinglish RetailFlow videos in the demo-video pipeline.'
+    ],
+    highlightsHinglish: [
+      'सुरक्षा और गोपनीयता: हर RetailFlow कलेक्शन पर आउटलेट व मॉड्यूल नियम (RETAIL_REPORTS सहित), कार्ड नंबर संग्रहण बंद, ग्राहक मोबाइल सहमति के साथ 1-टैप एक्सपोर्ट व डिलीट और हर बदलाव का ऑडिट लॉग।',
+      'क्रैश रिकवरी, ड्राई-रन रिस्टोर व कोटा मॉनिटर: अधूरे कार्ट और Day Close की ऑटो-रिकवरी, अनसिंक्ड बिल चेतावनी, ड्राई-रन बैकअप रिस्टोर और 80% पर मुफ़्त Firestore रीड/राइट कोटा चेतावनी।',
+      'किराना डेमो मोड और 10 RetailFlow वीडियो: अन्नपूर्णा किराना सैंपल दुकान और English व हिंग्लिश में 10 नए 30-सेकंड डेमो वीडियो।'
+    ]
+  },
+  {
     major: 58,
     tag: 'v58.0',
     titleEn: "What's New in v58.0 — 4G Speed, Lazy Chunking & Performance Budgets",

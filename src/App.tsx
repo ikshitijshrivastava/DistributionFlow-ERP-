@@ -92,7 +92,7 @@ export default function App() {
   }, [user]);
   const urlDemoCfg = parseDemoUrlParams();
   const [activeTab, setActiveTab] = useState<AppTabId>(() => {
-    if (IS_RETAILFLOW_ONLY_BUILD) return 'retail';
+    if (IS_RETAILFLOW_ONLY_BUILD || urlDemoCfg.product === 'retailflow') return 'retail';
     return loadBootShellSnapshot()?.lastTab ?? 'dashboard';
   });
   const tenantData = useTenantData(user, demoMode, companyName, isSuperAdmin, practiceMode, urlDemoMode, activeTab);

@@ -457,6 +457,35 @@ service cloud.firestore {
         : (('version' in newData) && newData.version is int && newData.version == oldData.version + 1);
     }
 
+    // Phase 59: RetailFlow outlet scoping (Owners access all outlets; staff scoped to member.branchIds when outletId is set)
+    function memberCanAccessOutlet(m, outletId) {
+      return m.role in ['distributor_owner', 'retail_owner', 'owner_accountant', 'accountant']
+        || !('branchIds' in m)
+        || !(m.branchIds is list)
+        || m.branchIds.size() == 0
+        || '*' in m.branchIds
+        || outletId in m.branchIds;
+    }
+
+    function hasOutletAccess(tenantId, data) {
+      return !('outletId' in data)
+        || !(data.outletId is string)
+        || data.outletId == ''
+        || memberCanAccessOutlet(memberData(tenantId), data.outletId);
+    }
+
+    // Phase 59: Zero card credentials stored anywhere (blocks cardNumber, fullCardNumber, panNumber, cvv, cvc, cardPin, cardExpiry)
+    function hasNoCardCredentials(data) {
+      return !data.keys().hasAny(['cardNumber', 'fullCardNumber', 'panNumber', 'cvv', 'cvc', 'cardPin', 'cardExpiry', 'trackData']);
+    }
+
+    // Phase 59: Customer mobile numbers require explicit consent unless record is anonymized/deleted on request
+    function validCustomerMobileConsent(data) {
+      return (('anonymized' in data) && data.anonymized == true)
+        || !('mobileConsentGiven' in data)
+        || data.mobileConsentGiven == true;
+    }
+
     function validAccountCode(code) {
       return code in ['1000', '1010', '1100', '1200', '1300', '2000', '2100', '3000', '4000', '4100', '5000', '5100'];
     }
@@ -526,7 +555,7 @@ service cloud.firestore {
         'debit_note', 'supplier_payment', 'sales_order', 'invoice', 'credit_note',
         'payment', 'expense', 'journal_entry', 'bank_reconciliation', 'visit',
         'target', 'delivery', 'integration', 'license_key', 'subscription_invoice',
-        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close', 'beat', 'attendance', 'custom_report', 'retail_bill', 'retail_order', 'retail_khata', 'retail_credit_note', 'retail_till', 'retail_shift', 'retail_missed_sale', 'retail_offer', 'retail_voucher', 'retail_loyalty', 'retail_payment', 'retail_delivery', 'retail_delivery_handover', 'retail_purchase', 'retail_supplier', 'retail_purchase_scan', 'retail_stock_count', 'retail_day_close', 'retail_bank_recon', 'retail_outlet_transfer', 'retail_distributor_link', 'retail_series_registry', 'retail_till_checkpoint', 'retail_stock_batch', 'entitlements'
+        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close', 'beat', 'attendance', 'custom_report', 'retail_bill', 'retail_order', 'retail_khata', 'retail_credit_note', 'retail_till', 'retail_shift', 'retail_missed_sale', 'retail_offer', 'retail_voucher', 'retail_loyalty', 'retail_payment', 'retail_delivery', 'retail_delivery_handover', 'retail_purchase', 'retail_supplier', 'retail_purchase_scan', 'retail_stock_count', 'retail_day_close', 'retail_bank_recon', 'retail_outlet_transfer', 'retail_distributor_link', 'retail_series_registry', 'retail_till_checkpoint', 'retail_stock_batch', 'retail_report', 'retail_pin_audit', 'entitlements'
       ];
     }
 
@@ -1500,15 +1529,19 @@ service cloud.firestore {
       match /retail_bills/{billId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
-          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager', 'retail_cashier', 'sales_manager']));
+          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager', 'retail_cashier', 'sales_manager']) && hasOutletAccess(tenantId, resource.data));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
+          && hasOutletAccess(tenantId, request.resource.data)
+          && hasNoCardCredentials(request.resource.data)
           && request.resource.data.grandTotal is number
           && request.resource.data.grandTotal >= 0
           && request.resource.data.idempotencyKey is string
           && hasValidExceptionFlag(request.resource.data);
         allow update: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant'])
+          && hasOutletAccess(tenantId, resource.data)
+          && hasNoCardCredentials(request.resource.data)
           && request.resource.data.grandTotal == resource.data.grandTotal
           && request.resource.data.billNumber == resource.data.billNumber
           && request.resource.data.billHash == resource.data.billHash
@@ -1524,6 +1557,7 @@ service cloud.firestore {
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager'])
           && request.resource.data.deviceFingerprint is string
+          && hasOutletAccess(tenantId, request.resource.data)
           && request.resource.data.deviceFingerprint.size() >= 6
           && request.resource.data.seriesPrefix is string
           && request.resource.data.seriesPrefix.size() >= 2
@@ -1533,6 +1567,7 @@ service cloud.firestore {
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier'])
           && request.resource.data.lastBillSeq is int
           && request.resource.data.lastBillSeq >= resource.data.lastBillSeq
+          && hasOutletAccess(tenantId, resource.data)
           && request.resource.data.deviceFingerprint == resource.data.deviceFingerprint
           && request.resource.data.seriesPrefix == resource.data.seriesPrefix;
         allow delete: if false;
@@ -1587,6 +1622,7 @@ service cloud.firestore {
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
           && request.resource.data.tillId == tillId
+          && hasOutletAccess(tenantId, request.resource.data)
           && request.resource.data.deviceFingerprint is string
           && request.resource.data.lastBillSeq is int
           && request.resource.data.lastBillSeq >= 0;
@@ -1665,7 +1701,11 @@ service cloud.firestore {
           || (isFeatureEnabled(tenantId, 'RETAIL_OFFERS_LOYALTY') && hasRole(tenantId, ['retail_manager', 'retail_cashier']));
         allow create, update: if isFeatureEnabled(tenantId, 'RETAIL_OFFERS_LOYALTY')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier'])
-          && request.resource.data.consentGiven == true
+          && hasNoCardCredentials(request.resource.data)
+          && (
+            request.resource.data.consentGiven == true
+            || (('anonymized' in request.resource.data) && request.resource.data.anonymized == true && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager']))
+          )
           && request.resource.data.pointsBalance is number
           && request.resource.data.pointsBalance >= 0;
         allow delete: if false;
@@ -1695,12 +1735,16 @@ service cloud.firestore {
           || (isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA') && hasRole(tenantId, ['retail_manager', 'retail_cashier', 'retail_delivery_boy']));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
+          && hasNoCardCredentials(request.resource.data)
+          && validCustomerMobileConsent(request.resource.data)
           && request.resource.data.creditLimitINR is number
           && request.resource.data.creditLimitINR >= 0
           && request.resource.data.currentBalanceINR is number
           && request.resource.data.currentBalanceINR >= 0;
         allow update: if isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
+          && hasNoCardCredentials(request.resource.data)
+          && validCustomerMobileConsent(request.resource.data)
           && request.resource.data.creditLimitINR is number
           && request.resource.data.creditLimitINR >= 0
           && request.resource.data.currentBalanceINR is number
@@ -1715,6 +1759,8 @@ service cloud.firestore {
           || (isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA') && hasRole(tenantId, ['retail_manager', 'retail_cashier']));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
+          && hasOutletAccess(tenantId, request.resource.data)
+          && hasNoCardCredentials(request.resource.data)
           && request.resource.data.totalBillAmountINR is number
           && request.resource.data.totalBillAmountINR >= 0
           && request.resource.data.tenders is list
@@ -1730,12 +1776,16 @@ service cloud.firestore {
       match /retail_orders/{orderId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
-          || (isFeatureEnabled(tenantId, 'RETAIL_ORDER_DESK') && hasRole(tenantId, ['retail_manager', 'retail_cashier', 'retail_delivery_boy']));
+          || (isFeatureEnabled(tenantId, 'RETAIL_ORDER_DESK') && hasRole(tenantId, ['retail_manager', 'retail_cashier', 'retail_delivery_boy']) && hasOutletAccess(tenantId, resource.data));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_ORDER_DESK')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier'])
+          && hasOutletAccess(tenantId, request.resource.data)
+          && hasNoCardCredentials(request.resource.data)
           && (!('status' in request.resource.data) || request.resource.data.status in ['RECEIVED', 'PACKED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED', 'CANCELLED']);
         allow update: if isFeatureEnabled(tenantId, 'RETAIL_ORDER_DESK')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'retail_delivery_boy'])
+          && hasOutletAccess(tenantId, resource.data)
+          && hasNoCardCredentials(request.resource.data)
           && (!('status' in request.resource.data) || request.resource.data.status in ['RECEIVED', 'PACKED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED', 'CANCELLED']);
         allow delete: if false;
       }
@@ -1895,8 +1945,9 @@ service cloud.firestore {
       match /retail_day_closes/{closeId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
-          || (isFeatureEnabled(tenantId, 'RETAIL_DAY_CLOSE') && hasRole(tenantId, ['retail_manager']));
+          || (isFeatureEnabled(tenantId, 'RETAIL_DAY_CLOSE') && hasRole(tenantId, ['retail_manager']) && hasOutletAccess(tenantId, resource.data));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_DAY_CLOSE')
+          && hasOutletAccess(tenantId, request.resource.data)
           && (!('locked' in request.resource.data) || request.resource.data.locked == true)
           && (
             !('cashVarianceINR' in request.resource.data)
@@ -1923,6 +1974,18 @@ service cloud.firestore {
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
           && (!('locked' in resource.data) || resource.data.locked != true);
         allow delete: if false;
+      }
+
+      // Phase 59: RetailFlow Reports snapshots & exports (gated by RETAIL_REPORTS + outlet scoping; never deleted)
+      match /retail_reports/{reportId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_REPORTS') && hasRole(tenantId, ['retail_manager']) && hasOutletAccess(tenantId, resource.data));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_REPORTS')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant'])
+          && hasOutletAccess(tenantId, request.resource.data)
+          && request.resource.data.reportId is string;
+        allow update, delete: if false;
       }
 
       match /retail_outlet_transfers/{transferId} {

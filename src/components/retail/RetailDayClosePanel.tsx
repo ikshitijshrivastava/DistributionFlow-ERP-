@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Coins, Lock, MessageCircle, Plus, Receipt } from 'lucide-react';
 import type {
   AppLanguage,
@@ -21,7 +21,8 @@ import {
 } from '../../lib/retailDayCloseEngine';
 import { rText } from '../../lib/retailFlowConfig';
 import { formatINR } from '../../lib/indianFormat';
-import { getIstDateIso } from '../../lib/istDate';
+import { getIstDateIso, getIstDateTimeIso } from '../../lib/istDate';
+import { clearRetailDayCloseCrashDraft, loadRetailDayCloseCrashDraft, saveRetailDayCloseCrashDraft } from '../../lib/retailHardeningEngine';
 
 interface Props {
   user: UserProfile;
@@ -83,6 +84,7 @@ export const RetailDayClosePanel: React.FC<Props> = ({
   const [denoms, setDenoms] = useState<RetailCashDenomination[]>(() => buildEmptyDenominations());
   const [varianceReason, setVarianceReason] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [crashDraft, setCrashDraft] = useState(() => loadRetailDayCloseCrashDraft(user.tenantId));
 
   const [expDesc, setExpDesc] = useState('');
   const [expAmt, setExpAmt] = useState(150);
@@ -120,6 +122,16 @@ export const RetailDayClosePanel: React.FC<Props> = ({
   );
 
   const countedCash = useMemo(() => computeDenominationTotal(denoms), [denoms]);
+
+  useEffect(() => {
+    if (countedCash > 0 || varianceReason.trim().length > 0) {
+      saveRetailDayCloseCrashDraft(user.tenantId, {
+        outletId, closeDate, openingFloat, cashSales, cashCollections, supplierCashPay,
+        drawings, deposits, deliveryCash, posUpi, soundboxUpi, posCard, edcCard,
+        denominations: denoms, varianceReason, savedAtIst: getIstDateTimeIso()
+      });
+    }
+  }, [countedCash, varianceReason, outletId, closeDate, openingFloat, cashSales, cashCollections, supplierCashPay, drawings, deposits, deliveryCash, posUpi, soundboxUpi, posCard, edcCard, denoms, user.tenantId]);
   const cashVariance = Math.round((countedCash - expectedCash) * 100) / 100;
   const digitalCmp = useMemo(
     () => compareUpiAndCardWithPos({ posUpiTotalINR: posUpi, soundboxUpiTotalINR: soundboxUpi, posCardTotalINR: posCard, edcSlipCardTotalINR: edcCard }),
@@ -151,6 +163,8 @@ export const RetailDayClosePanel: React.FC<Props> = ({
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
     persist({ ...state, records: [res.record, ...state.records] });
+    clearRetailDayCloseCrashDraft(user.tenantId);
+    setCrashDraft(null);
     setVarianceReason('');
     onNotify(rText(lang, `Day Close ${res.record.date} locked cleanly!`, `${res.record.date} का Day Close लॉक हो गया!`));
   };
@@ -162,6 +176,30 @@ export const RetailDayClosePanel: React.FC<Props> = ({
 
   return (
     <div data-testid="retail-day-close-panel" className="space-y-4">
+      {crashDraft && (
+        <div data-testid="retail-dayclose-crash-recovery-banner" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-950">
+          <span>{rText(lang, `Recovered half-finished Day Close (${crashDraft.closeDate}) from before reload.`, `अधूरा Day Close मिला (${crashDraft.closeDate}) — वापस लाएँ?`)}</span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              data-testid="restore-crash-dayclose-btn"
+              onClick={() => {
+                setCloseDate(crashDraft.closeDate); setOpeningFloat(crashDraft.openingFloat); setCashSales(crashDraft.cashSales);
+                setCashCollections(crashDraft.cashCollections); setSupplierCashPay(crashDraft.supplierCashPay); setDrawings(crashDraft.drawings);
+                setDeposits(crashDraft.deposits); setDeliveryCash(crashDraft.deliveryCash); setPosUpi(crashDraft.posUpi);
+                setSoundboxUpi(crashDraft.soundboxUpi); setPosCard(crashDraft.posCard); setEdcCard(crashDraft.edcCard);
+                setDenoms(crashDraft.denominations); setVarianceReason(crashDraft.varianceReason); setCrashDraft(null);
+              }}
+              className="min-h-[40px] rounded-xl bg-amber-700 px-3 py-1.5 font-extrabold text-white"
+            >
+              {rText(lang, 'Restore Day Close', 'Day Close वापस लाएँ')}
+            </button>
+            <button type="button" onClick={() => { clearRetailDayCloseCrashDraft(user.tenantId); setCrashDraft(null); }} className="min-h-[40px] rounded-xl border border-amber-400 bg-white px-3 py-1.5 font-bold text-amber-950">
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-7">
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3 text-xs">

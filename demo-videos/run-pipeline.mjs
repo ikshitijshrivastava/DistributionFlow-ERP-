@@ -14,7 +14,7 @@ import {
   REPO_ROOT,
   TMP_DIR
 } from './lib/config.mjs';
-import { ALL_SCENES } from './scenes/index.mjs';
+import { ALL_SCENES, ALL_SUITE_SCENES, RETAILFLOW_SCENES } from './scenes/index.mjs';
 import { buildAlignedBodyAudioTrack, synthesizeCueTracks } from './lib/ttsEngine.mjs';
 import { buildSrtContent, renderTitleCardPng, writeSrtFile } from './lib/srtAndCaption.mjs';
 import { createCueController } from './lib/browserHelpers.mjs';
@@ -356,13 +356,19 @@ async function main() {
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
   fs.mkdirSync(TMP_DIR, { recursive: true });
 
+  const productFilter = (process.env.PRODUCT || 'all').trim().toLowerCase();
+  const scenePool = productFilter === 'retailflow'
+    ? RETAILFLOW_SCENES
+    : productFilter === 'distributionflow'
+      ? ALL_SCENES
+      : ALL_SUITE_SCENES;
   const selectedSceneIds = parseFilterList(
     process.env.SCENES,
-    ALL_SCENES.map((s) => s.id)
+    scenePool.map((s) => s.id)
   );
   const selectedLangs = parseFilterList(process.env.LANGS, Object.keys(LANGUAGES));
   const selectedFormats = parseFilterList(process.env.FORMATS, process.env.FORMATS ? Object.keys(FORMATS) : DEFAULT_FORMAT_IDS);
-  const scenesToRun = ALL_SCENES.filter((s) => selectedSceneIds.includes(s.id));
+  const scenesToRun = scenePool.filter((s) => selectedSceneIds.includes(s.id));
   const totalJobs = scenesToRun.length * selectedLangs.length * selectedFormats.length;
 
   console.log(
@@ -397,7 +403,7 @@ async function main() {
     stopLocalPreviewServer(previewChild);
   }
 
-  writeAdaptivePlayerHtml(path.join(OUTPUT_DIR, 'demo-player.html'), ALL_SCENES);
+  writeAdaptivePlayerHtml(path.join(OUTPUT_DIR, 'demo-player.html'), scenePool);
   const reportJsonPath = path.join(OUTPUT_DIR, 'video-qa-report.json');
   const reportMdPath = path.join(OUTPUT_DIR, 'video-qa-report.md');
   fs.writeFileSync(reportJsonPath, JSON.stringify({ generatedAt: new Date().toISOString(), results }, null, 2), 'utf-8');

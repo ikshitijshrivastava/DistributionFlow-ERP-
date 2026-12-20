@@ -1791,6 +1791,8 @@ export interface RetailLoyaltyAccount {
   mobile: string;
   customerName: string;
   consentGiven: boolean;
+  anonymized?: boolean;
+  anonymizedAt?: string;
   consentAt?: string;
   pointsBalance: number;
   lifetimeEarned: number;
@@ -1901,6 +1903,10 @@ export interface RetailKhataCustomer {
   lastPaymentDate?: string;
   oldestUnpaidDueDate?: string;
   active: boolean;
+  mobileConsentGiven?: boolean;
+  mobileConsentAt?: string;
+  anonymized?: boolean;
+  anonymizedAt?: string;
   version?: number;
   createdAt: string;
 }
@@ -2758,4 +2764,110 @@ export interface OptimisticVersionConflict<T> {
   localDraft: Partial<T>;
   messageEn: string;
   messageHinglish: string;
+}
+
+
+// ===== PHASE 59: RETAILFLOW HARDENING (AUDIT, PRIVACY, CRASH RECOVERY, DRY-RUN RESTORE & KIRANA DEMO) =====
+
+export type RetailAuditActionType =
+  | 'RETAIL_DISCOUNT'
+  | 'RETAIL_VOID'
+  | 'RETAIL_RETURN'
+  | 'RETAIL_PRICE_CHANGE'
+  | 'RETAIL_STOCK_ADJUSTMENT'
+  | 'RETAIL_TILL_OPEN'
+  | 'RETAIL_TILL_CLOSE'
+  | 'RETAIL_PIN_FAILURE'
+  | 'RETAIL_EXCEPTION'
+  | 'RETAIL_CUSTOMER_EXPORT'
+  | 'RETAIL_CUSTOMER_ERASE'
+  | 'RETAIL_BACKUP_RESTORE';
+
+export interface RetailAuditEntry {
+  id: string;
+  tenantId: string;
+  outletId: string;
+  tillId?: string;
+  action: RetailAuditActionType;
+  entityType: string;
+  entityId: string;
+  actorUid: string;
+  actorName: string;
+  actorRole: UserRole;
+  reason: string;
+  amountINR?: number;
+  metadata?: Record<string, string | number | boolean>;
+  createdAt: string;
+}
+
+export interface RetailCustomerPrivacyExport {
+  schema: 'RETAILFLOW_CUSTOMER_DATA_EXPORT_V59';
+  exportedAtIst: string;
+  appVersion: string;
+  mobile: string;
+  customerName: string;
+  consentGiven: boolean;
+  consentAt?: string;
+  loyaltyAccount: RetailLoyaltyAccount | null;
+  khataAccount: RetailKhataCustomer | null;
+  billsSummary: Array<{
+    billNumber: string;
+    billDate: string;
+    grandTotal: number;
+    paymentMode: PaymentMode;
+    status: RetailBill['status'];
+  }>;
+}
+
+export interface RetailCartCrashDraft {
+  outletId: string;
+  tillId: string;
+  customerName: string;
+  customerPhone: string;
+  paymentMode: PaymentMode;
+  priceTier: RetailPriceTier;
+  items: Array<{
+    skuId: string;
+    qty: number;
+    customUnitPriceInclusive?: number;
+    mrpOverrideReason?: string;
+    weightGrams?: number;
+  }>;
+  savedAtIst: string;
+}
+
+export interface RetailDayCloseCrashDraft {
+  outletId: string;
+  closeDate: string;
+  openingFloat: number;
+  cashSales: number;
+  cashCollections: number;
+  supplierCashPay: number;
+  drawings: number;
+  deposits: number;
+  deliveryCash: number;
+  posUpi: number;
+  soundboxUpi: number;
+  posCard: number;
+  edcCard: number;
+  denominations: RetailCashDenomination[];
+  varianceReason: string;
+  savedAtIst: string;
+}
+
+export interface RetailBackupDryRunReport {
+  valid: boolean;
+  schema: string;
+  backupTenantId: string;
+  exportedAtIst: string;
+  checksumValid: boolean;
+  billsInBackup: number;
+  billsToAdd: number;
+  billsAlreadyPresent: number;
+  tillsInBackup: number;
+  tillsToAdd: number;
+  syncQueueItems: number;
+  warnings: string[];
+  errors: string[];
+  canApply: boolean;
 }

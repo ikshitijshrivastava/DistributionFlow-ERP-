@@ -8,5 +8,17 @@ import { scene as s07 } from './07_day-close.mjs';
 import { scene as s08 } from './08_dashboard-to-fix.mjs';
 import { scene as s09 } from './09_roles-comparison.mjs';
 import { scene as s10 } from './10_backup-undo-safety.mjs';
+import { scene as s11 } from './11_rf-counter-pos.mjs';
+import { scene as s12 } from './12_rf-loose-mrp-guard.mjs';
+import { scene as s13 } from './13_rf-offers-loyalty.mjs';
+import { scene as s14 } from './14_rf-split-upi-khata.mjs';
+import { scene as s15 } from './15_rf-whatsapp-order-desk.mjs';
+import { scene as s16 } from './16_rf-home-delivery-cod.mjs';
+import { scene as s17 } from './17_rf-purchase-scan-ocr.mjs';
+import { scene as s18 } from './18_rf-stock-mini-count.mjs';
+import { scene as s19 } from './19_rf-day-close-bank-recon.mjs';
+import { scene as s20 } from './20_rf-backup-hardening.mjs';
 
 export const ALL_SCENES = [s01, s02, s03, s04, s05, s06, s07, s08, s09, s10];
+export const RETAILFLOW_SCENES = [s11, s12, s13, s14, s15, s16, s17, s18, s19, s20];
+export const ALL_SUITE_SCENES = [...ALL_SCENES, ...RETAILFLOW_SCENES];

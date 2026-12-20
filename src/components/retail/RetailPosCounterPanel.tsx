@@ -54,6 +54,7 @@ import {
   saveRetailShopConfig
 } from '../../lib/retailFlowConfig';
 import { verifyDeviceAuthorizedForTill } from '../../lib/retailTillRegistryEngine';
+import { clearRetailCartCrashDraft, loadRetailCartCrashDraft, saveRetailCartCrashDraft } from '../../lib/retailHardeningEngine';
 import { LocalItemSearchIndex } from '../../lib/localSearchIndex';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import {
@@ -127,6 +128,7 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
   const [customerPhone, setCustomerPhone] = useState('');
   const [activeExchangeCredit, setActiveExchangeCredit] = useState<RetailCreditNote | null>(null);
   const [posError, setPosError] = useState<string | null>(null);
+  const [crashCartDraft, setCrashCartDraft] = useState(() => loadRetailCartCrashDraft(user.tenantId));
 
   // Loose / weighed item quick modal state
   const [looseSku, setLooseSku] = useState<ProductSKU | null>(null);
@@ -163,6 +165,18 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
       }),
     [localState.tills, activeTill?.id, currentDeviceFp]
   );
+
+  useEffect(() => {
+    if (cart.length === 0) {
+      clearRetailCartCrashDraft(user.tenantId);
+      return;
+    }
+    saveRetailCartCrashDraft(user.tenantId, {
+      outletId, tillId: activeTill?.id ?? 'till-01', customerName, customerPhone, paymentMode, priceTier,
+      items: cart.map((c) => ({ skuId: c.sku.id, qty: c.qty, customUnitPriceInclusive: c.customUnitPriceInclusive, mrpOverrideReason: c.mrpOverrideReason, weightGrams: c.weightGrams })),
+      savedAtIst: getIstDateTimeIso()
+    });
+  }, [cart, customerName, customerPhone, paymentMode, priceTier, outletId, activeTill?.id, user.tenantId]);
 
   useEffect(() => {
     void migrateLegacyLocalStorageToIdb(user.tenantId).then(() =>
@@ -313,6 +327,8 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
       }))
     };
     persistState({ ...localState, heldBills: [held, ...localState.heldBills] });
+    clearRetailCartCrashDraft(user.tenantId);
+    setCrashCartDraft(null);
     setCart([]);
     setCustomerName('');
     setCustomerPhone('');
@@ -510,6 +526,39 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
 
   return (
     <div data-testid="retail-pos-counter-panel" className="space-y-3" onClick={touchActivity}>
+      {crashCartDraft && cart.length === 0 && (
+        <div data-testid="retail-cart-crash-recovery-banner" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-950">
+          <span>
+            {rText(effectiveLang, `Recovered open cart (${crashCartDraft.items.length} item(s)) from before reload.`, `पिछला अधूरा कार्ट मिला (${crashCartDraft.items.length} आइटम) — वापस लाएँ?`)}
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              data-testid="restore-crash-cart-btn"
+              onClick={() => {
+                const byId = new Map(products.map((p) => [p.id, p]));
+                const restored = crashCartDraft.items
+                  .map((it) => {
+                    const sku = byId.get(it.skuId);
+                    return sku ? { sku, qty: it.qty, customUnitPriceInclusive: it.customUnitPriceInclusive, mrpOverrideReason: it.mrpOverrideReason, weightGrams: it.weightGrams } : null;
+                  })
+                  .filter((x): x is NonNullable<typeof x> => Boolean(x));
+                setCart(restored);
+                setCustomerName(crashCartDraft.customerName);
+                setCustomerPhone(crashCartDraft.customerPhone);
+                setPaymentMode(crashCartDraft.paymentMode);
+                setCrashCartDraft(null);
+              }}
+              className="min-h-[40px] rounded-xl bg-amber-700 px-3 py-1.5 font-extrabold text-white"
+            >
+              {rText(effectiveLang, 'Restore Cart', 'कार्ट वापस लाएँ')}
+            </button>
+            <button type="button" onClick={() => { clearRetailCartCrashDraft(user.tenantId); setCrashCartDraft(null); }} className="min-h-[40px] rounded-xl border border-amber-400 bg-white px-3 py-1.5 font-bold text-amber-950">
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
       {/* Offline & Sync Status Bar + Till / PIN / Wizard Controls */}
       <div
         data-testid="retail-offline-sync-bar"

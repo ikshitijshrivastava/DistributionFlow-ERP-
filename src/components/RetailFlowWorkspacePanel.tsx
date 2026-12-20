@@ -35,6 +35,7 @@ const loadRetailReportsPanel = () => import('./retail/RetailReportsPanel');
 const loadMultiOutletPanel = () => import('./retail/RetailMultiOutletPanel');
 const loadDistLinkPanel = () => import('./retail/RetailDistributorLinkPanel');
 const loadTillRegPanel = () => import('./retail/RetailTillRegistrationPanel');
+const loadHardeningPanel = () => import('./retail/RetailHardeningPanel');
 
 const RetailOffersLoyaltyPanel = lazy(() => loadOffersPanel().then((m) => ({ default: m.RetailOffersLoyaltyPanel })));
 const RetailPaymentsKhataPanel = lazy(() => loadPaymentsPanel().then((m) => ({ default: m.RetailPaymentsKhataPanel })));
@@ -49,6 +50,7 @@ const RetailReportsPanel = lazy(() => loadRetailReportsPanel().then((m) => ({ de
 const RetailMultiOutletPanel = lazy(() => loadMultiOutletPanel().then((m) => ({ default: m.RetailMultiOutletPanel })));
 const RetailDistributorLinkPanel = lazy(() => loadDistLinkPanel().then((m) => ({ default: m.RetailDistributorLinkPanel })));
 const RetailTillRegistrationPanel = lazy(() => loadTillRegPanel().then((m) => ({ default: m.RetailTillRegistrationPanel })));
+const RetailHardeningPanel = lazy(() => loadHardeningPanel().then((m) => ({ default: m.RetailHardeningPanel })));
 import { createDeliveryFromOrderAndBill } from '../lib/retailHomeDeliveryEngine';
 import { LockedModuleGate } from './LockedModuleGate';
 
@@ -106,7 +108,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
     const c2 = scheduleIdlePreload('rf-dayclose', loadDayClosePanel, 4000);
     return () => { c1(); c2(); };
   }, []);
-  const [viewMode, setViewMode] = useState<'COUNTER' | 'TILLS_SYNC' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'PURCHASES' | 'SCAN_BILL' | 'STOCK_CONTROL' | 'DAY_CLOSE' | 'BANK_RECON' | 'REPORTS' | 'MULTI_OUTLET' | 'DIST_LINK' | 'MODULES'>('COUNTER');
+  const [viewMode, setViewMode] = useState<'COUNTER' | 'TILLS_SYNC' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'PURCHASES' | 'SCAN_BILL' | 'STOCK_CONTROL' | 'DAY_CLOSE' | 'BANK_RECON' | 'REPORTS' | 'MULTI_OUTLET' | 'DIST_LINK' | 'SAFETY_BACKUP' | 'MODULES'>('COUNTER');
   const [confirmedScannedBill, setConfirmedScannedBill] = useState<RetailPurchaseBill | null>(null);
   const [dispatchedDeliveries, setDispatchedDeliveries] = useState<RetailDelivery[]>([]);
   const retailModules = getModulesForProduct('RETAILFLOW');
@@ -281,6 +283,18 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               <button type="button" data-testid="retailflow-tab-DIST_LINK" onMouseEnter={() => preloadModuleOnce("rf-DIST_LINK", loadDistLinkPanel)} onFocus={() => preloadModuleOnce("rf-DIST_LINK", loadDistLinkPanel)} onClick={() => setViewMode('DIST_LINK')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'DIST_LINK' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
                 <span>{isHi ? 'डिस्ट्रीब्यूटर लिंक' : 'Distributor Link'}</span>
                 {!distLinkEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
+              </button>
+              <button
+                type="button"
+                data-testid="retailflow-tab-SAFETY_BACKUP"
+                onMouseEnter={() => preloadModuleOnce('rf-SAFETY_BACKUP', loadHardeningPanel)}
+                onFocus={() => preloadModuleOnce('rf-SAFETY_BACKUP', loadHardeningPanel)}
+                onClick={() => setViewMode('SAFETY_BACKUP')}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                  viewMode === 'SAFETY_BACKUP' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-800'
+                }`}
+              >
+                <span>{isHi ? 'सुरक्षा व Backup' : 'Safety & Backup'}</span>
               </button>
             </>
           )}
@@ -558,6 +572,14 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         ) : (
           <LockedModuleGate feature="RETAIL_DISTRIBUTOR_LINK" moduleTitle={isHi ? 'डिस्ट्रीब्यूटर लिंक' : 'Distributor Link'} lang={lang} onAskVendorToEnable={onAskVendorToEnable} onExportExistingData={onExportData} onGoBack={() => setViewMode('COUNTER')} />
         )
+      )}
+
+      {coreBillingEnabled && viewMode === 'SAFETY_BACKUP' && (
+        <RetailHardeningPanel
+          user={fallbackUser}
+          lang={lang}
+          onNotify={(m) => onNotify?.(m)}
+        />
       )}
 
       </Suspense>
