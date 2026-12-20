@@ -106,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 54 Real Firebase Emulator RetailFlow Order Desk & Home Delivery Suite (82 Live Tests)', () => {
+describe('Phase 55 Real Firebase Emulator RetailFlow Purchases, Bill Scan & Stock Control Suite (88 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -2263,5 +2263,202 @@ describe('Phase 54 Real Firebase Emulator RetailFlow Order Desk & Home Delivery 
     await assertFails(updateDoc(doc(boySig, 'tenants', TENANT_A, 'retail_deliveries', 'rdel-sig-1'), {
       status: 'DELIVERED', podSignatureDataUrl: 'javascript:alert(1)'
     }));
+  });
+
+  it('83. Gates retail_suppliers, retail_purchase_debit_notes, retail_expiry_returns & retail_supplier_payments behind RETAIL_PURCHASES', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_PURCHASES: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_suppliers', 'rsup-1'), {
+      id: 'rsup-1', name: 'Balaji Agencies', creditDays: 15
+    }));
+    const dnRef = doc(ownerA, 'tenants', TENANT_A, 'retail_purchase_debit_notes', 'rdn-1');
+    await assertSucceeds(setDoc(dnRef, { id: 'rdn-1', totalDebitINR: 150 }));
+    await assertFails(deleteDoc(dnRef));
+
+    const retRef = doc(ownerA, 'tenants', TENANT_A, 'retail_expiry_returns', 'rret-1');
+    await assertSucceeds(setDoc(retRef, { id: 'rret-1', kind: 'EXPIRY', creditNoteStatus: 'PENDING_CN' }));
+    await assertSucceeds(updateDoc(retRef, { creditNoteStatus: 'CN_RECEIVED' }));
+    await assertFails(deleteDoc(retRef));
+
+    const spayRef = doc(ownerA, 'tenants', TENANT_A, 'retail_supplier_payments', 'rspay-1');
+    await assertSucceeds(setDoc(spayRef, { id: 'rspay-1', amountINR: 2500, mode: 'UPI' }));
+    await assertFails(deleteDoc(spayRef));
+  });
+
+  it('84. Enforces DRAFT-first creation on retail_purchase_scan_drafts & gates retail_supplier_aliases behind RETAIL_PURCHASE_SCAN', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_PURCHASES: true, RETAIL_PURCHASE_SCAN: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    // Creating a scan directly as CONFIRMED (bypassing human review!) -> DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_purchase_scan_drafts', 'ps-skip'), {
+      draftId: 'ps-skip', status: 'CONFIRMED', source: 'TESSERACT_OCR'
+    }));
+    // Creating as DRAFT then confirming after review -> ALLOWED!
+    const draftRef = doc(ownerA, 'tenants', TENANT_A, 'retail_purchase_scan_drafts', 'ps-ok-1');
+    await assertSucceeds(setDoc(draftRef, { draftId: 'ps-ok-1', status: 'DRAFT', source: 'EINVOICE_QR' }));
+    await assertSucceeds(updateDoc(draftRef, { status: 'CONFIRMED' }));
+    await assertFails(deleteDoc(draftRef));
+
+    await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_supplier_aliases', 'sa-1'), {
+      rawDescription: 'glow bath 100g', skuId: 'sku-1'
+    }));
+  });
+
+  it('85. Enforces Owner self-approval vs Manager PENDING_APPROVAL-only on retail_stock_counts', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'rmgr-55'), {
+        uid: 'rmgr-55', role: 'retail_manager', email: 'rmgr55@a.in', displayName: 'Retail Mgr', tenantId: TENANT_A, active: true
+      });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_STOCK_CONTROL: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const mgrDb = testEnv.authenticatedContext('rmgr-55').firestore();
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+
+    // Manager CANNOT self-approve a stock count -> DENIED!
+    await assertFails(setDoc(doc(mgrDb, 'tenants', TENANT_A, 'retail_stock_counts', 'rsc-mgr-bad'), {
+      id: 'rsc-mgr-bad', mode: 'MINI_10', status: 'APPROVED'
+    }));
+    // Manager submits PENDING_APPROVAL -> ALLOWED, then Owner approves -> ALLOWED!
+    const mgrCnt = doc(mgrDb, 'tenants', TENANT_A, 'retail_stock_counts', 'rsc-mgr-ok');
+    await assertSucceeds(setDoc(mgrCnt, { id: 'rsc-mgr-ok', mode: 'MINI_10', status: 'PENDING_APPROVAL' }));
+    await assertSucceeds(updateDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_stock_counts', 'rsc-mgr-ok'), { status: 'APPROVED' }));
+
+    // Owner CAN self-approve directly on create -> ALLOWED!
+    await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_stock_counts', 'rsc-own-ok'), {
+      id: 'rsc-own-ok', mode: 'MINI_10', status: 'APPROVED', ownerSelfApproved: true
+    }));
+  });
+
+  it('86. Blocks scanVerified retail_purchases when RETAIL_PURCHASE_SCAN is OFF even if RETAIL_PURCHASES is ON', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_PURCHASES: true, RETAIL_PURCHASE_SCAN: false },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_purchases', 'rp-scan-blk'), {
+      id: 'rp-scan-blk', grandTotal: 500, scanVerified: true
+    }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_purchase_scan_drafts', 'ps-blk'), {
+      draftId: 'ps-blk', status: 'DRAFT', source: 'PDF_TEXT'
+    }));
+    // Manual (non-scan) purchase still ALLOWED!
+    await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_purchases', 'rp-manual-ok'), {
+      id: 'rp-manual-ok', grandTotal: 500, scanVerified: false
+    }));
+  });
+
+  it('87. Switch-off gating: disabling RETAIL_PURCHASES & RETAIL_STOCK_CONTROL blocks writes while keeping Owner read/export', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_suppliers', 'rsup-old'), { id: 'rsup-old', name: 'Old Sup' });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_stock_counts', 'rsc-old'), { id: 'rsc-old', status: 'APPROVED' });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_PURCHASES: false, RETAIL_PURCHASE_SCAN: false, RETAIL_STOCK_CONTROL: false },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_suppliers', 'rsup-old')));
+    await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_stock_counts', 'rsc-old')));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_suppliers', 'rsup-no'), { id: 'rsup-no', name: 'No' }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_stock_counts', 'rsc-no'), { id: 'rsc-no', status: 'PENDING_APPROVAL' }));
+  });
+
+  it('88. Blocks retail_cashier from creating supplier payments, debit notes, or stock count sessions', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'cashier-55'), {
+        uid: 'cashier-55', role: 'retail_cashier', email: 'c55@a.in', displayName: 'Cashier 55', tenantId: TENANT_A, active: true
+      });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_PURCHASES: true, RETAIL_PURCHASE_SCAN: true, RETAIL_STOCK_CONTROL: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const cashierDb = testEnv.authenticatedContext('cashier-55').firestore();
+    await assertFails(setDoc(doc(cashierDb, 'tenants', TENANT_A, 'retail_supplier_payments', 'sp-cash'), { id: 'sp-cash', amountINR: 500, mode: 'CASH' }));
+    await assertFails(setDoc(doc(cashierDb, 'tenants', TENANT_A, 'retail_purchase_debit_notes', 'dn-cash'), { id: 'dn-cash', totalDebitINR: 100 }));
+    await assertFails(setDoc(doc(cashierDb, 'tenants', TENANT_A, 'retail_stock_counts', 'sc-cash'), { id: 'sc-cash', status: 'PENDING_APPROVAL' }));
   });
 });

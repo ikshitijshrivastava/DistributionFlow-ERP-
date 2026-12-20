@@ -600,6 +600,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           user={user}
           companySettings={companySettings}
           products={products}
+          batches={batches}
           outletId={branches.find((b) => b.type === 'shop')?.id ?? branches[0]?.id ?? 'shop-main-01'}
           isOnline={isOnline}
           onPostSharedStockMovements={onPostRetailStockMovements}

@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 55,
+    tag: 'v55.0',
+    titleEn: "What's New in v55.0 — RetailFlow Purchases, Bill Scan OCR & Stock Control",
+    titleHinglish: 'v55.0 में क्या नया है — RetailFlow खरीद बिल, Bill Scan OCR और Stock Control',
+    highlightsEn: [
+      'Purchases (RETAIL_PURCHASES): Quick Purchase Bill with no PO, inline supplier creation, free goods/schemes, trade discount, GST, Same-as-Last-Purchase, rate change & MRP advisor with suggested selling price, short/damaged debit notes, expiry/damage credit-note tracker, supplier payables & price history.',
+      'Scan Purchase Bill (RETAIL_PURCHASE_SCAN, quota-controlled): photo or PDF in — e-Invoice QR first, PDF text second, free on-device Tesseract.js (EN+HI) third, with GSTIN checksum, lines+tax=total check, remembered supplier aliases, side-by-side image review, low-confidence highlights & pluggable paid extractor interface.',
+      'Stock Control (RETAIL_STOCK_CONTROL): daily 2-minute 10-item mini-count with Owner self-approval, full shelf count, 0-30/31-60/61-90/90+ ageing & dead-stock actions, expiry buckets, missed-sales analysis, supplier reorder PO via 1-tap WhatsApp or PDF & wastage/shrinkage report.'
+    ],
+    highlightsHinglish: [
+      'खरीद (RETAIL_PURCHASES): बिना PO तेज़ खरीद बिल, सप्लायर तुरंत जोड़ें, फ्री गुड्स/स्कीम, ट्रेड छूट, GST, पिछले जैसा बिल, रेट बदलाव व MRP सुझाव, शॉर्ट/डैमेज डेबिट नोट, एक्सपायरी वापसी और सप्लायर भुगतान।',
+      'बिल स्कैन (RETAIL_PURCHASE_SCAN, कोटा सहित): फोटो या PDF से पहले e-Invoice QR, फिर PDF टेक्स्ट, फिर मुफ़्त Tesseract.js (English+हिंदी) OCR — GSTIN चेकसम, कुल मिलान, साइड-बाय-साइड रिव्यू और ड्राफ्ट कन्फर्म।',
+      'स्टॉक कंट्रोल (RETAIL_STOCK_CONTROL): रोज़ का 2-मिनट 10-आइटम मिनी-काउंट (Owner self-approval), शेल्फ गिनती, 0-30/31-60/61-90/90+ एजिंग, एक्सपायरी बकेट, मिस्ड-सेल, 1-टैप WhatsApp/PDF ऑर्डर और वेस्टेज रिपोर्ट।'
+    ]
+  },
+  {
     major: 54,
     tag: 'v54.0',
     titleEn: "What's New in v54.0 — RetailFlow Order Desk & Home Delivery",

@@ -435,7 +435,7 @@ service cloud.firestore {
         'debit_note', 'supplier_payment', 'sales_order', 'invoice', 'credit_note',
         'payment', 'expense', 'journal_entry', 'bank_reconciliation', 'visit',
         'target', 'delivery', 'integration', 'license_key', 'subscription_invoice',
-        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close', 'beat', 'attendance', 'custom_report', 'retail_bill', 'retail_order', 'retail_khata', 'retail_credit_note', 'retail_till', 'retail_shift', 'retail_missed_sale', 'retail_offer', 'retail_voucher', 'retail_loyalty', 'retail_payment', 'retail_delivery', 'retail_delivery_handover', 'entitlements'
+        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close', 'beat', 'attendance', 'custom_report', 'retail_bill', 'retail_order', 'retail_khata', 'retail_credit_note', 'retail_till', 'retail_shift', 'retail_missed_sale', 'retail_offer', 'retail_voucher', 'retail_loyalty', 'retail_payment', 'retail_delivery', 'retail_delivery_handover', 'retail_purchase', 'retail_supplier', 'retail_purchase_scan', 'retail_stock_count', 'entitlements'
       ];
     }
 
@@ -1638,6 +1638,17 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      match /retail_suppliers/{supplierId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_PURCHASES') && hasRole(tenantId, ['retail_manager']));
+        allow create, update: if isFeatureEnabled(tenantId, 'RETAIL_PURCHASES')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 2;
+        allow delete: if false;
+      }
+
       match /retail_purchases/{purchaseId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
@@ -1650,12 +1661,79 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      match /retail_purchase_debit_notes/{dnId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_PURCHASES') && hasRole(tenantId, ['retail_manager']));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_PURCHASES')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant'])
+          && request.resource.data.totalDebitINR is number
+          && request.resource.data.totalDebitINR > 0;
+        allow update, delete: if false;
+      }
+
+      match /retail_expiry_returns/{retId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_PURCHASES') && hasRole(tenantId, ['retail_manager']));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_PURCHASES')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant'])
+          && request.resource.data.kind in ['EXPIRY', 'DAMAGE'];
+        allow update: if isFeatureEnabled(tenantId, 'RETAIL_PURCHASES')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          && request.resource.data.creditNoteStatus in ['PENDING_CN', 'CN_RECEIVED', 'ADJUSTED'];
+        allow delete: if false;
+      }
+
+      match /retail_supplier_payments/{spayId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_PURCHASES') && hasRole(tenantId, ['retail_manager']));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_PURCHASES')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          && request.resource.data.amountINR is number
+          && request.resource.data.amountINR > 0
+          && request.resource.data.mode in ['CASH', 'UPI', 'CHEQUE'];
+        allow update, delete: if false;
+      }
+
+      match /retail_purchase_scan_drafts/{draftId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_PURCHASE_SCAN') && hasRole(tenantId, ['retail_manager']));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_PURCHASE_SCAN')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant'])
+          && request.resource.data.status == 'DRAFT'
+          && request.resource.data.source in ['EINVOICE_QR', 'PDF_TEXT', 'TESSERACT_OCR', 'PAID_ADAPTER'];
+        allow update: if isFeatureEnabled(tenantId, 'RETAIL_PURCHASE_SCAN')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant'])
+          && request.resource.data.status in ['DRAFT', 'CONFIRMED'];
+        allow delete: if false;
+      }
+
+      match /retail_supplier_aliases/{aliasId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_PURCHASE_SCAN') && hasRole(tenantId, ['retail_manager']));
+        allow create, update: if isFeatureEnabled(tenantId, 'RETAIL_PURCHASE_SCAN')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant'])
+          && request.resource.data.rawDescription is string
+          && request.resource.data.skuId is string;
+        allow delete: if false;
+      }
+
       match /retail_stock_counts/{countId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
           || (isFeatureEnabled(tenantId, 'RETAIL_STOCK_CONTROL') && hasRole(tenantId, ['retail_manager']));
-        allow create, update: if isFeatureEnabled(tenantId, 'RETAIL_STOCK_CONTROL')
-          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager']);
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_STOCK_CONTROL')
+          && (
+            (hasActiveRole(tenantId, ['distributor_owner', 'retail_owner']) && (!('status' in request.resource.data) || request.resource.data.status in ['PENDING_APPROVAL', 'APPROVED']))
+            || (hasActiveRole(tenantId, ['retail_manager']) && (!('status' in request.resource.data) || request.resource.data.status == 'PENDING_APPROVAL'))
+          );
+        allow update: if isFeatureEnabled(tenantId, 'RETAIL_STOCK_CONTROL')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          && request.resource.data.status in ['PENDING_APPROVAL', 'APPROVED'];
         allow delete: if false;
       }
 

@@ -3,9 +3,11 @@ import { CheckCircle2, Download, Lock, Send, ShieldCheck, ShoppingBag, Store, Wi
 import type {
   AppLanguage,
   CompanySettings,
+  InventoryBatch,
   JournalEntry,
   ProductSKU,
   RetailDelivery,
+  RetailPurchaseBill,
   SaasFeatureFlag,
   StockMovement,
   TenantOrganisation,
@@ -20,6 +22,9 @@ import { RetailOffersLoyaltyPanel } from './retail/RetailOffersLoyaltyPanel';
 import { RetailPaymentsKhataPanel } from './retail/RetailPaymentsKhataPanel';
 import { RetailOrderDeskPanel } from './retail/RetailOrderDeskPanel';
 import { RetailHomeDeliveryPanel } from './retail/RetailHomeDeliveryPanel';
+import { RetailPurchasesPanel } from './retail/RetailPurchasesPanel';
+import { RetailPurchaseScanPanel } from './retail/RetailPurchaseScanPanel';
+import { RetailStockControlPanel } from './retail/RetailStockControlPanel';
 import { createDeliveryFromOrderAndBill } from '../lib/retailHomeDeliveryEngine';
 import { LockedModuleGate } from './LockedModuleGate';
 
@@ -31,6 +36,7 @@ interface Props {
   user?: UserProfile;
   companySettings?: CompanySettings;
   products?: ProductSKU[];
+  batches?: InventoryBatch[];
   outletId?: string;
   isOnline?: boolean;
   onSyncRetailDoc?: (collectionName: string, docId: string, record: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
@@ -43,6 +49,7 @@ interface Props {
 }
 
 const EMPTY_PRODUCTS: ProductSKU[] = [];
+const EMPTY_BATCHES: InventoryBatch[] = [];
 
 export const RetailFlowWorkspacePanel: React.FC<Props> = ({
   lang,
@@ -52,6 +59,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
   user,
   companySettings,
   products = EMPTY_PRODUCTS,
+  batches = EMPTY_BATCHES,
   outletId = 'shop-main-01',
   isOnline = true,
   onSyncRetailDoc,
@@ -64,7 +72,8 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
   const [requested, setRequested] = useState<Record<string, boolean>>({});
-  const [viewMode, setViewMode] = useState<'COUNTER' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'MODULES'>('COUNTER');
+  const [viewMode, setViewMode] = useState<'COUNTER' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'PURCHASES' | 'SCAN_BILL' | 'STOCK_CONTROL' | 'MODULES'>('COUNTER');
+  const [confirmedScannedBill, setConfirmedScannedBill] = useState<RetailPurchaseBill | null>(null);
   const [dispatchedDeliveries, setDispatchedDeliveries] = useState<RetailDelivery[]>([]);
   const retailModules = getModulesForProduct('RETAILFLOW');
 
@@ -76,6 +85,9 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
   const paymentsKhataEnabled = isModEnabled('RETAIL_PAYMENTS_KHATA');
   const orderDeskEnabled = isModEnabled('RETAIL_ORDER_DESK');
   const homeDeliveryEnabled = isModEnabled('RETAIL_HOME_DELIVERY');
+  const purchasesEnabled = isModEnabled('RETAIL_PURCHASES');
+  const purchaseScanEnabled = isModEnabled('RETAIL_PURCHASE_SCAN');
+  const stockControlEnabled = isModEnabled('RETAIL_STOCK_CONTROL');
 
   const fallbackUser: UserProfile = user ?? {
     uid: 'rf-default-user',
@@ -167,6 +179,39 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               >
                 <span>{isHi ? 'होम डिलीवरी' : 'Home Delivery'}</span>
                 {!homeDeliveryEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
+              </button>
+              <button
+                type="button"
+                data-testid="retailflow-tab-PURCHASES"
+                onClick={() => setViewMode('PURCHASES')}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                  viewMode === 'PURCHASES' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-800'
+                }`}
+              >
+                <span>{isHi ? 'खरीद Bills' : 'Purchases'}</span>
+                {!purchasesEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
+              </button>
+              <button
+                type="button"
+                data-testid="retailflow-tab-SCAN_BILL"
+                onClick={() => setViewMode('SCAN_BILL')}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                  viewMode === 'SCAN_BILL' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'
+                }`}
+              >
+                <span>{isHi ? 'बिल स्कैन OCR' : 'Scan Bill'}</span>
+                {!purchaseScanEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
+              </button>
+              <button
+                type="button"
+                data-testid="retailflow-tab-STOCK_CONTROL"
+                onClick={() => setViewMode('STOCK_CONTROL')}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                  viewMode === 'STOCK_CONTROL' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-800'
+                }`}
+              >
+                <span>{isHi ? 'Stock कंट्रोल' : 'Stock Control'}</span>
+                {!stockControlEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
               </button>
             </>
           )}
@@ -308,6 +353,85 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         )
       )}
 
+      {viewMode === 'PURCHASES' && (
+        purchasesEnabled ? (
+          <RetailPurchasesPanel
+            user={fallbackUser}
+            lang={lang}
+            companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
+            products={products}
+            outletId={outletId}
+            incomingConfirmedBill={confirmedScannedBill}
+            onPostSharedStockMovements={onPostSharedStockMovements}
+            onPostSharedJournal={onPostSharedJournal}
+            onNotify={(m) => onNotify?.(m)}
+          />
+        ) : (
+          <LockedModuleGate
+            feature="RETAIL_PURCHASES"
+            moduleTitle={isHi ? 'RetailFlow खरीद Bills' : 'RetailFlow Purchases'}
+            lang={lang}
+            onAskVendorToEnable={onAskVendorToEnable}
+            onExportExistingData={onExportData}
+            onGoBack={() => setViewMode('COUNTER')}
+          />
+        )
+      )}
+
+      {viewMode === 'SCAN_BILL' && (
+        purchaseScanEnabled ? (
+          <RetailPurchaseScanPanel
+            user={fallbackUser}
+            lang={lang}
+            companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
+            products={products}
+            outletId={outletId}
+            monthlyScanLimit={currentTenantOrg?.entitlements?.quotas.maxScannedPurchaseBillsPerMonth ?? 100}
+            initialScansUsed={currentTenantOrg?.suiteUsage?.scannedPurchaseBillsThisMonth ?? 0}
+            onBillConfirmed={(b) => {
+              setConfirmedScannedBill(b);
+              if (purchasesEnabled) setViewMode('PURCHASES');
+            }}
+            onPostSharedStockMovements={onPostSharedStockMovements}
+            onPostSharedJournal={onPostSharedJournal}
+            onNotify={(m) => onNotify?.(m)}
+          />
+        ) : (
+          <LockedModuleGate
+            feature="RETAIL_PURCHASE_SCAN"
+            moduleTitle={isHi ? 'खरीद बिल स्कैन (OCR)' : 'Scan Purchase Bill (OCR)'}
+            lang={lang}
+            onAskVendorToEnable={onAskVendorToEnable}
+            onExportExistingData={onExportData}
+            onGoBack={() => setViewMode('COUNTER')}
+          />
+        )
+      )}
+
+      {viewMode === 'STOCK_CONTROL' && (
+        stockControlEnabled ? (
+          <RetailStockControlPanel
+            user={fallbackUser}
+            lang={lang}
+            companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
+            products={products}
+            batches={batches}
+            outletId={outletId}
+            onPostSharedStockMovements={onPostSharedStockMovements}
+            onNotify={(m) => onNotify?.(m)}
+          />
+        ) : (
+          <LockedModuleGate
+            feature="RETAIL_STOCK_CONTROL"
+            moduleTitle={isHi ? 'दुकान Stock कंट्रोल' : 'RetailFlow Stock Control'}
+            lang={lang}
+            onAskVendorToEnable={onAskVendorToEnable}
+            onExportExistingData={onExportData}
+            onGoBack={() => setViewMode('COUNTER')}
+          />
+        )
+      )}
+
       {/* Guarantees + All 13 Modules Matrix (Always shown below or when toggled) */}
       <div className="grid gap-2.5 sm:grid-cols-2">
         <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
@@ -369,6 +493,9 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
                       else if (mod.id === 'RETAIL_PAYMENTS_KHATA') setViewMode('PAYMENTS');
                       else if (mod.id === 'RETAIL_ORDER_DESK') setViewMode('ORDER_DESK');
                       else if (mod.id === 'RETAIL_HOME_DELIVERY') setViewMode('HOME_DELIVERY');
+                      else if (mod.id === 'RETAIL_PURCHASES') setViewMode('PURCHASES');
+                      else if (mod.id === 'RETAIL_PURCHASE_SCAN') setViewMode('SCAN_BILL');
+                      else if (mod.id === 'RETAIL_STOCK_CONTROL') setViewMode('STOCK_CONTROL');
                       else onNavigateTab(mod.id === 'RETAIL_REPORTS' ? 'analytics' : mod.id === 'RETAIL_MULTI_OUTLET' ? 'masters' : 'billing');
                     }}
                     className="min-h-[44px] w-full rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"

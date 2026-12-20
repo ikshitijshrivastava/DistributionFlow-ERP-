@@ -44,6 +44,9 @@ export default defineConfig({
           if (norm.includes('/src/components/retail/') || norm.includes('/RetailFlowWorkspacePanel') || norm.includes('/src/lib/retail')) {
             return 'retailflow';
           }
+          if (norm.includes('node_modules/tesseract.js')) {
+            return 'ocr-tesseract';
+          }
           if (norm.includes('node_modules/@zxing')) {
             return 'zxing-barcode';
           }

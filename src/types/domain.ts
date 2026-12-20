@@ -2109,3 +2109,346 @@ export interface RetailDeliveryCashHandover {
   note?: string;
   syncStatus: 'LOCAL_ONLY' | 'SYNCED';
 }
+
+
+// ===== PHASE 55: RETAILFLOW PURCHASES, SCAN PURCHASE BILL (OCR) & STOCK CONTROL =====
+
+export interface RetailSupplier {
+  id: string;
+  name: string;
+  phone: string;
+  gstin?: string;
+  stateCode?: string;
+  creditDays: number;
+  leadTimeDays: number;
+  address?: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface RetailPurchaseLine {
+  skuId: string;
+  skuName: string;
+  hsnCode: string;
+  billedQty: number;
+  freeQty: number; // Free goods / scheme qty
+  receivedGoodQty: number;
+  shortQty: number;
+  damagedQty: number;
+  unitRate: number; // Purchase rate before trade discount
+  tradeDiscountPercent: number;
+  gstRate: number;
+  taxableValue: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  lineTotal: number;
+  mrp: number;
+  previousPurchaseRate?: number;
+  rateChangeINR?: number;
+  rateChangePercent?: number;
+  previousMrp?: number;
+  mrpChanged?: boolean;
+  currentSellingPrice?: number;
+  marginOnCurrentPricePercent?: number;
+  suggestedNewSellingPrice?: number;
+  batchNumber?: string;
+  expiryDate?: string; // YYYY-MM-DD
+  shelfCode?: string;
+}
+
+export interface RetailPurchaseBill {
+  id: string;
+  supplierInvoiceNo: string;
+  supplierId: string;
+  supplierName: string;
+  supplierGstin?: string;
+  outletId: string;
+  invoiceDate: string; // YYYY-MM-DD IST
+  dueDate: string;     // YYYY-MM-DD IST
+  supplyType: 'INTRA_STATE' | 'INTER_STATE';
+  lines: RetailPurchaseLine[];
+  taxableValue: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  grandTotal: number;
+  debitNoteDeductionINR: number;
+  netPayableINR: number;
+  amountPaidINR: number;
+  balanceDueINR: number;
+  status: 'UNPAID' | 'PARTIAL' | 'PAID';
+  scanVerified?: boolean;
+  scanSource?: PurchaseBillExtractorSource;
+  irn?: string;
+  linkedDebitNoteId?: string;
+  notes?: string;
+  createdBy: string;
+  createdAt: string;
+  syncStatus: 'LOCAL_ONLY' | 'SYNCED';
+}
+
+export interface RetailPurchaseDebitNote {
+  id: string;
+  debitNoteNumber: string;
+  purchaseBillId: string;
+  supplierInvoiceNo: string;
+  supplierId: string;
+  supplierName: string;
+  date: string;
+  reason: 'SHORT_RECEIPT' | 'DAMAGED_ON_ARRIVAL' | 'RATE_DIFFERENCE';
+  items: Array<{
+    skuId: string;
+    skuName: string;
+    shortQty: number;
+    damagedQty: number;
+    unitRate: number;
+    taxableAmount: number;
+    gstAmount: number;
+    totalAmount: number;
+  }>;
+  totalDebitINR: number;
+  notes?: string;
+  createdBy: string;
+  createdAt: string;
+  syncStatus: 'LOCAL_ONLY' | 'SYNCED';
+}
+
+export interface RetailExpiryDamageReturn {
+  id: string;
+  returnNumber: string;
+  supplierId: string;
+  supplierName: string;
+  outletId: string;
+  date: string;
+  kind: 'EXPIRY' | 'DAMAGE';
+  items: Array<{
+    skuId: string;
+    skuName: string;
+    batchNumber?: string;
+    expiryDate?: string;
+    qty: number;
+    unitCostINR: number;
+    totalValueINR: number;
+  }>;
+  totalReturnValueINR: number;
+  creditNoteStatus: 'PENDING_CN' | 'CN_RECEIVED' | 'ADJUSTED';
+  supplierCreditNoteNo?: string;
+  creditNoteAmountINR?: number;
+  receivedDate?: string;
+  createdBy: string;
+  createdAt: string;
+  syncStatus: 'LOCAL_ONLY' | 'SYNCED';
+}
+
+export interface RetailSupplierPayment {
+  id: string;
+  voucherNumber: string;
+  supplierId: string;
+  supplierName: string;
+  date: string;
+  amountINR: number;
+  mode: 'CASH' | 'UPI' | 'CHEQUE';
+  referenceNo?: string;
+  chequeNumber?: string;
+  chequeDate?: string;
+  matchedBillIds: string[];
+  unallocatedINR: number;
+  recordedBy: string;
+  createdAt: string;
+  syncStatus: 'LOCAL_ONLY' | 'SYNCED';
+}
+
+export interface RetailSupplierPriceHistoryPoint {
+  date: string;
+  supplierId: string;
+  supplierName: string;
+  invoiceNo: string;
+  skuId: string;
+  skuName: string;
+  unitRate: number;
+  tradeDiscountPercent: number;
+  effectiveUnitCost: number;
+  mrp: number;
+}
+
+export type PurchaseBillExtractorSource = 'EINVOICE_QR' | 'PDF_TEXT' | 'TESSERACT_OCR' | 'PAID_ADAPTER';
+export type FieldConfidenceLevel = 'HIGH' | 'MEDIUM' | 'LOW';
+
+export interface ExtractedFieldValue<T> {
+  value: T;
+  confidence: FieldConfidenceLevel;
+  note?: string;
+}
+
+export interface ExtractedPurchaseLine {
+  id: string;
+  rawDescription: string;
+  matchedSkuId?: string;
+  matchedSkuName?: string;
+  matchedBy?: 'SUPPLIER_ALIAS' | 'SKU_NAME' | 'UNMATCHED';
+  qty: number;
+  freeQty: number;
+  unitRate: number;
+  mrp: number;
+  gstRate: number;
+  lineTotal: number;
+  batchNumber?: string;
+  expiryDate?: string;
+  confidence: FieldConfidenceLevel;
+}
+
+export interface ExtractedPurchaseBillDraft {
+  draftId: string;
+  status: 'DRAFT' | 'CONFIRMED';
+  source: PurchaseBillExtractorSource;
+  sourceFileName?: string;
+  sourcePreviewDataUrl?: string;
+  rawExtractedText: string;
+  supplierName: ExtractedFieldValue<string>;
+  supplierGstin: ExtractedFieldValue<string> & { checksumValid: boolean };
+  invoiceNo: ExtractedFieldValue<string>;
+  invoiceDate: ExtractedFieldValue<string>;
+  lines: ExtractedPurchaseLine[];
+  extractedTaxableTotal: ExtractedFieldValue<number>;
+  extractedTaxTotal: ExtractedFieldValue<number>;
+  extractedGrandTotal: ExtractedFieldValue<number>;
+  computedLinesPlusTaxTotal: number;
+  mathDifferenceINR: number;
+  mathValid: boolean;
+  lowConfidenceFields: string[];
+  irn?: string;
+  createdAt: string;
+}
+
+export interface RetailSupplierItemAlias {
+  id: string;
+  supplierKey: string; // supplier GSTIN or normalized supplier name
+  rawDescription: string; // normalized lowercase supplier item text
+  skuId: string;
+  skuName: string;
+  savedAt: string;
+}
+
+export interface PurchaseBillExtractorAdapter {
+  providerName: string;
+  extractFromInput: (input: {
+    fileName?: string;
+    mimeType?: string;
+    rawText?: string;
+    imageDataUrl?: string;
+    pdfBytes?: Uint8Array;
+  }) => Promise<{
+    ok: boolean;
+    rawText?: string;
+    structured?: Partial<ExtractedPurchaseBillDraft>;
+    error?: string;
+  }>;
+}
+
+export type RetailStockCountMode = 'MINI_10' | 'FULL_SHELF';
+
+export interface RetailStockCountLine {
+  skuId: string;
+  skuName: string;
+  shelfCode: string;
+  systemQty: number;
+  physicalQty: number;
+  varianceQty: number; // physicalQty - systemQty
+  unitCostINR: number;
+  varianceValueINR: number;
+  reason?: PhysicalCountReason;
+  note?: string;
+}
+
+export interface RetailStockCountSession {
+  id: string;
+  mode: RetailStockCountMode;
+  outletId: string;
+  shelfFilter?: string;
+  date: string;
+  createdAt: string;
+  lines: RetailStockCountLine[];
+  totalVarianceValueINR: number;
+  status: 'PENDING_APPROVAL' | 'APPROVED';
+  countedByUid: string;
+  countedByName: string;
+  approvedByName?: string;
+  approvedAt?: string;
+  ownerSelfApproved?: boolean;
+  syncStatus: 'LOCAL_ONLY' | 'SYNCED';
+}
+
+export type RetailStockAgeingBucket = '0_30' | '31_60' | '61_90' | '90_PLUS';
+export type RetailDeadStockAction = 'CLEARANCE_DISCOUNT' | 'COMBO_BUNDLE' | 'SUPPLIER_RETURN' | 'HOLD';
+
+export interface RetailStockAgeingRow {
+  batchId: string;
+  skuId: string;
+  skuName: string;
+  batchNumber: string;
+  shelfCode: string;
+  qtyAvailable: number;
+  ageDays: number;
+  bucket: RetailStockAgeingBucket;
+  stockValueINR: number;
+  suggestedAction: RetailDeadStockAction;
+}
+
+export interface RetailExpiryBucketSummary {
+  bucket: 'EXPIRED' | '0_30_DAYS' | '31_60_DAYS' | '61_90_DAYS' | '90_PLUS_DAYS';
+  labelEn: string;
+  labelHinglish: string;
+  batchCount: number;
+  totalQty: number;
+  totalValueINR: number;
+  batches: Array<{
+    batchId: string;
+    skuId: string;
+    skuName: string;
+    batchNumber: string;
+    expiryDate: string;
+    daysLeft: number;
+    qtyAvailable: number;
+    valueINR: number;
+  }>;
+}
+
+export interface RetailMissedSaleSummary {
+  itemKey: string;
+  itemName: string;
+  askCount: number;
+  totalRequestedQty: number;
+  lastAskedDate: string;
+}
+
+export interface RetailReorderSuggestion {
+  skuId: string;
+  skuName: string;
+  supplierId: string;
+  supplierName: string;
+  avgDailySales: number;
+  leadTimeDays: number;
+  currentStock: number;
+  pendingOrderQty: number;
+  suggestedOrderQty: number;
+  estimatedUnitCostINR: number;
+  estimatedLineTotalINR: number;
+}
+
+export interface RetailSupplierReorderDraft {
+  supplierId: string;
+  supplierName: string;
+  supplierPhone: string;
+  items: RetailReorderSuggestion[];
+  totalEstimatedINR: number;
+  whatsappUrl: string;
+  whatsappMessage: string;
+}
+
+export interface RetailWastageShrinkageRow {
+  reason: PhysicalCountReason | 'EXPIRY_RETURN' | 'DAMAGE_RETURN';
+  incidentCount: number;
+  totalQtyLost: number;
+  totalLossValueINR: number;
+}
