@@ -263,10 +263,9 @@ describe('Phase 60: Zero-Training UX (Role Home <=4 Buttons, Easy Mode, 5-Min Gu
     const j4Start = performance.now();
     let j4Taps = 0;
     const owner = makeUser('retail_owner');
-    let ownerPrefs = loadAccessibilityPreferences(owner.role);
-
-    act(() => {
-      root.render(
+    const Journey4Harness: React.FC = () => {
+      const [prefs, setPrefs] = React.useState(() => loadAccessibilityPreferences(owner.role));
+      return (
         <div>
           <UnifiedStatusDot lang="hinglish" isOnline={false} syncStatus="OFFLINE_QUEUED" unsyncedBillsCount={3} printerReady={false} />
           <ShowMeHowClipButton tab="dashboard" lang="hinglish" />
@@ -274,14 +273,21 @@ describe('Phase 60: Zero-Training UX (Role Home <=4 Buttons, Easy Mode, 5-Min Gu
             user={owner}
             lang="hinglish"
             companyName="Annapurna Kirana"
-            a11yPrefs={ownerPrefs}
-            onUpdateA11yPrefs={(next) => { ownerPrefs = next; saveAccessibilityPreferences(next); }}
+            a11yPrefs={prefs}
+            onUpdateA11yPrefs={(next) => {
+              setPrefs(next);
+              saveAccessibilityPreferences(next);
+            }}
             onOpenDestination={() => {}}
             onStartCoachTour={() => {}}
             onStartFirstBillChallenge={() => {}}
           />
         </div>
       );
+    };
+
+    act(() => {
+      root.render(<Journey4Harness />);
     });
     // Tap 1: Unified Header Status Dot explains network, sync, printer & unsynced bills in plain words
     act(() => { (container.querySelector('[data-testid="unified-header-status-dot"]') as HTMLButtonElement).click(); j4Taps += 1; });
@@ -295,10 +301,10 @@ describe('Phase 60: Zero-Training UX (Role Home <=4 Buttons, Easy Mode, 5-Min Gu
     expect(container.querySelector('[data-testid="show-me-how-modal"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="show-me-how-watch-link"]')?.getAttribute('href')).toContain('/demo-player.html?scene=08&lang=HI');
 
-    // Taps 3 & 4: Enable Large Text & High Contrast!
+    // Taps 3 & 4: Enable Large Text & High Contrast! (stateful harness re-renders between taps just like production)
     act(() => { (container.querySelector('[data-testid="toggle-large-text-btn"]') as HTMLButtonElement).click(); j4Taps += 1; });
     act(() => { (container.querySelector('[data-testid="toggle-high-contrast-btn"]') as HTMLButtonElement).click(); j4Taps += 1; });
-    applyAccessibilityAttributes(ownerPrefs);
+    applyAccessibilityAttributes(loadAccessibilityPreferences(owner.role));
     expect(document.documentElement.getAttribute('data-large-text')).toBe('1');
     expect(document.documentElement.getAttribute('data-high-contrast')).toBe('1');
 
