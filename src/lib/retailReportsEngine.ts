@@ -442,7 +442,7 @@ export function computeRetailReport(
     return makeReportShell({
       meta, lang, fromDate, toDate, outletLabel, recordsUsed: ds.khataCustomers.length,
       summaryCards: [
-        { label: 'Total Khata Due', value: formatINR(totalDue), tone: totalDue > 0 ? 'bad' : 'good' },
+        { label: rText(lang, 'Total Khata Due', 'कुल खाता बकाया'), value: formatINR(totalDue), tone: totalDue > 0 ? 'bad' : 'good' },
         { label: 'Customers Owing', value: String(owing.length), tone: 'watch' }
       ],
       columns: [
@@ -626,13 +626,13 @@ export function computeRetailReport(
     summaryCards: [
       { label: 'Sales', value: formatINR(totalSales), tone: 'good' },
       { label: 'Bills', value: String(activeBills.length), tone: 'info' },
-      { label: 'Khata Dues', value: formatINR(khataDue), tone: khataDue > 0 ? 'watch' : 'good' },
+      { label: rText(lang, 'Khata Dues', 'खाता बकाया'), value: formatINR(khataDue), tone: khataDue > 0 ? 'watch' : 'good' },
       { label: 'Expired / <30d', value: formatINR(nearExpVal), tone: nearExpVal > 0 ? 'bad' : 'good' }
     ],
     columns: [{ key: 'metric', label: 'Morning Check' }, { key: 'value', label: 'Status / Figure', align: 'right' }],
     rows: [
       makeRow('r1', { metric: 'Active Counter Bills', value: `${activeBills.length} (${formatINR(totalSales)})` }, totalSales, 'Sales'),
-      makeRow('r2', { metric: 'Customer Credit (Khata) Pending', value: formatINR(khataDue) }, khataDue, 'Khata'),
+      makeRow('r2', { metric: rText(lang, 'Customer Credit (Khata) Pending', 'ग्राहक उधार (खाता) बकाया'), value: formatINR(khataDue) }, khataDue, rText(lang, 'Khata', 'खाता')),
       makeRow('r3', { metric: 'Near-Expiry / Expired Stock', value: formatINR(nearExpVal) }, nearExpVal, 'Expiry'),
       makeRow('r4', { metric: 'Missed Sales Requests Logged', value: String(scopedMissed.length) }, scopedMissed.length, 'Missed')
     ],
