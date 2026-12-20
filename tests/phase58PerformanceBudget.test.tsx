@@ -207,7 +207,7 @@ describe('Phase 58: 4G Mobile/Tablet Performance, Lazy Chunking, Product Build M
     expect(budgetScript).toContain("mode === 'retailflow' ? 200 : 250");
     expect(budgetScript).toContain('process.exit(1)');
 
-    const deployYml = readFileSync(resolve(process.cwd(), '.github/workflows/deploy.yml'), 'utf-8');
+    const deployYml = readFileSync(resolve(process.cwd(), 'scripts/deploy.workflow.yml'), 'utf-8');
     expect(deployYml).toContain('VITE_PRODUCT_MODE=retailflow');
     expect(deployYml).toContain('VITE_PRODUCT_MODE=distributionflow');
     expect(deployYml).toContain('report-bundle-sizes.mjs');
