@@ -482,7 +482,7 @@ export const RetailPaymentsKhataPanel: React.FC<Props> = ({
                     <div>
                       <p className="font-extrabold text-slate-900">{c.name}</p>
                       <p className="text-[11px] text-slate-500">
-                        {c.mobile} • {c.accountType === 'MONTHLY_PAY_LATER' ? `Monthly Pay-Later (Day ${c.billingDayOfMonth ?? 1})` : '{rText(lang, 'Standard Khata', 'सामान्य खाता')}'}
+                        {c.mobile} • {c.accountType === 'MONTHLY_PAY_LATER' ? `Monthly Pay-Later (Day ${c.billingDayOfMonth ?? 1})` : rText(lang, 'Standard Khata', 'सामान्य खाता')}
                       </p>
                     </div>
                     <span className="font-extrabold text-rose-700">{formatINR(c.currentBalanceINR)}</span>
