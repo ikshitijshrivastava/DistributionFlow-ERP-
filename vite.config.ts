@@ -51,7 +51,8 @@ export default defineConfig({
             norm.includes('/src/lib/errorLogEngine.ts') ||
             norm.includes('/src/lib/bootCacheEngine.ts') ||
             norm.includes('/src/lib/productBuildMode.ts') ||
-            norm.includes('/src/lib/demoUrlLight.ts')
+            norm.includes('/src/lib/demoUrlLight.ts') ||
+            norm.includes('/src/lib/swUpdateManager.ts')
           ) {
             return 'boot-core';
           }
@@ -85,6 +86,7 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['pwa-192x192.png', 'pwa-512x512.png', 'apple-touch-icon.png'],
       workbox: {
+        cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{html,css,ico,png,svg,webmanifest}'],
         globIgnores: ['**/tesseract*', '**/jspdf*', '**/vendor-console*', '**/zxing*', '**/html2canvas*'],
         runtimeCaching: [

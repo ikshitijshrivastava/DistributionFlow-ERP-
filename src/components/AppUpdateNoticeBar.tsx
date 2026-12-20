@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { AppLanguage, PlatformCommercialConfig } from '../types/domain';
 import { APP_VERSION_INFO, isVersionNewer } from '../lib/appVersion';
 import { hasAnyUnsavedDraft } from '../lib/draftPersistenceEngine';
+import { applyPendingSwUpdateNow } from '../lib/swUpdateManager';
 
 interface Props {
   tenantId: string;
@@ -55,9 +56,7 @@ export const AppUpdateNoticeBar: React.FC<Props> = ({
       onRefreshNow();
       return;
     }
-    if (typeof window !== 'undefined') {
-      window.location.reload();
-    }
+    void applyPendingSwUpdateNow();
   };
 
   return (

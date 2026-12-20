@@ -1,6 +1,9 @@
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { hasAnyUnsavedDraftAnywhere } from '../src/lib/swUpdateManager';
 import {
   hasCompletedCoachTour,
   hasCompletedFirstBillChallenge,
@@ -344,5 +347,24 @@ describe('Phase 60: Zero-Training UX (Role Home <=4 Buttons, Easy Mode, 5-Min Gu
     for (const jm of journeyMetrics) {
       expect(jm.durationMs).toBeLessThan(2000);
     }
+  });
+
+  it('ensures stale PWA Service Worker & HTML caches never pin users on an old version', () => {
+    expect(hasAnyUnsavedDraftAnywhere()).toBe(false);
+    saveGenericFormDraft('tenant-60', 'draft_check', { note: 'editing' });
+    expect(hasAnyUnsavedDraftAnywhere()).toBe(true);
+    clearGenericFormDraft('tenant-60', 'draft_check');
+    expect(hasAnyUnsavedDraftAnywhere()).toBe(false);
+
+    const headersTxt = readFileSync(resolve(process.cwd(), 'public/_headers'), 'utf-8');
+    expect(headersTxt).toContain('/index.html');
+    expect(headersTxt).toContain('/sw.js');
+    expect(headersTxt).toContain('Cache-Control: no-cache, no-store, must-revalidate');
+
+    const viteTxt = readFileSync(resolve(process.cwd(), 'vite.config.ts'), 'utf-8');
+    expect(viteTxt).toContain('cleanupOutdatedCaches: true');
+
+    const mainTxt = readFileSync(resolve(process.cwd(), 'src/main.tsx'), 'utf-8');
+    expect(mainTxt).toContain('installSwUpdateWatcher()');
   });
 });

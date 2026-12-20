@@ -3,12 +3,14 @@ import ReactDOM from 'react-dom/client';
 import { AuthProvider } from './context/AuthContext';
 import { GlobalErrorBoundary } from './components/GlobalErrorBoundary';
 import { installGlobalErrorHandlers } from './lib/errorLogEngine';
+import { installSwUpdateWatcher } from './lib/swUpdateManager';
 import { IS_RETAILFLOW_ONLY_BUILD } from './lib/productBuildMode';
 import { loadBootShellSnapshot } from './lib/bootCacheEngine';
 import { APP_VERSION_INFO } from './lib/appVersion';
 import './index.css';
 
 installGlobalErrorHandlers();
+installSwUpdateWatcher();
 
 const RootApp = IS_RETAILFLOW_ONLY_BUILD
   ? lazy(() => import('./RetailFlowCashierApp'))

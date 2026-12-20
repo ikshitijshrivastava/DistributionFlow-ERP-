@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "60.0.1-zero-training-ux",
+  "version": "60.0.2-zero-training-ux",
   "type": "module",
   "scripts": {
     "dev": "vite",
