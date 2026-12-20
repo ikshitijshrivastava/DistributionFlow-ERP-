@@ -99,6 +99,13 @@ export const EXCEPTION_META: Record<ExceptionType, ExceptionTypeMeta> = {
     shortLabel: 'Duplicate Bill #',
     description: 'Record a supplier bill or invoice number that already exists in your books.',
     defaultPolicy: 'BLOCKED'
+  },
+  CLOSED_DAY_LATE_BILL: {
+    type: 'CLOSED_DAY_LATE_BILL',
+    label: 'Offline Bill on Closed Day',
+    shortLabel: 'Closed-Day Late Bill',
+    description: 'Accept an offline RetailFlow bill from an already locked Day Close into the next open business day.',
+    defaultPolicy: 'ALLOWED'
   }
 };
 
@@ -110,7 +117,8 @@ export const DEFAULT_EXCEPTION_POLICIES: ExceptionPolicyMap = {
   NO_PO: EXCEPTION_META.NO_PO.defaultPolicy,
   BACKDATED_ENTRY: EXCEPTION_META.BACKDATED_ENTRY.defaultPolicy,
   EXPIRED_BATCH: EXCEPTION_META.EXPIRED_BATCH.defaultPolicy,
-  DUPLICATE_BILL_NUMBER: EXCEPTION_META.DUPLICATE_BILL_NUMBER.defaultPolicy
+  DUPLICATE_BILL_NUMBER: EXCEPTION_META.DUPLICATE_BILL_NUMBER.defaultPolicy,
+  CLOSED_DAY_LATE_BILL: EXCEPTION_META.CLOSED_DAY_LATE_BILL.defaultPolicy
 };
 
 export const DEFAULT_EXCEPTION_POLICY_SETTINGS: ExceptionPolicySettings = {

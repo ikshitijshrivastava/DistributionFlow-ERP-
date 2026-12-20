@@ -23,6 +23,7 @@ export function acceptOfflineBillAgainstDayCloseLocks(input: {
   bill: RetailBill;
   lockedDayCloseDates: ReadonlySet<string> | readonly string[];
   actorName?: string;
+  actorUid?: string;
 }): {
   bill: RetailBill;
   rolledToNextOpenDay: boolean;
@@ -53,12 +54,15 @@ export function acceptOfflineBillAgainstDayCloseLocks(input: {
     originalOfflineBillDate: origDate,
     rolledFromClosedDay: true,
     exceptionOverride: {
+      exceptionId: `exc_cdlb_${sanitizeFirestoreDocId(input.bill.idempotencyKey)}`,
       type: 'CLOSED_DAY_LATE_BILL',
       reason,
+      status: 'APPROVED',
+      requestedBy: input.actorName || input.bill.cashierName || 'Owner',
+      requestedByUid: input.actorUid || input.bill.cashierUid || 'owner',
       approvedBy: input.actorName || input.bill.cashierName || 'Owner',
-      approvedByRole: 'retail_owner',
-      approvedAt: getIstDateTimeIso(),
-      ownerSelfApproved: true
+      approvedByUid: input.actorUid || input.bill.cashierUid || 'owner',
+      createdAt: getIstDateTimeIso()
     }
   };
 
@@ -118,17 +122,11 @@ export function buildAtomicBillSyncBundle(input: {
   const salesRevenue = roundMoney(Math.max(0, subMoney(grandTotal, totalTax)));
 
   const debitAccCode: JournalEntry['lines'][number]['accountCode'] =
-    dayChecked.paymentMode === 'CASH'
-      ? '1000'
-      : dayChecked.paymentMode === 'CREDIT'
-        ? '1100'
-        : '1010';
+    dayChecked.paymentMode === 'CASH' ? '1000' : '1010';
   const debitAccName =
     dayChecked.paymentMode === 'CASH'
       ? 'Cash in Hand (Counter Till)'
-      : dayChecked.paymentMode === 'CREDIT'
-        ? 'Accounts Receivable (Customer Khata)'
-        : 'Bank & UPI / Card Clearing';
+      : 'Bank & UPI / Card Clearing';
 
   const jLines: JournalEntry['lines'] = [];
   if (grandTotal > 0) {
@@ -151,7 +149,7 @@ export function buildAtomicBillSyncBundle(input: {
     id: `${docKey}_jv`,
     voucherNumber: dayChecked.billNumber,
     date: dayChecked.billDate,
-    sourceType: 'SALES_INVOICE',
+    sourceType: 'GST_INVOICE',
     sourceId: dayChecked.id,
     narration: `RetailFlow POS ${dayChecked.billNumber} (${dayChecked.paymentMode}, Till ${input.till.seriesPrefix})`,
     lines: jLines,
@@ -301,10 +299,14 @@ export async function runRetailAtomicSyncCycle(input: {
     .slice(0, limit);
 
   const byKey = new Map(ordered.map((b) => [b.idempotencyKey, b]));
+  const failedTillsInCycle = new Set<string>();
   let syncedCount = 0;
   let failedCount = 0;
+  let attemptedCount = 0;
 
   for (const item of due) {
+    if (failedTillsInCycle.has(item.tillId)) continue;
+    attemptedCount += 1;
     const syncingState: RetailAtomicSyncBundle = {
       ...item,
       status: 'SYNCING',
@@ -354,6 +356,7 @@ export async function runRetailAtomicSyncCycle(input: {
       };
       byKey.set(item.idempotencyKey, failedState);
       await input.onBundleStateChange?.(failedState);
+      failedTillsInCycle.add(item.tillId);
       failedCount += 1;
     }
   }
@@ -363,7 +366,7 @@ export async function runRetailAtomicSyncCycle(input: {
 
   return {
     updatedBundles: finalList,
-    attemptedCount: due.length,
+    attemptedCount,
     syncedCount,
     failedCount,
     remainingPendingCount

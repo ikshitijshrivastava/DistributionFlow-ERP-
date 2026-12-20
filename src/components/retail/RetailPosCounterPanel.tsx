@@ -64,7 +64,6 @@ import {
   runRetailAtomicSyncCycle
 } from '../../lib/retailAtomicSyncEngine';
 import { commitRetailAtomicBillBatchInFirestore } from '../../lib/storageService';
-import { getOrCreateLocalDeviceFingerprint } from '../../lib/retailPinAuth';
 import {
   countUnsyncedRetailRecords,
   loadRetailLocalState,
@@ -344,7 +343,7 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
     setPosError(null);
     if (!activeTill || cart.length === 0) return;
     if (!deviceTillCheck.ok) {
-      setBillError(effectiveLang === 'hinglish' ? deviceTillCheck.errorHinglish : deviceTillCheck.errorEn);
+      setPosError(effectiveLang === 'hinglish' ? deviceTillCheck.errorHinglish : deviceTillCheck.errorEn);
       return;
     }
 

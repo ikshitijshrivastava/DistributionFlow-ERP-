@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "57.0.0-multi-device-safety",
+  "version": "57.0.1-multi-device-safety",
   "type": "module",
   "scripts": {
     "dev": "vite",

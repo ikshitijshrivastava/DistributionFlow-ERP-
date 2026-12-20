@@ -107,6 +107,7 @@ export function registerNewTabletTill(input: {
     deviceFingerprint: cleanDevice,
     seriesPrefix,
     lastBillSeq: 0,
+    lastBillHash: 'GENESIS',
     idleLockMinutes: Math.max(1, Math.min(60, Math.floor(input.idleLockMinutes ?? 5))),
     active: true,
     registeredAt: nowIst,

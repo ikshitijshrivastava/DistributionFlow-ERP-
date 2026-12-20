@@ -308,22 +308,36 @@ describe('Phase 57: Multi-Device Safety (Till Registry, IndexedDB + Migration/Ro
       },
       onBundleStateChange: (u) => putAtomicSyncBundle('t-sync-57', u)
     });
-    expect(cycle1.attemptedCount).toBe(20);
-    expect(cycle1.syncedCount).toBe(19);
+    // Strict per-till ordering: seq 1 & 2 sync, seq 3 fails and pauses seq 4..25 on this till so checkpoints stay monotonic!
+    expect(cycle1.attemptedCount).toBe(3);
+    expect(cycle1.syncedCount).toBe(2);
     expect(cycle1.failedCount).toBe(1);
-    expect(cycle1.remainingPendingCount).toBe(6); // 5 remaining + 1 failed
+    expect(cycle1.remainingPendingCount).toBe(23);
 
-    // Retry Now clears the failed item + remaining 5!
+    // Retry Now runs strictly in batches of 20 (seq 3..22), leaving 3 pending!
     const cycle2 = await runRetailAtomicSyncCycle({
       bundles: cycle1.updatedBundles,
       isOnline: true,
       forceRetryNow: true,
-      commitAtomicBatch: async () => ({ ok: true })
+      commitAtomicBatch: async () => ({ ok: true }),
+      onBundleStateChange: (u) => putAtomicSyncBundle('t-sync-57', u)
     });
-    expect(cycle2.syncedCount).toBe(6);
-    expect(cycle2.remainingPendingCount).toBe(0);
+    expect(cycle2.attemptedCount).toBe(20);
+    expect(cycle2.syncedCount).toBe(20);
+    expect(cycle2.remainingPendingCount).toBe(3);
 
-    const recon = reconcileSyncedBundlesTotals(cycle2.updatedBundles);
+    // Final cycle clears the remaining 3 bills (seq 23..25)!
+    const cycle3 = await runRetailAtomicSyncCycle({
+      bundles: cycle2.updatedBundles,
+      isOnline: true,
+      forceRetryNow: true,
+      commitAtomicBatch: async () => ({ ok: true }),
+      onBundleStateChange: (u) => putAtomicSyncBundle('t-sync-57', u)
+    });
+    expect(cycle3.syncedCount).toBe(3);
+    expect(cycle3.remainingPendingCount).toBe(0);
+
+    const recon = reconcileSyncedBundlesTotals(cycle3.updatedBundles);
     expect(recon.totalBills).toBe(25);
     expect(recon.uniqueBillNumbers).toBe(25);
     expect(recon.grandTotalSalesINR).toBe(2500);
@@ -331,7 +345,7 @@ describe('Phase 57: Multi-Device Safety (Till Registry, IndexedDB + Migration/Ro
     expect(recon.totalJournalCreditINR).toBe(2500);
     expect(recon.totalStockUnitsDeducted).toBe(50);
     expect(recon.rolledClosedDayBillsCount).toBe(5);
-    expect((await getAllAtomicSyncBundles('t-sync-57')).length).toBe(20);
+    expect((await getAllAtomicSyncBundles('t-sync-57')).length).toBe(25);
 
     // Optimistic version conflict detection on ProductSKU!
     const prep = prepareVersionedRecordUpdate(sku, { sellingPrice: 48 });

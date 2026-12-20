@@ -2838,12 +2838,15 @@ describe('Phase 57 Real Firebase Emulator Multi-Device Safety & 5-Till x 200-Bil
       grandTotal: 150,
       idempotencyKey: 'idem-late-1',
       exceptionOverride: {
+        exceptionId: 'exc-late-1',
         type: 'CLOSED_DAY_LATE_BILL',
         reason: 'Offline bill from closed day 2026-12-19 accepted into next open day 2026-12-20',
+        status: 'APPROVED',
+        requestedBy: 'Owner',
+        requestedByUid: 'owner-a',
         approvedBy: 'Owner',
-        approvedByRole: 'retail_owner',
-        approvedAt: '2026-12-20T09:05:00+05:30',
-        ownerSelfApproved: true
+        approvedByUid: 'owner-a',
+        createdAt: '2026-12-20T09:05:00+05:30'
       }
     }));
   });
@@ -3028,7 +3031,7 @@ describe('Phase 57 Real Firebase Emulator Multi-Device Safety & 5-Till x 200-Bil
       queuesByTill.map(async (initialQueue) => {
         let queue = orderSyncQueueDeterministic(initialQueue);
         let guard = 0;
-        while (queue.some((b) => b.status !== 'SYNCED') && guard < 25) {
+        while (queue.some((b) => b.status !== 'SYNCED') && guard < 50) {
           guard += 1;
           const res = await runRetailAtomicSyncCycle({
             bundles: queue,
