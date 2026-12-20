@@ -1580,6 +1580,7 @@ service cloud.firestore {
           || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager', 'retail_cashier']));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager'])
+          && hasOutletAccess(tenantId, request.resource.data)
           && request.resource.data.seriesPrefix == seriesPrefix
           && request.resource.data.tillId is string
           && request.resource.data.deviceFingerprint is string;
@@ -1590,9 +1591,10 @@ service cloud.firestore {
       match /retail_stock_batches/{batchDocId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
-          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager', 'retail_cashier', 'warehouse_manager']));
+          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager', 'retail_cashier', 'warehouse_manager']) && hasOutletAccess(tenantId, resource.data));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
+          && hasOutletAccess(tenantId, request.resource.data)
           && request.resource.data.idempotencyKey is string
           && request.resource.data.billNumber is string
           && request.resource.data.lines is list
@@ -1604,9 +1606,10 @@ service cloud.firestore {
       match /retail_journals/{journalDocId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
-          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager']));
+          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager']) && hasOutletAccess(tenantId, resource.data));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
+          && hasOutletAccess(tenantId, request.resource.data)
           && request.resource.data.totalDebit is number
           && request.resource.data.totalCredit is number
           && request.resource.data.totalDebit == request.resource.data.totalCredit
@@ -1638,18 +1641,23 @@ service cloud.firestore {
       match /retail_shifts/{shiftId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
-          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager', 'retail_cashier']));
-        allow create, update: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
-          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier']);
+          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager', 'retail_cashier']) && hasOutletAccess(tenantId, resource.data));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier'])
+          && hasOutletAccess(tenantId, request.resource.data);
+        allow update: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier'])
+          && hasOutletAccess(tenantId, resource.data);
         allow delete: if false;
       }
 
       match /retail_credit_notes/{cnId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
-          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager', 'retail_cashier']));
+          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager', 'retail_cashier']) && hasOutletAccess(tenantId, resource.data));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant'])
+          && hasOutletAccess(tenantId, request.resource.data)
           && request.resource.data.kind in ['RETURN', 'EXCHANGE', 'VOID']
           && request.resource.data.reason is string
           && request.resource.data.reason.size() >= 5
@@ -1661,9 +1669,10 @@ service cloud.firestore {
       match /retail_missed_sales/{missedId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
-          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager', 'retail_cashier']));
+          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager', 'retail_cashier']) && hasOutletAccess(tenantId, resource.data));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier'])
+          && hasOutletAccess(tenantId, request.resource.data)
           && request.resource.data.itemNameRequested is string
           && request.resource.data.itemNameRequested.size() >= 2;
         allow update, delete: if false;
@@ -1810,6 +1819,7 @@ service cloud.firestore {
           ));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_HOME_DELIVERY')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier'])
+          && hasOutletAccess(tenantId, request.resource.data)
           && (!('billNumber' in request.resource.data) || request.resource.data.billNumber is string);
         allow update: if isFeatureEnabled(tenantId, 'RETAIL_HOME_DELIVERY')
           && (
@@ -1833,6 +1843,7 @@ service cloud.firestore {
           ));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_HOME_DELIVERY')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant'])
+          && hasOutletAccess(tenantId, request.resource.data)
           && request.resource.data.expectedCashINR is number
           && request.resource.data.handedOverCashINR is number
           && request.resource.data.handedOverCashINR >= 0
@@ -1857,8 +1868,9 @@ service cloud.firestore {
       match /retail_purchases/{purchaseId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
-          || (isFeatureEnabled(tenantId, 'RETAIL_PURCHASES') && hasRole(tenantId, ['retail_manager']));
+          || (isFeatureEnabled(tenantId, 'RETAIL_PURCHASES') && hasRole(tenantId, ['retail_manager']) && hasOutletAccess(tenantId, resource.data));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_PURCHASES')
+          && hasOutletAccess(tenantId, request.resource.data)
           && (!('scanVerified' in request.resource.data) || request.resource.data.scanVerified != true || isFeatureEnabled(tenantId, 'RETAIL_PURCHASE_SCAN'))
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant']);
         allow update: if isFeatureEnabled(tenantId, 'RETAIL_PURCHASES')
@@ -1872,6 +1884,7 @@ service cloud.firestore {
           || (isFeatureEnabled(tenantId, 'RETAIL_PURCHASES') && hasRole(tenantId, ['retail_manager']));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_PURCHASES')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant'])
+          && hasOutletAccess(tenantId, request.resource.data)
           && request.resource.data.totalDebitINR is number
           && request.resource.data.totalDebitINR > 0;
         allow update, delete: if false;
@@ -1883,6 +1896,7 @@ service cloud.firestore {
           || (isFeatureEnabled(tenantId, 'RETAIL_PURCHASES') && hasRole(tenantId, ['retail_manager']));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_PURCHASES')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant'])
+          && hasOutletAccess(tenantId, request.resource.data)
           && request.resource.data.kind in ['EXPIRY', 'DAMAGE'];
         allow update: if isFeatureEnabled(tenantId, 'RETAIL_PURCHASES')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
@@ -1908,6 +1922,7 @@ service cloud.firestore {
           || (isFeatureEnabled(tenantId, 'RETAIL_PURCHASE_SCAN') && hasRole(tenantId, ['retail_manager']));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_PURCHASE_SCAN')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant'])
+          && hasOutletAccess(tenantId, request.resource.data)
           && request.resource.data.status == 'DRAFT'
           && request.resource.data.source in ['EINVOICE_QR', 'PDF_TEXT', 'TESSERACT_OCR', 'PAID_ADAPTER'];
         allow update: if isFeatureEnabled(tenantId, 'RETAIL_PURCHASE_SCAN')
@@ -1930,8 +1945,9 @@ service cloud.firestore {
       match /retail_stock_counts/{countId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
-          || (isFeatureEnabled(tenantId, 'RETAIL_STOCK_CONTROL') && hasRole(tenantId, ['retail_manager']));
+          || (isFeatureEnabled(tenantId, 'RETAIL_STOCK_CONTROL') && hasRole(tenantId, ['retail_manager']) && hasOutletAccess(tenantId, resource.data));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_STOCK_CONTROL')
+          && hasOutletAccess(tenantId, request.resource.data)
           && (
             (hasActiveRole(tenantId, ['distributor_owner', 'retail_owner']) && (!('status' in request.resource.data) || request.resource.data.status in ['PENDING_APPROVAL', 'APPROVED']))
             || (hasActiveRole(tenantId, ['retail_manager']) && (!('status' in request.resource.data) || request.resource.data.status == 'PENDING_APPROVAL'))
@@ -2009,10 +2025,12 @@ service cloud.firestore {
           || (isFeatureEnabled(tenantId, 'RETAIL_MULTI_OUTLET') && isTenantMember(tenantId));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_MULTI_OUTLET')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager'])
+          && hasOutletAccess(tenantId, request.resource.data)
           && request.resource.data.overrideSellingPriceINR is number
           && request.resource.data.overrideSellingPriceINR > 0;
         allow update: if isFeatureEnabled(tenantId, 'RETAIL_MULTI_OUTLET')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager'])
+          && hasOutletAccess(tenantId, resource.data)
           && request.resource.data.overrideSellingPriceINR is number
           && request.resource.data.overrideSellingPriceINR > 0
           && validOptimisticVersion(resource.data, request.resource.data);
