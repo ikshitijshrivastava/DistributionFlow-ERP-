@@ -9,12 +9,6 @@ import {
 } from 'firebase/auth';
 import { CustomerType, UserProfile, UserRole, VendorRole } from '../types/domain';
 import { auth, isFirebaseConfigured } from '../lib/firebase';
-import {
-  joinTenantWithInviteCode,
-  provisionOwnerTenantInFirestore,
-  resolveUserProfileFromFirestore,
-  resolveVendorAdminAccess
-} from '../lib/storageService';
 import { VENDOR_ROLE_LABELS } from '../lib/vendorUrlGuard';
 import { buildDemoPracticeUser, parseDemoUrlParams } from '../lib/demoUrlLight';
 
@@ -100,6 +94,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const name = fbUser.displayName ?? (email.split('@')[0] || 'Distributor User');
 
         void (async () => {
+          const { resolveUserProfileFromFirestore, resolveVendorAdminAccess } = await import('../lib/storageService');
           const [resolved, vendorAccess] = await Promise.all([
             resolveUserProfileFromFirestore(fbUser.uid, email, name),
             resolveVendorAdminAccess(fbUser.uid)
@@ -200,6 +195,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (inviteCode && inviteCode.trim()) {
         try {
+          const { joinTenantWithInviteCode } = await import('../lib/storageService');
           const joined = await joinTenantWithInviteCode(
             cred.user.uid,
             cred.user.email ?? email.trim(),
@@ -231,6 +227,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           throw new Error('Distributor / Company Name is required for explicit owner registration (or enter a Staff Invite Code to join an existing team).');
         }
         try {
+          const { provisionOwnerTenantInFirestore, resolveVendorAdminAccess } = await import('../lib/storageService');
           const provisioned = await provisionOwnerTenantInFirestore(
             cred.user.uid,
             cred.user.email ?? email.trim(),

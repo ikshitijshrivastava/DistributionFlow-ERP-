@@ -2,7 +2,18 @@ import React from 'react';
 import { AlertTriangle, CheckCircle2, Copy, RefreshCw, ShieldCheck } from 'lucide-react';
 import { APP_VERSION_INFO, buildPrivacySafeDiagnostics } from '../lib/appVersion';
 import { buildShareableErrorLogText, recordAppError } from '../lib/errorLogEngine';
-import { loadSavedLanguage } from '../lib/i18n';
+import type { AppLanguage } from '../types/domain';
+
+function loadSavedLanguageLight(): AppLanguage {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return 'en';
+    const raw = window.localStorage.getItem('distflow_ui_lang_v19');
+    if (raw === 'en' || raw === 'hi' || raw === 'hinglish' || raw === 'kn' || raw === 'ta') return raw;
+    return 'en';
+  } catch {
+    return 'en';
+  }
+}
 
 interface Props {
   children: React.ReactNode;
@@ -52,7 +63,7 @@ export class GlobalErrorBoundary extends React.Component<Props, State> {
   };
 
   handleCopyDiagnostics = (): void => {
-    const lang = loadSavedLanguage();
+    const lang = loadSavedLanguageLight();
     const baseDiag = buildPrivacySafeDiagnostics({
       planId: 'DEMO',
       planStatus: 'RECOVERY',
@@ -80,7 +91,7 @@ export class GlobalErrorBoundary extends React.Component<Props, State> {
       return this.props.children;
     }
 
-    const lang = loadSavedLanguage();
+    const lang = loadSavedLanguageLight();
     const isHi = lang === 'hinglish' || lang === 'hi';
 
     return (

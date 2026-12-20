@@ -560,6 +560,8 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         )
       )}
 
+      </Suspense>
+
       {/* Guarantees + All 13 Modules Matrix (Always shown below or when toggled) */}
       <div className="grid gap-2.5 sm:grid-cols-2">
         <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">

@@ -1,3 +1,16 @@
+interface HeavyTaskMessage {
+  reqId: number;
+  task: 'BUILD_CSV' | 'AGGREGATE_REPORT';
+  headers?: string[];
+  rows?: Array<Array<string | number>>;
+  numericColumnIndex?: number;
+}
+
+const workerScope = self as unknown as {
+  onmessage: ((evt: MessageEvent<HeavyTaskMessage>) => void) | null;
+  postMessage: (msg: unknown) => void;
+};
+
 function escapeCsvCell(v: unknown): string {
   let s = String(v ?? '');
   if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
@@ -5,13 +18,7 @@ function escapeCsvCell(v: unknown): string {
   return s;
 }
 
-self.onmessage = (evt: MessageEvent<{
-  reqId: number;
-  task: 'BUILD_CSV' | 'AGGREGATE_REPORT';
-  headers?: string[];
-  rows?: Array<Array<string | number>>;
-  numericColumnIndex?: number;
-}>) => {
+workerScope.onmessage = (evt: MessageEvent<HeavyTaskMessage>) => {
   const { reqId, task } = evt.data || {};
   if (!reqId) return;
 
@@ -24,10 +31,10 @@ self.onmessage = (evt: MessageEvent<{
     for (let i = 0; i < rows.length; i++) {
       out.push(rows[i].map(escapeCsvCell).join(','));
       if (i > 0 && i % step === 0) {
-        self.postMessage({ reqId, type: 'PROGRESS', percent: Math.min(95, Math.round((i / total) * 100)) });
+        workerScope.postMessage({ reqId, type: 'PROGRESS', percent: Math.min(95, Math.round((i / total) * 100)) });
       }
     }
-    self.postMessage({ reqId, type: 'DONE', result: out.join('\n') });
+    workerScope.postMessage({ reqId, type: 'DONE', result: out.join('\n') });
     return;
   }
 
@@ -41,9 +48,9 @@ self.onmessage = (evt: MessageEvent<{
       const n = Number(rows[i]?.[colIdx] ?? 0);
       if (Number.isFinite(n)) sum += n;
       if (i > 0 && i % step === 0) {
-        self.postMessage({ reqId, type: 'PROGRESS', percent: Math.min(95, Math.round((i / total) * 100)) });
+        workerScope.postMessage({ reqId, type: 'PROGRESS', percent: Math.min(95, Math.round((i / total) * 100)) });
       }
     }
-    self.postMessage({ reqId, type: 'DONE', result: { count: rows.length, sum: Math.round(sum * 100) / 100 } });
+    workerScope.postMessage({ reqId, type: 'DONE', result: { count: rows.length, sum: Math.round(sum * 100) / 100 } });
   }
 };
