@@ -585,7 +585,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
                       else if (mod.id === 'RETAIL_REPORTS') setViewMode('REPORTS');
                       else if (mod.id === 'RETAIL_MULTI_OUTLET') setViewMode('MULTI_OUTLET');
                       else if (mod.id === 'RETAIL_DISTRIBUTOR_LINK') setViewMode('DIST_LINK');
-                      else onNavigateTab(mod.id === 'RETAIL_REPORTS' ? 'analytics' : mod.id === 'RETAIL_MULTI_OUTLET' ? 'masters' : 'billing');
+                      else onNavigateTab('billing');
                     }}
                     className="min-h-[44px] w-full rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"
                   >
