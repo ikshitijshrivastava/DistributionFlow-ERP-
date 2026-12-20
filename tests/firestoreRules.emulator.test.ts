@@ -106,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 53 Real Firebase Emulator RetailFlow Offers, Loyalty, Split Payments & Khata Suite (76 Live Tests)', () => {
+describe('Phase 54 Real Firebase Emulator RetailFlow Order Desk & Home Delivery Suite (82 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -2048,5 +2048,220 @@ describe('Phase 53 Real Firebase Emulator RetailFlow Offers, Loyalty, Split Paym
     await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_loyalty_accounts', '9845000000'), { id: '9845000000', consentGiven: true, pointsBalance: 5 }));
     await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_khata_accounts', 'kh-no'), { id: 'kh-no', creditLimitINR: 1000, currentBalanceINR: 0 }));
     await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_payments', 'rp-no'), { id: 'rp-no', totalBillAmountINR: 100, tenders: [{ mode: 'CASH', amountINR: 100 }] }));
+  });
+
+  it('77. Validates retail_orders statuses and gates retail_order_aliases behind RETAIL_ORDER_DESK', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_ORDER_DESK: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    // Invalid status -> DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_orders', 'ro-bad-st'), {
+      id: 'ro-bad-st', status: 'SHIPPED_INVALID'
+    }));
+    // Valid RECEIVED order & remembered parser alias -> ALLOWED, delete DENIED!
+    const ordRef = doc(ownerA, 'tenants', TENANT_A, 'retail_orders', 'ro-ok-54');
+    await assertSucceeds(setDoc(ordRef, { id: 'ro-ok-54', status: 'RECEIVED', grandTotalINR: 350 }));
+    await assertSucceeds(updateDoc(ordRef, { status: 'PACKED' }));
+    await assertFails(deleteDoc(ordRef));
+
+    const aliasRef = doc(ownerA, 'tenants', TENANT_A, 'retail_order_aliases', 'al-cheeni');
+    await assertSucceeds(setDoc(aliasRef, { phrase: 'lal chai', skuId: 'sku-tea' }));
+    await assertFails(deleteDoc(aliasRef));
+  });
+
+  it('78. Enforces retail_delivery_boy isolation on retail_deliveries (can update own stop POD, BLOCKED from other boys stops & handoverId tampering)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'boy-1'), {
+        uid: 'boy-1', role: 'retail_delivery_boy', email: 'boy1@a.in', displayName: 'Boy 1', tenantId: TENANT_A, active: true
+      });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_ORDER_DESK: true, RETAIL_HOME_DELIVERY: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_deliveries', 'rdel-boy1'), {
+        id: 'rdel-boy1', assignedBoyUid: 'boy-1', billNumber: 'RF-T1-0001', status: 'OUT_FOR_DELIVERY'
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_deliveries', 'rdel-boy2'), {
+        id: 'rdel-boy2', assignedBoyUid: 'boy-2', billNumber: 'RF-T1-0002', status: 'OUT_FOR_DELIVERY'
+      });
+    });
+
+    const boy1 = testEnv.authenticatedContext('boy-1').firestore();
+
+    // Own delivery read & mark delivered -> ALLOWED
+    await assertSucceeds(getDoc(doc(boy1, 'tenants', TENANT_A, 'retail_deliveries', 'rdel-boy1')));
+    await assertSucceeds(updateDoc(doc(boy1, 'tenants', TENANT_A, 'retail_deliveries', 'rdel-boy1'), {
+      status: 'DELIVERED', collectedAmountINR: 350, paymentMode: 'CASH'
+    }));
+
+    // Boy CANNOT self-clear his own cash handoverId!
+    await assertFails(updateDoc(doc(boy1, 'tenants', TENANT_A, 'retail_deliveries', 'rdel-boy1'), {
+      handoverId: 'fake-handover'
+    }));
+
+    // Boy CANNOT read or update another delivery boy's stop!
+    await assertFails(getDoc(doc(boy1, 'tenants', TENANT_A, 'retail_deliveries', 'rdel-boy2')));
+    await assertFails(updateDoc(doc(boy1, 'tenants', TENANT_A, 'retail_deliveries', 'rdel-boy2'), { status: 'DELIVERED' }));
+  });
+
+  it('79. Enforces manager-only append-only retail_delivery_handovers with mandatory variance note (blocks boy self-handover & delete)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'boy-54'), {
+        uid: 'boy-54', role: 'retail_delivery_boy', email: 'boy54@a.in', displayName: 'Boy 54', tenantId: TENANT_A, active: true
+      });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_ORDER_DESK: true, RETAIL_HOME_DELIVERY: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const boyDb = testEnv.authenticatedContext('boy-54').firestore();
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+
+    // Delivery boy CANNOT create his own handover receipt -> DENIED!
+    await assertFails(setDoc(doc(boyDb, 'tenants', TENANT_A, 'retail_delivery_handovers', 'ho-boy'), {
+      id: 'ho-boy', deliveryBoyUid: 'boy-54', expectedCashINR: 500, handedOverCashINR: 500, varianceINR: 0
+    }));
+
+    // Owner variance != 0 WITHOUT >=5-char note -> DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_delivery_handovers', 'ho-short-nonote'), {
+      id: 'ho-short-nonote', deliveryBoyUid: 'boy-54', expectedCashINR: 500, handedOverCashINR: 450, varianceINR: -50
+    }));
+
+    // Owner with valid variance note -> ALLOWED, then boy can read own handover, delete DENIED!
+    const hoRef = doc(ownerA, 'tenants', TENANT_A, 'retail_delivery_handovers', 'ho-ok-1');
+    await assertSucceeds(setDoc(hoRef, {
+      id: 'ho-ok-1', deliveryBoyUid: 'boy-54', expectedCashINR: 500, handedOverCashINR: 450, varianceINR: -50, note: '₹50 fuel paid with receipt'
+    }));
+    await assertSucceeds(getDoc(doc(boyDb, 'tenants', TENANT_A, 'retail_delivery_handovers', 'ho-ok-1')));
+    await assertFails(deleteDoc(hoRef));
+  });
+
+  it('80. Blocks retail_delivery_boy from creating new retail_orders directly (only shop staff can create orders)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'boy-54b'), {
+        uid: 'boy-54b', role: 'retail_delivery_boy', email: 'boy54b@a.in', displayName: 'Boy 54B', tenantId: TENANT_A, active: true
+      });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_ORDER_DESK: true, RETAIL_HOME_DELIVERY: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const boyDb = testEnv.authenticatedContext('boy-54b').firestore();
+    await assertFails(setDoc(doc(boyDb, 'tenants', TENANT_A, 'retail_orders', 'ro-boy-new'), {
+      id: 'ro-boy-new', status: 'RECEIVED'
+    }));
+  });
+
+  it('81. Switch-off gating: disabling RETAIL_ORDER_DESK & RETAIL_HOME_DELIVERY blocks writes while keeping Owner read/export', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_orders', 'ro-old'), { id: 'ro-old', status: 'DELIVERED' });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_delivery_handovers', 'ho-old'), {
+        id: 'ho-old', deliveryBoyUid: 'boy-1', expectedCashINR: 300, handedOverCashINR: 300, varianceINR: 0
+      });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_ORDER_DESK: false, RETAIL_HOME_DELIVERY: false },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_orders', 'ro-old')));
+    await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_delivery_handovers', 'ho-old')));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_order_aliases', 'al-no'), { phrase: 'x', skuId: 's1' }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_delivery_handovers', 'ho-no'), {
+      id: 'ho-no', deliveryBoyUid: 'boy-1', expectedCashINR: 100, handedOverCashINR: 100, varianceINR: 0
+    }));
+  });
+
+  it('82. Rejects forged non-image POD signature payload in retail_deliveries updates', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'boy-sig'), {
+        uid: 'boy-sig', role: 'retail_delivery_boy', email: 'boysig@a.in', displayName: 'Boy Sig', tenantId: TENANT_A, active: true
+      });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_ORDER_DESK: true, RETAIL_HOME_DELIVERY: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_deliveries', 'rdel-sig-1'), {
+        id: 'rdel-sig-1', assignedBoyUid: 'boy-sig', billNumber: 'RF-T1-0099', status: 'OUT_FOR_DELIVERY'
+      });
+    });
+
+    const boySig = testEnv.authenticatedContext('boy-sig').firestore();
+    await assertFails(updateDoc(doc(boySig, 'tenants', TENANT_A, 'retail_deliveries', 'rdel-sig-1'), {
+      status: 'DELIVERED', podSignatureDataUrl: 'javascript:alert(1)'
+    }));
   });
 });

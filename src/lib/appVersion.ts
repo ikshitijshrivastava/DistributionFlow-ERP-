@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 54,
+    tag: 'v54.0',
+    titleEn: "What's New in v54.0 — RetailFlow Order Desk & Home Delivery",
+    titleHinglish: 'v54.0 में क्या नया है — RetailFlow Order Desk और लोकल होम डिलीवरी',
+    highlightsEn: [
+      'Order Desk (RETAIL_ORDER_DESK): paste or Android-share WhatsApp lists ("2 kg cheeni, 1 packet atta") into cart items using Hindi/Hinglish aliases & remembered corrections with unmatched lines highlighted.',
+      'Repeat-last-order, order photos & voice notes, free static shareable catalogue page (/shop.html with ONLY owner-selected items & zero private data), and full status tracking with substitutions & out-of-stock handling.',
+      'Home Delivery (RETAIL_HOME_DELIVERY): area & bill-value delivery charges, time slots, minimum order, delivery boy phone view with call/map links, partial delivery & rejected items, Cash/UPI collection, photo/signature POD, running cash balance cleared at handover & 1-tap WhatsApp updates.'
+    ],
+    highlightsHinglish: [
+      'Order Desk: WhatsApp मैसेज पेस्ट या शेयर करके तुरंत कार्ट आइटम बनाएँ, हिंदी/हिंग्लिश उपनाम और याद किए गए सुधारों के साथ; न मिलने वाली लाइनें अलग दिखेंगी।',
+      'पिछला ऑर्डर 1-टैप में दोहराएँ, फोटो व वॉइस नोट सेव करें, मुफ़्त शेयर करने योग्य कैटलॉग पेज (/shop.html — सिर्फ़ चुने हुए आइटम, कोई निजी डेटा नहीं) और विकल्प/आउट-ऑफ-स्टॉक प्रबंधन।',
+      'होम डिलीवरी: इलाक़े व राशि अनुसार डिलीवरी शुल्क, टाइम स्लॉट, न्यूनतम ऑर्डर, डिलीवरी बॉय फ़ोन व्यू (कॉल/मैप, आंशिक डिलीवरी/रिजेक्ट आइटम, Cash/UPI, फोटो या साइन), रनिंग कैश बैलेंस हैंडओवर और 1-टैप WhatsApp संदेश।'
+    ]
+  },
+  {
     major: 53,
     tag: 'v53.0',
     titleEn: "What's New in v53.0 — RetailFlow Offers, Loyalty, Split Payments & Khata",

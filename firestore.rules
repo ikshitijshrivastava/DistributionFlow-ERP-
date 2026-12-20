@@ -435,7 +435,7 @@ service cloud.firestore {
         'debit_note', 'supplier_payment', 'sales_order', 'invoice', 'credit_note',
         'payment', 'expense', 'journal_entry', 'bank_reconciliation', 'visit',
         'target', 'delivery', 'integration', 'license_key', 'subscription_invoice',
-        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close', 'beat', 'attendance', 'custom_report', 'retail_bill', 'retail_order', 'retail_khata', 'retail_credit_note', 'retail_till', 'retail_shift', 'retail_missed_sale', 'retail_offer', 'retail_voucher', 'retail_loyalty', 'retail_payment', 'entitlements'
+        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close', 'beat', 'attendance', 'custom_report', 'retail_bill', 'retail_order', 'retail_khata', 'retail_credit_note', 'retail_till', 'retail_shift', 'retail_missed_sale', 'retail_offer', 'retail_voucher', 'retail_loyalty', 'retail_payment', 'retail_delivery', 'retail_delivery_handover', 'entitlements'
       ];
     }
 
@@ -1576,18 +1576,66 @@ service cloud.firestore {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
           || (isFeatureEnabled(tenantId, 'RETAIL_ORDER_DESK') && hasRole(tenantId, ['retail_manager', 'retail_cashier', 'retail_delivery_boy']));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_ORDER_DESK')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier'])
+          && (!('status' in request.resource.data) || request.resource.data.status in ['RECEIVED', 'PACKED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED', 'CANCELLED']);
+        allow update: if isFeatureEnabled(tenantId, 'RETAIL_ORDER_DESK')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'retail_delivery_boy'])
+          && (!('status' in request.resource.data) || request.resource.data.status in ['RECEIVED', 'PACKED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED', 'CANCELLED']);
+        allow delete: if false;
+      }
+
+      match /retail_order_aliases/{aliasId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_ORDER_DESK') && hasRole(tenantId, ['retail_manager', 'retail_cashier']));
         allow create, update: if isFeatureEnabled(tenantId, 'RETAIL_ORDER_DESK')
-          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'retail_delivery_boy']);
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier'])
+          && request.resource.data.phrase is string
+          && request.resource.data.skuId is string;
         allow delete: if false;
       }
 
       match /retail_deliveries/{deliveryId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
-          || (isFeatureEnabled(tenantId, 'RETAIL_HOME_DELIVERY') && hasRole(tenantId, ['retail_manager', 'delivery_exec']));
-        allow create, update: if isFeatureEnabled(tenantId, 'RETAIL_HOME_DELIVERY')
-          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'delivery_exec']);
+          || (isFeatureEnabled(tenantId, 'RETAIL_HOME_DELIVERY') && (
+            hasRole(tenantId, ['retail_manager', 'retail_cashier'])
+            || (hasRole(tenantId, ['delivery_exec', 'retail_delivery_boy']) && (!('assignedBoyUid' in resource.data) || resource.data.assignedBoyUid == request.auth.uid))
+          ));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_HOME_DELIVERY')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier'])
+          && (!('billNumber' in request.resource.data) || request.resource.data.billNumber is string);
+        allow update: if isFeatureEnabled(tenantId, 'RETAIL_HOME_DELIVERY')
+          && (
+            hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant'])
+            || (
+              hasActiveRole(tenantId, ['delivery_exec', 'retail_delivery_boy'])
+              && (!('assignedBoyUid' in resource.data) || resource.data.assignedBoyUid == request.auth.uid)
+              && !('handoverId' in request.resource.data.diff(resource.data).affectedKeys())
+              && validPodSignature(request.resource.data)
+            )
+          );
         allow delete: if false;
+      }
+
+      match /retail_delivery_handovers/{handoverId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_HOME_DELIVERY') && (
+            hasRole(tenantId, ['retail_manager'])
+            || (hasRole(tenantId, ['delivery_exec', 'retail_delivery_boy']) && resource.data.deliveryBoyUid == request.auth.uid)
+          ));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_HOME_DELIVERY')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant'])
+          && request.resource.data.expectedCashINR is number
+          && request.resource.data.handedOverCashINR is number
+          && request.resource.data.handedOverCashINR >= 0
+          && (
+            request.resource.data.varianceINR == 0
+            || (request.resource.data.note is string && request.resource.data.note.size() >= 5)
+          );
+        allow update, delete: if false;
       }
 
       match /retail_purchases/{purchaseId} {

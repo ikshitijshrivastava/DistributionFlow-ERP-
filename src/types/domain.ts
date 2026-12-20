@@ -1927,3 +1927,185 @@ export interface RetailKhataLedgerEntry {
   recordedBy: string;
   syncStatus: 'LOCAL_ONLY' | 'SYNCED';
 }
+
+
+// ===== PHASE 54: RETAILFLOW ORDER DESK & HOME DELIVERY =====
+
+export type RetailOrderStatus =
+  | 'RECEIVED'
+  | 'PACKED'
+  | 'OUT_FOR_DELIVERY'
+  | 'DELIVERED'
+  | 'FAILED'
+  | 'CANCELLED';
+
+export type RetailOrderSource =
+  | 'WHATSAPP_PASTE'
+  | 'ANDROID_SHARE'
+  | 'CATALOGUE_LINK'
+  | 'PHONE_CALL'
+  | 'REPEAT_ORDER';
+
+export interface RetailOrderLineItem {
+  skuId: string;
+  skuName: string;
+  qty: number;
+  unit: string;
+  unitPriceINR: number;
+  lineTotalINR: number;
+  status: 'OK' | 'OUT_OF_STOCK' | 'SUBSTITUTED';
+  substituteSkuId?: string;
+  substituteSkuName?: string;
+  substituteUnitPriceINR?: number;
+  note?: string;
+  rawParsedLine?: string;
+}
+
+export interface RetailOrderAttachment {
+  id: string;
+  kind: 'PHOTO' | 'VOICE_NOTE';
+  label: string;
+  mimeType: string;
+  dataUrl: string;
+  createdAt: string;
+}
+
+export interface RetailOrder {
+  id: string;
+  orderNumber: string;
+  outletId: string;
+  date: string; // YYYY-MM-DD IST
+  createdAt: string;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress?: string;
+  areaName?: string;
+  timeSlot?: string;
+  source: RetailOrderSource;
+  rawMessage?: string;
+  lines: RetailOrderLineItem[];
+  unmatchedLines: string[];
+  subtotalINR: number;
+  deliveryChargeINR: number;
+  grandTotalINR: number;
+  status: RetailOrderStatus;
+  attachments: RetailOrderAttachment[];
+  linkedBillId?: string;
+  linkedBillNumber?: string;
+  linkedDeliveryId?: string;
+  notes?: string;
+  createdBy: string;
+  syncStatus: 'LOCAL_ONLY' | 'SYNCED';
+}
+
+export interface RetailParserCorrection {
+  phrase: string; // normalized lowercase customer phrase
+  skuId: string;
+  skuName: string;
+  savedAt: string;
+}
+
+export interface RetailPublicCatalogueItem {
+  id: string;
+  name: string;
+  category: string;
+  unit: string;
+  priceINR: number;
+  mrpINR: number;
+}
+
+export interface RetailPublicCataloguePayload {
+  shopName: string;
+  whatsappPhone: string;
+  minOrderINR: number;
+  items: RetailPublicCatalogueItem[];
+}
+
+export interface RetailDeliveryAreaRule {
+  id: string;
+  areaName: string;
+  minOrderINR: number;
+  chargeINR: number;
+  freeDeliveryAboveINR: number;
+}
+
+export interface RetailDeliveryTimeSlot {
+  id: string;
+  label: string;
+  startHHMM: string;
+  endHHMM: string;
+}
+
+export interface RetailDeliveryLineOutcome {
+  skuId: string;
+  skuName: string;
+  orderedQty: number;
+  deliveredQty: number;
+  rejectedQty: number;
+  unitPriceINR: number;
+  rejectionReason?: string;
+}
+
+export type RetailDeliveryStatus =
+  | 'ASSIGNED'
+  | 'OUT_FOR_DELIVERY'
+  | 'DELIVERED'
+  | 'PARTIAL_DELIVERED'
+  | 'FAILED'
+  | 'CANCELLED';
+
+export type RetailDeliveryReconciliationStatus =
+  | 'PENDING'
+  | 'MATCHED_BILL_AND_PAYMENT'
+  | 'SHORT_PAID'
+  | 'CASH_HANDED_OVER';
+
+export interface RetailDelivery {
+  id: string;
+  deliveryNumber: string;
+  outletId: string;
+  orderId: string;
+  orderNumber: string;
+  billId: string;
+  billNumber: string;
+  paymentId?: string;
+  sequenceNo: number;
+  date: string;
+  timeSlot: string;
+  areaName: string;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  assignedBoyUid: string;
+  assignedBoyName: string;
+  lines: RetailDeliveryLineOutcome[];
+  originalBillAmountINR: number;
+  deliveryChargeINR: number;
+  adjustedPayableINR: number;
+  collectedAmountINR: number;
+  paymentMode?: 'CASH' | 'UPI' | 'KHATA';
+  upiBankMatchStatus?: 'UNCONFIRMED' | 'MATCHED';
+  status: RetailDeliveryStatus;
+  podPhotoDataUrl?: string;
+  podSignatureDataUrl?: string;
+  failureReason?: string;
+  reconciliationStatus: RetailDeliveryReconciliationStatus;
+  handoverId?: string;
+  updatedAt: string;
+  syncStatus: 'LOCAL_ONLY' | 'SYNCED';
+}
+
+export interface RetailDeliveryCashHandover {
+  id: string;
+  date: string;
+  createdAt: string;
+  deliveryBoyUid: string;
+  deliveryBoyName: string;
+  deliveryIds: string[];
+  expectedCashINR: number;
+  handedOverCashINR: number;
+  varianceINR: number;
+  receivedByManager: string;
+  note?: string;
+  syncStatus: 'LOCAL_ONLY' | 'SYNCED';
+}

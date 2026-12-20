@@ -5,6 +5,7 @@ import type {
   CompanySettings,
   JournalEntry,
   ProductSKU,
+  RetailDelivery,
   SaasFeatureFlag,
   StockMovement,
   TenantOrganisation,
@@ -17,6 +18,9 @@ import { DEFAULT_DEMO_COMPANY_SETTINGS } from '../lib/teamCompanyEngine';
 import { RetailPosCounterPanel } from './retail/RetailPosCounterPanel';
 import { RetailOffersLoyaltyPanel } from './retail/RetailOffersLoyaltyPanel';
 import { RetailPaymentsKhataPanel } from './retail/RetailPaymentsKhataPanel';
+import { RetailOrderDeskPanel } from './retail/RetailOrderDeskPanel';
+import { RetailHomeDeliveryPanel } from './retail/RetailHomeDeliveryPanel';
+import { createDeliveryFromOrderAndBill } from '../lib/retailHomeDeliveryEngine';
 import { LockedModuleGate } from './LockedModuleGate';
 
 interface Props {
@@ -60,7 +64,8 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
   const [requested, setRequested] = useState<Record<string, boolean>>({});
-  const [viewMode, setViewMode] = useState<'COUNTER' | 'OFFERS' | 'PAYMENTS' | 'MODULES'>('COUNTER');
+  const [viewMode, setViewMode] = useState<'COUNTER' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'MODULES'>('COUNTER');
+  const [dispatchedDeliveries, setDispatchedDeliveries] = useState<RetailDelivery[]>([]);
   const retailModules = getModulesForProduct('RETAILFLOW');
 
   const isModEnabled = (modId: SaasFeatureFlag) =>
@@ -69,6 +74,8 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
   const coreBillingEnabled = isModEnabled('RETAIL_CORE_BILLING');
   const offersEnabled = isModEnabled('RETAIL_OFFERS_LOYALTY');
   const paymentsKhataEnabled = isModEnabled('RETAIL_PAYMENTS_KHATA');
+  const orderDeskEnabled = isModEnabled('RETAIL_ORDER_DESK');
+  const homeDeliveryEnabled = isModEnabled('RETAIL_HOME_DELIVERY');
 
   const fallbackUser: UserProfile = user ?? {
     uid: 'rf-default-user',
@@ -138,6 +145,28 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               >
                 <span>{isHi ? 'Payments व खाता' : 'Payments & Khata'}</span>
                 {!paymentsKhataEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
+              </button>
+              <button
+                type="button"
+                data-testid="retailflow-tab-ORDER_DESK"
+                onClick={() => setViewMode('ORDER_DESK')}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                  viewMode === 'ORDER_DESK' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'
+                }`}
+              >
+                <span>{isHi ? 'Order Desk' : 'Order Desk'}</span>
+                {!orderDeskEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
+              </button>
+              <button
+                type="button"
+                data-testid="retailflow-tab-HOME_DELIVERY"
+                onClick={() => setViewMode('HOME_DELIVERY')}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                  viewMode === 'HOME_DELIVERY' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'
+                }`}
+              >
+                <span>{isHi ? 'होम डिलीवरी' : 'Home Delivery'}</span>
+                {!homeDeliveryEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
               </button>
             </>
           )}
@@ -221,6 +250,64 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         )
       )}
 
+      {viewMode === 'ORDER_DESK' && (
+        orderDeskEnabled ? (
+          <RetailOrderDeskPanel
+            user={fallbackUser}
+            lang={lang}
+            companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
+            products={products}
+            outletId={outletId}
+            onDispatchOrderToDelivery={(ord) => {
+              const del = createDeliveryFromOrderAndBill({
+                order: ord,
+                billId: ord.linkedBillId || `rbill-${ord.id}`,
+                billNumber: ord.linkedBillNumber || `RF-ORD-${ord.orderNumber}`,
+                deliverySeq: dispatchedDeliveries.length + 2,
+                assignedBoyUid: 'boy-ravi',
+                assignedBoyName: 'Ravi Kumar (Delivery)'
+              });
+              setDispatchedDeliveries((prev) => [del, ...prev]);
+              if (homeDeliveryEnabled) setViewMode('HOME_DELIVERY');
+            }}
+            onNotify={(m) => onNotify?.(m)}
+          />
+        ) : (
+          <LockedModuleGate
+            feature="RETAIL_ORDER_DESK"
+            moduleTitle={isHi ? 'RetailFlow Order Desk' : 'RetailFlow Order Desk'}
+            lang={lang}
+            onAskVendorToEnable={onAskVendorToEnable}
+            onExportExistingData={onExportData}
+            onGoBack={() => setViewMode('COUNTER')}
+          />
+        )
+      )}
+
+      {viewMode === 'HOME_DELIVERY' && (
+        homeDeliveryEnabled ? (
+          <RetailHomeDeliveryPanel
+            user={fallbackUser}
+            lang={lang}
+            companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
+            outletId={outletId}
+            incomingDeliveries={dispatchedDeliveries}
+            onPostSharedStockMovements={onPostSharedStockMovements}
+            onPostSharedJournal={onPostSharedJournal}
+            onNotify={(m) => onNotify?.(m)}
+          />
+        ) : (
+          <LockedModuleGate
+            feature="RETAIL_HOME_DELIVERY"
+            moduleTitle={isHi ? 'RetailFlow लोकल होम डिलीवरी' : 'RetailFlow Home Delivery'}
+            lang={lang}
+            onAskVendorToEnable={onAskVendorToEnable}
+            onExportExistingData={onExportData}
+            onGoBack={() => setViewMode('COUNTER')}
+          />
+        )
+      )}
+
       {/* Guarantees + All 13 Modules Matrix (Always shown below or when toggled) */}
       <div className="grid gap-2.5 sm:grid-cols-2">
         <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
@@ -280,6 +367,8 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
                       if (mod.id === 'RETAIL_CORE_BILLING') setViewMode('COUNTER');
                       else if (mod.id === 'RETAIL_OFFERS_LOYALTY') setViewMode('OFFERS');
                       else if (mod.id === 'RETAIL_PAYMENTS_KHATA') setViewMode('PAYMENTS');
+                      else if (mod.id === 'RETAIL_ORDER_DESK') setViewMode('ORDER_DESK');
+                      else if (mod.id === 'RETAIL_HOME_DELIVERY') setViewMode('HOME_DELIVERY');
                       else onNavigateTab(mod.id === 'RETAIL_REPORTS' ? 'analytics' : mod.id === 'RETAIL_MULTI_OUTLET' ? 'masters' : 'billing');
                     }}
                     className="min-h-[44px] w-full rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"
