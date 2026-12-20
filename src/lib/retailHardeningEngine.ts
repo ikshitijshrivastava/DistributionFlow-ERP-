@@ -225,7 +225,7 @@ export function deleteCustomerPersonalDataOnRequest(input: {
   const updatedKhataCustomers = input.khataCustomers.map((cust) => {
     if (normalizeMobile10(cust.mobile) !== mob) return cust;
     redactedCount += 1;
-    return { ...cust, name: 'Deleted Customer', mobile: 'DELETED', address: undefined, mobileConsentGiven: false, anonymized: true, anonymizedAt: nowIst };
+    return { ...cust, name: 'Deleted Customer', mobile: 'DELETED', mobileConsentGiven: false, anonymized: true, anonymizedAt: nowIst };
   });
 
   const updatedBills = input.bills.map((b) => {

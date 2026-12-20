@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "59.0.0-retailflow-hardening",
+  "version": "59.0.1-retailflow-hardening",
   "type": "module",
   "scripts": {
     "dev": "vite",

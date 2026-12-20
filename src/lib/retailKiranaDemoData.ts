@@ -11,16 +11,21 @@ import { getIstDateIso, getIstDateTimeIso } from './istDate';
 export const KIRANA_DEMO_SHOP_NAME = 'Annapurna Kirana & General Store';
 
 export const KIRANA_DEMO_COMPANY_SETTINGS: CompanySettings = {
+  id: 'company',
   legalName: KIRANA_DEMO_SHOP_NAME,
   gstin: '29AABCU9603R1ZJ',
   stateCode: '29',
-  address: '27th Main, HSR Layout Sector 1, Bengaluru 560102',
+  address: '27th Main, HSR Layout Sector 1',
+  city: 'Bengaluru',
+  pincode: '560102',
   phone: '9845011223',
   email: 'demo@annapurnakirana.in',
-  upiId: 'annapurnakirana@upi',
   invoicePrefix: 'RF-T1',
-  invoiceTerms: 'Goods once sold can be exchanged within 3 days with bill.',
-  defaultPaymentTermsDays: 15,
+  bankName: 'State Bank of India',
+  accountNumber: 'XXXX1122',
+  ifscCode: 'SBIN0004012',
+  upiId: 'annapurnakirana@upi',
+  termsAndConditions: 'Goods once sold can be exchanged within 3 days with bill.',
   fosCanSeeAllCustomers: false
 };
 
@@ -59,8 +64,38 @@ export function buildKiranaDemoBatches(products: ProductSKU[] = buildKiranaDemoP
 
 export function buildKiranaDemoOffers(): RetailOffer[] {
   return [
-    { id: 'kir-off-soap', name: 'Lux Soap Pack of 3 — ₹12 Off', type: 'QTY_SLAB', active: true, startDate: '2026-12-01', endDate: '2027-03-31', overlapRule: 'BEST_OF_GROUP', priority: 10, costBearer: 'MANUFACTURER', targetSkuIds: ['kir-soap'], minQty: 3, flatOffPerUnitINR: 4, createdBy: 'Owner', createdAt: getIstDateTimeIso() },
-    { id: 'kir-off-bill500', name: 'Kirana Basket ₹500+ — Flat ₹25 Off', type: 'BILL_VALUE_SLAB', active: true, startDate: '2026-12-01', endDate: '2027-03-31', overlapRule: 'STACKABLE', priority: 5, costBearer: 'SHOP', minBillAmountINR: 500, flatOffBillINR: 25, createdBy: 'Owner', createdAt: getIstDateTimeIso() }
+    {
+      id: 'kir-off-soap',
+      name: 'Lux Soap Pack of 3 — 10% Off',
+      type: 'QUANTITY_SLAB',
+      scope: 'ITEM',
+      active: true,
+      startDate: '2026-12-01',
+      endDate: '2027-03-31',
+      overlapRule: 'BEST_OF_GROUP',
+      priority: 10,
+      costBearer: 'MANUFACTURER',
+      skuIds: ['kir-soap'],
+      slabTiers: [{ minQty: 3, discountPercent: 10 }],
+      createdBy: 'Owner',
+      createdAt: getIstDateTimeIso()
+    },
+    {
+      id: 'kir-off-bill500',
+      name: 'Kirana Basket ₹500+ — Flat ₹25 Off',
+      type: 'BILL_VALUE',
+      scope: 'BILL',
+      active: true,
+      startDate: '2026-12-01',
+      endDate: '2027-03-31',
+      overlapRule: 'STACKABLE',
+      priority: 5,
+      costBearer: 'SHOP',
+      minBillAmountINR: 500,
+      discountRupees: 25,
+      createdBy: 'Owner',
+      createdAt: getIstDateTimeIso()
+    }
   ];
 }
 
@@ -68,8 +103,8 @@ export function buildKiranaDemoKhataCustomers(): RetailKhataCustomer[] {
   const now = getIstDateTimeIso();
   const today = getIstDateIso();
   return [
-    { id: 'kir-kh-1', name: 'Sunita Verma (Flat 204)', mobile: '9845022334', address: 'Flat 204, Green View, HSR Layout', accountType: 'MONTHLY_PAY_LATER', billingDayOfMonth: 5, creditLimitINR: 5000, currentBalanceINR: 1240, unallocatedAdvanceINR: 0, oldestUnpaidDueDate: '2026-12-05', lastPaymentDate: today, active: true, version: 1, mobileConsentGiven: true, mobileConsentAt: now, createdAt: now },
-    { id: 'kir-kh-2', name: 'Ramesh Nair (House 19)', mobile: '9845066778', address: 'House 19, 14th Cross, HSR Layout', accountType: 'STANDARD', creditLimitINR: 3000, currentBalanceINR: 480, unallocatedAdvanceINR: 0, oldestUnpaidDueDate: '2026-12-12', active: true, version: 1, mobileConsentGiven: true, mobileConsentAt: now, createdAt: now }
+    { id: 'kir-kh-1', name: 'Sunita Verma (Flat 204)', mobile: '9845022334', accountType: 'MONTHLY_PAY_LATER', billingDayOfMonth: 5, creditLimitINR: 5000, currentBalanceINR: 1240, unallocatedAdvanceINR: 0, oldestUnpaidDueDate: '2026-12-05', lastPaymentDate: today, active: true, version: 1, mobileConsentGiven: true, mobileConsentAt: now, createdAt: now },
+    { id: 'kir-kh-2', name: 'Ramesh Nair (House 19)', mobile: '9845066778', accountType: 'STANDARD', creditLimitINR: 3000, currentBalanceINR: 480, unallocatedAdvanceINR: 0, oldestUnpaidDueDate: '2026-12-12', active: true, version: 1, mobileConsentGiven: true, mobileConsentAt: now, createdAt: now }
   ];
 }
 

@@ -1043,7 +1043,6 @@ export async function reviewPrincipalAuthRequestInFirestore(
       );
     }
     await batch.commit();
-    recordFirestoreWrites(tenantId, ops.length);
     return { ok: true };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : 'Failed to review authorization request.' };
@@ -1587,6 +1586,7 @@ export async function commitRetailAtomicBillBatchInFirestore(
       }
     }
     await batch.commit();
+    recordFirestoreWrites(tenantId, ops.length);
     return { ok: true };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err ?? 'Batch commit failed');

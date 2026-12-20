@@ -116,8 +116,9 @@ describe('Phase 59: RetailFlow Hardening (Audit, Privacy/Consent, Crash Recovery
 
     const khata = buildKiranaDemoKhataCustomers();
     const loyalty: RetailLoyaltyAccount[] = [{
-      mobile: '9845022334', customerName: 'Sunita Verma', consentGiven: true,
-      consentAt: '2026-12-20T09:00:00+05:30', pointsBalance: 80, lifetimeEarned: 100, lifetimeRedeemed: 20, lastUpdatedAt: '2026-12-20T09:00:00+05:30'
+      id: '9845022334', mobile: '9845022334', customerName: 'Sunita Verma', consentGiven: true,
+      consentAt: '2026-12-20T09:00:00+05:30', pointsBalance: 80, lifetimeEarned: 100, lifetimeBurned: 20,
+      lots: [], updatedAt: '2026-12-20T09:00:00+05:30'
     }];
 
     const exp = exportCustomerPersonalData({ mobile: '9845022334', loyaltyAccounts: loyalty, khataCustomers: khata, bills: [] });
