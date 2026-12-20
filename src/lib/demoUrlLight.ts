@@ -7,7 +7,7 @@ export interface DemoUrlConfig {
   recordingMode: boolean;
   lang: Extract<AppLanguage, 'en' | 'hinglish'> | null;
   role: UserRole;
-  product: 'distributionflow' | 'retailflow' | null;
+  product?: 'distributionflow' | 'retailflow';
 }
 
 const VALID_DEMO_ROLES: readonly UserRole[] = [
@@ -36,7 +36,12 @@ export function parseDemoUrlParams(search?: string): DemoUrlConfig {
   const langRaw = (params.get('lang') ?? '').trim().toLowerCase();
   const roleRaw = (params.get('role') ?? '').trim() as UserRole;
   const prodRaw = (params.get('product') ?? '').trim().toLowerCase();
-  const product: 'distributionflow' | 'retailflow' | null = prodRaw === 'retailflow' || prodRaw === 'retail' ? 'retailflow' : prodRaw === 'distributionflow' ? 'distributionflow' : null;
+  const product: 'distributionflow' | 'retailflow' | undefined =
+    prodRaw === 'retailflow' || prodRaw === 'retail'
+      ? 'retailflow'
+      : prodRaw === 'distributionflow'
+        ? 'distributionflow'
+        : undefined;
 
   const demoMode = demoRaw === '1' || demoRaw === 'true';
   const recordingMode = recRaw === '1' || recRaw === 'true';
@@ -50,7 +55,13 @@ export function parseDemoUrlParams(search?: string): DemoUrlConfig {
 
   const role: UserRole = VALID_DEMO_ROLES.includes(roleRaw) ? roleRaw : 'distributor_owner';
 
-  return { demoMode, recordingMode, lang, role, product };
+  return {
+    demoMode,
+    recordingMode,
+    lang,
+    role,
+    ...(product ? { product } : {})
+  };
 }
 
 export function buildDemoPracticeUser(role: UserRole = 'distributor_owner'): UserProfile {
