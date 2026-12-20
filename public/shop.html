@@ -76,24 +76,34 @@
         var addrEl = document.getElementById('custAddr');
         var waBtn = document.getElementById('sendWaBtn');
 
+        function escHtml(s) {
+          return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+        }
+
         function render() {
           var query = (searchEl.value || '').trim().toLowerCase();
           var visible = payload.items.filter(function (it) {
             if (!query) return true;
-            return (it.name + ' ' + (it.category || '')).toLowerCase().indexOf(query) !== -1;
+            return (String(it.name || '') + ' ' + String(it.category || '')).toLowerCase().indexOf(query) !== -1;
           });
           if (visible.length === 0) {
             listEl.innerHTML = '<p style="text-align:center;color:#64748b;padding:24px;">No items available.</p>';
           } else {
             listEl.innerHTML = visible.map(function (it) {
+              var safeId = escHtml(it.id);
               var qv = cart[it.id] || 0;
               return '<div class="card">' +
-                '<div><p class="title">' + it.name + '</p>' +
-                '<p class="meta">' + (it.category || '') + ' • ₹' + Number(it.priceINR).toFixed(2) + ' / ' + (it.unit || 'PCS') + '</p></div>' +
+                '<div><p class="title">' + escHtml(it.name) + '</p>' +
+                '<p class="meta">' + escHtml(it.category || '') + ' • ₹' + Number(it.priceINR || 0).toFixed(2) + ' / ' + escHtml(it.unit || 'PCS') + '</p></div>' +
                 '<div class="qtybox">' +
-                '<button class="qbtn" data-act="dec" data-id="' + it.id + '">−</button>' +
+                '<button type="button" class="qbtn" data-act="dec" data-id="' + safeId + '">−</button>' +
                 '<span class="qval">' + qv + '</span>' +
-                '<button class="qbtn" data-act="inc" data-id="' + it.id + '">+</button>' +
+                '<button type="button" class="qbtn" data-act="inc" data-id="' + safeId + '">+</button>' +
                 '</div></div>';
             }).join('');
           }

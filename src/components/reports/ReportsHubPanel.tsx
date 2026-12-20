@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -55,7 +55,7 @@ import {
 } from '../../lib/reports/reportExportEngine';
 import { MiniSparkline, ReportChartRenderer } from './ReportCharts';
 import { CustomReportBuilder } from './CustomReportBuilder';
-import { RetailReportsPanel } from '../retail/RetailReportsPanel';
+const RetailReportsPanel = lazy(() => import('../retail/RetailReportsPanel').then((m) => ({ default: m.RetailReportsPanel })));
 import {
   canUserDesignCustomReports,
   canUserViewCustomReport,
@@ -332,6 +332,7 @@ export const ReportsHubPanel: React.FC<Props> = ({
           ← {biText(lang, 'Back to DistributionFlow Reports Hub', 'Reports Hub पर वापस जाएँ')}
         </button>
         {retailRepEntitled ? (
+          <Suspense fallback={<div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">Loading RetailFlow Reports...</div>}>
           <RetailReportsPanel
             user={dataset.user}
             lang={lang}
@@ -348,6 +349,7 @@ export const ReportsHubPanel: React.FC<Props> = ({
             purchaseBills={dataset.retailPurchaseBills}
             onNotify={onNotify}
           />
+          </Suspense>
         ) : (
           <LockedModuleGate
             feature="RETAIL_REPORTS"

@@ -19,13 +19,16 @@ service cloud.firestore {
     }
 
     // Phase 38: Fail-closed vendor role — missing or invalid vendorRole defaults to 'NONE' (NO ACCESS)
+    function vendorRoleFromData(v) {
+      return v.active == true && ('vendorRole' in v) && isValidVendorRole(v.vendorRole)
+        ? v.vendorRole
+        : 'NONE';
+    }
+
     function vendorMemberRole() {
       return isSignedIn()
         && exists(/databases/$(database)/documents/saas_admins/$(request.auth.uid))
-        && get(/databases/$(database)/documents/saas_admins/$(request.auth.uid)).data.active == true
-        && ('vendorRole' in get(/databases/$(database)/documents/saas_admins/$(request.auth.uid)).data)
-        && isValidVendorRole(get(/databases/$(database)/documents/saas_admins/$(request.auth.uid)).data.vendorRole)
-        ? get(/databases/$(database)/documents/saas_admins/$(request.auth.uid)).data.vendorRole
+        ? vendorRoleFromData(get(/databases/$(database)/documents/saas_admins/$(request.auth.uid)).data)
         : 'NONE';
     }
 
@@ -59,15 +62,26 @@ service cloud.firestore {
         && tenantData(tenantId).ownerUid == request.auth.uid;
     }
 
+    function isTenantMemberData(m, tenantId) {
+      return m.active == true && m.tenantId == tenantId;
+    }
+
     function isTenantMember(tenantId) {
       return isSignedIn()
         && exists(tenantUserPath(tenantId))
-        && memberData(tenantId).active == true
-        && memberData(tenantId).tenantId == tenantId;
+        && isTenantMemberData(memberData(tenantId), tenantId);
     }
 
     function userRole(tenantId) {
       return memberData(tenantId).role;
+    }
+
+    function isTenantSubscriptionActiveData(t) {
+      return t.status in ['TRIAL', 'ACTIVE']
+        && (
+          !('accessExpiresAtMs' in t)
+          || request.time.toMillis() <= t.accessExpiresAtMs
+        );
     }
 
     function isTenantSubscriptionActive(tenantId) {
@@ -79,70 +93,140 @@ service cloud.firestore {
         );
     }
 
+    function memberHasRole(m, tenantId, roles) {
+      return m.active == true
+        && m.tenantId == tenantId
+        && (
+          m.role in roles
+          || (m.role == 'owner_accountant' && ('distributor_owner' in roles || 'accountant' in roles))
+          || (m.role == 'retail_owner' && ('distributor_owner' in roles || 'retail_owner' in roles))
+        );
+    }
+
     function hasRole(tenantId, roles) {
-      return isTenantMember(tenantId) && (
-        userRole(tenantId) in roles
-        || (userRole(tenantId) == 'owner_accountant' && ('distributor_owner' in roles || 'accountant' in roles))
-        || (userRole(tenantId) == 'retail_owner' && ('distributor_owner' in roles || 'retail_owner' in roles))
-      );
+      return isSignedIn()
+        && exists(tenantUserPath(tenantId))
+        && memberHasRole(memberData(tenantId), tenantId, roles);
     }
 
     function hasActiveRole(tenantId, roles) {
-      return hasRole(tenantId, roles) && isTenantSubscriptionActive(tenantId);
+      return hasRole(tenantId, roles)
+        && exists(tenantDocPath(tenantId))
+        && isTenantSubscriptionActiveData(tenantData(tenantId));
     }
 
     // ===== PHASE 50: SUITE ENTITLEMENTS ENFORCEMENT (READS ONLY RESOLVED tenant.entitlements MAP — ZERO HARDCODED PLAN MATRICES!) =====
     // Supports all DistributionFlow switches (incl. VOICE_SEARCH, DEMO_STUDIO) & RetailFlow switches dynamically from tenant.entitlements.modules.
 
+    function hasResolvedEntitlementsData(t) {
+      return ('entitlements' in t)
+        && (t.entitlements is map)
+        && (t.entitlements.schemaVersion == 1);
+    }
+
     function hasResolvedEntitlements(tenantId) {
-      return exists(tenantDocPath(tenantId))
-        && ('entitlements' in tenantData(tenantId))
-        && tenantData(tenantId).entitlements is map
-        && tenantData(tenantId).entitlements.schemaVersion == 1;
+      return exists(tenantDocPath(tenantId)) && hasResolvedEntitlementsData(tenantData(tenantId));
     }
 
     function parentProductSwitchForFlag(flag) {
       return flag.matches('^RETAIL_.*') ? 'PRODUCT_RETAILFLOW' : 'PRODUCT_DISTRIBUTIONFLOW';
     }
 
+    function isProductEnabledInData(t, prodSwitch) {
+      return hasResolvedEntitlementsData(t)
+        ? (('products' in t.entitlements) && t.entitlements.products.get(prodSwitch, false) == true)
+        : (
+            ('featureOverrides' in t) && (prodSwitch in t.featureOverrides)
+              ? t.featureOverrides[prodSwitch] == true
+              : (prodSwitch == 'PRODUCT_DISTRIBUTIONFLOW')
+          );
+    }
+
     function isProductEnabled(tenantId, prodSwitch) {
-      return exists(tenantDocPath(tenantId)) && (
-        hasResolvedEntitlements(tenantId)
-          ? (
-              ('products' in tenantData(tenantId).entitlements)
-              && (prodSwitch in tenantData(tenantId).entitlements.products)
-              && tenantData(tenantId).entitlements.products[prodSwitch] == true
-            )
-          : (
-              // Backwards-compatible fallback ONLY when entitlements map is not yet migrated on an old tenant
-              ('featureOverrides' in tenantData(tenantId)) && (prodSwitch in tenantData(tenantId).featureOverrides)
-                ? tenantData(tenantId).featureOverrides[prodSwitch] == true
-                : (prodSwitch == 'PRODUCT_DISTRIBUTIONFLOW')
-            )
-      );
+      return exists(tenantDocPath(tenantId)) && isProductEnabledInData(tenantData(tenantId), prodSwitch);
+    }
+
+    function isModuleFlagEnabledInEnt(ent, flag) {
+      return flag in ['PRODUCT_DISTRIBUTIONFLOW', 'PRODUCT_RETAILFLOW']
+        ? (('products' in ent) && ent.products.get(flag, false) == true)
+        : (
+            ('products' in ent)
+            && ent.products.get(parentProductSwitchForFlag(flag), false) == true
+            && ('modules' in ent)
+            && ent.modules.get(flag, false) == true
+          );
+    }
+
+    function legacyOverrideEnabled(t, flag, defaultVal) {
+      return ('featureOverrides' in t) && (flag in t.featureOverrides)
+        ? t.featureOverrides[flag] == true
+        : defaultVal;
+    }
+
+    function isFeatureEnabledInData(t, flag) {
+      return hasResolvedEntitlementsData(t)
+        ? isModuleFlagEnabledInEnt(t.entitlements, flag)
+        : (
+            flag in ['PRODUCT_DISTRIBUTIONFLOW', 'PRODUCT_RETAILFLOW']
+              ? legacyOverrideEnabled(t, flag, flag == 'PRODUCT_DISTRIBUTIONFLOW')
+              : (
+                  legacyOverrideEnabled(t, parentProductSwitchForFlag(flag), !flag.matches('^RETAIL_.*'))
+                  && legacyOverrideEnabled(t, flag, !flag.matches('^RETAIL_.*'))
+                )
+          );
     }
 
     function isFeatureEnabled(tenantId, flag) {
-      return exists(tenantDocPath(tenantId)) && (
-        flag in ['PRODUCT_DISTRIBUTIONFLOW', 'PRODUCT_RETAILFLOW']
-          ? isProductEnabled(tenantId, flag)
-          : (
-              isProductEnabled(tenantId, parentProductSwitchForFlag(flag)) && (
-                hasResolvedEntitlements(tenantId)
-                  ? (
-                      ('modules' in tenantData(tenantId).entitlements)
-                      && (flag in tenantData(tenantId).entitlements.modules)
-                      && tenantData(tenantId).entitlements.modules[flag] == true
-                    )
-                  : (
-                      // Legacy unmigrated tenant fallback: honor explicit featureOverrides; default DistributionFlow ON, RetailFlow OFF
-                      ('featureOverrides' in tenantData(tenantId)) && (flag in tenantData(tenantId).featureOverrides)
-                        ? tenantData(tenantId).featureOverrides[flag] == true
-                        : !flag.matches('^RETAIL_.*')
-                    )
+      return exists(tenantDocPath(tenantId)) && isFeatureEnabledInData(tenantData(tenantId), flag);
+    }
+
+    function entModOn(ent, flag) {
+      return ('modules' in ent) && ent.modules.get(flag, false) == true;
+    }
+
+    function validCustomReportEntitlements(t, data) {
+      return hasResolvedEntitlementsData(t)
+        ? (
+            entModOn(t.entitlements, 'REPORTS_HUB')
+            && (
+              data.source in ['SALES', 'COLLECTIONS', 'VISITS', 'CLAIMS', 'STOCK', 'PURCHASES', 'RETAILERS', 'EXCEPTIONS']
+              || (
+                t.entitlements.products.get('PRODUCT_RETAILFLOW', false) == true
+                && entModOn(t.entitlements, 'RETAIL_REPORTS')
+                && data.source in ['POS_SALES', 'POS_PAYMENTS', 'POS_STOCK', 'POS_DELIVERIES', 'POS_CUSTOMER_CREDIT']
               )
             )
-      );
+            && ((('type' in data.charts[0]) && data.charts[0].type == 'table') || entModOn(t.entitlements, 'REPORT_CHARTS'))
+            && (!('reminder' in data) || !(data.reminder is map) || data.reminder.enabled != true || entModOn(t.entitlements, 'REPORT_SCHEDULING_SHARING'))
+          )
+        : (
+            legacyOverrideEnabled(t, 'REPORTS_HUB', true)
+            && (
+              data.source in ['SALES', 'COLLECTIONS', 'VISITS', 'CLAIMS', 'STOCK', 'PURCHASES', 'RETAILERS', 'EXCEPTIONS']
+              || (
+                legacyOverrideEnabled(t, 'PRODUCT_RETAILFLOW', false)
+                && legacyOverrideEnabled(t, 'RETAIL_REPORTS', false)
+                && data.source in ['POS_SALES', 'POS_PAYMENTS', 'POS_STOCK', 'POS_DELIVERIES', 'POS_CUSTOMER_CREDIT']
+              )
+            )
+            && ((('type' in data.charts[0]) && data.charts[0].type == 'table') || legacyOverrideEnabled(t, 'REPORT_CHARTS', true))
+            && (!('reminder' in data) || !(data.reminder is map) || data.reminder.enabled != true || legacyOverrideEnabled(t, 'REPORT_SCHEDULING_SHARING', true))
+          );
+    }
+
+    function validCustomReportWrite(t, data) {
+      return isTenantSubscriptionActiveData(t)
+        && data.name is string
+        && data.name.size() >= 2
+        && data.charts is list
+        && data.charts.size() >= 1
+        && data.charts.size() <= 3
+        && validCustomReportEntitlements(t, data)
+        && data.allowedRoles is list
+        && (
+          !('FOS' in data.allowedRoles)
+          || customReportHasNoCostOrMargin(data)
+        );
     }
 
     // Verifies license-key redemption copies entitlements verbatim from /license_keys/{keyCode}
@@ -1283,28 +1367,9 @@ service cloud.firestore {
             && 'FOS' in resource.data.allowedRoles
             && customReportHasNoCostOrMargin(resource.data)
           );
-        allow create, update: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
-          && isFeatureEnabled(tenantId, 'REPORTS_HUB')
+        allow create, update: if hasRole(tenantId, ['distributor_owner', 'sales_manager', 'accountant'])
           && isFeatureEnabled(tenantId, 'CUSTOM_REPORT_BUILDER')
-          && request.resource.data.name is string
-          && request.resource.data.name.size() >= 2
-          && (
-            request.resource.data.source in ['SALES', 'COLLECTIONS', 'VISITS', 'CLAIMS', 'STOCK', 'PURCHASES', 'RETAILERS', 'EXCEPTIONS']
-            || (
-              isFeatureEnabled(tenantId, 'RETAIL_REPORTS')
-              && request.resource.data.source in ['POS_SALES', 'POS_PAYMENTS', 'POS_STOCK', 'POS_DELIVERIES', 'POS_CUSTOMER_CREDIT']
-            )
-          )
-          && request.resource.data.charts is list
-          && request.resource.data.charts.size() >= 1
-          && request.resource.data.charts.size() <= 3
-          && ((('type' in request.resource.data.charts[0]) && request.resource.data.charts[0].type == 'table') || isFeatureEnabled(tenantId, 'REPORT_CHARTS'))
-          && (!('reminder' in request.resource.data) || !(request.resource.data.reminder is map) || request.resource.data.reminder.enabled != true || isFeatureEnabled(tenantId, 'REPORT_SCHEDULING_SHARING'))
-          && request.resource.data.allowedRoles is list
-          && (
-            !('FOS' in request.resource.data.allowedRoles)
-            || customReportHasNoCostOrMargin(request.resource.data)
-          );
+          && validCustomReportWrite(tenantData(tenantId), request.resource.data);
         allow delete: if hasActiveRole(tenantId, ['distributor_owner', 'sales_manager']);
       }
 
@@ -1542,7 +1607,7 @@ service cloud.firestore {
           && (
             !('kind' in request.resource.data)
             || !(request.resource.data.kind in ['WRITE_OFF', 'SETTLEMENT_DISCOUNT'])
-            || (request.resource.data.exceptionNote is string && request.resource.data.exceptionNote.size() >= 5)
+            || (('exceptionNote' in request.resource.data) && request.resource.data.exceptionNote is string && request.resource.data.exceptionNote.size() >= 5)
           );
         allow update, delete: if false;
       }
@@ -1639,7 +1704,7 @@ service cloud.firestore {
           && request.resource.data.handedOverCashINR >= 0
           && (
             request.resource.data.varianceINR == 0
-            || (request.resource.data.note is string && request.resource.data.note.size() >= 5)
+            || (('note' in request.resource.data) && request.resource.data.note is string && request.resource.data.note.size() >= 5)
           );
         allow update, delete: if false;
       }
@@ -1748,12 +1813,13 @@ service cloud.firestore {
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
           || (isFeatureEnabled(tenantId, 'RETAIL_DAY_CLOSE') && hasRole(tenantId, ['retail_manager']));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_DAY_CLOSE')
-          && request.resource.data.locked == true
+          && (!('locked' in request.resource.data) || request.resource.data.locked == true)
           && (
             !('cashVarianceINR' in request.resource.data)
             || request.resource.data.cashVarianceINR == 0
             || (
               hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'owner_accountant'])
+              && ('varianceReason' in request.resource.data)
               && request.resource.data.varianceReason is string
               && request.resource.data.varianceReason.size() >= 5
             )
@@ -1767,10 +1833,11 @@ service cloud.firestore {
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant']);
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_BANK_RECON')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          && ('rowHash' in request.resource.data)
           && request.resource.data.rowHash is string;
         allow update: if isFeatureEnabled(tenantId, 'RETAIL_BANK_RECON')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
-          && resource.data.locked != true;
+          && (!('locked' in resource.data) || resource.data.locked != true);
         allow delete: if false;
       }
 
