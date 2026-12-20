@@ -54,10 +54,12 @@ const entryHasVendorConsole = initialJsFiles.some(
 const forbiddenInInitial = initialJsFiles.filter(
   (f) =>
     f.name.includes('vendor-console') ||
+    f.name.includes('OwnerConsolePanel') ||
+    f.name.toLowerCase().includes('jspdf') ||
     f.name.includes('pdf-export') ||
-    f.name.includes('ocr-tesseract') ||
-    f.name.includes('zxing-barcode') ||
-    f.name.includes('excel-fflate')
+    f.name.toLowerCase().includes('tesseract') ||
+    f.name.toLowerCase().includes('zxing') ||
+    f.name.includes('firebase-firestore')
 );
 
 const lines = [

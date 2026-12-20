@@ -29,9 +29,38 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        // Phase 58: Zero forced shared chunks that make the shell import them!
+        // Phase 58: Pin tiny boot-shared modules BEFORE vendor-console so Vite 8 / Rolldown never pulls
+        // boot dependencies into vendor-console, and let dynamic import() split jspdf/tesseract/zxing/fflate naturally!
         manualChunks(id) {
           const norm = id.replace(/\\/g, '/');
+          if (
+            norm.includes('node_modules/react/') ||
+            norm.includes('node_modules/react-dom/') ||
+            norm.includes('node_modules/scheduler/')
+          ) {
+            return 'react-core';
+          }
+          if (norm.includes('node_modules/lucide-react/')) {
+            return 'ui-icons';
+          }
+          if (
+            norm.endsWith('/package.json') ||
+            norm.includes('/src/lib/appVersion.ts') ||
+            norm.includes('/src/lib/istDate.ts') ||
+            norm.includes('/src/lib/vendorUrlGuard.ts') ||
+            norm.includes('/src/lib/errorLogEngine.ts') ||
+            norm.includes('/src/lib/bootCacheEngine.ts') ||
+            norm.includes('/src/lib/productBuildMode.ts') ||
+            norm.includes('/src/lib/demoUrlLight.ts')
+          ) {
+            return 'boot-core';
+          }
+          if (norm.includes('@firebase/firestore') || norm.includes('firebase/firestore')) {
+            return 'firebase-firestore';
+          }
+          if (norm.includes('node_modules/firebase') || norm.includes('node_modules/@firebase')) {
+            return 'firebase-auth';
+          }
           if (
             norm.includes('/OwnerConsolePanel') ||
             norm.includes('/VendorOrgModules') ||
@@ -45,12 +74,6 @@ export default defineConfig({
           ) {
             return 'vendor-console';
           }
-          if (norm.includes('node_modules/tesseract.js')) return 'ocr-tesseract';
-          if (norm.includes('node_modules/@zxing')) return 'zxing-barcode';
-          if (norm.includes('node_modules/jspdf')) return 'pdf-export';
-          if (norm.includes('node_modules/fflate')) return 'excel-fflate';
-          if (norm.includes('@firebase/firestore') || norm.includes('firebase/firestore')) return 'firebase-firestore';
-          if (norm.includes('node_modules/firebase') || norm.includes('node_modules/@firebase')) return 'firebase-auth';
           return undefined;
         }
       }
@@ -63,7 +86,7 @@ export default defineConfig({
       includeAssets: ['pwa-192x192.png', 'pwa-512x512.png', 'apple-touch-icon.png'],
       workbox: {
         globPatterns: ['**/*.{html,css,ico,png,svg,webmanifest}'],
-        globIgnores: ['**/ocr-tesseract*', '**/pdf-export*', '**/vendor-console*', '**/zxing-barcode*', '**/excel-fflate*'],
+        globIgnores: ['**/tesseract*', '**/jspdf*', '**/vendor-console*', '**/zxing*', '**/html2canvas*'],
         runtimeCaching: [
           {
             urlPattern: ({ request }) =>
