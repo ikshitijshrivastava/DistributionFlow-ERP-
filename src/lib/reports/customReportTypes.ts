@@ -17,7 +17,12 @@ export type CustomReportDataSource =
   | 'STOCK'
   | 'PURCHASES'
   | 'RETAILERS'
-  | 'EXCEPTIONS';
+  | 'EXCEPTIONS'
+  | 'POS_SALES'
+  | 'POS_PAYMENTS'
+  | 'POS_STOCK'
+  | 'POS_DELIVERIES'
+  | 'POS_CUSTOMER_CREDIT';
 
 export type CustomReportAggregate = 'SUM' | 'COUNT' | 'AVG' | 'PCT_OF_TOTAL';
 

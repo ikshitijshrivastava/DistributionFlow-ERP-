@@ -13,8 +13,17 @@ import {
   PaymentReceipt,
   PrincipalClaim,
   PrincipalCompany,
+  BranchWarehouse,
   ProductSKU,
   PurchaseInvoice,
+  RetailBill,
+  RetailDayCloseRecord,
+  RetailDelivery,
+  RetailKhataCustomer,
+  RetailMissedSale,
+  RetailOffer,
+  RetailPaymentRecord,
+  RetailPurchaseBill,
   PurchaseOrder,
   Retailer,
   RetailerOutletClass,
@@ -122,6 +131,15 @@ export interface ReportDataset {
   dayCloses: DayCloseRecord[];
   stockMovements: StockMovement[];
   stockAdjustments: StockAdjustmentRequest[];
+  branches?: BranchWarehouse[];
+  retailBills?: RetailBill[];
+  retailPayments?: RetailPaymentRecord[];
+  retailDeliveries?: RetailDelivery[];
+  retailKhataCustomers?: RetailKhataCustomer[];
+  retailOffers?: RetailOffer[];
+  retailMissedSales?: RetailMissedSale[];
+  retailPurchaseBills?: RetailPurchaseBill[];
+  retailDayCloses?: RetailDayCloseRecord[];
 }
 
 export interface ReportSummaryCard {

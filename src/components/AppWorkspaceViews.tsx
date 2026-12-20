@@ -601,6 +601,8 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           companySettings={companySettings}
           products={products}
           batches={batches}
+          branches={branches}
+          onSubmitLinkedB2BOrder={(so) => void onCreateSalesOrder(so)}
           outletId={branches.find((b) => b.type === 'shop')?.id ?? branches[0]?.id ?? 'shop-main-01'}
           isOnline={isOnline}
           onPostSharedStockMovements={onPostRetailStockMovements}
@@ -862,7 +864,8 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
             exceptions,
             dayCloses,
             stockMovements,
-            stockAdjustments
+            stockAdjustments,
+            branches
           }}
           lang={lang}
           companyName={activeCompanyTitle}

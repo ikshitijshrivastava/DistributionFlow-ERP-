@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "55.0.2-retail-purch-scan-stock",
+  "version": "56.0.0-retailflow-complete",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -25,7 +25,8 @@
     "jsqr": "^1.4.0",
     "@zxing/browser": "^0.1.5",
     "@zxing/library": "^0.21.3",
-    "tesseract.js": "^5.1.1"
+    "tesseract.js": "^5.1.1",
+    "fflate": "^0.8.2"
   },
   "devDependencies": {
     "@types/react": "^18.3.11",

@@ -435,7 +435,7 @@ service cloud.firestore {
         'debit_note', 'supplier_payment', 'sales_order', 'invoice', 'credit_note',
         'payment', 'expense', 'journal_entry', 'bank_reconciliation', 'visit',
         'target', 'delivery', 'integration', 'license_key', 'subscription_invoice',
-        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close', 'beat', 'attendance', 'custom_report', 'retail_bill', 'retail_order', 'retail_khata', 'retail_credit_note', 'retail_till', 'retail_shift', 'retail_missed_sale', 'retail_offer', 'retail_voucher', 'retail_loyalty', 'retail_payment', 'retail_delivery', 'retail_delivery_handover', 'retail_purchase', 'retail_supplier', 'retail_purchase_scan', 'retail_stock_count', 'entitlements'
+        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close', 'beat', 'attendance', 'custom_report', 'retail_bill', 'retail_order', 'retail_khata', 'retail_credit_note', 'retail_till', 'retail_shift', 'retail_missed_sale', 'retail_offer', 'retail_voucher', 'retail_loyalty', 'retail_payment', 'retail_delivery', 'retail_delivery_handover', 'retail_purchase', 'retail_supplier', 'retail_purchase_scan', 'retail_stock_count', 'retail_day_close', 'retail_bank_recon', 'retail_outlet_transfer', 'retail_distributor_link', 'entitlements'
       ];
     }
 
@@ -1288,7 +1288,13 @@ service cloud.firestore {
           && isFeatureEnabled(tenantId, 'CUSTOM_REPORT_BUILDER')
           && request.resource.data.name is string
           && request.resource.data.name.size() >= 2
-          && request.resource.data.source in ['SALES', 'COLLECTIONS', 'VISITS', 'CLAIMS', 'STOCK', 'PURCHASES', 'RETAILERS', 'EXCEPTIONS']
+          && (
+            request.resource.data.source in ['SALES', 'COLLECTIONS', 'VISITS', 'CLAIMS', 'STOCK', 'PURCHASES', 'RETAILERS', 'EXCEPTIONS']
+            || (
+              isFeatureEnabled(tenantId, 'RETAIL_REPORTS')
+              && request.resource.data.source in ['POS_SALES', 'POS_PAYMENTS', 'POS_STOCK', 'POS_DELIVERIES', 'POS_CUSTOMER_CREDIT']
+            )
+          )
           && request.resource.data.charts is list
           && request.resource.data.charts.size() >= 1
           && request.resource.data.charts.size() <= 3
@@ -1742,23 +1748,65 @@ service cloud.firestore {
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
           || (isFeatureEnabled(tenantId, 'RETAIL_DAY_CLOSE') && hasRole(tenantId, ['retail_manager']));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_DAY_CLOSE')
-          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'accountant']);
+          && request.resource.data.locked == true
+          && (
+            !('cashVarianceINR' in request.resource.data)
+            || request.resource.data.cashVarianceINR == 0
+            || (
+              hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'owner_accountant'])
+              && request.resource.data.varianceReason is string
+              && request.resource.data.varianceReason.size() >= 5
+            )
+          )
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'owner_accountant', 'retail_manager', 'accountant']);
         allow update, delete: if false;
       }
 
       match /retail_bank_recons/{reconId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant']);
-        allow create, update: if isFeatureEnabled(tenantId, 'RETAIL_BANK_RECON')
-          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant']);
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_BANK_RECON')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          && request.resource.data.rowHash is string;
+        allow update: if isFeatureEnabled(tenantId, 'RETAIL_BANK_RECON')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          && resource.data.locked != true;
+        allow delete: if false;
+      }
+
+      match /retail_outlet_transfers/{transferId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_MULTI_OUTLET') && hasRole(tenantId, ['retail_manager', 'warehouse_manager']));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_MULTI_OUTLET')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'warehouse_manager'])
+          && request.resource.data.status == 'IN_TRANSIT'
+          && request.resource.data.fromOutletId != request.resource.data.toOutletId;
+        allow update: if isFeatureEnabled(tenantId, 'RETAIL_MULTI_OUTLET')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'warehouse_manager'])
+          && resource.data.status == 'IN_TRANSIT'
+          && request.resource.data.status in ['RECEIVED', 'CANCELLED'];
+        allow delete: if false;
+      }
+
+      match /retail_outlet_prices/{overrideId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_MULTI_OUTLET') && isTenantMember(tenantId));
+        allow create, update: if isFeatureEnabled(tenantId, 'RETAIL_MULTI_OUTLET')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager'])
+          && request.resource.data.overrideSellingPriceINR is number
+          && request.resource.data.overrideSellingPriceINR > 0;
         allow delete: if false;
       }
 
       match /retail_distributor_links/{linkId} {
         allow read: if isSaasSuperAdmin()
-          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant']);
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_DISTRIBUTOR_LINK') && hasRole(tenantId, ['retail_manager']));
         allow create, update: if isFeatureEnabled(tenantId, 'RETAIL_DISTRIBUTOR_LINK')
-          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner']);
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner'])
+          && request.resource.data.mode in ['SAME_TENANT_BOTH', 'SEPARATE_DISTRIBUTOR_INVITE'];
         allow delete: if false;
       }
 

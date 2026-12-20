@@ -888,7 +888,7 @@ describe('Phase 40B: Custom Report Totals Parity, Working-Day Pace, Data Health 
 
   it('verifies custom report totals equal underlying dataset totals across ALL 8 data sources', () => {
     const ds = buildHandCalculatedDataset();
-    const expectedBySource: Record<CustomReportDataSource, { metricField: string; expectedSum: number; expectedRows: number }> = {
+    const expectedBySource: Partial<Record<CustomReportDataSource, { metricField: string; expectedSum: number; expectedRows: number }>> = {
       SALES: { metricField: 'grandTotal', expectedSum: 11092, expectedRows: 2 },
       COLLECTIONS: { metricField: 'amount', expectedSum: 4000, expectedRows: 2 },
       VISITS: { metricField: 'orderAmount', expectedSum: 6372, expectedRows: 2 },
@@ -901,6 +901,7 @@ describe('Phase 40B: Custom Report Totals Parity, Working-Day Pace, Data Health 
 
     (Object.keys(expectedBySource) as CustomReportDataSource[]).forEach((src) => {
       const spec = expectedBySource[src];
+      if (!spec) return;
       const def = {
         ...createBlankCustomReport(ds.user, src),
         metricField: spec.metricField,

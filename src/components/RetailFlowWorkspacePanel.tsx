@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CheckCircle2, Download, Lock, Send, ShieldCheck, ShoppingBag, Store, WifiOff } from 'lucide-react';
 import type {
   AppLanguage,
+  BranchWarehouse,
   CompanySettings,
   InventoryBatch,
   JournalEntry,
@@ -9,6 +10,7 @@ import type {
   RetailDelivery,
   RetailPurchaseBill,
   SaasFeatureFlag,
+  SalesOrder,
   StockMovement,
   TenantOrganisation,
   UserProfile
@@ -25,6 +27,11 @@ import { RetailHomeDeliveryPanel } from './retail/RetailHomeDeliveryPanel';
 import { RetailPurchasesPanel } from './retail/RetailPurchasesPanel';
 import { RetailPurchaseScanPanel } from './retail/RetailPurchaseScanPanel';
 import { RetailStockControlPanel } from './retail/RetailStockControlPanel';
+import { RetailDayClosePanel } from './retail/RetailDayClosePanel';
+import { RetailBankReconPanel } from './retail/RetailBankReconPanel';
+import { RetailReportsPanel } from './retail/RetailReportsPanel';
+import { RetailMultiOutletPanel } from './retail/RetailMultiOutletPanel';
+import { RetailDistributorLinkPanel } from './retail/RetailDistributorLinkPanel';
 import { createDeliveryFromOrderAndBill } from '../lib/retailHomeDeliveryEngine';
 import { LockedModuleGate } from './LockedModuleGate';
 
@@ -37,11 +44,13 @@ interface Props {
   companySettings?: CompanySettings;
   products?: ProductSKU[];
   batches?: InventoryBatch[];
+  branches?: BranchWarehouse[];
   outletId?: string;
   isOnline?: boolean;
   onSyncRetailDoc?: (collectionName: string, docId: string, record: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
   onPostSharedStockMovements?: (movements: StockMovement[]) => void;
   onPostSharedJournal?: (entry: JournalEntry) => void;
+  onSubmitLinkedB2BOrder?: (order: SalesOrder) => void;
   onAskVendorToEnable: (feature: SaasFeatureFlag, moduleTitle: string) => Promise<void> | void;
   onNavigateTab: (tab: AppTabId) => void;
   onExportData?: () => void;
@@ -50,6 +59,7 @@ interface Props {
 
 const EMPTY_PRODUCTS: ProductSKU[] = [];
 const EMPTY_BATCHES: InventoryBatch[] = [];
+const EMPTY_BRANCHES: BranchWarehouse[] = [];
 
 export const RetailFlowWorkspacePanel: React.FC<Props> = ({
   lang,
@@ -60,11 +70,13 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
   companySettings,
   products = EMPTY_PRODUCTS,
   batches = EMPTY_BATCHES,
+  branches = EMPTY_BRANCHES,
   outletId = 'shop-main-01',
   isOnline = true,
   onSyncRetailDoc,
   onPostSharedStockMovements,
   onPostSharedJournal,
+  onSubmitLinkedB2BOrder,
   onAskVendorToEnable,
   onNavigateTab,
   onExportData,
@@ -72,7 +84,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
   const [requested, setRequested] = useState<Record<string, boolean>>({});
-  const [viewMode, setViewMode] = useState<'COUNTER' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'PURCHASES' | 'SCAN_BILL' | 'STOCK_CONTROL' | 'MODULES'>('COUNTER');
+  const [viewMode, setViewMode] = useState<'COUNTER' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'PURCHASES' | 'SCAN_BILL' | 'STOCK_CONTROL' | 'DAY_CLOSE' | 'BANK_RECON' | 'REPORTS' | 'MULTI_OUTLET' | 'DIST_LINK' | 'MODULES'>('COUNTER');
   const [confirmedScannedBill, setConfirmedScannedBill] = useState<RetailPurchaseBill | null>(null);
   const [dispatchedDeliveries, setDispatchedDeliveries] = useState<RetailDelivery[]>([]);
   const retailModules = getModulesForProduct('RETAILFLOW');
@@ -88,6 +100,11 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
   const purchasesEnabled = isModEnabled('RETAIL_PURCHASES');
   const purchaseScanEnabled = isModEnabled('RETAIL_PURCHASE_SCAN');
   const stockControlEnabled = isModEnabled('RETAIL_STOCK_CONTROL');
+  const dayCloseEnabled = isModEnabled('RETAIL_DAY_CLOSE');
+  const bankReconEnabled = isModEnabled('RETAIL_BANK_RECON');
+  const retailReportsEnabled = isModEnabled('RETAIL_REPORTS');
+  const multiOutletEnabled = isModEnabled('RETAIL_MULTI_OUTLET');
+  const distLinkEnabled = isModEnabled('RETAIL_DISTRIBUTOR_LINK');
 
   const fallbackUser: UserProfile = user ?? {
     uid: 'rf-default-user',
@@ -212,6 +229,26 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               >
                 <span>{isHi ? 'Stock कंट्रोल' : 'Stock Control'}</span>
                 {!stockControlEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
+              </button>
+              <button type="button" data-testid="retailflow-tab-DAY_CLOSE" onClick={() => setViewMode('DAY_CLOSE')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'DAY_CLOSE' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
+                <span>{isHi ? 'Day Close' : 'Day Close'}</span>
+                {!dayCloseEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
+              </button>
+              <button type="button" data-testid="retailflow-tab-BANK_RECON" onClick={() => setViewMode('BANK_RECON')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'BANK_RECON' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
+                <span>{isHi ? 'बैंक मिलान' : 'Bank Recon'}</span>
+                {!bankReconEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
+              </button>
+              <button type="button" data-testid="retailflow-tab-REPORTS" onClick={() => setViewMode('REPORTS')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'REPORTS' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
+                <span>{isHi ? 'POS रिपोर्ट्स' : 'POS Reports'}</span>
+                {!retailReportsEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
+              </button>
+              <button type="button" data-testid="retailflow-tab-MULTI_OUTLET" onClick={() => setViewMode('MULTI_OUTLET')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'MULTI_OUTLET' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
+                <span>{isHi ? 'Multi-Outlet' : 'Multi-Outlet'}</span>
+                {!multiOutletEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
+              </button>
+              <button type="button" data-testid="retailflow-tab-DIST_LINK" onClick={() => setViewMode('DIST_LINK')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'DIST_LINK' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
+                <span>{isHi ? 'डिस्ट्रीब्यूटर लिंक' : 'Distributor Link'}</span>
+                {!distLinkEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
               </button>
             </>
           )}
@@ -432,6 +469,53 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         )
       )}
 
+      {viewMode === 'DAY_CLOSE' && (
+        dayCloseEnabled ? (
+          <RetailDayClosePanel
+            user={fallbackUser}
+            lang={lang}
+            companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
+            outletId={outletId}
+            onPostSharedJournal={onPostSharedJournal}
+            onNotify={(m) => onNotify?.(m)}
+          />
+        ) : (
+          <LockedModuleGate feature="RETAIL_DAY_CLOSE" moduleTitle={isHi ? 'दुकान Day Close' : 'RetailFlow Day Close'} lang={lang} onAskVendorToEnable={onAskVendorToEnable} onExportExistingData={onExportData} onGoBack={() => setViewMode('COUNTER')} />
+        )
+      )}
+
+      {viewMode === 'BANK_RECON' && (
+        bankReconEnabled ? (
+          <RetailBankReconPanel user={fallbackUser} lang={lang} onPostSharedJournal={onPostSharedJournal} onNotify={(m) => onNotify?.(m)} />
+        ) : (
+          <LockedModuleGate feature="RETAIL_BANK_RECON" moduleTitle={isHi ? 'बैंक स्टेटमेंट मिलान' : 'Bank Reconciliation'} lang={lang} onAskVendorToEnable={onAskVendorToEnable} onExportExistingData={onExportData} onGoBack={() => setViewMode('COUNTER')} />
+        )
+      )}
+
+      {viewMode === 'REPORTS' && (
+        retailReportsEnabled ? (
+          <RetailReportsPanel user={fallbackUser} lang={lang} companyName={companyName} outlets={branches} products={products} batches={batches} onNotify={(m) => onNotify?.(m)} />
+        ) : (
+          <LockedModuleGate feature="RETAIL_REPORTS" moduleTitle={isHi ? 'RetailFlow रिपोर्ट्स' : 'RetailFlow Reports'} lang={lang} onAskVendorToEnable={onAskVendorToEnable} onExportExistingData={onExportData} onGoBack={() => setViewMode('COUNTER')} />
+        )
+      )}
+
+      {viewMode === 'MULTI_OUTLET' && (
+        multiOutletEnabled ? (
+          <RetailMultiOutletPanel user={fallbackUser} lang={lang} outlets={branches} products={products} batches={batches} onPostSharedStockMovements={onPostSharedStockMovements} onNotify={(m) => onNotify?.(m)} />
+        ) : (
+          <LockedModuleGate feature="RETAIL_MULTI_OUTLET" moduleTitle={isHi ? 'Multi-Outlet कंट्रोल' : 'RetailFlow Multi-Outlet'} lang={lang} onAskVendorToEnable={onAskVendorToEnable} onExportExistingData={onExportData} onGoBack={() => setViewMode('COUNTER')} />
+        )
+      )}
+
+      {viewMode === 'DIST_LINK' && (
+        distLinkEnabled ? (
+          <RetailDistributorLinkPanel user={fallbackUser} lang={lang} companyName={companyName} currentTenantOrg={currentTenantOrg} outlets={branches} products={products} batches={batches} onSubmitLinkedB2BOrder={onSubmitLinkedB2BOrder} onPostSharedStockMovements={onPostSharedStockMovements} onNotify={(m) => onNotify?.(m)} />
+        ) : (
+          <LockedModuleGate feature="RETAIL_DISTRIBUTOR_LINK" moduleTitle={isHi ? 'डिस्ट्रीब्यूटर लिंक' : 'Distributor Link'} lang={lang} onAskVendorToEnable={onAskVendorToEnable} onExportExistingData={onExportData} onGoBack={() => setViewMode('COUNTER')} />
+        )
+      )}
+
       {/* Guarantees + All 13 Modules Matrix (Always shown below or when toggled) */}
       <div className="grid gap-2.5 sm:grid-cols-2">
         <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
@@ -496,6 +580,11 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
                       else if (mod.id === 'RETAIL_PURCHASES') setViewMode('PURCHASES');
                       else if (mod.id === 'RETAIL_PURCHASE_SCAN') setViewMode('SCAN_BILL');
                       else if (mod.id === 'RETAIL_STOCK_CONTROL') setViewMode('STOCK_CONTROL');
+                      else if (mod.id === 'RETAIL_DAY_CLOSE') setViewMode('DAY_CLOSE');
+                      else if (mod.id === 'RETAIL_BANK_RECON') setViewMode('BANK_RECON');
+                      else if (mod.id === 'RETAIL_REPORTS') setViewMode('REPORTS');
+                      else if (mod.id === 'RETAIL_MULTI_OUTLET') setViewMode('MULTI_OUTLET');
+                      else if (mod.id === 'RETAIL_DISTRIBUTOR_LINK') setViewMode('DIST_LINK');
                       else onNavigateTab(mod.id === 'RETAIL_REPORTS' ? 'analytics' : mod.id === 'RETAIL_MULTI_OUTLET' ? 'masters' : 'billing');
                     }}
                     className="min-h-[44px] w-full rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"

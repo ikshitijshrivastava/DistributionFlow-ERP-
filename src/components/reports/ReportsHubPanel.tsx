@@ -55,6 +55,7 @@ import {
 } from '../../lib/reports/reportExportEngine';
 import { MiniSparkline, ReportChartRenderer } from './ReportCharts';
 import { CustomReportBuilder } from './CustomReportBuilder';
+import { RetailReportsPanel } from '../retail/RetailReportsPanel';
 import {
   canUserDesignCustomReports,
   canUserViewCustomReport,
@@ -137,6 +138,7 @@ export const ReportsHubPanel: React.FC<Props> = ({
   const builderFeatureUnlocked = isSuperAdmin || hasEffectiveFeature(currentTenantOrg, 'CUSTOM_REPORT_BUILDER');
   const [lockedBuilderGate, setLockedBuilderGate] = useState(false);
   const [showDataHealth, setShowDataHealth] = useState(false);
+  const [showRetailReports, setShowRetailReports] = useState(false);
   const [productFilter, setProductFilter] = useState<'ALL' | SuiteProductId>('ALL');
   const canViewDataHealth = isSuperAdmin || isOwnerLevelRole(dataset.user.role);
   const visibleCustomReports = useMemo(
@@ -316,6 +318,50 @@ export const ReportsHubPanel: React.FC<Props> = ({
       setBusyExport(null);
     }
   };
+
+  if (showRetailReports) {
+    const retailRepEntitled = isSuperAdmin || hasEffectiveFeature(currentTenantOrg, 'RETAIL_REPORTS');
+    return (
+      <div className="space-y-4">
+        <button
+          type="button"
+          data-testid="reports-hub-back-from-retail-btn"
+          onClick={() => setShowRetailReports(false)}
+          className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-extrabold text-slate-800"
+        >
+          ← {biText(lang, 'Back to DistributionFlow Reports Hub', 'Reports Hub पर वापस जाएँ')}
+        </button>
+        {retailRepEntitled ? (
+          <RetailReportsPanel
+            user={dataset.user}
+            lang={lang}
+            companyName={companyName}
+            outlets={dataset.branches ?? []}
+            products={dataset.products}
+            batches={dataset.batches}
+            bills={dataset.retailBills}
+            payments={dataset.retailPayments}
+            deliveries={dataset.retailDeliveries}
+            khataCustomers={dataset.retailKhataCustomers}
+            offers={dataset.retailOffers}
+            missedSales={dataset.retailMissedSales}
+            purchaseBills={dataset.retailPurchaseBills}
+            onNotify={onNotify}
+          />
+        ) : (
+          <LockedModuleGate
+            feature="RETAIL_REPORTS"
+            moduleTitle={biText(lang, 'RetailFlow POS & GST Reports', 'RetailFlow POS व GST रिपोर्ट्स')}
+            lang={lang}
+            onAskVendorToEnable={(feat, title) =>
+              onAskVendorToEnable ? onAskVendorToEnable(feat, title) : onNotify(`Requested ${title}.`)
+            }
+            onGoBack={() => setShowRetailReports(false)}
+          />
+        )}
+      </div>
+    );
+  }
 
   if (showDataHealth) {
     return (
@@ -557,6 +603,15 @@ export const ReportsHubPanel: React.FC<Props> = ({
           )}
           {canViewDataHealth && (
             <button
+            type="button"
+            data-testid="open-retail-reports-hub-btn"
+            onClick={() => setShowRetailReports(true)}
+            className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100"
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            <span>{biText(lang, 'RetailFlow Reports (18)', 'RetailFlow रिपोर्ट्स (18)')}</span>
+          </button>
+          <button
               type="button"
               data-testid="open-data-health-check-btn"
               onClick={() => setShowDataHealth(true)}

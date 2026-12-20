@@ -106,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 55 Real Firebase Emulator RetailFlow Purchases, Bill Scan & Stock Control Suite (88 Live Tests)', () => {
+describe('Phase 56 Real Firebase Emulator Complete RetailFlow Suite Security Suite (94 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -2460,5 +2460,201 @@ describe('Phase 55 Real Firebase Emulator RetailFlow Purchases, Bill Scan & Stoc
     await assertFails(setDoc(doc(cashierDb, 'tenants', TENANT_A, 'retail_supplier_payments', 'sp-cash'), { id: 'sp-cash', amountINR: 500, mode: 'CASH' }));
     await assertFails(setDoc(doc(cashierDb, 'tenants', TENANT_A, 'retail_purchase_debit_notes', 'dn-cash'), { id: 'dn-cash', totalDebitINR: 100 }));
     await assertFails(setDoc(doc(cashierDb, 'tenants', TENANT_A, 'retail_stock_counts', 'sc-cash'), { id: 'sc-cash', status: 'PENDING_APPROVAL' }));
+  });
+
+  it('89. Enforces immutable retail_day_closes with Owner-only variance self-approval & mandatory >=5-char varianceReason', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'rmgr-56'), {
+        uid: 'rmgr-56', role: 'retail_manager', email: 'rmgr56@a.in', displayName: 'Mgr 56', tenantId: TENANT_A, active: true
+      });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_DAY_CLOSE: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const mgrDb = testEnv.authenticatedContext('rmgr-56').firestore();
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+
+    await assertFails(setDoc(doc(mgrDb, 'tenants', TENANT_A, 'retail_day_closes', 'dc-mgr-var'), {
+      id: 'dc-mgr-var', locked: true, cashVarianceINR: -50, varianceReason: 'Short ₹50 coins'
+    }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_day_closes', 'dc-own-noreason'), {
+      id: 'dc-own-noreason', locked: true, cashVarianceINR: -50, varianceReason: 'no'
+    }));
+    const dcRef = doc(ownerA, 'tenants', TENANT_A, 'retail_day_closes', 'dc-own-ok');
+    await assertSucceeds(setDoc(dcRef, {
+      id: 'dc-own-ok', locked: true, cashVarianceINR: -50, varianceReason: '₹50 torn note set aside'
+    }));
+    await assertFails(updateDoc(dcRef, { cashVarianceINR: 0 }));
+    await assertFails(deleteDoc(dcRef));
+  });
+
+  it('90. Protects reconciled & locked retail_bank_recons rows from tampering/deletion and requires rowHash', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_BANK_RECON: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const rowRef = doc(ownerA, 'tenants', TENANT_A, 'retail_bank_recons', 'bnk-56-1');
+    await assertSucceeds(setDoc(rowRef, { id: 'bnk-56-1', rowHash: 'BNKH-12345678', locked: false, matchStatus: 'UNMATCHED' }));
+    await assertSucceeds(updateDoc(rowRef, { locked: true, matchStatus: 'RECONCILED' }));
+    await assertFails(updateDoc(rowRef, { matchStatus: 'UNMATCHED', locked: false }));
+    await assertFails(deleteDoc(rowRef));
+  });
+
+  it('91. Gates the 5 new POS Custom Report Builder sources (POS_SALES, POS_PAYMENTS, POS_STOCK, POS_DELIVERIES, POS_CUSTOMER_CREDIT) behind RETAIL_REPORTS', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { REPORTS_HUB: true, CUSTOM_REPORT_BUILDER: true, REPORT_CHARTS: true, RETAIL_CORE_BILLING: true, RETAIL_REPORTS: false },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const crRef = doc(ownerA, 'tenants', TENANT_A, 'custom_reports', 'cr-pos-56');
+    await assertFails(setDoc(crRef, {
+      id: 'cr-pos-56', name: 'POS Daily Sales', source: 'POS_SALES', charts: [{ type: 'bar' }], allowedRoles: ['OWNER']
+    }));
+
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        'entitlements.modules.RETAIL_REPORTS': true
+      });
+    });
+    await assertSucceeds(setDoc(crRef, {
+      id: 'cr-pos-56', name: 'POS Daily Sales', source: 'POS_SALES', charts: [{ type: 'bar' }], allowedRoles: ['OWNER']
+    }));
+  });
+
+  it('92. Enforces IN_TRANSIT -> RECEIVED lifecycle on retail_outlet_transfers & positive prices on retail_outlet_prices gated by RETAIL_MULTI_OUTLET', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_MULTI_OUTLET: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_outlet_transfers', 'tr-same'), {
+      id: 'tr-same', fromOutletId: 'shop-1', toOutletId: 'shop-1', status: 'IN_TRANSIT'
+    }));
+    const trRef = doc(ownerA, 'tenants', TENANT_A, 'retail_outlet_transfers', 'tr-ok-56');
+    await assertSucceeds(setDoc(trRef, { id: 'tr-ok-56', fromOutletId: 'wh-1', toOutletId: 'shop-1', status: 'IN_TRANSIT' }));
+    await assertSucceeds(updateDoc(trRef, { status: 'RECEIVED' }));
+    await assertFails(updateDoc(trRef, { status: 'IN_TRANSIT' }));
+    await assertFails(deleteDoc(trRef));
+
+    await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_outlet_prices', 'ov-1'), {
+      outletId: 'shop-1', skuId: 'sku-1', overrideSellingPriceINR: 44
+    }));
+  });
+
+  it('93. Enforces Owner-only mode-validated retail_distributor_links gated by RETAIL_DISTRIBUTOR_LINK', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_DISTRIBUTOR_LINK: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_distributor_links', 'lk-bad'), {
+      id: 'lk-bad', mode: 'INVALID_MODE'
+    }));
+    const lkRef = doc(ownerA, 'tenants', TENANT_A, 'retail_distributor_links', 'lk-ok');
+    await assertSucceeds(setDoc(lkRef, { id: 'lk-ok', mode: 'SEPARATE_DISTRIBUTOR_INVITE', inviteCode: 'DF-LINK-ABC123' }));
+    await assertFails(deleteDoc(lkRef));
+  });
+
+  it('94. Switch-off gating across all 5 Phase 56 modules blocks writes while preserving Owner read/export', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_day_closes', 'dc-old'), { id: 'dc-old', locked: true });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_outlet_transfers', 'tr-old'), { id: 'tr-old', status: 'RECEIVED' });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: {
+            RETAIL_CORE_BILLING: true,
+            RETAIL_DAY_CLOSE: false,
+            RETAIL_BANK_RECON: false,
+            RETAIL_REPORTS: false,
+            RETAIL_MULTI_OUTLET: false,
+            RETAIL_DISTRIBUTOR_LINK: false
+          },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-20T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_day_closes', 'dc-old')));
+    await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_outlet_transfers', 'tr-old')));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_day_closes', 'dc-no'), { id: 'dc-no', locked: true }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_bank_recons', 'bnk-no'), { id: 'bnk-no', rowHash: 'x' }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_outlet_transfers', 'tr-no'), { id: 'tr-no', fromOutletId: 'a', toOutletId: 'b', status: 'IN_TRANSIT' }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_distributor_links', 'lk-no'), { id: 'lk-no', mode: 'SAME_TENANT_BOTH' }));
   });
 });

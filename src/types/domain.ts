@@ -2452,3 +2452,194 @@ export interface RetailWastageShrinkageRow {
   totalQtyLost: number;
   totalLossValueINR: number;
 }
+
+
+// ===== PHASE 56: RETAILFLOW DAY CLOSE, BANK RECONCILIATION, REPORTS, MULTI-OUTLET & DISTRIBUTOR LINK =====
+
+export interface RetailCashDenomination {
+  denomination: 500 | 200 | 100 | 50 | 20 | 10 | 5 | 2 | 1;
+  count: number;
+}
+
+export interface RetailQuickExpense {
+  id: string;
+  outletId: string;
+  date: string;
+  category: ExpenseCategory;
+  description: string;
+  amountINR: number;
+  mode: 'CASH' | 'UPI';
+  recordedBy: string;
+  createdAt: string;
+}
+
+export interface RetailDayCloseRecord {
+  id: string;
+  outletId: string;
+  tillId: string;
+  shiftId?: string;
+  date: string;
+  openingFloatINR: number;
+  cashSalesINR: number;
+  cashCollectionsINR: number;
+  cashExpensesINR: number;
+  supplierCashPaymentsINR: number;
+  ownerDrawingsINR: number;
+  bankDepositsINR: number;
+  cashWithDeliveryBoysINR: number;
+  expectedCashINR: number;
+  denominations: RetailCashDenomination[];
+  countedCashINR: number;
+  cashVarianceINR: number;
+  varianceReason?: string;
+  posUpiTotalINR: number;
+  soundboxUpiTotalINR: number;
+  upiVarianceINR: number;
+  posCardTotalINR: number;
+  edcSlipCardTotalINR: number;
+  cardVarianceINR: number;
+  locked: boolean;
+  ownerSelfApproved: boolean;
+  approvedByUid: string;
+  approvedByName: string;
+  lockedAt: string;
+  syncStatus: 'LOCAL_ONLY' | 'SYNCED';
+}
+
+export type BankStatementFileFormat = 'CSV' | 'XLSX' | 'PDF_TEXT';
+
+export type BankNarrationCategory =
+  | 'UPI'
+  | 'NEFT'
+  | 'IMPS'
+  | 'RTGS'
+  | 'CARD_SETTLEMENT'
+  | 'CASH_DEPOSIT'
+  | 'BANK_CHARGE'
+  | 'BANK_INTEREST'
+  | 'OTHER';
+
+export interface BankColumnMapping {
+  bankAccountKey: string;
+  dateCol: string;
+  narrationCol: string;
+  referenceCol?: string;
+  debitCol: string;
+  creditCol: string;
+  balanceCol?: string;
+  savedAt: string;
+}
+
+export interface BankStatementRow {
+  id: string;
+  rowHash: string;
+  bankAccountKey: string;
+  date: string;
+  narration: string;
+  extractedRef?: string;
+  category: BankNarrationCategory;
+  debitINR: number;
+  creditINR: number;
+  runningBalanceINR?: number;
+  matchStatus: 'UNMATCHED' | 'SUGGESTED' | 'RECONCILED';
+  matchedTargetType?:
+    | 'POS_UPI'
+    | 'POS_CARD_GROUP'
+    | 'DAY_CLOSE_DEPOSIT'
+    | 'CUSTOMER_RECEIPT'
+    | 'SUPPLIER_PAYMENT'
+    | 'BANK_CHARGE'
+    | 'BANK_INTEREST'
+    | 'MANUAL_ALLOCATION';
+  matchedTargetIds?: string[];
+  impliedChargeINR?: number;
+  locked: boolean;
+  reconciledBy?: string;
+  reconciledAt?: string;
+  auditNote?: string;
+}
+
+export interface BankNarrationRule {
+  id: string;
+  containsText: string;
+  direction: 'DEBIT' | 'CREDIT' | 'BOTH';
+  targetAccountCode: AccountCode;
+  targetCategory: 'BANK_CHARGE' | 'BANK_INTEREST' | 'MANUAL_ALLOCATION';
+  label: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface BankReconLearningConfig {
+  learningStartDate: string;
+  learningDays: number;
+  autoApproveExactAfterLearning: boolean;
+}
+
+export interface RetailOutletPriceOverride {
+  outletId: string;
+  skuId: string;
+  overrideSellingPriceINR: number;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export type RetailOutletTransferStatus = 'IN_TRANSIT' | 'RECEIVED' | 'CANCELLED';
+
+export interface RetailOutletTransferLine {
+  skuId: string;
+  skuName: string;
+  sentQty: number;
+  receivedQty?: number;
+  unitCostINR: number;
+}
+
+export interface RetailOutletTransfer {
+  id: string;
+  transferNumber: string;
+  fromOutletId: string;
+  fromOutletName: string;
+  toOutletId: string;
+  toOutletName: string;
+  date: string;
+  lines: RetailOutletTransferLine[];
+  totalValueINR: number;
+  status: RetailOutletTransferStatus;
+  createdBy: string;
+  createdAt: string;
+  confirmedBy?: string;
+  confirmedAt?: string;
+  discrepancyNote?: string;
+  isWarehouseToShop?: boolean;
+  syncStatus: 'LOCAL_ONLY' | 'SYNCED';
+}
+
+export type RetailLinkedOrderStage = 'ORDERED' | 'DELIVERED' | 'BILLED' | 'PAID';
+
+export interface RetailDistributorLinkRecord {
+  id: string;
+  mode: 'SAME_TENANT_BOTH' | 'SEPARATE_DISTRIBUTOR_INVITE';
+  inviteCode?: string;
+  retailTenantId: string;
+  retailShopName: string;
+  distributorTenantId: string;
+  distributorName: string;
+  distributorPhone?: string;
+  linkedAt: string;
+  active: boolean;
+}
+
+export interface RetailLinkedDistributorOrder {
+  id: string;
+  linkId: string;
+  salesOrderId: string;
+  orderNumber: string;
+  date: string;
+  distributorName: string;
+  itemCount: number;
+  totalAmountINR: number;
+  stage: RetailLinkedOrderStage;
+  deliveredAt?: string;
+  billedInvoiceNumber?: string;
+  paidAt?: string;
+}

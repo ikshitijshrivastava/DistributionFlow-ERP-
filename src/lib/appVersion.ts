@@ -95,6 +95,24 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 56,
+    tag: 'v56.0',
+    titleEn: "What's New in v56.0 — Complete RetailFlow Suite (Day Close, Bank Recon, 18 Reports, Multi-Outlet & Distributor Link)",
+    titleHinglish: 'v56.0 में क्या नया है — पूरा RetailFlow Suite (Day Close, बैंक मिलान, 18 रिपोर्ट्स, Multi-Outlet व Distributor Link)',
+    highlightsEn: [
+      'Day Close (RETAIL_DAY_CLOSE): expected cash formula, Indian note/coin denomination count, variance with Owner self-approval & day lock, Soundbox UPI & EDC Card slip check, quick expense entry, delivery-boy cash handover & WhatsApp owner summary.',
+      'Bank Reconciliation (RETAIL_BANK_RECON): CSV / Excel (.xlsx) / text-PDF import with remembered column mapper, UPI/NEFT/IMPS/RTGS/Card/Cash matching (1-to-many & many-to-1), 30-day learning mode, duplicate row hash guard, Unmatched Money screen & bank charge/interest journals.',
+      'RetailFlow Reports (RETAIL_REPORTS): 18 POS & B2C GST/Composition reports in Reports Hub + 5 new Custom Report Builder sources (POS Sales, POS Payments, POS Stock, Deliveries, Customer Credit) with charts, Data covered line, CSV/PDF/WhatsApp & role/outlet limits.',
+      'Multi-Outlet (RETAIL_MULTI_OUTLET) & Distributor Link (RETAIL_DISTRIBUTOR_LINK): central items with outlet price overrides, In-Transit transfers with receipt confirmation, Head-Office dashboard, warehouse-to-shop auto-orders & B2B invite-code reorders.'
+    ],
+    highlightsHinglish: [
+      'Day Close: अपेक्षित कैश फ़ॉर्मूला, नोट/सिक्के गिनती, Owner self-approval व लॉक, Soundbox UPI व Card स्लिप तुलना, त्वरित खर्च और मालिक को WhatsApp सारांश।',
+      'बैंक मिलान: CSV / Excel (.xlsx) / PDF स्टेटमेंट इम्पोर्ट, कॉलम मैपर, UPI/Card/Cash/ग्राहक/सप्लायर मिलान, 30-दिन लर्निंग मोड, डुप्लिकेट रोकथाम और बैंक चार्ज/ब्याज जर्नल।',
+      '18 RetailFlow रिपोर्ट्स + 5 नए Custom Report स्रोत (POS Sales, Payments, Stock, Deliveries, Customer Credit), चार्ट, B2C GST व Composition निर्यात।',
+      'Multi-Outlet (सेंट्रल आइटम, आउटलेट रेट, In-Transit ट्रांसफर व हेड-ऑफिस डैशबोर्ड) और Distributor Link (गोदाम-से-दुकान व B2B इनवाइट-कोड ऑर्डर)।'
+    ]
+  },
+  {
     major: 55,
     tag: 'v55.0',
     titleEn: "What's New in v55.0 — RetailFlow Purchases, Bill Scan OCR & Stock Control",

@@ -282,6 +282,86 @@ export const DATA_SOURCE_SCHEMAS: Record<CustomReportDataSource, DataSourceSchem
       { key: 'reason', labelEn: 'Reason', labelHinglish: 'कारण', kind: 'text', defaultSelected: true },
       { key: 'amountINR', labelEn: 'Amount Flagged', labelHinglish: 'रकम ₹', kind: 'currency', aggregatable: true, defaultSelected: true }
     ]
+  },
+  POS_SALES: {
+    id: 'POS_SALES',
+    labelEn: 'POS Sales (RetailFlow Bills)',
+    labelHinglish: 'POS Sales (RetailFlow Bills)',
+    dateField: 'date',
+    defaultMetricField: 'grandTotal',
+    defaultGroupBy: 'paymentMode',
+    columns: [
+      { key: 'billNumber', labelEn: 'Bill #', labelHinglish: 'Bill नं.', kind: 'text', defaultSelected: true },
+      { key: 'date', labelEn: 'Date', labelHinglish: 'तारीख़', kind: 'date', groupable: true, defaultSelected: true },
+      { key: 'outletId', labelEn: 'Outlet', labelHinglish: 'आउटलेट', kind: 'text', groupable: true, defaultSelected: true },
+      { key: 'cashierName', labelEn: 'Cashier', labelHinglish: 'कैशियर', kind: 'text', groupable: true, defaultSelected: true },
+      { key: 'paymentMode', labelEn: 'Tender Mode', labelHinglish: 'भुगतान प्रकार', kind: 'text', groupable: true, defaultSelected: true },
+      { key: 'status', labelEn: 'Status', labelHinglish: 'स्थिति', kind: 'status', groupable: true },
+      { key: 'discountTotal', labelEn: 'Discount', labelHinglish: 'छूट', kind: 'currency', aggregatable: true },
+      { key: 'grandTotal', labelEn: 'Bill Total', labelHinglish: 'कुल बिल ₹', kind: 'currency', aggregatable: true, defaultSelected: true },
+      { key: 'costOfGoods', labelEn: 'Cost (COGS)', labelHinglish: 'लागत (Cost)', kind: 'currency', aggregatable: true, isCostOrMargin: true },
+      { key: 'grossMargin', labelEn: 'Gross Margin', labelHinglish: 'मुनाफ़ा (Margin)', kind: 'currency', aggregatable: true, isCostOrMargin: true }
+    ]
+  },
+  POS_PAYMENTS: {
+    id: 'POS_PAYMENTS',
+    labelEn: 'POS Payments (Split Tenders)',
+    labelHinglish: 'POS Payments (भुगतान)',
+    dateField: 'date',
+    defaultMetricField: 'amountINR',
+    defaultGroupBy: 'mode',
+    columns: [
+      { key: 'date', labelEn: 'Date', labelHinglish: 'तारीख़', kind: 'date', groupable: true, defaultSelected: true },
+      { key: 'billNumber', labelEn: 'Bill #', labelHinglish: 'Bill नं.', kind: 'text', defaultSelected: true },
+      { key: 'mode', labelEn: 'Tender Mode', labelHinglish: 'भुगतान माध्यम', kind: 'text', groupable: true, defaultSelected: true },
+      { key: 'bankMatchStatus', labelEn: 'Bank Match', labelHinglish: 'बैंक मिलान', kind: 'status', groupable: true, defaultSelected: true },
+      { key: 'amountINR', labelEn: 'Amount', labelHinglish: 'राशि ₹', kind: 'currency', aggregatable: true, defaultSelected: true }
+    ]
+  },
+  POS_STOCK: {
+    id: 'POS_STOCK',
+    labelEn: 'POS Stock (Outlet Inventory)',
+    labelHinglish: 'POS Stock (दुकान स्टॉक)',
+    dateField: 'expiryDate',
+    defaultMetricField: 'qtyAvailable',
+    defaultGroupBy: 'warehouseId',
+    columns: [
+      { key: 'skuName', labelEn: 'Item', labelHinglish: 'आइटम', kind: 'text', groupable: true, defaultSelected: true },
+      { key: 'warehouseId', labelEn: 'Outlet / Shelf', labelHinglish: 'आउटलेट / शेल्फ', kind: 'text', groupable: true, defaultSelected: true },
+      { key: 'expiryDate', labelEn: 'Expiry Date', labelHinglish: 'एक्सपायरी', kind: 'date', groupable: true, defaultSelected: true },
+      { key: 'qtyAvailable', labelEn: 'Stock Qty', labelHinglish: 'स्टॉक मात्रा', kind: 'number', aggregatable: true, defaultSelected: true },
+      { key: 'costValue', labelEn: 'Stock Cost Value', labelHinglish: 'स्टॉक लागत ₹', kind: 'currency', aggregatable: true, isCostOrMargin: true }
+    ]
+  },
+  POS_DELIVERIES: {
+    id: 'POS_DELIVERIES',
+    labelEn: 'POS Home Deliveries',
+    labelHinglish: 'POS होम डिलीवरी',
+    dateField: 'date',
+    defaultMetricField: 'collectedAmountINR',
+    defaultGroupBy: 'assignedBoyName',
+    columns: [
+      { key: 'deliveryNumber', labelEn: 'Delivery #', labelHinglish: 'डिलीवरी नं.', kind: 'text', defaultSelected: true },
+      { key: 'date', labelEn: 'Date', labelHinglish: 'तारीख़', kind: 'date', groupable: true, defaultSelected: true },
+      { key: 'assignedBoyName', labelEn: 'Delivery Boy', labelHinglish: 'डिलीवरी बॉय', kind: 'text', groupable: true, defaultSelected: true },
+      { key: 'status', labelEn: 'Status', labelHinglish: 'स्थिति', kind: 'status', groupable: true, defaultSelected: true },
+      { key: 'collectedAmountINR', labelEn: 'Collected ₹', labelHinglish: 'वसूली ₹', kind: 'currency', aggregatable: true, defaultSelected: true }
+    ]
+  },
+  POS_CUSTOMER_CREDIT: {
+    id: 'POS_CUSTOMER_CREDIT',
+    labelEn: 'POS Customer Credit (Khata)',
+    labelHinglish: 'POS ग्राहक उधार (खाता)',
+    dateField: 'date',
+    defaultMetricField: 'currentBalanceINR',
+    defaultGroupBy: 'accountType',
+    columns: [
+      { key: 'customerName', labelEn: 'Customer', labelHinglish: 'ग्राहक', kind: 'text', groupable: true, defaultSelected: true },
+      { key: 'mobile', labelEn: 'Mobile', labelHinglish: 'मोबाइल', kind: 'text', defaultSelected: true },
+      { key: 'accountType', labelEn: 'Account Type', labelHinglish: 'खाता प्रकार', kind: 'text', groupable: true, defaultSelected: true },
+      { key: 'currentBalanceINR', labelEn: 'Balance Due', labelHinglish: 'बकाया ₹', kind: 'currency', aggregatable: true, defaultSelected: true },
+      { key: 'creditLimitINR', labelEn: 'Credit Limit', labelHinglish: 'क्रेडिट लिमिट', kind: 'currency', aggregatable: true }
+    ]
   }
 };
 
@@ -541,6 +621,60 @@ function buildRawRowsForSource(
         creditLimit: r.creditLimit
       };
     });
+  }
+
+  if (source === 'POS_SALES') {
+    return (dataset.retailBills ?? []).map((b) => {
+      const cogs = round2(b.lines.reduce((s, ln) => s + (skuMap.get(ln.skuId)?.purchasePrice ?? 0) * ln.qty, 0));
+      return {
+        _id: b.id, _fosUid: b.cashierUid, _beatId: b.outletId, _retailerId: b.customerId ?? '', _productId: b.lines[0]?.skuId ?? '',
+        _amount: b.grandTotal, billNumber: b.billNumber, date: b.billDate, outletId: b.outletId, cashierName: b.cashierName,
+        paymentMode: b.paymentMode, status: b.status, discountTotal: b.totalDiscountINR, grandTotal: b.grandTotal,
+        costOfGoods: cogs, grossMargin: round2(b.grandTotal - cogs)
+      };
+    });
+  }
+
+  if (source === 'POS_PAYMENTS') {
+    const out: FlatRow[] = [];
+    for (const p of dataset.retailPayments ?? []) {
+      for (const t of p.tenders) {
+        out.push({
+          _id: `${p.id}_${t.id}`, _fosUid: p.cashierUid, _beatId: p.outletId, _retailerId: p.customerMobile ?? '', _productId: '',
+          _amount: t.amountINR, date: p.date, billNumber: p.billNumber ?? p.id, mode: t.mode,
+          bankMatchStatus: t.bankMatchStatus ?? 'MATCHED', amountINR: t.amountINR
+        });
+      }
+    }
+    return out;
+  }
+
+  if (source === 'POS_STOCK') {
+    return dataset.batches.map((b) => {
+      const sku = skuMap.get(b.skuId);
+      const costVal = round2((b.purchasePrice > 0 ? b.purchasePrice : (sku?.purchasePrice ?? 0)) * b.qtyAvailable);
+      return {
+        _id: b.id, _fosUid: '', _beatId: b.warehouseId, _retailerId: '', _productId: b.skuId,
+        _amount: costVal, skuName: sku?.name ?? b.skuId, warehouseId: b.warehouseId, expiryDate: b.expiryDate,
+        date: b.expiryDate, qtyAvailable: b.qtyAvailable, costValue: costVal
+      };
+    });
+  }
+
+  if (source === 'POS_DELIVERIES') {
+    return (dataset.retailDeliveries ?? []).map((d) => ({
+      _id: d.id, _fosUid: d.assignedBoyUid, _beatId: d.outletId, _retailerId: d.customerPhone, _productId: '',
+      _amount: d.collectedAmountINR, deliveryNumber: d.deliveryNumber, date: d.date,
+      assignedBoyName: d.assignedBoyName, status: d.status, collectedAmountINR: d.collectedAmountINR
+    }));
+  }
+
+  if (source === 'POS_CUSTOMER_CREDIT') {
+    return (dataset.retailKhataCustomers ?? []).map((c) => ({
+      _id: c.id, _fosUid: '', _beatId: '', _retailerId: c.id, _productId: '',
+      _amount: c.currentBalanceINR, customerName: c.name, mobile: c.mobile, accountType: c.accountType,
+      date: c.lastPaymentDate ?? c.createdAt.slice(0, 10), currentBalanceINR: c.currentBalanceINR, creditLimitINR: c.creditLimitINR
+    }));
   }
 
   // EXCEPTIONS
