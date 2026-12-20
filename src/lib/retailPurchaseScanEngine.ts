@@ -403,16 +403,16 @@ export async function extractPurchaseBillWithWaterfall(input: {
     const parsedQr = parseIndianEInvoiceQr(input.eInvoiceQrPayload.trim());
     if (parsedQr.ok) {
       qrHint = {
-        sellerGstin: parsedQr.parsed.sellerGstin,
-        docNo: parsedQr.parsed.docNo,
-        docDateIso: parsedQr.parsed.docDateIso,
-        totalInvoiceValue: parsedQr.parsed.totalInvoiceValue,
-        irn: parsedQr.parsed.irn
+        sellerGstin: parsedQr.data.sellerGstin,
+        docNo: parsedQr.data.docNo,
+        docDateIso: parsedQr.data.docDateIso,
+        totalInvoiceValue: parsedQr.data.totalInvoiceValue,
+        irn: parsedQr.data.irn
       };
       // If no text/PDF/image supplied alongside QR, return instant e-Invoice QR draft!
       if (!input.rawOcrTextOverride && !input.pdfBytes && !input.imageForOcr && !input.paidExtractor) {
         const draft = parseRawPurchaseBillTextToDraft({
-          rawText: `GSTIN: ${parsedQr.parsed.sellerGstin}\nInvoice No: ${parsedQr.parsed.docNo}\nDate: ${parsedQr.parsed.docDateIso}\nGrand Total: ${parsedQr.parsed.totalInvoiceValue}`,
+          rawText: `GSTIN: ${parsedQr.data.sellerGstin}\nInvoice No: ${parsedQr.data.docNo}\nDate: ${parsedQr.data.docDateIso}\nGrand Total: ${parsedQr.data.totalInvoiceValue}`,
           source: 'EINVOICE_QR',
           products: input.products,
           supplierAliases: input.supplierAliases,

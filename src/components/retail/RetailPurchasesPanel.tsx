@@ -91,7 +91,7 @@ function loadPurchasesState(tenantId: string): StoredPurchasesState {
         id: 'rsup-demo-1',
         name: 'Sri Balaji FMCG Agencies',
         phone: '9845055555',
-        gstin: '29AABCU9603R1ZM',
+        gstin: '29AABCU9603R1ZJ',
         stateCode: '29',
         creditDays: 15,
         leadTimeDays: 2,

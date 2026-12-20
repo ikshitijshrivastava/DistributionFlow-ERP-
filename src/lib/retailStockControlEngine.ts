@@ -150,7 +150,7 @@ export function submitRetailStockCountSession(input: {
           skuId: ln.skuId,
           batchId: `shop-${input.outletId}-${ln.skuId}`,
           warehouseId: input.outletId,
-          type: ln.reason === 'DAMAGE' ? 'DAMAGE_WRITE_OFF' : 'ADJUSTMENT',
+          type: ln.reason === 'DAMAGE' ? 'DAMAGE' : 'ADJUSTMENT',
           quantityDelta: ln.varianceQty,
           reason: `RetailFlow ${input.mode} Count (${ln.reason}${ln.note ? `: ${ln.note}` : ''})`,
           createdBy: input.countedByName,

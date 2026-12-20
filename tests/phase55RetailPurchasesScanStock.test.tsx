@@ -116,7 +116,7 @@ function setViewportWidth(width: number): void {
 // Reusable sample supplier bill fixtures (ready to add user-provided sample bills!)
 export const SAMPLE_PURCHASE_BILL_TEXT_VALID = `
 Supplier: Sri Balaji FMCG Agencies
-GSTIN: 29AABCU9603R1ZM
+GSTIN: 29AABCU9603R1ZJ
 Invoice No: BAL/26-27/0412
 Date: 19/12/2026
 1. Glow Bath Soap 100g | 10 | 32.00 | 48.00 | 18% | 320.00
@@ -164,7 +164,7 @@ describe('Phase 55: RetailFlow Purchases (RETAIL_PURCHASES), Scan Purchase Bill 
     const supRes = createInlineRetailSupplier({
       name: 'Sri Balaji Agencies',
       phone: '9845055555',
-      gstin: '29AABCU9603R1ZM',
+      gstin: '29AABCU9603R1ZJ',
       creditDays: 15,
       leadTimeDays: 2
     });
@@ -304,10 +304,10 @@ describe('Phase 55: RetailFlow Purchases (RETAIL_PURCHASES), Scan Purchase Bill 
 
     // 4. Waterfall Tier 1: e-Invoice QR FIRST OF ALL!
     const sampleQrJwt = buildSampleEInvoiceQrJwt({
-      sellerGstin: '29AABCU9603R1ZM',
-      buyerGstin: '29AABCT1234A1Z5',
+      sellerGstin: '29AABCU9603R1ZJ',
+      buyerGstin: '29AABCT1234A1ZW',
       docNo: 'QR-INV-9001',
-      docDateDDMMYYYY: '19/12/2026',
+      docDt: '19/12/2026',
       totInvVal: 923.6
     });
     const qrWaterfall = await extractPurchaseBillWithWaterfall({
@@ -326,7 +326,7 @@ describe('Phase 55: RetailFlow Purchases (RETAIL_PURCHASES), Scan Purchase Bill 
 
     // 5. Waterfall Tier 2: Embedded PDF text SECOND!
     const syntheticPdf = new TextEncoder().encode(
-      '%PDF-1.4\nBT (Supplier: Digital PDF Dist) Tj (GSTIN: 29AABCU9603R1ZM) Tj (Invoice No: PDF-55) Tj (Date: 19/12/2026) Tj (Glow Bath Soap 100g | 10 | 32.00 | 45.00 | 18% | 320.00) Tj (Total Tax: 57.60) Tj (Grand Total: 377.60) Tj ET'
+      '%PDF-1.4\nBT (Supplier: Digital PDF Dist) Tj (GSTIN: 29AABCU9603R1ZJ) Tj (Invoice No: PDF-55) Tj (Date: 19/12/2026) Tj (Glow Bath Soap 100g | 10 | 32.00 | 45.00 | 18% | 320.00) Tj (Total Tax: 57.60) Tj (Grand Total: 377.60) Tj ET'
     );
     expect(extractEmbeddedPdfText(syntheticPdf)).toContain('PDF-55');
     const pdfWaterfall = await extractPurchaseBillWithWaterfall({

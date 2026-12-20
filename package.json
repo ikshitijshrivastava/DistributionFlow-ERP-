@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "55.0.0-retail-purch-scan-stock",
+  "version": "55.0.1-retail-purch-scan-stock",
   "type": "module",
   "scripts": {
     "dev": "vite",

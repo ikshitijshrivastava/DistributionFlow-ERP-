@@ -444,7 +444,7 @@ export function createRetailExpiryDamageReturn(input: {
     skuId: ln.skuId,
     batchId: ln.batchNumber ? `batch-${ln.skuId}-${ln.batchNumber}` : `shop-${input.outletId}-${ln.skuId}`,
     warehouseId: input.outletId,
-    type: input.kind === 'EXPIRY' ? 'EXPIRY_WRITE_OFF' : 'DAMAGE_WRITE_OFF',
+    type: input.kind === 'EXPIRY' ? 'EXPIRY_WRITE_OFF' : 'DAMAGE',
     quantityDelta: -ln.qty,
     reason: `Supplier ${input.kind} Return ${retNum} (${input.supplier.name})`,
     createdBy: input.createdBy,
