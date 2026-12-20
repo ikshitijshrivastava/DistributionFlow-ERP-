@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 53,
+    tag: 'v53.0',
+    titleEn: "What's New in v53.0 — RetailFlow Offers, Loyalty, Split Payments & Khata",
+    titleHinglish: 'v53.0 में क्या नया है — RetailFlow Offers, Loyalty, Split Payment और ग्राहक खाता',
+    highlightsEn: [
+      'Full Offers & Loyalty engine (RETAIL_OFFERS_LOYALTY): item/brand/category % or ₹ off, Buy-X-Get-Y, combos, bill-value discounts, quantity slabs, IST time-based & customer-group offers, coupons/gift vouchers, distributor/manufacturer free-goods cost tracking, overlap rules, role discount PIN limits, consent-based mobile loyalty points, margin guard & offer performance report.',
+      'Full Payments & Khata engine (RETAIL_PAYMENTS_KHATA): split tender (Cash + change, Shop/Bill UPI QR + free /pay.html page marked unconfirmed until bank match, Card approval code + last 4 digits only, Wallet, Voucher, Cheque, Advance & Khata).',
+      'Consumer Khata & Monthly Pay-Later accounts: credit limits, FIFO part-payment allocation to oldest bills, unallocated advances, settlement discounts, write-offs with exception notes, statements, WhatsApp reminders, "Who to Call Today" list & shared accounting ledger posting.'
+    ],
+    highlightsHinglish: [
+      'पूरा Offers और Loyalty सिस्टम: आइटम/ब्रांड/कैटेगरी % या ₹ छूट, Buy-X-Get-Y, कॉम्बो, बिल-वैल्यू छूट, स्लैब, समय-आधारित व ग्राहक-ग्रुप ऑफर, कूपन/गिफ्ट वाउचर, कंपनी स्कीम खर्च ट्रैकिंग, रोल डिस्काउंट PIN, मोबाइल Loyalty पॉइंट्स (सहमति के साथ), मार्जिन गार्ड और ऑफर रिपोर्ट।',
+      'पूरा Split Payment सिस्टम: Cash (बाकी चेंज के साथ), Shop व Bill UPI QR + मुफ़्त /pay.html पेज (बैंक मिलान तक अनकन्फ़र्म), कार्ड (सिर्फ़ अप्रूवल कोड और आख़िरी 4 अंक), वॉलेट, वाउचर, चेक, एडवांस और ग्राहक खाता।',
+      'ग्राहक खाता व मासिक Pay-Later: क्रेडिट लिमिट, पुराने bills पर FIFO भुगतान मिलान, एडवांस, सेटलमेंट छूट, Write-Off नोट, स्टेटमेंट, WhatsApp रिमाइंडर, "आज किसे कॉल करें" लिस्ट और साझा अकाउंटिंग एंट्री।'
+    ]
+  },
+  {
     major: 52,
     tag: 'v52.0',
     titleEn: "What's New in v52.0 — RetailFlow POS Base (Offline Counter Billing)",

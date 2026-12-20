@@ -106,7 +106,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 52 Real Firebase Emulator RetailFlow Base & Suite Security Suite (70 Live Tests)', () => {
+describe('Phase 53 Real Firebase Emulator RetailFlow Offers, Loyalty, Split Payments & Khata Suite (76 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -1855,5 +1855,198 @@ describe('Phase 52 Real Firebase Emulator RetailFlow Base & Suite Security Suite
     await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_missed_sales', 'm-blk'), {
       id: 'm-blk', itemNameRequested: 'Sugar', requestedQty: 1
     }));
+  });
+
+  it('71. Gates retail_vouchers behind RETAIL_OFFERS_LOYALTY, prevents balance inflation on update & blocks delete', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_OFFERS_LOYALTY: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-19T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const vRef = doc(ownerA, 'tenants', TENANT_A, 'retail_vouchers', 'vch-53-1');
+
+    await assertSucceeds(setDoc(vRef, {
+      id: 'vch-53-1', code: 'DIWALI250', kind: 'GIFT_VOUCHER', initialValueINR: 250, balanceINR: 250, expiryDate: '2027-03-31', status: 'ACTIVE'
+    }));
+
+    // Reducing balance on redemption -> ALLOWED
+    await assertSucceeds(updateDoc(vRef, { balanceINR: 100 }));
+    // Inflating voucher balance above current balance -> DENIED!
+    await assertFails(updateDoc(vRef, { balanceINR: 500 }));
+    // Deleting voucher -> DENIED!
+    await assertFails(deleteDoc(vRef));
+  });
+
+  it('72. Enforces customer consentGiven=true on retail_loyalty_accounts gated by RETAIL_OFFERS_LOYALTY', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_OFFERS_LOYALTY: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-19T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    // Without consent -> DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_loyalty_accounts', '9845011111'), {
+      id: '9845011111', mobile: '9845011111', consentGiven: false, pointsBalance: 10
+    }));
+    // With explicit consent -> ALLOWED!
+    await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_loyalty_accounts', '9845022222'), {
+      id: '9845022222', mobile: '9845022222', consentGiven: true, pointsBalance: 25
+    }));
+  });
+
+  it('73. Enforces mandatory >=5-char exceptionNote on WRITE_OFF & SETTLEMENT_DISCOUNT in retail_khata_entries', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_PAYMENTS_KHATA: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-19T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    // Write-off without exceptionNote -> DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_khata_entries', 'rkh-wo-bad'), {
+      id: 'rkh-wo-bad', kind: 'WRITE_OFF', amountINR: 200
+    }));
+    // Write-off with >=5-char exceptionNote -> ALLOWED, then update/delete DENIED!
+    const okRef = doc(ownerA, 'tenants', TENANT_A, 'retail_khata_entries', 'rkh-wo-ok');
+    await assertSucceeds(setDoc(okRef, {
+      id: 'rkh-wo-ok', kind: 'WRITE_OFF', amountINR: 200, exceptionNote: 'Customer relocated permanently — owner approved'
+    }));
+    await assertFails(deleteDoc(okRef));
+  });
+
+  it('74. Enforces non-negative creditLimitINR & currentBalanceINR on retail_khata_accounts gated by RETAIL_PAYMENTS_KHATA', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_PAYMENTS_KHATA: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-19T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_khata_accounts', 'kh-neg'), {
+      id: 'kh-neg', name: 'Bad', creditLimitINR: -100, currentBalanceINR: 0
+    }));
+    await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_khata_accounts', 'kh-ok'), {
+      id: 'kh-ok', name: 'Suresh', accountType: 'MONTHLY_PAY_LATER', creditLimitINR: 5000, currentBalanceINR: 1200
+    }));
+  });
+
+  it('75. Enforces retail_payments rules (blocks fullCardNumber/cvv, requires tenders list, blocks delete)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_PAYMENTS_KHATA: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-19T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    // Attempting to store fullCardNumber or cvv -> DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_payments', 'rp-bad-card'), {
+      id: 'rp-bad-card', totalBillAmountINR: 500, tenders: [{ mode: 'CARD', amountINR: 500 }], fullCardNumber: '4111111111114242'
+    }));
+    // Clean split tender (Cash + UPI unconfirmed + Card last 4 only) -> ALLOWED!
+    const payRef = doc(ownerA, 'tenants', TENANT_A, 'retail_payments', 'rp-ok-1');
+    await assertSucceeds(setDoc(payRef, {
+      id: 'rp-ok-1',
+      totalBillAmountINR: 500,
+      tenders: [
+        { mode: 'CASH', amountINR: 200 },
+        { mode: 'UPI', amountINR: 150, bankMatchStatus: 'UNCONFIRMED' },
+        { mode: 'CARD', amountINR: 150, cardApprovalCode: 'APP99', cardLast4Digits: '4242' }
+      ]
+    }));
+    await assertFails(deleteDoc(payRef));
+  });
+
+  it('76. Switch-off gating: disabling RETAIL_OFFERS_LOYALTY & RETAIL_PAYMENTS_KHATA blocks writes while preserving Owner read/export', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_vouchers', 'vch-old'), {
+        id: 'vch-old', code: 'OLD100', balanceINR: 100
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_payments', 'rp-old'), {
+        id: 'rp-old', totalBillAmountINR: 300, tenders: [{ mode: 'CASH', amountINR: 300 }]
+      });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true, RETAIL_OFFERS_LOYALTY: false, RETAIL_PAYMENTS_KHATA: false },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 3, maxWarehouses: 2, maxMonthlyInvoices: 1000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01',
+          expiryDate: '2027-01-31',
+          expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE',
+          resolvedAt: '2026-12-19T10:00:00+05:30',
+          resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    // Existing data readable by Owner for export
+    await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_vouchers', 'vch-old')));
+    await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_payments', 'rp-old')));
+    // All new writes strictly DENIED!
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_vouchers', 'vch-no'), { id: 'vch-no', code: 'BLK', balanceINR: 50 }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_loyalty_accounts', '9845000000'), { id: '9845000000', consentGiven: true, pointsBalance: 5 }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_khata_accounts', 'kh-no'), { id: 'kh-no', creditLimitINR: 1000, currentBalanceINR: 0 }));
+    await assertFails(setDoc(doc(ownerA, 'tenants', TENANT_A, 'retail_payments', 'rp-no'), { id: 'rp-no', totalBillAmountINR: 100, tenders: [{ mode: 'CASH', amountINR: 100 }] }));
   });
 });

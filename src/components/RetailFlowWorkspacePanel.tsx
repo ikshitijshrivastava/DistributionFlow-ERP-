@@ -15,6 +15,9 @@ import { isFlagEntitled } from '../lib/entitlementsEngine';
 import { AppTabId } from '../lib/helpIndex';
 import { DEFAULT_DEMO_COMPANY_SETTINGS } from '../lib/teamCompanyEngine';
 import { RetailPosCounterPanel } from './retail/RetailPosCounterPanel';
+import { RetailOffersLoyaltyPanel } from './retail/RetailOffersLoyaltyPanel';
+import { RetailPaymentsKhataPanel } from './retail/RetailPaymentsKhataPanel';
+import { LockedModuleGate } from './LockedModuleGate';
 
 interface Props {
   lang: AppLanguage;
@@ -57,13 +60,15 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
   const [requested, setRequested] = useState<Record<string, boolean>>({});
-  const [viewMode, setViewMode] = useState<'COUNTER' | 'MODULES'>('COUNTER');
+  const [viewMode, setViewMode] = useState<'COUNTER' | 'OFFERS' | 'PAYMENTS' | 'MODULES'>('COUNTER');
   const retailModules = getModulesForProduct('RETAILFLOW');
 
   const isModEnabled = (modId: SaasFeatureFlag) =>
     isSuperAdmin || isFlagEntitled(currentTenantOrg, modId);
 
   const coreBillingEnabled = isModEnabled('RETAIL_CORE_BILLING');
+  const offersEnabled = isModEnabled('RETAIL_OFFERS_LOYALTY');
+  const paymentsKhataEnabled = isModEnabled('RETAIL_PAYMENTS_KHATA');
 
   const fallbackUser: UserProfile = user ?? {
     uid: 'rf-default-user',
@@ -100,19 +105,41 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
 
         <div className="flex flex-wrap gap-2">
           {coreBillingEnabled && (
-            <button
-              type="button"
-              data-testid="retailflow-toggle-view-btn"
-              onClick={() => setViewMode((v) => (v === 'COUNTER' ? 'MODULES' : 'COUNTER'))}
-              className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900"
-            >
-              <ShoppingBag className="h-4 w-4" />
-              <span>
-                {viewMode === 'COUNTER'
-                  ? isHi ? 'सभी 13 मॉड्यूल देखें' : 'View All 13 Modules'
-                  : isHi ? 'काउंटर POS खोलें' : 'Open Counter POS'}
-              </span>
-            </button>
+            <>
+              <button
+                type="button"
+                data-testid="retailflow-tab-COUNTER"
+                onClick={() => setViewMode('COUNTER')}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                  viewMode === 'COUNTER' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                }`}
+              >
+                <ShoppingBag className="h-4 w-4" />
+                <span>{isHi ? 'काउंटर POS' : 'Counter POS'}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="retailflow-tab-OFFERS"
+                onClick={() => setViewMode('OFFERS')}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                  viewMode === 'OFFERS' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'
+                }`}
+              >
+                <span>{isHi ? 'ऑफ़र व Loyalty' : 'Offers & Loyalty'}</span>
+                {!offersEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
+              </button>
+              <button
+                type="button"
+                data-testid="retailflow-tab-PAYMENTS"
+                onClick={() => setViewMode('PAYMENTS')}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                  viewMode === 'PAYMENTS' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'
+                }`}
+              >
+                <span>{isHi ? 'Payments व खाता' : 'Payments & Khata'}</span>
+                {!paymentsKhataEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
+              </button>
+            </>
           )}
           {onExportData && (
             <button
@@ -150,6 +177,48 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
           onPostSharedJournal={onPostSharedJournal}
           onNotify={(m) => onNotify?.(m)}
         />
+      )}
+
+      {viewMode === 'OFFERS' && (
+        offersEnabled ? (
+          <RetailOffersLoyaltyPanel
+            user={fallbackUser}
+            lang={lang}
+            products={products}
+            onNotify={(m) => onNotify?.(m)}
+          />
+        ) : (
+          <LockedModuleGate
+            feature="RETAIL_OFFERS_LOYALTY"
+            moduleTitle={isHi ? 'RetailFlow ऑफ़र और Loyalty' : 'RetailFlow Offers & Loyalty'}
+            lang={lang}
+            onAskVendorToEnable={onAskVendorToEnable}
+            onExportExistingData={onExportData}
+            onGoBack={() => setViewMode('COUNTER')}
+          />
+        )
+      )}
+
+      {viewMode === 'PAYMENTS' && (
+        paymentsKhataEnabled ? (
+          <RetailPaymentsKhataPanel
+            user={fallbackUser}
+            lang={lang}
+            companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
+            outletId={outletId}
+            onPostSharedJournal={onPostSharedJournal}
+            onNotify={(m) => onNotify?.(m)}
+          />
+        ) : (
+          <LockedModuleGate
+            feature="RETAIL_PAYMENTS_KHATA"
+            moduleTitle={isHi ? 'RetailFlow Payments और ग्राहक खाता' : 'RetailFlow Payments & Khata'}
+            lang={lang}
+            onAskVendorToEnable={onAskVendorToEnable}
+            onExportExistingData={onExportData}
+            onGoBack={() => setViewMode('COUNTER')}
+          />
+        )
       )}
 
       {/* Guarantees + All 13 Modules Matrix (Always shown below or when toggled) */}
@@ -209,6 +278,8 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
                     data-testid={`retail-module-open-${mod.id}`}
                     onClick={() => {
                       if (mod.id === 'RETAIL_CORE_BILLING') setViewMode('COUNTER');
+                      else if (mod.id === 'RETAIL_OFFERS_LOYALTY') setViewMode('OFFERS');
+                      else if (mod.id === 'RETAIL_PAYMENTS_KHATA') setViewMode('PAYMENTS');
                       else onNavigateTab(mod.id === 'RETAIL_REPORTS' ? 'analytics' : mod.id === 'RETAIL_MULTI_OUTLET' ? 'masters' : 'billing');
                     }}
                     className="min-h-[44px] w-full rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"

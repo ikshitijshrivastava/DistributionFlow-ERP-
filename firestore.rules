@@ -435,7 +435,7 @@ service cloud.firestore {
         'debit_note', 'supplier_payment', 'sales_order', 'invoice', 'credit_note',
         'payment', 'expense', 'journal_entry', 'bank_reconciliation', 'visit',
         'target', 'delivery', 'integration', 'license_key', 'subscription_invoice',
-        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close', 'beat', 'attendance', 'custom_report', 'retail_bill', 'retail_order', 'retail_khata', 'retail_credit_note', 'retail_till', 'retail_shift', 'retail_missed_sale', 'entitlements'
+        'saas_config', 'support_ticket', 'company_settings', 'settings', 'tenant_invite', 'exception', 'estimate', 'day_close', 'beat', 'attendance', 'custom_report', 'retail_bill', 'retail_order', 'retail_khata', 'retail_credit_note', 'retail_till', 'retail_shift', 'retail_missed_sale', 'retail_offer', 'retail_voucher', 'retail_loyalty', 'retail_payment', 'entitlements'
       ];
     }
 
@@ -1494,15 +1494,82 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      match /retail_vouchers/{voucherId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_OFFERS_LOYALTY') && hasRole(tenantId, ['retail_manager', 'retail_cashier']));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_OFFERS_LOYALTY')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager'])
+          && request.resource.data.code is string
+          && request.resource.data.balanceINR is number
+          && request.resource.data.balanceINR >= 0;
+        allow update: if isFeatureEnabled(tenantId, 'RETAIL_OFFERS_LOYALTY')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier'])
+          && request.resource.data.balanceINR is number
+          && request.resource.data.balanceINR >= 0
+          && request.resource.data.balanceINR <= resource.data.balanceINR;
+        allow delete: if false;
+      }
+
+      match /retail_loyalty_accounts/{mobileId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_OFFERS_LOYALTY') && hasRole(tenantId, ['retail_manager', 'retail_cashier']));
+        allow create, update: if isFeatureEnabled(tenantId, 'RETAIL_OFFERS_LOYALTY')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier'])
+          && request.resource.data.consentGiven == true
+          && request.resource.data.pointsBalance is number
+          && request.resource.data.pointsBalance >= 0;
+        allow delete: if false;
+      }
+
       match /retail_khata_entries/{entryId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
           || (isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA') && hasRole(tenantId, ['retail_manager', 'retail_cashier', 'retail_delivery_boy']));
         allow create: if isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA')
           && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
-          && request.resource.data.amount is number
-          && request.resource.data.amount > 0;
+          && (
+            (('amount' in request.resource.data) && request.resource.data.amount is number && request.resource.data.amount > 0)
+            || (('amountINR' in request.resource.data) && request.resource.data.amountINR is number && request.resource.data.amountINR > 0)
+          )
+          && (
+            !('kind' in request.resource.data)
+            || !(request.resource.data.kind in ['WRITE_OFF', 'SETTLEMENT_DISCOUNT'])
+            || (request.resource.data.exceptionNote is string && request.resource.data.exceptionNote.size() >= 5)
+          );
         allow update, delete: if false;
+      }
+
+      match /retail_khata_accounts/{customerId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA') && hasRole(tenantId, ['retail_manager', 'retail_cashier', 'retail_delivery_boy']));
+        allow create, update: if isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
+          && request.resource.data.creditLimitINR is number
+          && request.resource.data.creditLimitINR >= 0
+          && request.resource.data.currentBalanceINR is number
+          && request.resource.data.currentBalanceINR >= 0;
+        allow delete: if false;
+      }
+
+      match /retail_payments/{paymentId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA') && hasRole(tenantId, ['retail_manager', 'retail_cashier']));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'retail_manager', 'retail_cashier', 'accountant'])
+          && request.resource.data.totalBillAmountINR is number
+          && request.resource.data.totalBillAmountINR >= 0
+          && request.resource.data.tenders is list
+          && request.resource.data.tenders.size() >= 1
+          && !('fullCardNumber' in request.resource.data)
+          && !('cvv' in request.resource.data);
+        allow update: if isFeatureEnabled(tenantId, 'RETAIL_PAYMENTS_KHATA')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'accountant'])
+          && request.resource.data.totalBillAmountINR == resource.data.totalBillAmountINR;
+        allow delete: if false;
       }
 
       match /retail_orders/{orderId} {

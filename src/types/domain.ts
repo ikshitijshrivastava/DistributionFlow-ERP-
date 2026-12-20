@@ -1695,3 +1695,235 @@ export interface PaidMessagingAdapter {
     pdfBase64?: string;
   }) => Promise<{ ok: boolean; externalId?: string; error?: string }>;
 }
+
+
+// ===== PHASE 53: RETAILFLOW OFFERS, LOYALTY, VOUCHERS, SPLIT TENDER & CONSUMER KHATA =====
+
+export type RetailOfferType =
+  | 'PERCENT_OFF'
+  | 'RUPEE_OFF'
+  | 'BUY_X_GET_Y'
+  | 'COMBO'
+  | 'BILL_VALUE'
+  | 'QUANTITY_SLAB'
+  | 'TIME_BASED'
+  | 'CUSTOMER_GROUP'
+  | 'SCHEME_FREE_GOODS';
+
+export type RetailOfferScope = 'ITEM' | 'BRAND' | 'CATEGORY' | 'BILL';
+export type RetailOfferOverlapRule = 'EXCLUSIVE' | 'STACKABLE' | 'BEST_OF_GROUP';
+export type RetailOfferCostBearer = 'SHOP' | 'DISTRIBUTOR' | 'MANUFACTURER';
+export type RetailCustomerGroup = 'ALL' | 'WALKIN' | 'VIP_REGULAR' | 'WHOLESALE_BULK' | 'MONTHLY_ACCOUNT';
+
+export interface RetailOffer {
+  id: string;
+  name: string;
+  nameHinglish?: string;
+  type: RetailOfferType;
+  scope: RetailOfferScope;
+  overlapRule: RetailOfferOverlapRule;
+  priority: number; // Higher wins for EXCLUSIVE or tie-breaks
+  costBearer: RetailOfferCostBearer;
+  active: boolean;
+  // Scope targets
+  skuIds?: string[];
+  brands?: string[];
+  categories?: string[];
+  comboSkuIds?: string[];
+  // Discount / Scheme params
+  discountPercent?: number;
+  discountRupees?: number;
+  comboFixedPriceINR?: number;
+  buyQty?: number;
+  getFreeQty?: number;
+  freeSkuId?: string;
+  minBillAmountINR?: number;
+  slabTiers?: Array<{ minQty: number; discountPercent: number }>;
+  // Time & Customer targeting (IST)
+  startDate?: string;        // YYYY-MM-DD
+  endDate?: string;          // YYYY-MM-DD
+  validDaysOfWeek?: BeatDayOfWeek[];
+  startTimeHHMM?: string;    // e.g. '14:00'
+  endTimeHHMM?: string;      // e.g. '17:00'
+  customerGroups?: RetailCustomerGroup[];
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface RetailVoucher {
+  id: string;
+  code: string;
+  kind: 'COUPON' | 'GIFT_VOUCHER' | 'STORE_CREDIT';
+  initialValueINR: number;
+  balanceINR: number;
+  minBillAmountINR?: number;
+  expiryDate: string; // YYYY-MM-DD IST
+  customerMobile?: string;
+  status: 'ACTIVE' | 'REDEEMED' | 'EXPIRED';
+  issuedAt: string;
+  issuedBy: string;
+  redemptions: Array<{
+    billId: string;
+    billNumber: string;
+    amountUsedINR: number;
+    date: string;
+  }>;
+}
+
+export interface RetailLoyaltyPointLot {
+  id: string;
+  earnedDate: string;  // YYYY-MM-DD IST
+  expiryDate: string;  // YYYY-MM-DD IST
+  pointsEarned: number;
+  pointsRemaining: number;
+  billId?: string;
+}
+
+export interface RetailLoyaltyAccount {
+  id: string; // Normalized 10-digit mobile
+  mobile: string;
+  customerName: string;
+  consentGiven: boolean;
+  consentAt?: string;
+  pointsBalance: number;
+  lifetimeEarned: number;
+  lifetimeBurned: number;
+  lots: RetailLoyaltyPointLot[];
+  updatedAt: string;
+}
+
+export interface AppliedOfferLineDetail {
+  offerId: string;
+  offerName: string;
+  offerType: RetailOfferType;
+  costBearer: RetailOfferCostBearer;
+  discountINR: number;
+  freeQty?: number;
+  freeSkuId?: string;
+  affectedSkuIds: string[];
+}
+
+export interface RetailMarginGuardWarning {
+  skuId: string;
+  skuName: string;
+  purchasePrice: number;
+  netUnitPrice: number;
+  effectiveUnitAfterSubsidy: number;
+  marginPercent: number;
+  belowCost: boolean;
+  message: string;
+}
+
+export interface OfferPerformanceSummary {
+  offerId: string;
+  offerName: string;
+  offerType: RetailOfferType;
+  costBearer: RetailOfferCostBearer;
+  billsCount: number;
+  salesDrivenINR: number;
+  totalDiscountINR: number;
+  shopBorneCostINR: number;
+  partnerBorneCostINR: number;
+  roiRatio: number;
+}
+
+export type RetailTenderMode =
+  | 'CASH'
+  | 'UPI'
+  | 'CARD'
+  | 'WALLET'
+  | 'VOUCHER'
+  | 'CHEQUE'
+  | 'ADVANCE'
+  | 'KHATA';
+
+export interface RetailTenderLine {
+  id: string;
+  mode: RetailTenderMode;
+  amountINR: number;
+  // CASH
+  cashTenderedINR?: number;
+  cashChangeINR?: number;
+  // UPI (Cashier confirms "Received" -> stays UNCONFIRMED until matched with bank statement!)
+  upiType?: 'SHOP_QR' | 'BILL_QR';
+  upiCashierConfirmed?: boolean;
+  bankMatchStatus?: 'UNCONFIRMED' | 'MATCHED';
+  upiRef?: string;
+  // CARD (Shop's own EDC machine: ONLY amount, approvalCode & last 4 digits — NEVER full card # or CVV!)
+  cardApprovalCode?: string;
+  cardLast4Digits?: string;
+  // WALLET / CHEQUE / VOUCHER / ADVANCE
+  walletProvider?: string;
+  referenceNo?: string;
+  voucherCode?: string;
+  chequeNumber?: string;
+  chequeBankName?: string;
+  chequeDate?: string;
+  chequeStatus?: ChequeStatus;
+}
+
+export interface RetailPaymentRecord {
+  id: string;
+  billId?: string;
+  billNumber?: string;
+  outletId: string;
+  tillId: string;
+  date: string;
+  createdAt: string;
+  customerMobile?: string;
+  customerName: string;
+  totalBillAmountINR: number;
+  tenders: RetailTenderLine[];
+  totalPaidNowINR: number;
+  khataCreditAddedINR: number;
+  cashChangeReturnedINR: number;
+  cashierUid: string;
+  cashierName: string;
+  syncStatus: 'LOCAL_ONLY' | 'SYNCED';
+}
+
+export interface RetailKhataCustomer {
+  id: string; // Normalized mobile or generated ID
+  mobile: string;
+  name: string;
+  accountType: 'STANDARD' | 'MONTHLY_PAY_LATER';
+  billingDayOfMonth?: number; // e.g. 1 or 5 for monthly pay-later accounts
+  creditLimitINR: number;
+  currentBalanceINR: number;
+  unallocatedAdvanceINR: number;
+  lastPaymentDate?: string;
+  oldestUnpaidDueDate?: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface RetailKhataBillItem {
+  billId: string;
+  billNumber: string;
+  date: string;
+  dueDate: string;
+  originalAmountINR: number;
+  paidAmountINR: number;
+  balanceDueINR: number;
+  status: 'UNPAID' | 'PARTIAL' | 'PAID' | 'WRITTEN_OFF';
+}
+
+export interface RetailKhataLedgerEntry {
+  id: string;
+  customerId: string;
+  customerName: string;
+  customerMobile: string;
+  date: string;
+  createdAt: string;
+  kind: 'CREDIT_BILL' | 'PAYMENT' | 'ADVANCE_BOOKING' | 'SETTLEMENT_DISCOUNT' | 'WRITE_OFF';
+  amountINR: number;
+  paymentMode?: RetailTenderMode;
+  referenceNo?: string;
+  allocatedBillIds?: string[];
+  unallocatedAmountINR?: number;
+  settlementDiscountINR?: number;
+  exceptionNote?: string;
+  runningBalanceINR: number;
+  recordedBy: string;
+  syncStatus: 'LOCAL_ONLY' | 'SYNCED';
+}
