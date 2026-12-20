@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { preloadModuleOnce, scheduleIdlePreload } from '../lib/modulePreloader';
 import { CheckCircle2, Download, Lock, Send, ShieldCheck, ShoppingBag, Store, WifiOff } from 'lucide-react';
 import type {
   AppLanguage,
@@ -20,19 +21,34 @@ import { isFlagEntitled } from '../lib/entitlementsEngine';
 import { AppTabId } from '../lib/helpIndex';
 import { DEFAULT_DEMO_COMPANY_SETTINGS } from '../lib/teamCompanyEngine';
 import { RetailPosCounterPanel } from './retail/RetailPosCounterPanel';
-import { RetailOffersLoyaltyPanel } from './retail/RetailOffersLoyaltyPanel';
-import { RetailPaymentsKhataPanel } from './retail/RetailPaymentsKhataPanel';
-import { RetailOrderDeskPanel } from './retail/RetailOrderDeskPanel';
-import { RetailHomeDeliveryPanel } from './retail/RetailHomeDeliveryPanel';
-import { RetailPurchasesPanel } from './retail/RetailPurchasesPanel';
-import { RetailPurchaseScanPanel } from './retail/RetailPurchaseScanPanel';
-import { RetailStockControlPanel } from './retail/RetailStockControlPanel';
-import { RetailDayClosePanel } from './retail/RetailDayClosePanel';
-import { RetailBankReconPanel } from './retail/RetailBankReconPanel';
-import { RetailReportsPanel } from './retail/RetailReportsPanel';
-import { RetailMultiOutletPanel } from './retail/RetailMultiOutletPanel';
-import { RetailDistributorLinkPanel } from './retail/RetailDistributorLinkPanel';
-import { RetailTillRegistrationPanel } from './retail/RetailTillRegistrationPanel';
+
+const loadOffersPanel = () => import('./retail/RetailOffersLoyaltyPanel');
+const loadPaymentsPanel = () => import('./retail/RetailPaymentsKhataPanel');
+const loadOrderDeskPanel = () => import('./retail/RetailOrderDeskPanel');
+const loadHomeDeliveryPanel = () => import('./retail/RetailHomeDeliveryPanel');
+const loadPurchasesPanel = () => import('./retail/RetailPurchasesPanel');
+const loadPurchaseScanPanel = () => import('./retail/RetailPurchaseScanPanel');
+const loadStockControlPanel = () => import('./retail/RetailStockControlPanel');
+const loadDayClosePanel = () => import('./retail/RetailDayClosePanel');
+const loadBankReconPanel = () => import('./retail/RetailBankReconPanel');
+const loadRetailReportsPanel = () => import('./retail/RetailReportsPanel');
+const loadMultiOutletPanel = () => import('./retail/RetailMultiOutletPanel');
+const loadDistLinkPanel = () => import('./retail/RetailDistributorLinkPanel');
+const loadTillRegPanel = () => import('./retail/RetailTillRegistrationPanel');
+
+const RetailOffersLoyaltyPanel = lazy(() => loadOffersPanel().then((m) => ({ default: m.RetailOffersLoyaltyPanel })));
+const RetailPaymentsKhataPanel = lazy(() => loadPaymentsPanel().then((m) => ({ default: m.RetailPaymentsKhataPanel })));
+const RetailOrderDeskPanel = lazy(() => loadOrderDeskPanel().then((m) => ({ default: m.RetailOrderDeskPanel })));
+const RetailHomeDeliveryPanel = lazy(() => loadHomeDeliveryPanel().then((m) => ({ default: m.RetailHomeDeliveryPanel })));
+const RetailPurchasesPanel = lazy(() => loadPurchasesPanel().then((m) => ({ default: m.RetailPurchasesPanel })));
+const RetailPurchaseScanPanel = lazy(() => loadPurchaseScanPanel().then((m) => ({ default: m.RetailPurchaseScanPanel })));
+const RetailStockControlPanel = lazy(() => loadStockControlPanel().then((m) => ({ default: m.RetailStockControlPanel })));
+const RetailDayClosePanel = lazy(() => loadDayClosePanel().then((m) => ({ default: m.RetailDayClosePanel })));
+const RetailBankReconPanel = lazy(() => loadBankReconPanel().then((m) => ({ default: m.RetailBankReconPanel })));
+const RetailReportsPanel = lazy(() => loadRetailReportsPanel().then((m) => ({ default: m.RetailReportsPanel })));
+const RetailMultiOutletPanel = lazy(() => loadMultiOutletPanel().then((m) => ({ default: m.RetailMultiOutletPanel })));
+const RetailDistributorLinkPanel = lazy(() => loadDistLinkPanel().then((m) => ({ default: m.RetailDistributorLinkPanel })));
+const RetailTillRegistrationPanel = lazy(() => loadTillRegPanel().then((m) => ({ default: m.RetailTillRegistrationPanel })));
 import { createDeliveryFromOrderAndBill } from '../lib/retailHomeDeliveryEngine';
 import { LockedModuleGate } from './LockedModuleGate';
 
@@ -85,6 +101,11 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
   const [requested, setRequested] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    const c1 = scheduleIdlePreload('rf-payments', loadPaymentsPanel, 2500);
+    const c2 = scheduleIdlePreload('rf-dayclose', loadDayClosePanel, 4000);
+    return () => { c1(); c2(); };
+  }, []);
   const [viewMode, setViewMode] = useState<'COUNTER' | 'TILLS_SYNC' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'PURCHASES' | 'SCAN_BILL' | 'STOCK_CONTROL' | 'DAY_CLOSE' | 'BANK_RECON' | 'REPORTS' | 'MULTI_OUTLET' | 'DIST_LINK' | 'MODULES'>('COUNTER');
   const [confirmedScannedBill, setConfirmedScannedBill] = useState<RetailPurchaseBill | null>(null);
   const [dispatchedDeliveries, setDispatchedDeliveries] = useState<RetailDelivery[]>([]);
@@ -156,7 +177,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                data-testid="retailflow-tab-TILLS_SYNC"
+                data-testid="retailflow-tab-TILLS_SYNC" onMouseEnter={() => preloadModuleOnce("rf-TILLS_SYNC", loadTillRegPanel)} onFocus={() => preloadModuleOnce("rf-TILLS_SYNC", loadTillRegPanel)}
                 onClick={() => setViewMode('TILLS_SYNC')}
                 className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
                   viewMode === 'TILLS_SYNC' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'
@@ -166,7 +187,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                data-testid="retailflow-tab-OFFERS"
+                data-testid="retailflow-tab-OFFERS" onMouseEnter={() => preloadModuleOnce("rf-OFFERS", loadOffersPanel)} onFocus={() => preloadModuleOnce("rf-OFFERS", loadOffersPanel)}
                 onClick={() => setViewMode('OFFERS')}
                 className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
                   viewMode === 'OFFERS' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'
@@ -177,7 +198,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                data-testid="retailflow-tab-PAYMENTS"
+                data-testid="retailflow-tab-PAYMENTS" onMouseEnter={() => preloadModuleOnce("rf-PAYMENTS", loadPaymentsPanel)} onFocus={() => preloadModuleOnce("rf-PAYMENTS", loadPaymentsPanel)}
                 onClick={() => setViewMode('PAYMENTS')}
                 className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
                   viewMode === 'PAYMENTS' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'
@@ -188,7 +209,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                data-testid="retailflow-tab-ORDER_DESK"
+                data-testid="retailflow-tab-ORDER_DESK" onMouseEnter={() => preloadModuleOnce("rf-ORDER_DESK", loadOrderDeskPanel)} onFocus={() => preloadModuleOnce("rf-ORDER_DESK", loadOrderDeskPanel)}
                 onClick={() => setViewMode('ORDER_DESK')}
                 className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
                   viewMode === 'ORDER_DESK' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'
@@ -199,7 +220,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                data-testid="retailflow-tab-HOME_DELIVERY"
+                data-testid="retailflow-tab-HOME_DELIVERY" onMouseEnter={() => preloadModuleOnce("rf-HOME_DELIVERY", loadHomeDeliveryPanel)} onFocus={() => preloadModuleOnce("rf-HOME_DELIVERY", loadHomeDeliveryPanel)}
                 onClick={() => setViewMode('HOME_DELIVERY')}
                 className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
                   viewMode === 'HOME_DELIVERY' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'
@@ -210,7 +231,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                data-testid="retailflow-tab-PURCHASES"
+                data-testid="retailflow-tab-PURCHASES" onMouseEnter={() => preloadModuleOnce("rf-PURCHASES", loadPurchasesPanel)} onFocus={() => preloadModuleOnce("rf-PURCHASES", loadPurchasesPanel)}
                 onClick={() => setViewMode('PURCHASES')}
                 className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
                   viewMode === 'PURCHASES' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-800'
@@ -221,7 +242,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                data-testid="retailflow-tab-SCAN_BILL"
+                data-testid="retailflow-tab-SCAN_BILL" onMouseEnter={() => preloadModuleOnce("rf-SCAN_BILL", loadPurchaseScanPanel)} onFocus={() => preloadModuleOnce("rf-SCAN_BILL", loadPurchaseScanPanel)}
                 onClick={() => setViewMode('SCAN_BILL')}
                 className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
                   viewMode === 'SCAN_BILL' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'
@@ -232,7 +253,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                data-testid="retailflow-tab-STOCK_CONTROL"
+                data-testid="retailflow-tab-STOCK_CONTROL" onMouseEnter={() => preloadModuleOnce("rf-STOCK_CONTROL", loadStockControlPanel)} onFocus={() => preloadModuleOnce("rf-STOCK_CONTROL", loadStockControlPanel)}
                 onClick={() => setViewMode('STOCK_CONTROL')}
                 className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
                   viewMode === 'STOCK_CONTROL' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-800'
@@ -241,23 +262,23 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
                 <span>{isHi ? 'Stock कंट्रोल' : 'Stock Control'}</span>
                 {!stockControlEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
               </button>
-              <button type="button" data-testid="retailflow-tab-DAY_CLOSE" onClick={() => setViewMode('DAY_CLOSE')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'DAY_CLOSE' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
+              <button type="button" data-testid="retailflow-tab-DAY_CLOSE" onMouseEnter={() => preloadModuleOnce("rf-DAY_CLOSE", loadDayClosePanel)} onFocus={() => preloadModuleOnce("rf-DAY_CLOSE", loadDayClosePanel)} onClick={() => setViewMode('DAY_CLOSE')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'DAY_CLOSE' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
                 <span>{isHi ? 'Day Close' : 'Day Close'}</span>
                 {!dayCloseEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
               </button>
-              <button type="button" data-testid="retailflow-tab-BANK_RECON" onClick={() => setViewMode('BANK_RECON')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'BANK_RECON' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
+              <button type="button" data-testid="retailflow-tab-BANK_RECON" onMouseEnter={() => preloadModuleOnce("rf-BANK_RECON", loadBankReconPanel)} onFocus={() => preloadModuleOnce("rf-BANK_RECON", loadBankReconPanel)} onClick={() => setViewMode('BANK_RECON')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'BANK_RECON' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
                 <span>{isHi ? 'बैंक मिलान' : 'Bank Recon'}</span>
                 {!bankReconEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
               </button>
-              <button type="button" data-testid="retailflow-tab-REPORTS" onClick={() => setViewMode('REPORTS')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'REPORTS' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
+              <button type="button" data-testid="retailflow-tab-REPORTS" onMouseEnter={() => preloadModuleOnce("rf-REPORTS", loadRetailReportsPanel)} onFocus={() => preloadModuleOnce("rf-REPORTS", loadRetailReportsPanel)} onClick={() => setViewMode('REPORTS')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'REPORTS' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
                 <span>{isHi ? 'POS रिपोर्ट्स' : 'POS Reports'}</span>
                 {!retailReportsEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
               </button>
-              <button type="button" data-testid="retailflow-tab-MULTI_OUTLET" onClick={() => setViewMode('MULTI_OUTLET')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'MULTI_OUTLET' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
+              <button type="button" data-testid="retailflow-tab-MULTI_OUTLET" onMouseEnter={() => preloadModuleOnce("rf-MULTI_OUTLET", loadMultiOutletPanel)} onFocus={() => preloadModuleOnce("rf-MULTI_OUTLET", loadMultiOutletPanel)} onClick={() => setViewMode('MULTI_OUTLET')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'MULTI_OUTLET' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
                 <span>{isHi ? 'Multi-Outlet' : 'Multi-Outlet'}</span>
                 {!multiOutletEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
               </button>
-              <button type="button" data-testid="retailflow-tab-DIST_LINK" onClick={() => setViewMode('DIST_LINK')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'DIST_LINK' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
+              <button type="button" data-testid="retailflow-tab-DIST_LINK" onMouseEnter={() => preloadModuleOnce("rf-DIST_LINK", loadDistLinkPanel)} onFocus={() => preloadModuleOnce("rf-DIST_LINK", loadDistLinkPanel)} onClick={() => setViewMode('DIST_LINK')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'DIST_LINK' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
                 <span>{isHi ? 'डिस्ट्रीब्यूटर लिंक' : 'Distributor Link'}</span>
                 {!distLinkEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
               </button>
@@ -301,6 +322,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         />
       )}
 
+      <Suspense fallback={<div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs font-semibold text-slate-500">Loading RetailFlow module...</div>}>
       {coreBillingEnabled && viewMode === 'TILLS_SYNC' && (
         <RetailTillRegistrationPanel
           user={fallbackUser}

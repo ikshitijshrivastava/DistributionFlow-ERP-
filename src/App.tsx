@@ -43,7 +43,7 @@ import { useAppHistoryNavigation } from './hooks/useAppHistoryNavigation';
 import { APP_VERSION_INFO, hasSeenWhatsNewForVersion, markWhatsNewSeen, resolveEffectiveWhatsNew } from './lib/appVersion';
 import { getEnabledProductsForTenant } from './lib/entitlementsEngine';
 import type { SuiteProductId } from './types/domain';
-import { parseDemoUrlParams } from './lib/demoRecordingEngine';
+import { parseDemoUrlParams } from './lib/demoUrlLight';
 import type { CrudModalType } from './components/MasterCrudModals';
 import type { BulkImportKind } from './components/BulkImportModal';
 import { computeGstr3bSummary } from './lib/payablesAndGstr3bEngine';
@@ -64,6 +64,8 @@ import { createInventoryAndMastersHandlers } from './features/inventoryAndMaster
 import { createAdminAndGovernanceHandlers } from './features/adminAndGovernanceHandlers';
 import type { AppHandlerContext } from './features/appHandlerContext';
 import { getIstMonthIso } from './lib/istDate';
+import { loadBootShellSnapshot, saveBootShellSnapshot } from './lib/bootCacheEngine';
+import { IS_RETAILFLOW_ONLY_BUILD } from './lib/productBuildMode';
 
 export default function App() {
   const { user, loading, demoMode, urlDemoMode, demoVendorMode, vendorOriginSession, vendorRole, isSuperAdmin, companyName, switchDemoRole, switchDemoVendorRole, launchCustomerDemoFromVendor, returnToVendorConsole, logout } = useAuth();
@@ -89,7 +91,11 @@ export default function App() {
     }
   }, [user]);
   const urlDemoCfg = parseDemoUrlParams();
-  const tenantData = useTenantData(user, demoMode, companyName, isSuperAdmin, practiceMode, urlDemoMode);
+  const [activeTab, setActiveTab] = useState<AppTabId>(() => {
+    if (IS_RETAILFLOW_ONLY_BUILD) return 'retail';
+    return loadBootShellSnapshot()?.lastTab ?? 'dashboard';
+  });
+  const tenantData = useTenantData(user, demoMode, companyName, isSuperAdmin, practiceMode, urlDemoMode, activeTab);
   const {
     branches, principals, retailers, products,
     batches, schemes, stockMovements, stockAdjustments,
@@ -110,7 +116,6 @@ export default function App() {
   } = tenantData;
 
   const { activeScreens: activeScreensCount } = useConcurrentScreens(user, liveCloud);
-  const [activeTab, setActiveTab] = useState<AppTabId>('dashboard');
   const [newBillSignal, setNewBillSignal] = useState<number>(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -298,6 +303,7 @@ export default function App() {
 
   useEffect(() => {
     setCurrentErrorScreen(activeTab);
+    if (user) saveBootShellSnapshot({ tenantId: user.tenantId, companyName: companySettings.legalName || companyName, lastTab: activeTab, lastProduct: activeTab === 'retail' ? 'RETAILFLOW' : 'DISTRIBUTIONFLOW' });
   }, [activeTab]);
 
   useEffect(() => {

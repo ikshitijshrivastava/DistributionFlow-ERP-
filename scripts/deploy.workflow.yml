@@ -1,4 +1,4 @@
-name: DistributionFlow-ERP v57 CI/CD (Backup, Unit QA, Firestore Emulator & Deploy)
+name: DistributionFlow-ERP v58 CI/CD (Backup, Unit QA, Firestore Emulator & Deploy)
 
 on:
   push:
@@ -79,7 +79,7 @@ jobs:
       - name: TypeScript Strict Type Check
         run: npm run typecheck
 
-      - name: Run 61 Unit, UI, E2E, Financial, i18n & A11y Test Suites (Excludes Emulator)
+      - name: Run 62 Unit, UI, E2E, Financial, i18n & A11y Test Suites (Excludes Emulator)
         run: npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json
 
       - name: Run Real Firebase Firestore Emulator Security Rules Suite (100 Live Allow/Deny & Concurrency Tests)
@@ -99,13 +99,15 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phase57-multi-device-safety-qa-reports
+          name: phase58-performance-budgets-qa-reports
           path: |
             test-report.json
             emulator-test-report.json
             qa-release-report.md
             npm-audit-report.json
             bundle-size-report.md
+            bundle-size-report-retailflow.md
+            bundle-size-report-distributionflow.md
           if-no-files-found: ignore
 
       - name: Build Production PWA
@@ -116,7 +118,14 @@ jobs:
           VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
-        run: npm run build
+        run: |
+          set -euo pipefail
+          VITE_PRODUCT_MODE=retailflow npm run build
+          VITE_PRODUCT_MODE=retailflow node scripts/report-bundle-sizes.mjs
+          VITE_PRODUCT_MODE=distributionflow npm run build
+          VITE_PRODUCT_MODE=distributionflow node scripts/report-bundle-sizes.mjs
+          VITE_PRODUCT_MODE=suite npm run build
+          VITE_PRODUCT_MODE=suite node scripts/report-bundle-sizes.mjs
 
       - name: Deploy to Cloudflare Pages (Pinned Wrangler 3.99.0)
         env:

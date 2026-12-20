@@ -27,6 +27,7 @@ import type { DiagnosticsSnapshotInput } from '../lib/appVersion';
 import type { DataHealthFixAction } from '../lib/dataHealthEngine';
 import { ScreenEmptyStateGuide } from './ScreenEmptyStateGuide';
 import { SuiteHomePanel } from './SuiteHomePanel';
+import { IS_DISTRIBUTIONFLOW_INCLUDED, IS_RETAILFLOW_INCLUDED } from '../lib/productBuildMode';
 const RetailFlowWorkspacePanel = lazy(() => import('./RetailFlowWorkspacePanel').then((m) => ({ default: m.RetailFlowWorkspacePanel })));
 
 const OwnerConsolePanel = lazy(() => import('./OwnerConsolePanel').then((m) => ({ default: m.OwnerConsolePanel })));
@@ -591,7 +592,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         />
       )}
 
-      {activeTab === 'retail' && (
+      {IS_RETAILFLOW_INCLUDED && activeTab === 'retail' && (
         <RetailFlowWorkspacePanel
           lang={lang}
           companyName={activeCompanyTitle}
@@ -644,7 +645,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         />
       )}
 
-      {activeTab === 'dashboard' && (
+      {IS_DISTRIBUTIONFLOW_INCLUDED && activeTab === 'dashboard' && (
         <DashboardPanel
           user={user}
           lang={lang}
@@ -681,7 +682,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         />
       )}
 
-      {activeTab === 'orders' && (
+      {IS_DISTRIBUTIONFLOW_INCLUDED && activeTab === 'orders' && (
         <SalesOrderPortalPanel
           user={user}
           companySettings={companySettings}
@@ -698,7 +699,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         />
       )}
 
-      {activeTab === 'payables' && (
+      {IS_DISTRIBUTIONFLOW_INCLUDED && activeTab === 'payables' && (
         <SupplierPayablesPanel
           user={user}
           principals={principals}
@@ -716,7 +717,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         />
       )}
 
-      {activeTab === 'schemes' && (
+      {IS_DISTRIBUTIONFLOW_INCLUDED && activeTab === 'schemes' && (
         <SchemesAndTransferPanel
           user={user}
           branches={branches}
@@ -732,7 +733,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         />
       )}
 
-      {activeTab === 'billing' && (
+      {IS_DISTRIBUTIONFLOW_INCLUDED && activeTab === 'billing' && (
         <GstBillingPanel
           user={user}
           lang={lang}
@@ -987,7 +988,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         />
       )}
 
-      {activeTab === 'procurement' && (
+      {IS_DISTRIBUTIONFLOW_INCLUDED && activeTab === 'procurement' && (
         <ProcurementPanel
           user={user}
           lang={lang}
@@ -1006,7 +1007,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         />
       )}
 
-      {activeTab === 'accounting' && (
+      {IS_DISTRIBUTIONFLOW_INCLUDED && activeTab === 'accounting' && (
         <AccountingPanel
           user={user}
           principals={principals}
@@ -1027,7 +1028,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
         />
       )}
 
-      {activeTab === 'cashbook' && (
+      {IS_DISTRIBUTIONFLOW_INCLUDED && activeTab === 'cashbook' && (
         <CashbookPnlPanel
           user={user}
           companySettings={companySettings}

@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "57.0.1-multi-device-safety",
+  "version": "58.0.0-performance-budgets",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,7 +13,11 @@
     "test:report": "vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json && node scripts/generate-qa-report.mjs",
     "test:rules": "vitest run --config vitest.emulator.config.ts",
     "demo:videos": "node demo-videos/run-pipeline.mjs",
-    "audit": "npm audit --omit=dev --audit-level=high"
+    "audit": "npm audit --omit=dev --audit-level=high",
+    "build:suite": "VITE_PRODUCT_MODE=suite vite build",
+    "build:distributionflow": "VITE_PRODUCT_MODE=distributionflow vite build",
+    "build:retailflow": "VITE_PRODUCT_MODE=retailflow vite build",
+    "perf:budget": "node scripts/report-bundle-sizes.mjs"
   },
   "dependencies": {
     "firebase": "^13.5.1",

@@ -1,4 +1,3 @@
-import { jsPDF } from 'jspdf';
 import type {
   AppLanguage,
   InventoryBatch,
@@ -408,7 +407,8 @@ export function generateSupplierReorderDrafts(input: {
   return drafts.sort((a, b) => b.totalEstimatedINR - a.totalEstimatedINR);
 }
 
-export function downloadSupplierReorderPdf(draft: RetailSupplierReorderDraft, shopName: string): string {
+export async function downloadSupplierReorderPdf(draft: RetailSupplierReorderDraft, shopName: string): Promise<string> {
+  const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   doc.setFontSize(14);
   doc.text(`${shopName} — Purchase Order`, 14, 18);

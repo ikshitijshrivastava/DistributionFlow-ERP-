@@ -27,9 +27,12 @@ export const AppUpdateNoticeBar: React.FC<Props> = ({
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
     const onControllerChange = () => setSwUpdateDetected(true);
+    const onSwWaiting = () => setSwUpdateDetected(true);
     navigator.serviceWorker.addEventListener?.('controllerchange', onControllerChange);
+    window.addEventListener('distflow-sw-update-waiting', onSwWaiting);
     return () => {
       navigator.serviceWorker.removeEventListener?.('controllerchange', onControllerChange);
+      window.removeEventListener('distflow-sw-update-waiting', onSwWaiting);
     };
   }, []);
 

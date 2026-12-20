@@ -1,5 +1,4 @@
 import {
-  AppLanguage,
   AuditLog,
   BeatPlan,
   BranchWarehouse,
@@ -26,11 +25,9 @@ import {
   SalesTarget,
   StockAdjustmentRequest,
   TradeScheme,
-  UserProfile,
-  UserRole
 } from '../types/domain';
 import { DEFAULT_DEMO_COMPANY_SETTINGS } from './teamCompanyEngine';
-import { DEMO_CUSTOM_REPORTS } from './reports/customReportEngine';
+import { DEMO_CUSTOM_REPORTS } from './reports/demoCustomReports';
 import type { CustomReportDefinition } from './reports/customReportTypes';
 import {
   DEMO_ATTENDANCE,
@@ -40,71 +37,16 @@ import {
   DEMO_MULTI_KPI_TARGETS
 } from './fieldForceEngine';
 
-export const DEMO_PRACTICE_TENANT_ID = 'practice_demo_showcase';
+import {
+  DEMO_PRACTICE_TENANT_ID,
+  parseDemoUrlParams,
+  buildDemoPracticeUser,
+  type DemoUrlConfig
+} from './demoUrlLight';
+export { DEMO_PRACTICE_TENANT_ID, parseDemoUrlParams, buildDemoPracticeUser, type DemoUrlConfig };
+
 export const DEMO_FIXED_DATE = '2026-12-15';
 export const DEMO_FIXED_TIMESTAMP = '2026-12-15T09:30:00.000Z';
-
-export interface DemoUrlConfig {
-  demoMode: boolean;
-  recordingMode: boolean;
-  lang: Extract<AppLanguage, 'en' | 'hinglish'> | null;
-  role: UserRole;
-}
-
-const VALID_DEMO_ROLES: readonly UserRole[] = [
-  'distributor_owner',
-  'owner_accountant',
-  'sales_manager',
-  'accountant',
-  'warehouse_manager',
-  'sales_rep',
-  'delivery_exec',
-  'retailer',
-  'principal_admin'
-];
-
-export function parseDemoUrlParams(search?: string): DemoUrlConfig {
-  const rawSearch =
-    typeof search === 'string'
-      ? search
-      : typeof window !== 'undefined'
-        ? window.location.search
-        : '';
-  const params = new URLSearchParams(rawSearch);
-
-  const demoRaw = (params.get('demo') ?? '').trim().toLowerCase();
-  const recRaw = (params.get('rec') ?? '').trim().toLowerCase();
-  const langRaw = (params.get('lang') ?? '').trim().toLowerCase();
-  const roleRaw = (params.get('role') ?? '').trim() as UserRole;
-
-  const demoMode = demoRaw === '1' || demoRaw === 'true';
-  const recordingMode = recRaw === '1' || recRaw === 'true';
-
-  let lang: Extract<AppLanguage, 'en' | 'hinglish'> | null = null;
-  if (langRaw === 'en' || langRaw === 'english') {
-    lang = 'en';
-  } else if (langRaw === 'hinglish' || langRaw === 'hi' || langRaw === 'hindi') {
-    lang = 'hinglish';
-  }
-
-  const role: UserRole = VALID_DEMO_ROLES.includes(roleRaw) ? roleRaw : 'distributor_owner';
-
-  return { demoMode, recordingMode, lang, role };
-}
-
-export function buildDemoPracticeUser(role: UserRole = 'distributor_owner'): UserProfile {
-  return {
-    uid: `demo-rec-${role}`,
-    email: `${role}@demo-practice.distributionflow.in`,
-    displayName: role === 'retailer' ? 'Sri Lakshmi Buyer (Demo)' : 'Rajesh Sharma (Demo)',
-    role,
-    tenantId: DEMO_PRACTICE_TENANT_ID,
-    branchIds: ['br-demo-01', 'br-demo-02'],
-    territoryIds: ['BLR-East', 'BLR-South', 'BLR-North', 'BLR-West', 'Mysuru'],
-    retailerId: role === 'retailer' ? 'ret-demo-01' : undefined,
-    active: true
-  };
-}
 
 export interface DeterministicDemoDataset {
   fixedDate: string;

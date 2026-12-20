@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookmarkPlus,
@@ -54,6 +54,8 @@ import {
   saveRetailShopConfig
 } from '../../lib/retailFlowConfig';
 import { verifyDeviceAuthorizedForTill } from '../../lib/retailTillRegistryEngine';
+import { LocalItemSearchIndex } from '../../lib/localSearchIndex';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import {
   migrateLegacyLocalStorageToIdb,
   putAtomicSyncBundle,
@@ -75,7 +77,7 @@ import { getOrCreateLocalDeviceFingerprint, isTillIdleLocked } from '../../lib/r
 import { generateDocumentId } from '../../lib/idGenerator';
 import { getIstDateIso, getIstDateTimeIso } from '../../lib/istDate';
 import { formatINR } from '../../lib/indianFormat';
-import { BarcodeScannerModal } from '../BarcodeScannerModal';
+const BarcodeScannerModal = lazy(() => import('../BarcodeScannerModal').then((m) => ({ default: m.BarcodeScannerModal })));
 import { VoiceSearchButton } from '../VoiceSearchButton';
 import { RetailFlowSetupWizard } from './RetailFlowSetupWizard';
 import { RetailPinLockModal } from './RetailPinLockModal';
@@ -190,10 +192,36 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
     lastActivityRef.current = Date.now();
   };
 
-  const searchResults = useMemo(
-    () => searchRetailCatalogue(products, scanQuery, true),
-    [products, scanQuery]
-  );
+  const debouncedScanQuery = useDebouncedValue(scanQuery, 80);
+  const localPosIndex = useMemo(() => {
+    const idx = new LocalItemSearchIndex();
+    idx.addAll(
+      products
+        .filter((p) => p.active)
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          skuCode: p.skuCode,
+          barcode: p.barcode,
+          brand: p.brand,
+          category: p.category,
+          nicknames: p.localNicknames
+        }))
+    );
+    return idx;
+  }, [products]);
+
+  const searchResults = useMemo(() => {
+    const q = debouncedScanQuery.trim();
+    if (q.length >= 2) {
+      const hits = localPosIndex.search(q, 40);
+      if (hits.length > 0) {
+        const byId = new Map(products.map((p) => [p.id, p]));
+        return hits.map((h) => byId.get(h.id)).filter((p): p is ProductSKU => Boolean(p));
+      }
+    }
+    return searchRetailCatalogue(products, debouncedScanQuery, true);
+  }, [products, debouncedScanQuery, localPosIndex]);
 
   const quickKeys = useMemo(() => {
     const all = searchRetailCatalogue(products, '', true);
@@ -1096,6 +1124,7 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
       )}
 
       {showBarcodeModal && (
+        <Suspense fallback={null}>
         <BarcodeScannerModal
           onDetected={(code) => {
             setShowBarcodeModal(false);
@@ -1103,6 +1132,7 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
           }}
           onClose={() => setShowBarcodeModal(false)}
         />
+        </Suspense>
       )}
 
       {receiptBill && (

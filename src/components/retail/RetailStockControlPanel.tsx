@@ -372,8 +372,7 @@ export const RetailStockControlPanel: React.FC<Props> = ({
                     type="button"
                     data-testid={`reorder-pdf-btn-${dr.supplierId}`}
                     onClick={() => {
-                      const fn = downloadSupplierReorderPdf(dr, companySettings.legalName);
-                      onNotify(`Downloaded ${fn}`);
+                      void downloadSupplierReorderPdf(dr, companySettings.legalName).then((fn) => onNotify(`Downloaded ${fn}`));
                     }}
                     className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 font-bold text-white"
                   >

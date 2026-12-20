@@ -107,8 +107,8 @@ import { isFirebaseConfigured } from '../lib/firebase';
 import { DEFAULT_PLATFORM_CONFIG, mergePublicAndPrivateVendorConfig } from '../lib/ownerConsoleEngine';
 import { DEFAULT_EXCEPTION_POLICIES, DEFAULT_EXCEPTION_POLICY_SETTINGS, normalizeExceptionPolicies } from '../lib/exceptionEngine';
 import { buildPracticeStarterBundle, getPracticeTenantId } from '../lib/practiceModeEngine';
-import { buildDeterministicDemoDataset, DEMO_PRACTICE_TENANT_ID } from '../lib/demoRecordingEngine';
-import { DEMO_CUSTOM_REPORTS } from '../lib/reports/customReportEngine';
+import { DEMO_PRACTICE_TENANT_ID } from '../lib/demoUrlLight';
+import { DEMO_CUSTOM_REPORTS } from '../lib/reports/demoCustomReports';
 import type { CustomReportDefinition } from '../lib/reports/customReportTypes';
 import {
   DEMO_ATTENDANCE,
@@ -128,6 +128,8 @@ import {
 } from '../lib/sparkQuotaEngine';
 import { toProductCatalogItem, toStockAvailabilityItem } from '../lib/stakeholderIsolationEngine';
 import { recordAppError } from '../lib/errorLogEngine';
+import type { AppTabId } from '../lib/helpIndex';
+import { getRequiredSubscriptionGroupsForTab } from '../lib/screenSubscriptions';
 
 export function useTenantData(
   user: UserProfile | null,
@@ -135,7 +137,8 @@ export function useTenantData(
   fallbackCompanyName: string,
   isSuperAdmin: boolean = false,
   practiceMode: boolean = false,
-  urlDemoMode: boolean = false
+  urlDemoMode: boolean = false,
+  activeTab?: AppTabId
 ) {
   const baseTenantId = user?.tenantId ?? 'guest';
   const tenantId = urlDemoMode ? DEMO_PRACTICE_TENANT_ID : practiceMode ? getPracticeTenantId(baseTenantId) : baseTenantId;
@@ -232,7 +235,10 @@ export function useTenantData(
 
     if (!liveCloud) {
       if (urlDemoMode) {
-        const det = buildDeterministicDemoDataset();
+        let cancelledDemo = false;
+        void import('../lib/demoRecordingEngine').then(({ buildDeterministicDemoDataset }) => {
+          if (cancelledDemo) return;
+          const det = buildDeterministicDemoDataset();
         setBranches(det.branches);
         setPrincipals(det.principals);
         setRetailers(det.retailers);
@@ -277,9 +283,10 @@ export function useTenantData(
         setInvites([]);
         setTeamMembers([user]);
         setCompanySettings(det.companySettings);
-        setSyncStatus('DEMO_LOCAL');
-        setSyncError(null);
-        return;
+          setSyncStatus('DEMO_LOCAL');
+          setSyncError(null);
+        });
+        return () => { cancelledDemo = true; };
       }
 
       const starter = practiceMode ? buildPracticeStarterBundle() : null;
@@ -409,6 +416,11 @@ export function useTenantData(
     const isRetailerRole = user.role === 'retailer';
     const historyCutoffDate = computeHistoryCutoffDate(historyWindowDays);
     const historyCutoffIso = computeHistoryCutoffIso(historyWindowDays);
+    const activeGroups = getRequiredSubscriptionGroupsForTab(activeTab);
+    const needSalesBilling = activeGroups.has('SALES_BILLING');
+    const needProcurement = activeGroups.has('PROCUREMENT');
+    const needFieldForce = activeGroups.has('FIELD_FORCE');
+    const needReports = activeGroups.has('REPORTS');
 
     const unsubs = [
       subscribeFirestoreCollection<BranchWarehouse>(tenantId, 'branches', (items) => {
@@ -466,7 +478,7 @@ export function useTenantData(
       );
     }
 
-    if (!isRetailerRole && !isDeliveryRole && !isPrincipalRole) {
+    if (needSalesBilling && !isRetailerRole && !isDeliveryRole && !isPrincipalRole) {
       unsubs.push(
         subscribeFirestoreCollection<SalesOrder>(tenantId, 'sales_orders', (items) => {
           setSalesOrders([...items].sort((a, b) => b.orderDate.localeCompare(a.orderDate)));
@@ -502,7 +514,7 @@ export function useTenantData(
       );
     }
 
-    if (canReadProcurementAndPrincipals) {
+    if (needProcurement && canReadProcurementAndPrincipals) {
       unsubs.push(
         subscribeFirestoreCollectionSince<StockMovement>(tenantId, 'stock_movements', 'createdAt', historyCutoffIso, recordLimit, setStockMovements, onErr)
       );
@@ -517,7 +529,7 @@ export function useTenantData(
     }
 
     const historyCutoffMonth = historyCutoffDate ? historyCutoffDate.slice(0, 7) : null;
-    if (isSuperAdmin || user.role === 'distributor_owner' || user.role === 'owner_accountant' || user.role === 'sales_manager' || user.role === 'sales_rep' || user.role === 'accountant') {
+    if ((needFieldForce || needReports) && (isSuperAdmin || user.role === 'distributor_owner' || user.role === 'owner_accountant' || user.role === 'sales_manager' || user.role === 'sales_rep' || user.role === 'accountant')) {
       unsubs.push(
         subscribeFirestoreCollection<BeatPlan>(tenantId, 'beats', setBeats, onErr),
         subscribeFirestoreCollection<CustomReportDefinition>(tenantId, 'custom_reports', setCustomReports, onErr),
@@ -556,13 +568,13 @@ export function useTenantData(
       );
     }
 
-    if (canReadClaims) {
+    if ((needFieldForce || needReports) && canReadClaims) {
       unsubs.push(
         subscribeFirestoreCollectionSince<PrincipalClaim>(tenantId, 'principal_claims', 'date', historyCutoffDate, recordLimit, setClaims, onErr)
       );
     }
 
-    if (canReadProcurementAndPrincipals) {
+    if (needProcurement && canReadProcurementAndPrincipals) {
       unsubs.push(
         subscribeFirestoreCollection<PurchaseOrder>(tenantId, 'purchase_orders', (items) => {
           setPurchaseOrders([...items].sort((a, b) => b.orderDate.localeCompare(a.orderDate)));
@@ -641,7 +653,7 @@ export function useTenantData(
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [user, tenantId, liveCloud, fallbackCompanyName, isSuperAdmin, recordLimit, historyWindowDays, practiceMode, companySettings.fosCanSeeAllCustomers]);
+  }, [user, tenantId, liveCloud, fallbackCompanyName, isSuperAdmin, recordLimit, historyWindowDays, practiceMode, companySettings.fosCanSeeAllCustomers, activeTab]);
 
   // Persist Demo Mode changes to localStorage
   useEffect(() => { if (user && !liveCloud && !urlDemoMode) saveLocalState(`${tenantId}_branches`, branches); }, [user, liveCloud, tenantId, branches]);

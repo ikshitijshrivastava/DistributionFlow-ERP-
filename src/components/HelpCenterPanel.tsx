@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, Search, ArrowUpRight, Tag, Headphones, Send, CheckCircle2, Copy, Shield, Bug, Download, Trash2, HelpCircle, ChevronDown, ChevronRight } from 'lucide-react';
+import { BookOpen, Gauge, Search, ArrowUpRight, Tag, Headphones, Send, CheckCircle2, Copy, Shield, Bug, Download, Trash2, HelpCircle, ChevronDown, ChevronRight } from 'lucide-react';
 import {
   AppLanguage,
   SupportTicketCategory,
@@ -16,6 +16,7 @@ import {
   MAX_ERROR_LOG_ENTRIES
 } from '../lib/errorLogEngine';
 import { getIstDateIso } from '../lib/istDate';
+import { runOnDeviceSpeedTest, type SpeedTestReport } from '../lib/speedTestEngine';
 import { filterHowDoIGuides, getHowDoIGuideText, HOW_DO_I_CATEGORIES, HowDoICategory } from '../lib/howDoIGuides';
 
 interface Props {
@@ -65,6 +66,7 @@ export const HelpCenterPanel: React.FC<Props> = ({
   const [howDoICategory, setHowDoICategory] = useState<'ALL' | HowDoICategory>('ALL');
   const [openGuideId, setOpenGuideId] = useState<string | null>('hdi-01-quick-bill');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [speedReport, setSpeedReport] = useState<SpeedTestReport | null>(null);
 
   const visibleBase = filterHelpArticles('', 'ALL', { isSuperAdmin, allowedTabs });
   const articles = filterHelpArticles(query, selectedCategory, { isSuperAdmin, allowedTabs });
@@ -575,6 +577,62 @@ export const HelpCenterPanel: React.FC<Props> = ({
             </div>
           );
         })}
+      </div>
+
+      {/* Phase 58: On-Device Speed Test */}
+      <div data-testid="help-speed-test-card" className="rounded-2xl border-2 border-emerald-200 bg-white p-4 shadow-sm space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Gauge className="h-5 w-5 text-emerald-700 shrink-0" />
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900">
+                {lang === 'hinglish' || lang === 'hi' ? 'डिवाइस Speed Test (प्रदर्शन जाँच)' : 'Device Speed Test'}
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                {lang === 'hinglish' || lang === 'hi'
+                  ? 'अपने फ़ोन या टैबलेट पर सर्च, कार्ट, बिल सेव और स्क्रीन स्पीड जाँचें।'
+                  : 'Measure search, add-to-cart, bill save & screen switch speed right on this device.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            data-testid="help-run-speed-test-btn"
+            onClick={() => setSpeedReport(runOnDeviceSpeedTest(1000))}
+            className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700"
+          >
+            <Gauge className="h-4 w-4" />
+            <span>{lang === 'hinglish' || lang === 'hi' ? 'Speed Test चलाएँ' : 'Run Speed Test'}</span>
+          </button>
+        </div>
+
+        {speedReport && (
+          <div data-testid="help-speed-test-results" className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 border border-slate-200">
+              <span className="font-bold text-slate-700">
+                Build: <span className="font-mono">{speedReport.buildMode}</span> • Budget: ≤{speedReport.initialJsBudgetKb} KB gz • v{speedReport.appVersion}
+              </span>
+              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${speedReport.allPassed ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}`}>
+                {speedReport.allPassed ? 'ALL TARGETS PASSED' : 'WATCH TIMINGS'}
+              </span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {speedReport.metrics.map((m) => (
+                <div key={m.id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2">
+                  <span className="font-bold text-slate-800">{lang === 'hinglish' || lang === 'hi' ? m.labelHinglish : m.labelEn}</span>
+                  <span className={`font-mono font-extrabold ${m.pass ? 'text-emerald-700' : 'text-amber-700'}`}>
+                    {m.measuredMs.toFixed(1)} ms <span className="text-[10px] text-slate-500">(&lt;{m.targetMs}ms)</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+            {speedReport.navigationStartToInteractiveMs !== null && (
+              <p className="text-[11px] font-semibold text-slate-600">
+                Boot to interactive: <strong>{speedReport.navigationStartToInteractiveMs} ms</strong>
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

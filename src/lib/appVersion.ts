@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 58,
+    tag: 'v58.0',
+    titleEn: "What's New in v58.0 — 4G Speed, Lazy Chunking & Performance Budgets",
+    titleHinglish: 'v58.0 में क्या नया है — 4G स्पीड, तेज़ लोडिंग और Performance Budget',
+    highlightsEn: [
+      'Lean Chunking & Product Builds: removed forced shared chunks, lazy-loaded PDF/OCR/barcode/charts/vendor console & secondary RetailFlow modules with hover/idle preloading, plus dedicated VITE_PRODUCT_MODE (suite, distributionflow, retailflow) builds.',
+      'Instant Boot & Fast Actions: cached boot shell, screen-scoped date-limited subscriptions, persistent Firestore cache, stale-while-revalidate Service Worker with draft-safe update bar, Web Worker local search index, virtualised lists & worker progress bars.',
+      'CI Performance Budgets & Device Speed Test: automated GitHub budget gates (<=200 KB gz RetailFlow, <=250 KB gz DistributionFlow) and a 1-tap Speed Test inside Help.'
+    ],
+    highlightsHinglish: [
+      'तेज़ लोडिंग और प्रोडक्ट बिल्ड: भारी मॉड्यूल (PDF, OCR, Barcode, Vendor Console, Charts) सिर्फ़ खोलने पर लोड होते हैं; अलग retailflow व distributionflow बिल्ड मोड उपलब्ध।',
+      'तुरंत बूट और स्मूद बिलिंग: कैश्ड बूट शेल, खुली स्क्रीन के लिए ही सिंक, ड्राफ्ट-सुरक्षित अपडेट बार, Web Worker आइटम सर्च, वर्चुअल लिस्ट और प्रोग्रेस बार।',
+      'CI बजट जाँच और Speed Test: Help में 1-टैप Speed Test बटन से अपने फ़ोन/टैबलेट की लाइव स्पीड जाँचें।'
+    ]
+  },
+  {
     major: 57,
     tag: 'v57.0',
     titleEn: "What's New in v57.0 — RetailFlow Multi-Device Safety (IndexedDB, Atomic Sync & Till Locks)",
