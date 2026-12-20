@@ -7,6 +7,7 @@ import { AppLanguage, SuiteProductId, UserProfile, UserRole } from '../types/dom
 import { isOwnerLevelRole, ROLE_LABELS } from '../lib/rbac';
 import { t } from '../lib/i18n';
 import { DailyReadsSnapshot } from '../lib/sparkQuotaEngine';
+import { UnifiedStatusDot } from './UnifiedStatusDot';
 
 interface TopHeaderProps {
   user: UserProfile;
@@ -284,6 +285,15 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
             ← Vendor
           </button>
         )}
+
+        {/* Phase 60: Single Unified Status Dot (Network, Sync, Printer & Unsynced Bills) */}
+        <UnifiedStatusDot
+          lang={lang}
+          isOnline={isOnline}
+          syncStatus={syncStatus}
+          unsyncedBillsCount={pendingCount}
+          onSyncNow={onOpenOfflineOrders}
+        />
 
         {/* Alerts Bell (In-bounds badge so it never clips off screen!) */}
         <button

@@ -98,3 +98,64 @@ export function listActiveDraftKinds(tenantId: string): DraftKind[] {
 export function hasAnyUnsavedDraft(tenantId: string): boolean {
   return listActiveDraftKinds(tenantId).length > 0;
 }
+
+
+const GENERIC_FORM_PREFIX = 'distflow_form_autosave_v60_';
+const memoryGenericForms = new Map<string, string>();
+
+export interface GenericFormAutoSaveEnvelope<T> {
+  formId: string;
+  tenantId: string;
+  savedAt: string;
+  data: T;
+}
+
+export function saveGenericFormDraft<T>(tenantId: string, formId: string, data: T): GenericFormAutoSaveEnvelope<T> {
+  const envelope: GenericFormAutoSaveEnvelope<T> = {
+    formId,
+    tenantId: tenantId || 'guest',
+    savedAt: getIstDateTimeIso(),
+    data
+  };
+  const key = `${GENERIC_FORM_PREFIX}${tenantId || 'guest'}_${formId}`;
+  const serialized = JSON.stringify(envelope);
+  memoryGenericForms.set(key, serialized);
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(key, serialized);
+    }
+  } catch { /* ignore */ }
+  return envelope;
+}
+
+export function loadGenericFormDraft<T>(tenantId: string, formId: string): GenericFormAutoSaveEnvelope<T> | null {
+  const key = `${GENERIC_FORM_PREFIX}${tenantId || 'guest'}_${formId}`;
+  let raw: string | null = null;
+  let usedLs = false;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      usedLs = true;
+      raw = window.localStorage.getItem(key);
+    }
+  } catch {
+    usedLs = false;
+  }
+  if (!usedLs) raw = memoryGenericForms.get(key) ?? null;
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as GenericFormAutoSaveEnvelope<T>;
+    return parsed && typeof parsed === 'object' && 'data' in parsed ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearGenericFormDraft(tenantId: string, formId: string): void {
+  const key = `${GENERIC_FORM_PREFIX}${tenantId || 'guest'}_${formId}`;
+  memoryGenericForms.delete(key);
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(key);
+    }
+  } catch { /* ignore */ }
+}

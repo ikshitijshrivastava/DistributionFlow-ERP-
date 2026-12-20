@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 60,
+    tag: 'v60.0',
+    titleEn: "What's New in v60.0 — Zero-Training UX, Role Home Screens, Easy Mode & Guided First Run",
+    titleHinglish: 'v60.0 में क्या नया है — बिना ट्रेनिंग आसान इस्तेमाल, Role Home, Easy Mode और गाइडेड टूर',
+    highlightsEn: [
+      'Role Home Screens (4 Big Buttons) & Easy Mode: Cashier (New Bill, Return, Hold list, Close shift), Manager (Today, Stock, Orders, Money), and Owner (Today\'s summary, To fix, Reports, Settings), with everything else under one searchable More drawer and top 10 tasks reachable in 2 taps.',
+      'Guided First Run, Smart Defaults & Universal Safety: 5-minute skippable/replayable role coach marks, hands-on First Bill Challenge with sample data, auto-fill for last supplier/customer/rate + today\'s IST date + 1-tap repeat, last-action Undo everywhere, risky-only confirmations, auto-saved forms & 1-sentence plain errors.',
+      'One Header Status Dot, Accessibility & Show-Me-How Clips: single status dot explaining network, sync, printer & unsynced bills in plain words, Large-Text & High-Contrast WCAG AA settings with voice hints, and 30-second Show-Me-How video clips on every screen.'
+    ],
+    highlightsHinglish: [
+      'रोल होम स्क्रीन (सिर्फ़ 4 बड़े बटन) और Easy Mode: Cashier, Manager और Owner के लिए अलग आसान होम स्क्रीन, बाकी सब एक खोजने वाले More में और 10 मुख्य काम सिर्फ़ 2 टैप में।',
+      '5-मिनट गाइडेड टूर, स्मार्ट डिफ़ॉल्ट और Undo: स्किप/रिप्ले होने वाले कोच मार्क्स, First Bill Challenge, पिछला सप्लायर/ग्राहक/रेट ऑटो-फ़िल, 1-टैप रिपीट, हर जगह Undo, ऑटो-सेव और 1 वाक्य में सरल एरर।',
+      'एक स्टेटस डॉट, बड़ा टेक्स्ट व Show-Me-How वीडियो: नेटवर्क, सिंक, प्रिंटर और अनसिंक्ड बिल एक ही डॉट में, बड़ा टेक्स्ट + हाई कंट्रास्ट + वॉइस हिंट और हर स्क्रीन पर 30-सेकंड वीडियो गाइड।'
+    ]
+  },
+  {
     major: 59,
     tag: 'v59.0',
     titleEn: "What's New in v59.0 — RetailFlow Hardening, Privacy Controls, Crash Recovery & Kirana Demo",

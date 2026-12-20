@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "59.0.3-retailflow-hardening",
+  "version": "60.0.0-zero-training-ux",
   "type": "module",
   "scripts": {
     "dev": "vite",

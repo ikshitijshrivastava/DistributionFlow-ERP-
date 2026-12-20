@@ -6,6 +6,9 @@ import { buildKiranaDemoBatches, buildKiranaDemoProducts, KIRANA_DEMO_COMPANY_SE
 import { getCachedRetailSummary } from './lib/retailIndexedDbStore';
 import { evaluateUnsyncedBillsGuard } from './lib/retailHardeningEngine';
 import { AppUpdateNoticeBar } from './components/AppUpdateNoticeBar';
+import { UnifiedStatusDot } from './components/UnifiedStatusDot';
+import { ShowMeHowClipButton } from './components/ShowMeHowClipButton';
+import { UndoActionBanner } from './components/UndoActionBanner';
 import type { AppLanguage } from './types/domain';
 
 const LoginScreen = lazy(() => import('./components/LoginScreen').then((m) => ({ default: m.LoginScreen })));
@@ -47,6 +50,13 @@ export default function RetailFlowCashierApp() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <UnifiedStatusDot
+            lang={lang}
+            isOnline={typeof navigator !== 'undefined' ? navigator.onLine : true}
+            syncStatus="CLOUD_LIVE"
+            unsyncedBillsCount={getCachedRetailSummary(user.tenantId)?.pendingSyncCount ?? 0}
+          />
+          <ShowMeHowClipButton tab="retail" lang={lang} compact={true} />
           <button
             type="button"
             onClick={() => setLang((l) => (l === 'en' ? 'hinglish' : 'en'))}
@@ -99,6 +109,7 @@ export default function RetailFlowCashierApp() {
         </Suspense>
       </main>
 
+      <UndoActionBanner lang={lang} />
       <footer className="mt-6 border-t border-slate-200 py-3 text-center text-[11px] font-medium text-slate-500">
         RetailFlow • {APP_VERSION_INFO.exportFooter}
       </footer>

@@ -2,6 +2,7 @@ import React from 'react';
 import { ChevronLeft, ChevronRight, Home, Search } from 'lucide-react';
 import { AppLanguage } from '../types/domain';
 import { AppTabId } from '../lib/helpIndex';
+import { ShowMeHowClipButton } from './ShowMeHowClipButton';
 
 interface Props {
   lang: AppLanguage;
@@ -61,6 +62,7 @@ export const ScreenNavigationBar: React.FC<Props> = ({
             </div>
           </div>
 
+          <ShowMeHowClipButton tab={activeTab} lang={lang} compact={true} />
           <button
             type="button"
             data-testid="phone-goto-btn"
@@ -118,6 +120,8 @@ export const ScreenNavigationBar: React.FC<Props> = ({
           )}
         </div>
 
+        <div className="flex items-center gap-2 shrink-0">
+          <ShowMeHowClipButton tab={activeTab} lang={lang} compact={true} />
         <button
           type="button"
           data-testid="breadcrumb-goto-btn"
@@ -127,6 +131,7 @@ export const ScreenNavigationBar: React.FC<Props> = ({
           <Search className="h-3.5 w-3.5" />
           <span>{isHi ? 'Go to… (स्क्रीन खोलें)' : 'Go to…'}</span>
         </button>
+        </div>
       </nav>
 
       {/* "Press back again to exit" Toast on Home */}

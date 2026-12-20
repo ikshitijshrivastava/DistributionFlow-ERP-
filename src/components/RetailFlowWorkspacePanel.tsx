@@ -53,6 +53,7 @@ const RetailTillRegistrationPanel = lazy(() => loadTillRegPanel().then((m) => ({
 const RetailHardeningPanel = lazy(() => loadHardeningPanel().then((m) => ({ default: m.RetailHardeningPanel })));
 import { createDeliveryFromOrderAndBill } from '../lib/retailHomeDeliveryEngine';
 import { LockedModuleGate } from './LockedModuleGate';
+import { ShowMeHowClipButton } from './ShowMeHowClipButton';
 
 interface Props {
   lang: AppLanguage;
@@ -296,6 +297,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               >
                 <span>{isHi ? 'सुरक्षा व Backup' : 'Safety & Backup'}</span>
               </button>
+              <ShowMeHowClipButton tab="retail" retailSubView={viewMode} lang={lang} compact={true} />
             </>
           )}
           {onExportData && (

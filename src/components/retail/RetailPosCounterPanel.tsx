@@ -55,6 +55,9 @@ import {
 } from '../../lib/retailFlowConfig';
 import { verifyDeviceAuthorizedForTill } from '../../lib/retailTillRegistryEngine';
 import { clearRetailCartCrashDraft, loadRetailCartCrashDraft, saveRetailCartCrashDraft } from '../../lib/retailHardeningEngine';
+import { loadSmartDefaults, recordLastSaleSmartDefaults } from '../../lib/smartDefaultsEngine';
+import { pushUndoableAction } from '../../lib/universalActionUndoEngine';
+import { toFriendlyOneSentenceError } from '../../lib/friendlyErrorEngine';
 import { LocalItemSearchIndex } from '../../lib/localSearchIndex';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import {
@@ -261,12 +264,18 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
   const addSkuToCart = (sku: ProductSKU, qtyToAdd: number = 1, weightGrams?: number) => {
     touchActivity();
     setPosError(null);
+    const snapshotBefore = [...cart];
     setCart((prev) => {
       const idx = prev.findIndex((c) => c.sku.id === sku.id && !sku.isLooseItem);
       if (idx >= 0) {
         return prev.map((c, i) => (i === idx ? { ...c, qty: Math.round((c.qty + qtyToAdd) * 1000) / 1000 } : c));
       }
       return [...prev, { sku, qty: qtyToAdd, weightGrams }];
+    });
+    pushUndoableAction({
+      labelEn: `Added ${sku.name} to cart`,
+      labelHinglish: `${sku.name} कार्ट में जोड़ा`,
+      undo: () => setCart(snapshotBefore)
     });
   };
 
@@ -406,7 +415,7 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
     });
 
     if (!res.ok) {
-      setPosError(res.error);
+      setPosError(toFriendlyOneSentenceError(res.error, effectiveLang).text);
       return;
     }
 
@@ -433,6 +442,13 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
     // 2. Post into shared DistributionFlow/RetailFlow Stock Ledger & Accounting Journal!
     onPostSharedStockMovements?.(res.stockMovements);
     onPostSharedJournal?.(res.journalEntry);
+    recordLastSaleSmartDefaults({
+      tenantId: user.tenantId,
+      customerName: res.bill.customerName,
+      customerPhone: res.bill.customerPhone,
+      paymentMode: res.bill.paymentMode,
+      items: res.bill.lines.map((ln) => ({ skuId: ln.skuId, skuName: ln.skuName, qty: ln.qty, unitPriceINR: ln.unitPriceInclusive }))
+    });
 
     setCart([]);
     setCustomerName('');
@@ -677,6 +693,38 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
                   testId="retail-pos-voice-btn"
                   onResult={(txt) => setScanQuery(txt)}
                 />
+                {loadSmartDefaults(user.tenantId).lastBillRepeat && (
+                  <button
+                    type="button"
+                    data-testid="retail-pos-repeat-last-bill-btn"
+                    onClick={() => {
+                      const rep = loadSmartDefaults(user.tenantId).lastBillRepeat;
+                      if (!rep) return;
+                      const byId = new Map(products.map((p) => [p.id, p]));
+                      const prevCart = [...cart];
+                      const nextLines = rep.items
+                        .map((it) => {
+                          const s = byId.get(it.skuId);
+                          return s ? { sku: s, qty: it.qty } : null;
+                        })
+                        .filter((x): x is { sku: ProductSKU; qty: number } => Boolean(x));
+                      if (nextLines.length > 0) {
+                        setCart(nextLines);
+                        setCustomerName(rep.customerName);
+                        setCustomerPhone(rep.customerPhone ?? '');
+                        setPaymentMode(rep.paymentMode);
+                        pushUndoableAction({
+                          labelEn: 'Repeated last bill',
+                          labelHinglish: 'पिछला bill दोहराया गया',
+                          undo: () => setCart(prevCart)
+                        });
+                      }
+                    }}
+                    className="flex min-h-[48px] items-center gap-1 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-extrabold text-indigo-900 hover:bg-indigo-100"
+                  >
+                    <span>{rText(effectiveLang, 'Repeat Last', 'पिछला दोहराएँ')}</span>
+                  </button>
+                )}
               </div>
 
               {/* Quick-Key Tiles (1-Tap Add for 5 Items in 15 Seconds!) */}

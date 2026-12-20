@@ -26,6 +26,7 @@ import { FloatingNewBillButton } from './components/FloatingNewBillButton';
 import { DemoSampleRibbon } from './components/DemoSampleRibbon';
 import { RecordingModeOverlay } from './components/RecordingModeOverlay';
 import { ScreenNavigationBar } from './components/ScreenNavigationBar';
+import { ZeroTrainingChromeHost } from './components/ZeroTrainingChromeHost';
 import { OfflineSyncStatusBar } from './components/OfflineSyncStatusBar';
 import { setCurrentErrorScreen } from './lib/errorLogEngine';
 import { AppUpdateNoticeBar } from './components/AppUpdateNoticeBar';
@@ -784,6 +785,16 @@ export default function App() {
             onBack={goBack}
             onGoHome={() => navigateToTab(roleHomeTab)}
             onOpenGoTo={() => setShowGlobalSearch(true)}
+          />
+
+          <ZeroTrainingChromeHost
+            user={user}
+            lang={lang}
+            companyName={activeCompanyTitle}
+            isHomeScreen={isHome}
+            recordingMode={urlDemoCfg.recordingMode}
+            onNavigate={(tab) => navigateToTab(tab)}
+            onNotify={(m) => setStatusBanner(m)}
           />
 
           {!isSuperAdmin && tenantAccess.quotaWarnings.length > 0 && (
