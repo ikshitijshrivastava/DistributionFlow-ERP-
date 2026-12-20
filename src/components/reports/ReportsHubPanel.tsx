@@ -601,17 +601,17 @@ export const ReportsHubPanel: React.FC<Props> = ({
               {biText(lang, 'Custom Report Builder', 'नया Custom Report बनाएँ')}
             </button>
           )}
-          {canViewDataHealth && (
-            <button
+          <button
             type="button"
             data-testid="open-retail-reports-hub-btn"
             onClick={() => setShowRetailReports(true)}
-            className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100"
+            className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100"
           >
             <BarChart3 className="h-3.5 w-3.5" />
             <span>{biText(lang, 'RetailFlow Reports (18)', 'RetailFlow रिपोर्ट्स (18)')}</span>
           </button>
-          <button
+          {canViewDataHealth && (
+            <button
               type="button"
               data-testid="open-data-health-check-btn"
               onClick={() => setShowDataHealth(true)}

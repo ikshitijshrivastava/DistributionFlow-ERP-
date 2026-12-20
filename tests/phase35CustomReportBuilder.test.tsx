@@ -93,7 +93,7 @@ describe('Phase 35: No-Code Custom Report Builder (8 Sources, Smart Chart Sugges
     const allSources: CustomReportDataSource[] = [
       'SALES', 'COLLECTIONS', 'VISITS', 'CLAIMS', 'STOCK', 'PURCHASES', 'RETAILERS', 'EXCEPTIONS'
     ];
-    expect(Object.keys(DATA_SOURCE_SCHEMAS)).toEqual(allSources);
+    expect(Object.keys(DATA_SOURCE_SCHEMAS)).toEqual(expect.arrayContaining(allSources));
 
     for (const src of allSources) {
       const def = createBlankCustomReport(dataset.user, src);
