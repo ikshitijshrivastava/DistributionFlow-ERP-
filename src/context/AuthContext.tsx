@@ -35,7 +35,7 @@ interface AuthContextValue {
     customerType?: CustomerType
   ) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
-  loginDemo: (role?: UserRole) => void;
+  loginDemo: (role?: UserRole, demoProduct?: 'distributionflow' | 'retailflow') => void;
   loginVendorDemo: (role?: VendorRole) => void;
   switchDemoRole: (role: UserRole) => void;
   switchDemoVendorRole: (role: VendorRole) => void;
@@ -263,8 +263,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await sendPasswordResetEmail(auth, email.trim());
   };
 
-  // Standard Customer Distributor Demo: NEVER grants Parent Company Vendor access or Return-to-Vendor button!
-  const loginDemo = (role: UserRole = 'distributor_owner') => {
+  // Standard Customer Demo: supports BOTH RetailFlow (Annapurna Kirana) & DistributionFlow (Sharma Distributors) practice datasets!
+  // NEVER grants Parent Company Vendor access or Return-to-Vendor button!
+  const loginDemo = (role: UserRole = 'distributor_owner', demoProduct?: 'distributionflow' | 'retailflow') => {
     setAuthError(null);
     setDemoMode(true);
     setDemoVendorMode(false);
@@ -272,6 +273,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setStashedCloudUser(null);
     setCloudSuperAdmin(false);
     setCloudVendorRole(null);
+
+    const isRetailDemo = demoProduct === 'retailflow' || role.startsWith('retail_');
+    if (isRetailDemo) {
+      const effectiveRetailRole: UserRole = role.startsWith('retail_') ? role : 'retail_owner';
+      const retailNames: Partial<Record<UserRole, string>> = {
+        retail_owner: 'Ramesh Gupta (Shop Owner)',
+        retail_manager: 'Priya Menon (Shop Manager)',
+        retail_cashier: 'Ravi Kumar (Cashier)',
+        retail_delivery_boy: 'Suresh (Delivery Boy)'
+      };
+      setCompanyName('Annapurna Kirana & General Store (Demo)');
+      setUser({
+        uid: `demo-rf-${effectiveRetailRole}`,
+        email: `${effectiveRetailRole}@annapurnakirana.in`,
+        displayName: retailNames[effectiveRetailRole] || 'Ramesh Gupta (Shop Owner)',
+        role: effectiveRetailRole,
+        tenantId: 'demo-kirana-annapurna',
+        branchIds: ['shop-kirana-hsr', 'shop-kirana-kor'],
+        territoryIds: ['HSR-Layout'],
+        active: true
+      });
+      return;
+    }
+
     setCompanyName('Sharma Distributors (BLR)');
     setUser({
       uid: `demo-${role}`,
@@ -311,6 +336,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user || !demoMode) return;
     // Keep vendorOriginSession if a vendor launched customer demo; NEVER grant vendor access to regular distributor demo!
     setDemoVendorMode(false);
+    if (role.startsWith('retail_') || user.tenantId === 'demo-kirana-annapurna') {
+      const retailNames: Partial<Record<UserRole, string>> = {
+        retail_owner: 'Ramesh Gupta (Shop Owner)',
+        retail_manager: 'Priya Menon (Shop Manager)',
+        retail_cashier: 'Ravi Kumar (Cashier)',
+        retail_delivery_boy: 'Suresh (Delivery Boy)'
+      };
+      setCompanyName('Annapurna Kirana & General Store (Demo)');
+      setUser({
+        ...user,
+        uid: `demo-rf-${role}`,
+        email: `${role}@annapurnakirana.in`,
+        displayName: retailNames[role] || 'Ramesh Gupta (Shop Owner)',
+        role,
+        tenantId: 'demo-kirana-annapurna',
+        branchIds: ['shop-kirana-hsr', 'shop-kirana-kor']
+      });
+      return;
+    }
     setCompanyName('Sharma Distributors (BLR)');
     setUser({
       ...user,

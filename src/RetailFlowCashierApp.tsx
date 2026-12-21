@@ -29,7 +29,7 @@ interface RetailFlowAppProps {
 }
 
 export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlowAppProps = {}) {
-  const { user, loading, demoMode, isSuperAdmin, companyName, logout } = useAuth();
+  const { user, loading, demoMode, isSuperAdmin, companyName, switchDemoRole, logout } = useAuth();
   const [lang, setLang] = useState<AppLanguage>('hinglish');
   const [toast, setToast] = useState<string | null>(null);
   const [currentTenantOrg, setCurrentTenantOrg] = useState<TenantOrganisation | null>(orgOverrideForTests ?? null);
@@ -76,7 +76,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-emerald-50 p-6 text-xs font-bold text-emerald-900">
-        Loading RetailFlow ({APP_VERSION_INFO.version})...
+        Loading RetailFlow...
       </div>
     );
   }
@@ -107,7 +107,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
             : 'RETAIL';
 
   const handleRequestEnable = async (_feature: string, title: string) => {
-    setToast(`Request sent to Vendor Console to enable ${title}.`);
+    setToast(`Your activation request for ${title} has been submitted.`);
   };
 
   return (
@@ -120,7 +120,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
           <div className="min-w-0">
             <p className="truncate text-sm font-extrabold text-slate-900">{companyName || siteBrand.appName}</p>
             <p className="text-[10px] font-bold text-emerald-800">
-              {siteBrand.appName} • {siteBrand.hostLabel} • v{APP_VERSION_INFO.version}
+              {demoMode ? 'RetailFlow Practice Demo • Annapurna Kirana' : siteBrand.appName}{isSuperAdmin ? ` • v${APP_VERSION_INFO.version}` : ''}
             </p>
           </div>
         </div>
@@ -181,7 +181,24 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
       </header>
 
       <main className="mx-auto max-w-6xl p-3 sm:p-4 space-y-3">
-        <AppUpdateNoticeBar tenantId={user.tenantId} lang={lang} />
+        {isSuperAdmin && <AppUpdateNoticeBar tenantId={user.tenantId} lang={lang} />}
+        {demoMode && (
+          <div data-testid="retailflow-demo-practice-banner" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-950">
+            <span>DEMO – Annapurna Kirana &amp; General Store (RetailFlow Practice Data)</span>
+            <select
+              aria-label="Switch RetailFlow Demo Role"
+              data-testid="retailflow-demo-role-select"
+              value={user.role}
+              onChange={(e) => switchDemoRole(e.target.value as 'retail_owner' | 'retail_manager' | 'retail_cashier' | 'retail_delivery_boy')}
+              className="min-h-[40px] rounded-xl border border-emerald-300 bg-white px-3 py-1 text-xs font-extrabold text-emerald-950"
+            >
+              <option value="retail_owner">Shop Owner (Demo)</option>
+              <option value="retail_manager">Shop Manager (Demo)</option>
+              <option value="retail_cashier">Cashier (Demo)</option>
+              <option value="retail_delivery_boy">Delivery Boy (Demo)</option>
+            </select>
+          </div>
+        )}
         {toast && (
           <div role="status" className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow">
             {toast}
@@ -228,7 +245,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
 
       <UndoActionBanner lang={lang} />
       <footer className="mt-6 border-t border-emerald-200 py-3 text-center text-[11px] font-medium text-slate-600">
-        {siteBrand.appName} ({siteBrand.hostLabel}) • {APP_VERSION_INFO.exportFooter}
+        {siteBrand.appName} ({siteBrand.hostLabel}){isSuperAdmin ? ` • ${APP_VERSION_INFO.exportFooter}` : ''}
       </footer>
     </div>
   );

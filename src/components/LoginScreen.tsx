@@ -35,7 +35,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ demoBuildOverride, sit
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [companyName, setCompanyName] = useState('');
-  const [customerType, setCustomerType] = useState<CustomerType>('DISTRIBUTOR');
+  const [customerType, setCustomerType] = useState<CustomerType>(isRetailSite ? 'RETAILER' : 'DISTRIBUTOR');
   const [inviteCode, setInviteCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -93,12 +93,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ demoBuildOverride, sit
               ? 'Parent Company Internal Operations • Multi-Role Console'
               : currentBrand.taglineEn}
           </p>
-          <p data-testid="login-version-badge" className={`mt-1 font-mono text-[11px] font-semibold ${isRetailSite ? 'text-emerald-700' : 'text-indigo-600'}`}>
-            {APP_VERSION_INFO.fullLabel}
-          </p>
+          {vendorPortalMode && (
+            <p data-testid="login-version-badge" className="mt-1 font-mono text-[11px] font-semibold text-indigo-600">
+              {APP_VERSION_INFO.fullLabel}
+            </p>
+          )}
           {!vendorPortalMode && (
             <div data-testid="login-site-switch-box" className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 space-y-1">
-              <p>Sign-in sessions are separate per website. Both sites share your live Firebase data.</p>
+              <p>Sign-in sessions are separate per website. Your shop and business data stay in sync automatically.</p>
               <a
                 href={otherBrand.siteUrl}
                 target="_blank"
@@ -286,18 +288,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ demoBuildOverride, sit
           <button
             type="submit"
             disabled={submitting || !firebaseReady}
-            className="w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+            className={`w-full rounded-xl py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-50 ${
+              !vendorPortalMode && isRetailSite ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-indigo-600 hover:bg-indigo-700'
+            }`}
           >
             {submitting
               ? 'Please wait...'
               : mode === 'signin'
                 ? vendorPortalMode
                   ? 'Sign In to Vendor Console'
-                  : 'Sign In to Workspace'
+                  : isRetailSite
+                    ? 'Sign In to RetailFlow'
+                    : 'Sign In to Workspace'
                 : mode === 'signup'
                   ? joiningTeam
                     ? 'Join Team Workspace'
-                    : 'Create Distributor Workspace'
+                    : isRetailSite
+                      ? 'Create RetailFlow Shop'
+                      : 'Create Distributor Workspace'
                   : 'Send Reset Link'}
           </button>
 
@@ -312,46 +320,86 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ demoBuildOverride, sit
           )}
         </form>
 
-        {(!vendorPortalMode || showVendorDemoButtons) && (
-          <>
-            <div className="my-5 flex items-center gap-3">
-              <div className="h-px flex-1 bg-slate-200" />
-              <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">Or</span>
-              <div className="h-px flex-1 bg-slate-200" />
-            </div>
+        <>
+          <div className="my-5 flex items-center gap-3">
+            <div className="h-px flex-1 bg-slate-200" />
+            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">Or</span>
+            <div className="h-px flex-1 bg-slate-200" />
+          </div>
 
-            {/* Strict Separation: Vendor Login hides Demo buttons unless Demo/Practice build */}
-            {vendorPortalMode ? (
-              <div data-testid="vendor-demo-buttons-box" className="space-y-2">
+          {vendorPortalMode ? (
+            <div className="space-y-2.5">
+              {/* Vendor Login ALWAYS provides BOTH product demos (DistributionFlow + RetailFlow) for live sales pitches */}
+              <div data-testid="vendor-product-demos-box" className="space-y-2">
+                <p className="text-center text-[11px] font-semibold text-slate-500">
+                  Product Demo Workspaces (Sample Practice Data)
+                </p>
                 <button
                   type="button"
-                  data-testid="vendor-demo-login-btn"
-                  onClick={() => loginVendorDemo('vendor_super_admin')}
-                  className="min-h-[44px] w-full rounded-xl bg-slate-900 py-2.5 text-xs font-semibold text-white hover:bg-slate-800"
+                  data-testid="vendor-demo-distflow-btn"
+                  onClick={() => {
+                    try { window.sessionStorage?.removeItem('distflow_demo_open_retail'); } catch { /* ignore */ }
+                    loginDemo('distributor_owner', 'distributionflow');
+                  }}
+                  className="min-h-[44px] w-full rounded-xl border border-indigo-200 bg-indigo-50 py-2.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
                 >
-                  Explore Vendor Console Demo (5 Parent Company Roles)
+                  DistributionFlow Demo (Wholesale / B2B Practice Data)
                 </button>
                 <button
                   type="button"
-                  onClick={() => loginDemo('distributor_owner')}
-                  className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+                  data-testid="vendor-demo-retailflow-btn"
+                  onClick={() => {
+                    try { window.sessionStorage?.setItem('distflow_demo_open_retail', '1'); } catch { /* ignore */ }
+                    loginDemo('retail_owner', 'retailflow');
+                  }}
+                  className="min-h-[44px] w-full rounded-xl border border-emerald-200 bg-emerald-50 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
                 >
-                  Switch to Public Customer Demo
+                  RetailFlow Demo (Annapurna Kirana POS Practice Data)
                 </button>
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => loginDemo('distributor_owner')}
-                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-              >
-                Explore Distributor Demo Workspace (8 Customer Roles)
-              </button>
-            )}
-          </>
-        )}
 
-        {!firebaseReady && (
+              {/* Vendor Console internal demo stays gated behind demoBuildOverride / demo build flag */}
+              {showVendorDemoButtons && (
+                <div data-testid="vendor-demo-buttons-box" className="space-y-2 pt-1 border-t border-slate-100">
+                  <button
+                    type="button"
+                    data-testid="vendor-demo-login-btn"
+                    onClick={() => loginVendorDemo('vendor_super_admin')}
+                    className="min-h-[44px] w-full rounded-xl bg-slate-900 py-2.5 text-xs font-semibold text-white hover:bg-slate-800"
+                  >
+                    Explore Vendor Console Demo (5 Parent Company Roles)
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : isRetailSite ? (
+            <button
+              type="button"
+              data-testid="login-retailflow-demo-btn"
+              onClick={() => {
+                try { window.sessionStorage?.setItem('distflow_demo_open_retail', '1'); } catch { /* ignore */ }
+                loginDemo('retail_owner', 'retailflow');
+              }}
+              className="min-h-[44px] w-full rounded-xl border-2 border-emerald-200 bg-emerald-50 py-2.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+            >
+              Explore RetailFlow Demo (Annapurna Kirana Practice Shop)
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="login-distflow-demo-btn"
+              onClick={() => {
+                try { window.sessionStorage?.removeItem('distflow_demo_open_retail'); } catch { /* ignore */ }
+                loginDemo('distributor_owner', 'distributionflow');
+              }}
+              className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              Explore Distributor Demo Workspace (8 Customer Roles)
+            </button>
+          )}
+        </>
+
+        {vendorPortalMode && !firebaseReady && (
           <p className="mt-3 text-center text-[11px] text-amber-600">
             Firebase secrets not detected in this build — Email Sign-In activates once secrets are set.
           </p>

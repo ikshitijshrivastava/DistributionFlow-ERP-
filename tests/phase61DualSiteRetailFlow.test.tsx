@@ -296,4 +296,50 @@ describe('Phase 61: Second Website for RetailFlow (retailflow-erp.pages.dev) —
     expect(telPanel?.textContent).toContain('Ravi Cashier');
     expect(telPanel?.textContent).toContain('Cross-Site Till Warning');
   });
+
+  it('hides software version & vendor info on customer login, shows RetailFlow Kirana demo on RetailFlow login & shows BOTH product demos on Vendor login', () => {
+    // 1. Customer RetailFlow Login: NO software version badge, NO Firebase/vendor jargon, shows RetailFlow Kirana Demo (NOT Distributor Demo!)
+    window.history.replaceState({}, '', '/');
+    act(() => {
+      root.render(
+        <AuthProvider>
+          <LoginScreen siteModeOverride="retailflow" />
+        </AuthProvider>
+      );
+    });
+    expect(container.querySelector('[data-testid="login-version-badge"]')).toBeNull();
+    expect(container.querySelector('[data-testid="login-retailflow-demo-btn"]')).not.toBeNull();
+    expect(container.textContent).toContain('Explore RetailFlow Demo');
+    expect(container.textContent).not.toContain('Explore Distributor Demo Workspace');
+    expect(container.textContent).not.toContain('Vendor');
+    expect(container.textContent).not.toContain('Firebase');
+
+    // 2. Customer DistributionFlow Login: NO software version badge, shows Distributor Demo (NOT RetailFlow Demo!)
+    act(() => {
+      root.render(
+        <AuthProvider>
+          <LoginScreen siteModeOverride="distributionflow" />
+        </AuthProvider>
+      );
+    });
+    expect(container.querySelector('[data-testid="login-version-badge"]')).toBeNull();
+    expect(container.querySelector('[data-testid="login-distflow-demo-btn"]')).not.toBeNull();
+    expect(container.textContent).toContain('Explore Distributor Demo Workspace');
+    expect(container.textContent).not.toContain('Explore RetailFlow Demo');
+
+    // 3. Vendor Control Portal Login (?portal=vendor): SHOWS software version badge AND BOTH DistributionFlow & RetailFlow demo options!
+    window.history.replaceState({}, '', '/?portal=vendor');
+    act(() => {
+      root.render(
+        <AuthProvider>
+          <LoginScreen demoBuildOverride={false} />
+        </AuthProvider>
+      );
+    });
+    expect(container.querySelector('[data-testid="login-version-badge"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="vendor-product-demos-box"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="vendor-demo-distflow-btn"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="vendor-demo-retailflow-btn"]')).not.toBeNull();
+    window.history.replaceState({}, '', '/');
+  });
 });

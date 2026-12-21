@@ -93,7 +93,7 @@ export default function App() {
   }, [user]);
   const urlDemoCfg = parseDemoUrlParams();
   const [activeTab, setActiveTab] = useState<AppTabId>(() => {
-    if (IS_RETAILFLOW_ONLY_BUILD || urlDemoCfg.product === 'retailflow') return 'retail';
+    if (IS_RETAILFLOW_ONLY_BUILD || urlDemoCfg.product === 'retailflow' || (typeof window !== 'undefined' && window.sessionStorage?.getItem('distflow_demo_open_retail') === '1')) return 'retail';
     return loadBootShellSnapshot()?.lastTab ?? 'dashboard';
   });
   const tenantData = useTenantData(user, demoMode, companyName, isSuperAdmin, practiceMode, urlDemoMode, activeTab);
@@ -720,7 +720,7 @@ export default function App() {
               </div>
             </div>
           )}
-          {(platformConfig.maintenanceMode || platformConfig.globalAnnouncement) && (
+          {(platformConfig.maintenanceMode || (isSuperAdmin && platformConfig.globalAnnouncement)) && (
             <div
               className={`mb-4 flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium print:hidden ${
                 platformConfig.maintenanceMode
@@ -764,11 +764,13 @@ export default function App() {
             </div>
           )}
 
-          <AppUpdateNoticeBar
-            tenantId={user.tenantId}
-            lang={lang}
-            platformConfig={platformConfig}
-          />
+          {isSuperAdmin && (
+            <AppUpdateNoticeBar
+              tenantId={user.tenantId}
+              lang={lang}
+              platformConfig={platformConfig}
+            />
+          )}
 
           <ScreenNavigationBar
             lang={lang}
@@ -853,7 +855,7 @@ export default function App() {
                 isOnline: effectiveOnline,
                 lang
               }}
-              onOpenWhatsNew={() => setShowWhatsNew(true)}
+              onOpenWhatsNew={isSuperAdmin ? () => setShowWhatsNew(true) : undefined}
               onAskVendorToEnable={async (feat: SaasFeatureFlag, title: string) => {
                 await adminHandlers.handleCustomerRaiseSupportTicket({
                   category: 'LICENSE_QUOTA',
@@ -1072,7 +1074,7 @@ export default function App() {
             />
           )}
           <footer data-testid="app-screen-footer" className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 pb-16 text-[11px] text-slate-500 md:pb-3 print:hidden">
-            <span className="font-bold text-slate-600">{activeProduct === 'RETAILFLOW' ? 'RetailFlow' : 'DistributionFlow'} • {APP_VERSION_INFO.shortTag} ({APP_VERSION_INFO.buildDate})</span>
+            <span className="font-bold text-slate-600">{activeProduct === 'RETAILFLOW' ? 'RetailFlow' : 'DistributionFlow'}{isSuperAdmin ? ` • ${APP_VERSION_INFO.shortTag} (${APP_VERSION_INFO.buildDate})` : ''}</span>
             <span>{activeCompanyTitle}</span>
           </footer>
         </main>
@@ -1174,7 +1176,7 @@ export default function App() {
         }}
       />
       <WhatsNewModal
-        isOpen={showWhatsNew && !showBusinessProfileModal}
+        isOpen={isSuperAdmin && showWhatsNew && !showBusinessProfileModal}
         lang={lang}
         release={effectiveWhatsNew}
         onDismiss={() => {

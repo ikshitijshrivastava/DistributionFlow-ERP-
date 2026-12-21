@@ -6,7 +6,6 @@ import { installGlobalErrorHandlers } from './lib/errorLogEngine';
 import { installSwUpdateWatcher } from './lib/swUpdateManager';
 import { IS_RETAILFLOW_ONLY_BUILD } from './lib/productBuildMode';
 import { loadBootShellSnapshot } from './lib/bootCacheEngine';
-import { APP_VERSION_INFO } from './lib/appVersion';
 import './index.css';
 
 installGlobalErrorHandlers();
@@ -27,7 +26,6 @@ const CachedBootShell: React.FC = () => {
         <p className="text-xs font-medium text-slate-500">
           Opening {snap?.lastTab || (IS_RETAILFLOW_ONLY_BUILD ? 'Counter POS' : 'workspace')}...
         </p>
-        <p className="text-[10px] font-mono text-slate-400">v{APP_VERSION_INFO.version}</p>
       </div>
     </div>
   );

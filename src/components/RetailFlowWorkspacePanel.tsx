@@ -20,6 +20,7 @@ import { getModulesForProduct } from '../lib/productCatalogue';
 import { isFlagEntitled } from '../lib/entitlementsEngine';
 import { AppTabId } from '../lib/helpIndex';
 import { DEFAULT_DEMO_COMPANY_SETTINGS } from '../lib/teamCompanyEngine';
+import { buildKiranaDemoBatches, buildKiranaDemoProducts, KIRANA_DEMO_COMPANY_SETTINGS } from '../lib/retailKiranaDemoData';
 import { RetailPosCounterPanel } from './retail/RetailPosCounterPanel';
 
 const loadOffersPanel = () => import('./retail/RetailOffersLoyaltyPanel');
@@ -104,6 +105,10 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
   const [requested, setRequested] = useState<Record<string, boolean>>({});
+  const isKiranaPracticeSession = fallbackUser.tenantId === 'demo-kirana-annapurna';
+  const effectiveProducts = isKiranaPracticeSession ? buildKiranaDemoProducts() : products;
+  const effectiveBatches = isKiranaPracticeSession ? buildKiranaDemoBatches(effectiveProducts) : batches;
+  const effectiveCompanySettings = isKiranaPracticeSession ? KIRANA_DEMO_COMPANY_SETTINGS : (companySettings ?? DEFAULT_DEMO_COMPANY_SETTINGS);
   useEffect(() => {
     const c1 = scheduleIdlePreload('rf-payments', loadPaymentsPanel, 2500);
     const c2 = scheduleIdlePreload('rf-dayclose', loadDayClosePanel, 4000);
@@ -554,7 +559,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
 
       {viewMode === 'REPORTS' && (
         retailReportsEnabled ? (
-          <RetailReportsPanel user={fallbackUser} lang={lang} companyName={companyName} outlets={branches} products={products} batches={batches} onNotify={(m) => onNotify?.(m)} />
+          <RetailReportsPanel user={fallbackUser} lang={lang} companyName={companyName} outlets={branches} products={effectiveProducts} batches={effectiveBatches} onNotify={(m) => onNotify?.(m)} />
         ) : (
           <LockedModuleGate feature="RETAIL_REPORTS" moduleTitle={isHi ? 'RetailFlow रिपोर्ट्स' : 'RetailFlow Reports'} lang={lang} onAskVendorToEnable={onAskVendorToEnable} onExportExistingData={onExportData} onGoBack={() => setViewMode('COUNTER')} />
         )
@@ -562,7 +567,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
 
       {viewMode === 'MULTI_OUTLET' && (
         multiOutletEnabled ? (
-          <RetailMultiOutletPanel user={fallbackUser} lang={lang} outlets={branches} products={products} batches={batches} onPostSharedStockMovements={onPostSharedStockMovements} onNotify={(m) => onNotify?.(m)} />
+          <RetailMultiOutletPanel user={fallbackUser} lang={lang} outlets={branches} products={effectiveProducts} batches={effectiveBatches} onPostSharedStockMovements={onPostSharedStockMovements} onNotify={(m) => onNotify?.(m)} />
         ) : (
           <LockedModuleGate feature="RETAIL_MULTI_OUTLET" moduleTitle={isHi ? 'Multi-Outlet कंट्रोल' : 'RetailFlow Multi-Outlet'} lang={lang} onAskVendorToEnable={onAskVendorToEnable} onExportExistingData={onExportData} onGoBack={() => setViewMode('COUNTER')} />
         )
@@ -570,7 +575,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
 
       {viewMode === 'DIST_LINK' && (
         distLinkEnabled ? (
-          <RetailDistributorLinkPanel user={fallbackUser} lang={lang} companyName={companyName} currentTenantOrg={currentTenantOrg} outlets={branches} products={products} batches={batches} onSubmitLinkedB2BOrder={onSubmitLinkedB2BOrder} onPostSharedStockMovements={onPostSharedStockMovements} onNotify={(m) => onNotify?.(m)} />
+          <RetailDistributorLinkPanel user={fallbackUser} lang={lang} companyName={companyName} currentTenantOrg={currentTenantOrg} outlets={branches} products={effectiveProducts} batches={effectiveBatches} onSubmitLinkedB2BOrder={onSubmitLinkedB2BOrder} onPostSharedStockMovements={onPostSharedStockMovements} onNotify={(m) => onNotify?.(m)} />
         ) : (
           <LockedModuleGate feature="RETAIL_DISTRIBUTOR_LINK" moduleTitle={isHi ? 'डिस्ट्रीब्यूटर लिंक' : 'Distributor Link'} lang={lang} onAskVendorToEnable={onAskVendorToEnable} onExportExistingData={onExportData} onGoBack={() => setViewMode('COUNTER')} />
         )
