@@ -92,11 +92,21 @@ async function run() {
     await page.locator('[data-testid="retailflow-workspace-panel"]').waitFor({ state: 'visible', timeout: 15_000 });
     report.steps.installAndOpenOnline = 'PASS';
 
-    // Step 2: Tap "Prepare for offline" (if not already green) & assert "Ready for offline" badge turns green!
+    // Step 2: Wait for initial cache verification, tap "Prepare for offline" ONLY if not already green, then assert green!
     console.log('[offline-e2e] Step 2: Verifying Ready for offline indicator...');
-    const prepBtn = page.locator('[data-testid="prepare-offline-btn"]').first();
-    if (await prepBtn.isVisible().catch(() => false)) {
-      await prepBtn.click();
+    const badge = page.locator('[data-testid="offline-ready-badge"]').first();
+    await page.locator('[data-testid="offline-ready-badge"][data-offline-checked="true"]').first().waitFor({
+      state: 'visible',
+      timeout: 15_000
+    });
+    const alreadyReady = (await badge.getAttribute('data-offline-ready')) === 'true';
+    if (!alreadyReady) {
+      const prepBtn = page.locator('[data-testid="prepare-offline-btn"]').first();
+      if (await prepBtn.isVisible().catch(() => false)) {
+        await prepBtn.click({ timeout: 10_000 }).catch(() => {
+          // If cache completed mid-click and badge turned green, the assertion below verifies readiness.
+        });
+      }
     }
     await page.locator('[data-testid="offline-ready-badge"][data-offline-ready="true"]').first().waitFor({
       state: 'visible',
@@ -109,9 +119,13 @@ async function run() {
     await context.setOffline(true);
     await page.reload({ waitUntil: 'domcontentloaded' });
 
-    // Re-enter RetailFlow Demo if reload returned to LoginScreen (also works offline from cache!)
+    // Wait for either LoginScreen or Counter POS to hydrate from offline cache, then re-enter RetailFlow Demo if on LoginScreen!
     const demoBtnAfterReload = page.locator('[data-testid="login-retailflow-demo-btn"]');
-    if (await demoBtnAfterReload.isVisible({ timeout: 5_000 }).catch(() => false)) {
+    await page
+      .locator('[data-testid="login-retailflow-demo-btn"], [data-testid="retail-pos-counter-panel"]')
+      .first()
+      .waitFor({ state: 'visible', timeout: 15_000 });
+    if (await demoBtnAfterReload.isVisible().catch(() => false)) {
       await demoBtnAfterReload.click();
     }
     await page.locator('[data-testid="retail-pos-counter-panel"]').waitFor({ state: 'visible', timeout: 15_000 });

@@ -54,6 +54,7 @@ export const OfflineReadyBadge: React.FC<Props> = ({
         type="button"
         data-testid="offline-ready-badge"
         data-offline-ready={isReady ? 'true' : 'false'}
+        data-offline-checked={report !== null ? 'true' : 'false'}
         onClick={() => setOpen((v) => !v)}
         className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold transition ${
           isReady
@@ -71,17 +72,21 @@ export const OfflineReadyBadge: React.FC<Props> = ({
             ? rText(lang, 'Ready for offline', 'ऑफ़लाइन के लिए तैयार')
             : rText(
                 lang,
-                report && report.totalCount > 0
-                  ? `Offline ${report.cachedCount}/${report.totalCount}`
-                  : 'Offline setup',
-                report && report.totalCount > 0
-                  ? `ऑफ़लाइन ${report.cachedCount}/${report.totalCount}`
-                  : 'ऑफ़लाइन सेटअप'
+                report === null
+                  ? 'Checking offline...'
+                  : report.totalCount > 0
+                    ? `Offline ${report.cachedCount}/${report.totalCount}`
+                    : 'Offline setup',
+                report === null
+                  ? 'ऑफ़लाइन जाँच...'
+                  : report.totalCount > 0
+                    ? `ऑफ़लाइन ${report.cachedCount}/${report.totalCount}`
+                    : 'ऑफ़लाइन सेटअप'
               )}
         </span>
       </button>
 
-      {!isReady && (
+      {report !== null && !isReady && (
         <button
           type="button"
           data-testid="prepare-offline-btn"

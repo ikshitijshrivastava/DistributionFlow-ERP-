@@ -12,6 +12,7 @@ import {
   resolveRetailSiteLanding
 } from './lib/siteConfig';
 import { recordSiteActivityInSummary } from './lib/vendorSiteTelemetry';
+import { resolveTenantEntitlements } from './lib/entitlementsEngine';
 import { AppUpdateNoticeBar } from './components/AppUpdateNoticeBar';
 import { UnifiedStatusDot } from './components/UnifiedStatusDot';
 import { OfflineReadyBadge } from './components/OfflineReadyBadge';
@@ -39,6 +40,31 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
   const siteBrand = getCurrentSiteBrand('retailflow');
   const kiranaProducts = React.useMemo(() => buildKiranaDemoProducts(), []);
   const kiranaBatches = React.useMemo(() => buildKiranaDemoBatches(kiranaProducts), [kiranaProducts]);
+  const demoKiranaOrg = React.useMemo<TenantOrganisation>(() => {
+    const base: TenantOrganisation = {
+      tenantId: 'demo-kirana-annapurna',
+      companyName: KIRANA_DEMO_COMPANY_SETTINGS.legalName,
+      gstin: KIRANA_DEMO_COMPANY_SETTINGS.gstin,
+      stateCode: KIRANA_DEMO_COMPANY_SETTINGS.stateCode,
+      ownerUid: 'demo-rf-retail_owner',
+      ownerEmail: 'retail_owner@annapurnakirana.in',
+      planId: 'ENTERPRISE',
+      status: 'ACTIVE',
+      accessExpiresAtMs: Date.now() + 365 * 86400000,
+      activeUsersCount: 4,
+      warehousesCount: 2,
+      monthlyInvoicesCount: 120,
+      customerType: 'RETAILER',
+      createdAt: '2026-12-01T09:00:00+05:30'
+    };
+    return { ...base, entitlements: resolveTenantEntitlements(base) ?? undefined };
+  }, []);
+  const effectiveTenantOrg =
+    orgOverrideForTests !== undefined
+      ? orgOverrideForTests
+      : demoMode && !currentTenantOrg
+        ? demoKiranaOrg
+        : currentTenantOrg;
 
   // Subscribe to live tenant organisation in cloud mode (lazy import keeps initial boot <= 200 KB gz!)
   useEffect(() => {
@@ -91,7 +117,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
   }
 
   const landing = resolveRetailSiteLanding({
-    currentTenantOrg,
+    currentTenantOrg: effectiveTenantOrg,
     isSuperAdmin,
     demoMode
   });
@@ -211,7 +237,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
           <SuiteHomePanel
             lang={lang}
             companyName={companyName || KIRANA_DEMO_COMPANY_SETTINGS.legalName}
-            currentTenantOrg={currentTenantOrg}
+            currentTenantOrg={effectiveTenantOrg}
             activeProduct="RETAILFLOW"
             currentSiteId="retailflow"
             onSelectProduct={(prodId) => {
@@ -228,7 +254,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
             <RetailFlowWorkspacePanel
               lang={lang}
               companyName={companyName || KIRANA_DEMO_COMPANY_SETTINGS.legalName}
-              currentTenantOrg={currentTenantOrg}
+              currentTenantOrg={effectiveTenantOrg}
               isSuperAdmin={isSuperAdmin}
               user={user}
               companySettings={KIRANA_DEMO_COMPANY_SETTINGS}

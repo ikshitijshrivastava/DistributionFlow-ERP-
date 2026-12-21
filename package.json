@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "62.0.2-offline-first-retailflow",
+  "version": "62.0.3-offline-first-retailflow",
   "type": "module",
   "scripts": {
     "dev": "vite",
