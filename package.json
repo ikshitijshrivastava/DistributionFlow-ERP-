@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "60.0.2-zero-training-ux",
+  "version": "61.0.0-retailflow-second-site",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -18,7 +18,8 @@
     "build:distributionflow": "VITE_PRODUCT_MODE=distributionflow vite build",
     "build:retailflow": "VITE_PRODUCT_MODE=retailflow vite build",
     "perf:budget": "node scripts/report-bundle-sizes.mjs",
-    "demo:videos:retailflow": "PRODUCT=retailflow node demo-videos/run-pipeline.mjs"
+    "demo:videos:retailflow": "PRODUCT=retailflow node demo-videos/run-pipeline.mjs",
+    "build:retailflow:check": "VITE_PRODUCT_MODE=retailflow tsc --noEmit && VITE_PRODUCT_MODE=retailflow vite build && VITE_PRODUCT_MODE=retailflow node scripts/report-bundle-sizes.mjs"
   },
   "dependencies": {
     "firebase": "^13.5.1",

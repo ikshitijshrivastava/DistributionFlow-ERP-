@@ -49,6 +49,7 @@ import { getOrCreateLocalDeviceFingerprint } from '../../lib/retailPinAuth';
 import { commitRetailAtomicBillBatchInFirestore } from '../../lib/storageService';
 import { rText } from '../../lib/retailFlowConfig';
 import { formatINR } from '../../lib/indianFormat';
+import { detectCrossSiteTillConflict, getCurrentSiteOrigin } from '../../lib/siteConfig';
 
 interface Props {
   user: UserProfile;
@@ -232,7 +233,7 @@ export const RetailTillRegistrationPanel: React.FC<Props> = ({
                 ? rText(lang, `Authorized Till: ${deviceAuth.till.name} (${deviceAuth.till.seriesPrefix})`, `रजिस्टर्ड Till: ${deviceAuth.till.name} (${deviceAuth.till.seriesPrefix})`)
                 : rText(lang, 'Unregistered Device — Billing Locked', 'अनरजिस्टर्ड डिवाइस — बिलिंग बंद है')}
             </p>
-            <p className="text-[11px] font-mono text-slate-600 mt-0.5">Device ID: {deviceFp}</p>
+            <p className="text-[11px] font-mono text-slate-600 mt-0.5">Device ID: {deviceFp} • Site: {getCurrentSiteOrigin().replace(/^https?:\/\//, '')}</p>
           </div>
         </div>
         <span className={`rounded-full px-3 py-1 font-extrabold ${deviceAuth.ok ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-200 text-amber-950'}`}>
@@ -304,7 +305,7 @@ export const RetailTillRegistrationPanel: React.FC<Props> = ({
                   {t.name} • <span className="font-mono text-indigo-800">{t.seriesPrefix}</span> • {t.active ? 'ACTIVE' : 'INACTIVE'}
                 </p>
                 <p className="text-[11px] font-mono text-slate-500">
-                  Device: {t.deviceFingerprint} • Last Bill Seq: {t.lastBillSeq}
+                  Device: {t.deviceFingerprint} • Last Bill Seq: {t.lastBillSeq}{t.boundSiteOrigin ? ` • Site: ${t.boundSiteOrigin.replace(/^https?:\/\//, '')}` : ''}{detectCrossSiteTillConflict(t) ? ' • ⚠ OTHER SITE' : ''}
                 </p>
               </div>
               {canManageTills && t.active && (

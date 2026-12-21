@@ -1,55 +1,153 @@
-import React, { Suspense, lazy, useState } from 'react';
-import { LogOut, Store } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { ExternalLink, Grid, LogOut, Store } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { APP_VERSION_INFO } from './lib/appVersion';
 import { buildKiranaDemoBatches, buildKiranaDemoProducts, KIRANA_DEMO_COMPANY_SETTINGS, KIRANA_DEMO_OUTLETS } from './lib/retailKiranaDemoData';
 import { getCachedRetailSummary } from './lib/retailIndexedDbStore';
 import { evaluateUnsyncedBillsGuard } from './lib/retailHardeningEngine';
+import {
+  DISTRIBUTIONFLOW_SITE_URL,
+  getCurrentSiteBrand,
+  getCurrentSiteOrigin,
+  resolveRetailSiteLanding
+} from './lib/siteConfig';
+import { recordSiteActivityInSummary } from './lib/vendorSiteTelemetry';
 import { AppUpdateNoticeBar } from './components/AppUpdateNoticeBar';
 import { UnifiedStatusDot } from './components/UnifiedStatusDot';
 import { ShowMeHowClipButton } from './components/ShowMeHowClipButton';
 import { UndoActionBanner } from './components/UndoActionBanner';
-import type { AppLanguage } from './types/domain';
+import { SuiteHomePanel } from './components/SuiteHomePanel';
+import type { AppLanguage, TenantOrganisation } from './types/domain';
 
 const LoginScreen = lazy(() => import('./components/LoginScreen').then((m) => ({ default: m.LoginScreen })));
 const RetailFlowWorkspacePanel = lazy(() =>
   import('./components/RetailFlowWorkspacePanel').then((m) => ({ default: m.RetailFlowWorkspacePanel }))
 );
 
-export default function RetailFlowCashierApp() {
-  const { user, loading, isSuperAdmin, companyName, logout } = useAuth();
+interface RetailFlowAppProps {
+  orgOverrideForTests?: TenantOrganisation | null;
+}
+
+export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlowAppProps = {}) {
+  const { user, loading, demoMode, isSuperAdmin, companyName, logout } = useAuth();
   const [lang, setLang] = useState<AppLanguage>('hinglish');
   const [toast, setToast] = useState<string | null>(null);
+  const [currentTenantOrg, setCurrentTenantOrg] = useState<TenantOrganisation | null>(orgOverrideForTests ?? null);
+  const [viewScreen, setViewScreen] = useState<'AUTO' | 'RETAIL' | 'SUITE_HOME'>('AUTO');
+
+  const siteBrand = getCurrentSiteBrand('retailflow');
   const kiranaProducts = React.useMemo(() => buildKiranaDemoProducts(), []);
   const kiranaBatches = React.useMemo(() => buildKiranaDemoBatches(kiranaProducts), [kiranaProducts]);
 
+  // Subscribe to live tenant organisation in cloud mode (lazy import keeps initial boot <= 200 KB gz!)
+  useEffect(() => {
+    if (orgOverrideForTests !== undefined) {
+      setCurrentTenantOrg(orgOverrideForTests);
+      return;
+    }
+    if (!user || demoMode) return;
+    let unsub: (() => void) | undefined;
+    let cancelled = false;
+    void import('./lib/storageService').then(({ subscribeCurrentTenantOrg, upsertTenantOrganisationInFirestore }) => {
+      if (cancelled) return;
+      unsub = subscribeCurrentTenantOrg(user.tenantId, (org) => {
+        setCurrentTenantOrg(org);
+        // Record site & version telemetry safely on first load for Owner/Manager
+        if (org && (user.role === 'distributor_owner' || user.role === 'retail_owner')) {
+          const updatedSummary = recordSiteActivityInSummary({
+            existing: org.siteActivity,
+            siteId: 'retailflow',
+            siteOrigin: getCurrentSiteOrigin('retailflow'),
+            appVersion: APP_VERSION_INFO.version,
+            user: { uid: user.uid, displayName: user.displayName, role: user.role }
+          });
+          if (org.siteActivity?.appVersionBySite?.retailflow !== APP_VERSION_INFO.version) {
+            void upsertTenantOrganisationInFirestore({ ...org, siteActivity: updatedSummary }).catch(() => {});
+          }
+        }
+      });
+    });
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
+  }, [user?.uid, user?.tenantId, demoMode, orgOverrideForTests]);
+
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6 text-xs font-bold text-slate-600">
-        Loading RetailFlow POS ({APP_VERSION_INFO.version})...
+      <div className="flex min-h-screen items-center justify-center bg-emerald-50 p-6 text-xs font-bold text-emerald-900">
+        Loading RetailFlow ({APP_VERSION_INFO.version})...
       </div>
     );
   }
 
   if (!user) {
     return (
-      <Suspense fallback={<div className="p-8 text-center text-xs text-slate-500">Loading Sign-In...</div>}>
-        <LoginScreen />
+      <Suspense fallback={<div className="p-8 text-center text-xs text-emerald-800">Loading RetailFlow Sign-In...</div>}>
+        <LoginScreen siteModeOverride="retailflow" />
       </Suspense>
     );
   }
 
+  const landing = resolveRetailSiteLanding({
+    currentTenantOrg,
+    isSuperAdmin,
+    demoMode
+  });
+
+  const effectiveView: 'RETAIL' | 'SUITE_HOME' | 'LOCKED' =
+    landing.decision === 'RETAILFLOW_LOCKED'
+      ? 'LOCKED'
+      : viewScreen === 'SUITE_HOME'
+        ? 'SUITE_HOME'
+        : viewScreen === 'RETAIL'
+          ? 'RETAIL'
+          : landing.decision === 'SUITE_HOME_BOTH'
+            ? 'SUITE_HOME'
+            : 'RETAIL';
+
+  const handleRequestEnable = async (_feature: string, title: string) => {
+    setToast(`Request sent to Vendor Console to enable ${title}.`);
+  };
+
   return (
-    <div data-testid="retailflow-standalone-shell" className="min-h-screen bg-slate-50 text-slate-900 pb-10">
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5 shadow-sm">
-        <div className="flex items-center gap-2 min-w-0">
-          <Store className="h-5 w-5 text-emerald-600 shrink-0" />
+    <div data-testid="retailflow-standalone-shell" className="min-h-screen bg-emerald-50/40 text-slate-900 pb-10">
+      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b-2 border-emerald-200 bg-white px-4 py-2.5 shadow-sm">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-sm">
+            <Store className="h-5 w-5" />
+          </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-extrabold text-slate-900">{companyName || 'RetailFlow POS'}</p>
-            <p className="text-[10px] font-semibold text-slate-500">RetailFlow Cashier • v{APP_VERSION_INFO.version}</p>
+            <p className="truncate text-sm font-extrabold text-slate-900">{companyName || siteBrand.appName}</p>
+            <p className="text-[10px] font-bold text-emerald-800">
+              {siteBrand.appName} • {siteBrand.hostLabel} • v{APP_VERSION_INFO.version}
+            </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex flex-wrap items-center gap-2">
+          {(landing.hasDistributionFlow || isSuperAdmin) && (
+            <button
+              type="button"
+              data-testid="retailflow-site-suite-home-btn"
+              onClick={() => setViewScreen((v) => (v === 'SUITE_HOME' ? 'RETAIL' : 'SUITE_HOME'))}
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-900"
+            >
+              <Grid className="h-4 w-4" />
+              <span>{effectiveView === 'SUITE_HOME' ? 'Open RetailFlow' : 'Suite Home'}</span>
+            </button>
+          )}
+          <a
+            href={DISTRIBUTIONFLOW_SITE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="retailflow-header-switch-df-link"
+            title="Sessions are separate per site — sign in on DistributionFlow when switching."
+            className="hidden sm:inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-bold text-slate-800 hover:bg-slate-100"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            <span>Open in DistributionFlow</span>
+          </a>
           <UnifiedStatusDot
             lang={lang}
             isOnline={typeof navigator !== 'undefined' ? navigator.onLine : true}
@@ -85,33 +183,52 @@ export default function RetailFlowCashierApp() {
       <main className="mx-auto max-w-6xl p-3 sm:p-4 space-y-3">
         <AppUpdateNoticeBar tenantId={user.tenantId} lang={lang} />
         {toast && (
-          <div role="status" className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow">
+          <div role="status" className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow">
             {toast}
           </div>
         )}
-        <Suspense fallback={<div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">Opening Counter POS...</div>}>
-          <RetailFlowWorkspacePanel
+
+        {(effectiveView === 'SUITE_HOME' || effectiveView === 'LOCKED') ? (
+          <SuiteHomePanel
             lang={lang}
             companyName={companyName || KIRANA_DEMO_COMPANY_SETTINGS.legalName}
-            currentTenantOrg={null}
-            isSuperAdmin={isSuperAdmin}
-            user={user}
-            companySettings={KIRANA_DEMO_COMPANY_SETTINGS}
-            products={kiranaProducts}
-            batches={kiranaBatches}
-            branches={KIRANA_DEMO_OUTLETS}
-            outletId={KIRANA_DEMO_OUTLETS[0]?.id ?? 'shop-main-01'}
-            isOnline={typeof navigator !== 'undefined' ? navigator.onLine : true}
-            onAskVendorToEnable={(_, title) => setToast(`Requested vendor to enable ${title}.`)}
-            onNavigateTab={() => {}}
-            onNotify={(m) => setToast(m)}
+            currentTenantOrg={currentTenantOrg}
+            activeProduct="RETAILFLOW"
+            currentSiteId="retailflow"
+            onSelectProduct={(prodId) => {
+              if (prodId === 'RETAILFLOW') {
+                setViewScreen('RETAIL');
+              } else if (typeof window !== 'undefined') {
+                window.open(DISTRIBUTIONFLOW_SITE_URL, '_blank', 'noopener,noreferrer');
+              }
+            }}
+            onAskVendorToEnable={handleRequestEnable}
           />
-        </Suspense>
+        ) : (
+          <Suspense fallback={<div className="rounded-2xl border border-emerald-200 bg-white p-8 text-center text-xs text-emerald-800">Opening Counter POS...</div>}>
+            <RetailFlowWorkspacePanel
+              lang={lang}
+              companyName={companyName || KIRANA_DEMO_COMPANY_SETTINGS.legalName}
+              currentTenantOrg={currentTenantOrg}
+              isSuperAdmin={isSuperAdmin}
+              user={user}
+              companySettings={KIRANA_DEMO_COMPANY_SETTINGS}
+              products={kiranaProducts}
+              batches={kiranaBatches}
+              branches={KIRANA_DEMO_OUTLETS}
+              outletId={KIRANA_DEMO_OUTLETS[0]?.id ?? 'shop-main-01'}
+              isOnline={typeof navigator !== 'undefined' ? navigator.onLine : true}
+              onAskVendorToEnable={handleRequestEnable}
+              onNavigateTab={() => {}}
+              onNotify={(m) => setToast(m)}
+            />
+          </Suspense>
+        )}
       </main>
 
       <UndoActionBanner lang={lang} />
-      <footer className="mt-6 border-t border-slate-200 py-3 text-center text-[11px] font-medium text-slate-500">
-        RetailFlow • {APP_VERSION_INFO.exportFooter}
+      <footer className="mt-6 border-t border-emerald-200 py-3 text-center text-[11px] font-medium text-slate-600">
+        {siteBrand.appName} ({siteBrand.hostLabel}) • {APP_VERSION_INFO.exportFooter}
       </footer>
     </div>
   );

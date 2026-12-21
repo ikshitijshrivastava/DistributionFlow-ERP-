@@ -768,6 +768,7 @@ export interface TenantOrganisation {
   featureOverrideStarts?: Partial<Record<SaasFeatureFlag, string>>;
   productReleaseChannels?: Partial<Record<SuiteProductId, ReleaseChannel>>;
   suiteUsage?: TenantSuiteUsageSnapshot;
+  siteActivity?: TenantSiteActivitySummary;
 }
 
 export type AppLanguage = 'en' | 'hi' | 'hinglish' | 'kn' | 'ta';
@@ -1538,6 +1539,11 @@ export interface RetailTill {
   active: boolean;
   registeredAt: string;
   registeredBy: string;
+  boundSiteId?: 'distributionflow' | 'retailflow';
+  boundSiteOrigin?: string;
+  lastUsedSiteId?: 'distributionflow' | 'retailflow';
+  lastUsedSiteOrigin?: string;
+  lastUsedAppVersion?: string;
 }
 
 export interface RetailPinCredential {
@@ -2870,4 +2876,40 @@ export interface RetailBackupDryRunReport {
   warnings: string[];
   errors: string[];
   canApply: boolean;
+}
+
+
+// ===== PHASE 61: DUAL-SITE TELEMETRY (DISTRIBUTIONFLOW + RETAILFLOW CLOUDFLARE PAGES SITES) =====
+
+export type HostedSiteId = 'distributionflow' | 'retailflow';
+
+export interface SiteUserActivityEntry {
+  uid: string;
+  displayName: string;
+  role: UserRole;
+  lastSiteId: HostedSiteId;
+  lastSiteOrigin: string;
+  lastAppVersion: string;
+  lastSeenAt: string;
+}
+
+export interface SiteTillActivityEntry {
+  tillId: string;
+  tillName: string;
+  seriesPrefix: string;
+  boundSiteId: HostedSiteId;
+  boundSiteOrigin: string;
+  lastSiteId: HostedSiteId;
+  lastSiteOrigin: string;
+  lastAppVersion: string;
+  lastSeenAt: string;
+  crossSiteConflict?: boolean;
+}
+
+export interface TenantSiteActivitySummary {
+  appVersionBySite: Partial<Record<HostedSiteId, string>>;
+  lastSeenAtBySite: Partial<Record<HostedSiteId, string>>;
+  users: SiteUserActivityEntry[];
+  tills: SiteTillActivityEntry[];
+  updatedAt: string;
 }

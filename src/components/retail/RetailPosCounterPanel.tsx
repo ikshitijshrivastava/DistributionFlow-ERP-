@@ -54,6 +54,7 @@ import {
   saveRetailShopConfig
 } from '../../lib/retailFlowConfig';
 import { verifyDeviceAuthorizedForTill } from '../../lib/retailTillRegistryEngine';
+import { detectCrossSiteTillConflict } from '../../lib/siteConfig';
 import { clearRetailCartCrashDraft, loadRetailCartCrashDraft, saveRetailCartCrashDraft } from '../../lib/retailHardeningEngine';
 import { loadSmartDefaults, recordLastSaleSmartDefaults } from '../../lib/smartDefaultsEngine';
 import { pushUndoableAction } from '../../lib/universalActionUndoEngine';
@@ -159,6 +160,7 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
   const effectiveLang: AppLanguage = config.language === 'hinglish' ? 'hinglish' : lang;
   const activeTill = localState.tills.find((t) => t.id === localState.activeTillId) ?? localState.tills[0];
   const currentDeviceFp = useMemo(() => getOrCreateLocalDeviceFingerprint(), []);
+  const crossSiteTillWarning = useMemo(() => detectCrossSiteTillConflict(activeTill), [activeTill]);
   const deviceTillCheck = useMemo(
     () =>
       verifyDeviceAuthorizedForTill({
@@ -542,6 +544,22 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
 
   return (
     <div data-testid="retail-pos-counter-panel" className="space-y-3" onClick={touchActivity}>
+      {crossSiteTillWarning && (
+        <div
+          role="alert"
+          data-testid="cross-site-till-warning"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-950 shadow-sm"
+        >
+          <span>{effectiveLang === 'hinglish' ? crossSiteTillWarning.messageHinglish : crossSiteTillWarning.messageEn}</span>
+          <a
+            href={crossSiteTillWarning.expectedSiteOrigin}
+            rel="noopener noreferrer"
+            className="min-h-[40px] inline-flex items-center rounded-xl bg-amber-700 px-3.5 py-1.5 font-extrabold text-white hover:bg-amber-800"
+          >
+            {rText(effectiveLang, 'Open Bound Site', 'रजिस्टर्ड वेबसाइट खोलें')}
+          </a>
+        </div>
+      )}
       {crashCartDraft && cart.length === 0 && (
         <div data-testid="retail-cart-crash-recovery-banner" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-950">
           <span>

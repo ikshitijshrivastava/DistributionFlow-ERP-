@@ -20,3 +20,9 @@
 
 /manifest.webmanifest
   Cache-Control: no-cache, must-revalidate
+
+/pay.html
+  Cache-Control: no-cache, must-revalidate
+
+/shop.html
+  Cache-Control: no-cache, must-revalidate

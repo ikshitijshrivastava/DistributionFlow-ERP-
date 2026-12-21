@@ -13,6 +13,7 @@ import { buildUpiPaymentLink } from './commercialGrowthEngine';
 import { addDaysIst, diffDaysIst, getIstDateIso, getIstDateTimeIso } from './istDate';
 import { formatINR, normalizeIndianPhoneForLinks } from './indianFormat';
 import { generateDocumentId } from './idGenerator';
+import { getRetailPublicOrigin } from './siteConfig';
 
 /** Builds BOTH the direct `upi://pay?...` intent link AND the free hosted `/pay.html?...` link. */
 export function buildRetailUpiLinks(input: {
@@ -41,9 +42,7 @@ export function buildRetailUpiLinks(input: {
   if (note) params.set('tn', note);
   if (input.billNumber) params.set('tr', input.billNumber);
 
-  const origin =
-    input.hostedOrigin ||
-    (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://distributionflow-erp.pages.dev');
+  const origin = getRetailPublicOrigin(input.hostedOrigin);
   const hostedPayUrl = `${origin.replace(/\/$/, '')}/pay.html?${params.toString()}`;
   return { upiUri, hostedPayUrl, mode };
 }

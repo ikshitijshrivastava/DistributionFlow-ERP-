@@ -422,7 +422,7 @@ service cloud.firestore {
 
     function onlySafeTenantProfileFieldsChanged() {
       return request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(['activeUsersCount', 'warehousesCount', 'monthlyInvoicesCount', 'companyName', 'gstin', 'stateCode', 'ownerPhone', 'appVersion', 'lastActiveAt', 'lastSyncAt']);
+        .hasOnly(['activeUsersCount', 'warehousesCount', 'monthlyInvoicesCount', 'companyName', 'gstin', 'stateCode', 'ownerPhone', 'appVersion', 'lastActiveAt', 'lastSyncAt', 'siteActivity']);
     }
 
     function validUserSchema(userId, tenantId) {

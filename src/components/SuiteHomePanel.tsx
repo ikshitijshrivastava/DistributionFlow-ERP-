@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
-import { ArrowRight, CheckCircle2, Clock, Lock, Send, Sparkles, Store, Truck } from 'lucide-react';
-import { AppLanguage, SaasFeatureFlag, SuiteProductId, TenantOrganisation } from '../types/domain';
+import { ArrowRight, CheckCircle2, Clock, ExternalLink, Lock, Send, Sparkles, Store, Truck } from 'lucide-react';
+import { AppLanguage, HostedSiteId, SaasFeatureFlag, SuiteProductId, TenantOrganisation } from '../types/domain';
 import { PRODUCT_CATALOGUE } from '../lib/productCatalogue';
 import { resolveProductCardStatuses } from '../lib/entitlementsEngine';
+import { getCurrentSiteId, getSiteUrlForProduct } from '../lib/siteConfig';
 
 interface Props {
   lang: AppLanguage;
   companyName: string;
   currentTenantOrg: TenantOrganisation | null;
   activeProduct: SuiteProductId;
+  currentSiteId?: HostedSiteId;
   onSelectProduct: (productId: SuiteProductId) => void;
   onAskVendorToEnable: (feature: SaasFeatureFlag, moduleTitle: string) => Promise<void> | void;
 }
@@ -18,12 +20,14 @@ export const SuiteHomePanel: React.FC<Props> = ({
   companyName,
   currentTenantOrg,
   activeProduct,
+  currentSiteId,
   onSelectProduct,
   onAskVendorToEnable
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
   const [requestedProducts, setRequestedProducts] = useState<Record<string, boolean>>({});
   const [sendingId, setSendingId] = useState<string | null>(null);
+  const resolvedSiteId = currentSiteId ?? getCurrentSiteId();
 
   const statuses = resolveProductCardStatuses(currentTenantOrg);
   const statusMap = new Map(statuses.map((s) => [s.productId, s]));
@@ -50,8 +54,8 @@ export const SuiteHomePanel: React.FC<Props> = ({
         </h1>
         <p className="mt-1 text-xs text-slate-600">
           {isHi
-            ? 'दोनों प्रोडक्ट एक ही Items, Customers, Stock, GST और Accounting कोर साझा करते हैं।'
-            : 'All products share one Item Catalogue, Party Master, Stock Ledger, GST & Accounting Engine, and Audit Log.'}
+            ? 'दोनों वेबसाइटें एक ही Firebase डेटा साझा करती हैं, पर हर साइट पर लॉगिन और ऑफ़लाइन कैश अलग रहता है।'
+            : 'Both websites share one Firebase database (Items, Customers, Stock, GST & Accounting). Sign-in sessions and offline data stay separate per site.'}
         </p>
       </div>
 
@@ -61,6 +65,14 @@ export const SuiteHomePanel: React.FC<Props> = ({
           const Icon = prod.icon === 'Store' ? Store : Truck;
           const isLocked = st.state === 'LOCKED';
           const isCurrent = activeProduct === prod.id && !isLocked;
+          const siteUrl = getSiteUrlForProduct(prod.id);
+          const externalLabel =
+            prod.id === 'RETAILFLOW'
+              ? isHi ? 'RetailFlow वेबसाइट में खोलें (Open in RetailFlow)' : 'Open in RetailFlow'
+              : isHi ? 'DistributionFlow वेबसाइट में खोलें (Open in DistributionFlow)' : 'Open in DistributionFlow';
+          const isSameSite =
+            (resolvedSiteId === 'retailflow' && prod.id === 'RETAILFLOW') ||
+            (resolvedSiteId === 'distributionflow' && prod.id === 'DISTRIBUTIONFLOW');
 
           const badgeLabel =
             st.state === 'ACTIVE'
@@ -119,7 +131,7 @@ export const SuiteHomePanel: React.FC<Props> = ({
                 </p>
               </div>
 
-              <div className="mt-4 pt-3 border-t border-slate-100">
+              <div className="mt-4 pt-3 border-t border-slate-100 space-y-2">
                 {isLocked ? (
                   requestedProducts[prod.id] ? (
                     <div
@@ -146,15 +158,29 @@ export const SuiteHomePanel: React.FC<Props> = ({
                     </button>
                   )
                 ) : (
-                  <button
-                    type="button"
-                    data-testid={`suite-product-open-${prod.id}`}
-                    onClick={() => onSelectProduct(prod.id)}
-                    className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-indigo-700"
-                  >
-                    <span>{isHi ? `${prod.nameEn} खोलें` : `Open ${prod.nameEn}`}</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      data-testid={`suite-product-open-${prod.id}`}
+                      onClick={() => onSelectProduct(prod.id)}
+                      className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-extrabold text-white shadow-sm ${
+                        prod.id === 'RETAILFLOW' ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-indigo-600 hover:bg-indigo-700'
+                      }`}
+                    >
+                      <span>{isHi ? `${prod.nameEn} खोलें` : `Open ${prod.nameEn}`}</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                    <a
+                      href={siteUrl}
+                      target={isSameSite ? undefined : '_blank'}
+                      rel={isSameSite ? undefined : 'noopener noreferrer'}
+                      data-testid={`suite-product-site-link-${prod.id}`}
+                      className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-100"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5 text-slate-600" />
+                      <span>{externalLabel}</span>
+                    </a>
+                  </>
                 )}
               </div>
             </div>

@@ -11,6 +11,7 @@ import type {
 } from '../types/domain';
 import { addMoney, mulMoney, roundMoney, sumMoney } from './moneyMath';
 import { generateDocumentId } from './idGenerator';
+import { getRetailPublicOrigin } from './siteConfig';
 import { getIstDateIso, getIstDateTimeIso } from './istDate';
 import { normalizeMobile10 } from './retailOffersEngine';
 import { skuSupportsChannel } from './entitlementsEngine';
@@ -615,8 +616,6 @@ export function buildShareableCatalogueUrl(
     String.fromCharCode(Number.parseInt(h, 16))
   );
   const base64Url = btoa(utf8Bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const origin =
-    hostedOrigin ||
-    (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://distributionflow-erp.pages.dev');
+  const origin = getRetailPublicOrigin(hostedOrigin);
   return `${origin.replace(/\/$/, '')}/shop.html?data=${base64Url}`;
 }

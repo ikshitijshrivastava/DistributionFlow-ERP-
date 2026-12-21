@@ -1,4 +1,4 @@
-name: DistributionFlow-ERP v60 CI/CD (Backup, Unit QA, Firestore Emulator & Deploy)
+name: DistributionFlow-ERP v61 CI/CD (Backup, Unit QA, Firestore Emulator & Deploy)
 
 on:
   push:
@@ -79,10 +79,10 @@ jobs:
       - name: TypeScript Strict Type Check
         run: npm run typecheck
 
-      - name: Run 64 Unit, UI, E2E, Financial, i18n & A11y Test Suites (Excludes Emulator)
+      - name: Run 65 Unit, UI, E2E, Financial, i18n & A11y Test Suites (Excludes Emulator)
         run: npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json
 
-      - name: Run Real Firebase Firestore Emulator Security Rules Suite (110 Live Allow/Deny & Concurrency Tests)
+      - name: Run Real Firebase Firestore Emulator Security Rules Suite (111 Live Allow/Deny & Concurrency Tests)
         run: |
           set -euo pipefail
           npx --yes firebase-tools@13.29.1 emulators:exec --project distributionflow-erp-test --only firestore \
@@ -99,7 +99,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phase60-zero-training-ux-qa-reports
+          name: phase61-retailflow-second-site-qa-reports
           path: |
             test-report.json
             emulator-test-report.json
@@ -127,7 +127,7 @@ jobs:
           VITE_PRODUCT_MODE=suite npm run build
           VITE_PRODUCT_MODE=suite node scripts/report-bundle-sizes.mjs
 
-      - name: Deploy to Cloudflare Pages (Pinned Wrangler 3.99.0)
+      - name: Deploy DistributionFlow Suite to Cloudflare Pages (Pinned Wrangler 3.99.0)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -138,6 +138,25 @@ jobs:
             exit 1
           fi
           npx --yes wrangler@3.99.0 pages deploy dist --project-name=distributionflow-erp
+
+      - name: Build & Deploy Second Website — RetailFlow (retailflow-erp.pages.dev)
+        env:
+          VITE_PRODUCT_MODE: retailflow
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_RETAILFLOW_PROJECT: ${{ vars.CLOUDFLARE_RETAILFLOW_PROJECT }}
+        run: |
+          set -euo pipefail
+          RF_PROJECT="${CLOUDFLARE_RETAILFLOW_PROJECT:-retailflow-erp}"
+          npm run build:retailflow
+          VITE_PRODUCT_MODE=retailflow node scripts/report-bundle-sizes.mjs
+          npx --yes wrangler@3.99.0 pages deploy dist --project-name="$RF_PROJECT" || echo "::warning::Create the free Cloudflare Pages project '$RF_PROJECT' once in Cloudflare Dashboard to enable auto-deploy." 
 
       - name: Verify Live Deployed Application & PWA Manifest
         run: |

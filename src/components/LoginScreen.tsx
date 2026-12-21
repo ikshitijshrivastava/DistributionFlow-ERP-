@@ -1,19 +1,25 @@
 import React, { useState } from 'react';
-import { Lock, Mail, User, Building2, Eye, EyeOff, ShieldCheck, KeyRound, Crown } from 'lucide-react';
+import { Lock, Mail, User, Building2, Eye, EyeOff, ShieldCheck, KeyRound, Crown, ExternalLink, Store } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { isVendorPortalUrl } from '../lib/vendorUrlGuard';
 import { CustomerType } from '../types/domain';
 import { CUSTOMER_TYPE_LABELS } from '../lib/productCatalogue';
 import { APP_VERSION_INFO, isDemoBuildEnabled } from '../lib/appVersion';
+import { getCurrentSiteBrand, getOtherSiteBrand } from '../lib/siteConfig';
+import type { ProductBuildMode } from '../lib/productBuildMode';
 
 type AuthMode = 'signin' | 'signup' | 'reset';
 
 interface LoginScreenProps {
   demoBuildOverride?: boolean;
+  siteModeOverride?: ProductBuildMode;
 }
 
-export const LoginScreen: React.FC<LoginScreenProps> = ({ demoBuildOverride }) => {
+export const LoginScreen: React.FC<LoginScreenProps> = ({ demoBuildOverride, siteModeOverride }) => {
   const showVendorDemoButtons = isDemoBuildEnabled(demoBuildOverride);
+  const currentBrand = getCurrentSiteBrand(siteModeOverride);
+  const otherBrand = getOtherSiteBrand(siteModeOverride);
+  const isRetailSite = currentBrand.siteId === 'retailflow';
   const {
     loginWithEmail,
     registerWithEmail,
@@ -76,20 +82,35 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ demoBuildOverride }) =
     <div className="flex min-h-screen items-center justify-center bg-slate-950 p-4">
       <div className="w-full max-w-md rounded-2xl bg-white p-7 shadow-2xl">
         <div className="mb-6 text-center">
-          <div className={`mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow-md ${vendorPortalMode ? 'bg-slate-900' : 'bg-indigo-600'}`}>
-            {vendorPortalMode ? <Crown className="h-6 w-6 text-amber-400" /> : <ShieldCheck className="h-6 w-6" />}
+          <div className={`mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow-md ${vendorPortalMode ? 'bg-slate-900' : isRetailSite ? 'bg-emerald-700' : 'bg-indigo-600'}`}>
+            {vendorPortalMode ? <Crown className="h-6 w-6 text-amber-400" /> : isRetailSite ? <Store className="h-6 w-6" /> : <ShieldCheck className="h-6 w-6" />}
           </div>
           <h1 className="text-2xl font-bold text-slate-900">
-            {vendorPortalMode ? 'Vendor Control Portal' : 'DistributionFlow-ERP'}
+            {vendorPortalMode ? 'Vendor Control Portal' : currentBrand.appName}
           </h1>
           <p className="mt-1 text-xs text-slate-500">
             {vendorPortalMode
               ? 'Parent Company Internal Operations • Multi-Role Console'
-              : 'Enterprise Indian Distribution Management ERP'}
+              : currentBrand.taglineEn}
           </p>
-          <p data-testid="login-version-badge" className="mt-1 font-mono text-[11px] font-semibold text-indigo-600">
+          <p data-testid="login-version-badge" className={`mt-1 font-mono text-[11px] font-semibold ${isRetailSite ? 'text-emerald-700' : 'text-indigo-600'}`}>
             {APP_VERSION_INFO.fullLabel}
           </p>
+          {!vendorPortalMode && (
+            <div data-testid="login-site-switch-box" className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 space-y-1">
+              <p>Sign-in sessions are separate per website. Both sites share your live Firebase data.</p>
+              <a
+                href={otherBrand.siteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="login-switch-site-link"
+                className={`inline-flex items-center gap-1 font-bold underline ${isRetailSite ? 'text-indigo-700' : 'text-emerald-700'}`}
+              >
+                <ExternalLink className="h-3 w-3" />
+                <span>Switch to {otherBrand.appName} ({otherBrand.hostLabel})</span>
+              </a>
+            </div>
+          )}
         </div>
 
         {mode !== 'reset' && !vendorPortalMode && (

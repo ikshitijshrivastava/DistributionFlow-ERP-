@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (110 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (111 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -3340,5 +3340,23 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
     await assertFails(setDoc(doc(unauth, 'tenants', TENANT_A, 'retail_stock_batches', 'u-s1'), { id: 'u-s1', idempotencyKey: 'u1', billNumber: 'RF-1', lines: [{ skuId: 'x', quantityDelta: -1 }] }));
     await assertFails(getDoc(doc(susp, 'tenants', TENANT_A, 'retail_reports', 'r-pub')));
     await assertFails(setDoc(doc(susp, 'tenants', TENANT_A, 'retail_bills', 's-b1'), { id: 's-b1', grandTotal: 10, idempotencyKey: 'sb1' }));
+  });
+
+  it('111. Allows safe siteActivity (dual-site users, tills & appVersionBySite) updates on tenants/{tenantId} without permitting plan or entitlement tampering', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertSucceeds(updateDoc(doc(ownerA, 'tenants', TENANT_A), {
+      siteActivity: {
+        appVersionBySite: { retailflow: '61.0.0-retailflow-second-site', distributionflow: '61.0.0-retailflow-second-site' },
+        lastSeenAtBySite: { retailflow: '2026-12-21T00:10:00+05:30' },
+        users: [{ uid: 'owner-a', displayName: 'Owner A', role: 'distributor_owner', lastSiteId: 'retailflow', lastSiteOrigin: 'https://retailflow-erp.pages.dev', lastAppVersion: '61.0.0-retailflow-second-site', lastSeenAt: '2026-12-21T00:10:00+05:30' }],
+        tills: [],
+        updatedAt: '2026-12-21T00:10:00+05:30'
+      }
+    }));
+    // Sneaking planId along with siteActivity -> STILL DENIED!
+    await assertFails(updateDoc(doc(ownerA, 'tenants', TENANT_A), {
+      planId: 'ENTERPRISE',
+      siteActivity: { appVersionBySite: { retailflow: '61.0.0' }, lastSeenAtBySite: {}, users: [], tills: [], updatedAt: '2026-12-21T00:10:00+05:30' }
+    }));
   });
 });

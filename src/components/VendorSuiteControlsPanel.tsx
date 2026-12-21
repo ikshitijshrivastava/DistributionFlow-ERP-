@@ -58,6 +58,7 @@ import {
 import { ROLE_LABELS } from '../lib/rbac';
 import { getIstDateIso } from '../lib/istDate';
 import { formatINR } from '../lib/indianFormat';
+import { buildVendorSiteTelemetryRows } from '../lib/vendorSiteTelemetry';
 
 interface Props {
   user: UserProfile;
@@ -73,7 +74,7 @@ interface Props {
   onNotify: (msg: string) => void;
 }
 
-type SuiteHubTab = 'TREE_PREVIEW' | 'BULK' | 'REQUESTS' | 'UPSELL' | 'HEALTH' | 'HISTORY';
+type SuiteHubTab = 'TREE_PREVIEW' | 'BULK' | 'REQUESTS' | 'UPSELL' | 'HEALTH' | 'SITES' | 'HISTORY';
 
 export const VendorSuiteControlsPanel: React.FC<Props> = ({
   user,
@@ -123,6 +124,10 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
   const healthRows = useMemo(
     () => computeCustomerProductHealth(organisations, lang, planCatalog),
     [organisations, lang, planCatalog]
+  );
+  const siteTelemetryRows = useMemo(
+    () => buildVendorSiteTelemetryRows(organisations),
+    [organisations]
   );
 
   const accessPreview = useMemo(() => {
@@ -280,6 +285,7 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
           ['REQUESTS', `${vText(lang, 'Requests', 'अनुरोध')} (${pendingReqCount})`, Inbox],
           ['UPSELL', `${vText(lang, 'Upsell Trials', 'अपसेल ट्रायल')} (${upsellOpps.length})`, Sparkles],
           ['HEALTH', vText(lang, 'Usage & Health', 'उपयोग व हेल्थ'), Activity],
+          ['SITES', vText(lang, 'Sites & Versions', 'साइट व वर्ज़न'), Smartphone],
           ['HISTORY', `${vText(lang, 'Change History', 'बदलाव लॉग')} (${changeLogs.length})`, History]
         ] as const).map(([id, lbl, Icon]) => (
           <button
@@ -946,6 +952,72 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+
+      {subTab === 'SITES' && (
+        <div data-testid="vendor-site-telemetry-panel" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-extrabold text-slate-900">
+                {vText(lang, 'Customer Sites, Tills & App Versions (Dual-Site Telemetry)', 'ग्राहक वेबसाइट, Tills और ऐप वर्ज़न')}
+              </h4>
+              <p className="text-[11px] text-slate-500">
+                {vText(lang, 'Tracks which site (distributionflow-erp.pages.dev vs retailflow-erp.pages.dev) each customer user & till last used, plus app version per site.', 'हर ग्राहक के यूज़र और Till ने आख़िरी बार कौन सी वेबसाइट और वर्ज़न इस्तेमाल किया।')}
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {siteTelemetryRows.map((row) => (
+              <div key={row.tenantId} data-testid={`vendor-site-row-${row.tenantId}`} className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-extrabold text-slate-900">{row.companyName}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 font-mono text-[10px] font-extrabold text-indigo-900">
+                      DF Site: {row.distributionFlowVersion}
+                    </span>
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-mono text-[10px] font-extrabold text-emerald-900">
+                      RF Site: {row.retailFlowVersion}
+                    </span>
+                    {row.crossSiteTillConflictsCount > 0 && (
+                      <span className="rounded-full bg-amber-200 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-950">
+                        ⚠ {row.crossSiteTillConflictsCount} Cross-Site Till Warning
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="rounded-xl border border-slate-200 bg-white p-2.5 space-y-1">
+                    <p className="text-[11px] font-extrabold text-slate-700">Users Last Site ({row.users.length})</p>
+                    {row.users.slice(0, 5).map((u) => (
+                      <div key={u.uid} className="flex items-center justify-between text-[11px]">
+                        <span className="font-semibold text-slate-800">{u.displayName} ({u.role})</span>
+                        <span className="font-mono text-slate-600">{u.lastSiteId} • {u.lastAppVersion}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-white p-2.5 space-y-1">
+                    <p className="text-[11px] font-extrabold text-slate-700">Tills Last Site ({row.tills.length})</p>
+                    {row.tills.length === 0 ? (
+                      <p className="text-[11px] text-slate-500">No tills reported yet.</p>
+                    ) : (
+                      row.tills.slice(0, 5).map((t) => (
+                        <div key={t.tillId} className="flex items-center justify-between text-[11px]">
+                          <span className="font-semibold text-slate-800">{t.tillName} ({t.seriesPrefix})</span>
+                          <span className={`font-mono ${t.crossSiteConflict ? 'font-extrabold text-amber-800' : 'text-slate-600'}`}>
+                            {t.lastSiteId} • {t.lastAppVersion}{t.crossSiteConflict ? ' ⚠' : ''}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

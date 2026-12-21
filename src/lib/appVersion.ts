@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 61,
+    tag: 'v61.0',
+    titleEn: "What's New in v61.0 — Dedicated RetailFlow Website (retailflow-erp.pages.dev)",
+    titleHinglish: 'v61.0 में क्या नया है — RetailFlow की अपनी अलग वेबसाइट (retailflow-erp.pages.dev)',
+    highlightsEn: [
+      'Separate RetailFlow Installable PWA: dedicated emerald branding, icons, logo, manifest, start URL & scope via npm run build:retailflow so shop staff install RetailFlow separately from DistributionFlow while sharing the exact same Firebase database.',
+      'Smart Landing, Cross-Site Switching & Till Site Protection: RetailFlow-only customers open straight to Counter POS, dual-product users & vendor see both cards with Open in DistributionFlow / Open in RetailFlow links, locked products show Ask vendor to enable, and tills warn if opened on two different sites.',
+      'RetailFlow Hosted pay.html & shop.html + Vendor Site Telemetry: customer payment & shop catalogue links point to retailflow-erp.pages.dev, Cloudflare SPA fallback + security headers included, and Vendor Console tracks last site & app version per customer user and till.'
+    ],
+    highlightsHinglish: [
+      'RetailFlow की अपनी अलग इंस्टॉल होने वाली वेबसाइट: अलग हरा लोगो, आइकन, रंग व मैनिफ़ेस्ट ताकि स्टाफ़ RetailFlow और DistributionFlow को अलग-अलग इंस्टॉल कर सकें और दोनों एक ही Firebase डेटा साझा करें।',
+      'स्मार्ट होम, क्रॉस-साइट लिंक और Till सुरक्षा: RetailFlow ग्राहक सीधे काउंटर POS पर खुलते हैं, दोनों प्रोडक्ट वाले यूज़र और Vendor को दोनों कार्ड व Open in लिंक दिखते हैं, बंद प्रोडक्ट पर Ask vendor to enable दिखता है और Till दो साइट पर खुलने पर चेतावनी मिलती है।',
+      'RetailFlow पर pay.html / shop.html और Vendor टेलीमेट्री: पेमेंट व शॉप कैटलॉग लिंक retailflow-erp.pages.dev पर खुलते हैं और Vendor Console में हर ग्राहक के यूज़र व Till की आख़िरी वेबसाइट व वर्ज़न दिखता है।'
+    ]
+  },
+  {
     major: 60,
     tag: 'v60.0',
     titleEn: "What's New in v60.0 — Zero-Training UX, Role Home Screens, Easy Mode & Guided First Run",

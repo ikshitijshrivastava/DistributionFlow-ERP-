@@ -5,6 +5,8 @@ import type {
 } from '../types/domain';
 import { getIstDateTimeIso } from './istDate';
 import { generateDocumentId } from './idGenerator';
+import { getCurrentSiteId, getCurrentSiteOrigin } from './siteConfig';
+import { APP_VERSION_INFO } from './appVersion';
 
 const TILL_ADMIN_ROLES: ReadonlySet<UserRole> = new Set<UserRole>([
   'distributor_owner',
@@ -111,7 +113,12 @@ export function registerNewTabletTill(input: {
     idleLockMinutes: Math.max(1, Math.min(60, Math.floor(input.idleLockMinutes ?? 5))),
     active: true,
     registeredAt: nowIst,
-    registeredBy: input.actorName.trim() || 'Owner'
+    registeredBy: input.actorName.trim() || 'Owner',
+    boundSiteId: getCurrentSiteId(),
+    boundSiteOrigin: getCurrentSiteOrigin(),
+    lastUsedSiteId: getCurrentSiteId(),
+    lastUsedSiteOrigin: getCurrentSiteOrigin(),
+    lastUsedAppVersion: APP_VERSION_INFO.version
   };
 
   const seriesRegistryEntry: RetailSeriesRegistryEntry = {
