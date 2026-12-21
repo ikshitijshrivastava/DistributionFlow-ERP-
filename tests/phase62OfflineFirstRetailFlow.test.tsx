@@ -223,5 +223,9 @@ describe('Phase 62: Full Offline-First RetailFlow (Cashier Pre-Cache, Ready-for-
     const rulesSrc = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf-8');
     expect(rulesSrc).toContain('match /retail_audit_logs/{auditDocId}');
     expect(rulesSrc).toContain('allow update, delete: if false;');
+
+    // Counter POS must NEVER statically import storageService/firebase-firestore (must stay 100% offline-bootable from precache!)
+    const posSrc = readFileSync(resolve(process.cwd(), 'src/components/retail/RetailPosCounterPanel.tsx'), 'utf-8');
+    expect(posSrc).not.toMatch(/^import\s+.*storageService/m);
   });
 });

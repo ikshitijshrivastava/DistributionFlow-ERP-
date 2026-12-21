@@ -57,6 +57,7 @@ async function run() {
 
   let browser;
   const pageErrors = [];
+  const failedRequests = [];
   const report = {
     passed: false,
     manifestAssetCount: manifest.assetCount,
@@ -75,6 +76,7 @@ async function run() {
     });
     const page = await context.newPage();
     page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('requestfailed', (req) => failedRequests.push(`${req.url()} (${req.failure()?.errorText || 'failed'})`));
 
     // Step 1: Open RetailFlow site online, install Service Worker & enter RetailFlow Kirana Demo
     console.log('[offline-e2e] Step 1: Opening RetailFlow site online & entering Kirana Demo...');
@@ -192,10 +194,13 @@ async function run() {
     console.log('[offline-e2e] PASS! RetailFlow installed, went offline, reloaded, and completed Bill, Return & Day Close!', report);
   } catch (err) {
     report.pageErrors = pageErrors;
+    report.failedRequests = failedRequests.slice(0, 20);
     report.error = err instanceof Error ? err.message : String(err);
     report.durationMs = Date.now() - startedAt;
     fs.writeFileSync(path.join(ROOT, 'offline-e2e-report.json'), JSON.stringify(report, null, 2), 'utf8');
     console.error('[offline-e2e] FAILED:', report.error);
+    if (pageErrors.length) console.error('[offline-e2e] pageErrors:', pageErrors);
+    if (failedRequests.length) console.error('[offline-e2e] failedRequests:', failedRequests.slice(0, 10));
     process.exitCode = 1;
   } finally {
     if (browser) await browser.close();

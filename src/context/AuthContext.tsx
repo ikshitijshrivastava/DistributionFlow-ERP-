@@ -46,6 +46,45 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+const OFFLINE_AUTH_PROFILE_KEY = 'distflow_offline_auth_profile_v62';
+
+interface CachedOfflineAuthProfile {
+  uid: string;
+  profile: UserProfile;
+  companyName: string;
+  isAdmin: boolean;
+  vendorRole: VendorRole | null;
+}
+
+function saveOfflineAuthProfile(snap: CachedOfflineAuthProfile): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(OFFLINE_AUTH_PROFILE_KEY, JSON.stringify(snap));
+    }
+  } catch { /* ignore */ }
+}
+
+function loadOfflineAuthProfile(uid: string): CachedOfflineAuthProfile | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const raw = window.localStorage.getItem(OFFLINE_AUTH_PROFILE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as CachedOfflineAuthProfile;
+        if (parsed && parsed.uid === uid && parsed.profile?.active) return parsed;
+      }
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+
+function clearOfflineAuthProfile(): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(OFFLINE_AUTH_PROFILE_KEY);
+    }
+  } catch { /* ignore */ }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const initialUrlDemo = parseDemoUrlParams();
   const [user, setUser] = useState<UserProfile | null>(() =>
@@ -94,6 +133,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const name = fbUser.displayName ?? (email.split('@')[0] || 'Distributor User');
 
         void (async () => {
+          const cachedOffline = loadOfflineAuthProfile(fbUser.uid);
+          const browserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+          if (browserOffline && cachedOffline) {
+            setAuthError(null);
+            setCloudSuperAdmin(cachedOffline.isAdmin);
+            setCloudVendorRole(cachedOffline.vendorRole);
+            setUser(cachedOffline.profile);
+            setCompanyName(cachedOffline.companyName);
+            setLoading(false);
+            return;
+          }
+          try {
           const { resolveUserProfileFromFirestore, resolveVendorAdminAccess } = await import('../lib/storageService');
           const [resolved, vendorAccess] = await Promise.all([
             resolveUserProfileFromFirestore(fbUser.uid, email, name),
@@ -119,6 +170,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setAuthError(null);
             setCloudSuperAdmin(vendorAccess.isAdmin);
             setCloudVendorRole(vendorAccess.vendorRole);
+            saveOfflineAuthProfile({
+              uid: fbUser.uid,
+              profile: resolved.profile,
+              companyName: resolved.companyName,
+              isAdmin: vendorAccess.isAdmin,
+              vendorRole: vendorAccess.vendorRole
+            });
             setUser(resolved.profile);
             setCompanyName(resolved.companyName);
             setLoading(false);
@@ -160,6 +218,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           }
           setLoading(false);
+          } catch {
+            if (cachedOffline) {
+              setAuthError(null);
+              setCloudSuperAdmin(cachedOffline.isAdmin);
+              setCloudVendorRole(cachedOffline.vendorRole);
+              setUser(cachedOffline.profile);
+              setCompanyName(cachedOffline.companyName);
+            }
+            setLoading(false);
+          }
         })();
       } else {
         setCloudSuperAdmin(false);
@@ -426,6 +494,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
+    clearOfflineAuthProfile();
     setAuthError(null);
     setDemoMode(false);
     setUrlDemoMode(false);

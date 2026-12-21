@@ -71,7 +71,6 @@ import {
   buildAtomicBillSyncBundle,
   runRetailAtomicSyncCycle
 } from '../../lib/retailAtomicSyncEngine';
-import { commitRetailAtomicBillBatchInFirestore } from '../../lib/storageService';
 import {
   countUnsyncedRetailRecords,
   loadRetailLocalState,
@@ -509,17 +508,21 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
         });
         persistState(synced.nextState);
       } else {
-        void runRetailAtomicSyncCycle({
-          bundles: [atomicBundle],
-          isOnline: true,
-          commitAtomicBatch: (ops) => commitRetailAtomicBillBatchInFirestore(user.tenantId, ops),
-          onBundleStateChange: (updated) => putAtomicSyncBundle(user.tenantId, updated)
-        });
-        void flushRetailAuditQueueToFirestore({
-          tenantId: user.tenantId,
-          isOnline: true,
-          commitAtomicBatch: (ops) => commitRetailAtomicBillBatchInFirestore(user.tenantId, ops)
-        });
+        void import('../../lib/storageService')
+          .then(({ commitRetailAtomicBillBatchInFirestore }) => {
+            void runRetailAtomicSyncCycle({
+              bundles: [atomicBundle],
+              isOnline: true,
+              commitAtomicBatch: (ops) => commitRetailAtomicBillBatchInFirestore(user.tenantId, ops),
+              onBundleStateChange: (updated) => putAtomicSyncBundle(user.tenantId, updated)
+            });
+            void flushRetailAuditQueueToFirestore({
+              tenantId: user.tenantId,
+              isOnline: true,
+              commitAtomicBatch: (ops) => commitRetailAtomicBillBatchInFirestore(user.tenantId, ops)
+            });
+          })
+          .catch(() => {});
       }
     }
   };
@@ -1314,10 +1317,15 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
               reason: res.creditNote.reason, amountINR: res.creditNote.totalCreditINR
             });
             if (isOnline) {
-              void flushRetailAuditQueueToFirestore({
-                tenantId: user.tenantId, isOnline: true,
-                commitAtomicBatch: (ops) => commitRetailAtomicBillBatchInFirestore(user.tenantId, ops)
-              });
+              void import('../../lib/storageService')
+                .then(({ commitRetailAtomicBillBatchInFirestore }) =>
+                  flushRetailAuditQueueToFirestore({
+                    tenantId: user.tenantId,
+                    isOnline: true,
+                    commitAtomicBatch: (ops) => commitRetailAtomicBillBatchInFirestore(user.tenantId, ops)
+                  })
+                )
+                .catch(() => {});
             }
             setReturnTargetBill(null);
             if (res.startExchange) {
