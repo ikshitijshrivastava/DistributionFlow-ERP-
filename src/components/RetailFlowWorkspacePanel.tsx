@@ -105,10 +105,6 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
   const [requested, setRequested] = useState<Record<string, boolean>>({});
-  const isKiranaPracticeSession = fallbackUser.tenantId === 'demo-kirana-annapurna';
-  const effectiveProducts = isKiranaPracticeSession ? buildKiranaDemoProducts() : products;
-  const effectiveBatches = isKiranaPracticeSession ? buildKiranaDemoBatches(effectiveProducts) : batches;
-  const effectiveCompanySettings = isKiranaPracticeSession ? KIRANA_DEMO_COMPANY_SETTINGS : (companySettings ?? DEFAULT_DEMO_COMPANY_SETTINGS);
   useEffect(() => {
     const c1 = scheduleIdlePreload('rf-payments', loadPaymentsPanel, 2500);
     const c2 = scheduleIdlePreload('rf-dayclose', loadDayClosePanel, 4000);
@@ -146,6 +142,11 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
     territoryIds: ['*'],
     active: true
   };
+
+  const isKiranaPracticeSession = fallbackUser.tenantId === 'demo-kirana-annapurna';
+  const effectiveProducts = isKiranaPracticeSession ? buildKiranaDemoProducts() : products;
+  const effectiveBatches = isKiranaPracticeSession ? buildKiranaDemoBatches(effectiveProducts) : batches;
+  const effectiveCompanySettings = isKiranaPracticeSession ? KIRANA_DEMO_COMPANY_SETTINGS : (companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName });
 
   return (
     <div data-testid="retailflow-workspace-panel" className="space-y-4">
@@ -332,8 +333,8 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         <RetailPosCounterPanel
           user={fallbackUser}
           lang={lang}
-          companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
-          products={products}
+          companySettings={effectiveCompanySettings}
+          products={effectiveProducts}
           outletId={outletId}
           isOnline={isOnline}
           onSyncRetailDoc={onSyncRetailDoc}
@@ -360,7 +361,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
           <RetailOffersLoyaltyPanel
             user={fallbackUser}
             lang={lang}
-            products={products}
+            products={effectiveProducts}
             onNotify={(m) => onNotify?.(m)}
           />
         ) : (
@@ -380,7 +381,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
           <RetailPaymentsKhataPanel
             user={fallbackUser}
             lang={lang}
-            companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
+            companySettings={effectiveCompanySettings}
             outletId={outletId}
             onPostSharedJournal={onPostSharedJournal}
             onNotify={(m) => onNotify?.(m)}
@@ -402,8 +403,8 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
           <RetailOrderDeskPanel
             user={fallbackUser}
             lang={lang}
-            companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
-            products={products}
+            companySettings={effectiveCompanySettings}
+            products={effectiveProducts}
             outletId={outletId}
             onDispatchOrderToDelivery={(ord) => {
               const del = createDeliveryFromOrderAndBill({
@@ -436,7 +437,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
           <RetailHomeDeliveryPanel
             user={fallbackUser}
             lang={lang}
-            companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
+            companySettings={effectiveCompanySettings}
             outletId={outletId}
             incomingDeliveries={dispatchedDeliveries}
             onPostSharedStockMovements={onPostSharedStockMovements}
@@ -460,8 +461,8 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
           <RetailPurchasesPanel
             user={fallbackUser}
             lang={lang}
-            companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
-            products={products}
+            companySettings={effectiveCompanySettings}
+            products={effectiveProducts}
             outletId={outletId}
             incomingConfirmedBill={confirmedScannedBill}
             onPostSharedStockMovements={onPostSharedStockMovements}
@@ -485,8 +486,8 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
           <RetailPurchaseScanPanel
             user={fallbackUser}
             lang={lang}
-            companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
-            products={products}
+            companySettings={effectiveCompanySettings}
+            products={effectiveProducts}
             outletId={outletId}
             monthlyScanLimit={currentTenantOrg?.entitlements?.quotas.maxScannedPurchaseBillsPerMonth ?? 100}
             initialScansUsed={currentTenantOrg?.suiteUsage?.scannedPurchaseBillsThisMonth ?? 0}
@@ -515,9 +516,9 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
           <RetailStockControlPanel
             user={fallbackUser}
             lang={lang}
-            companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
-            products={products}
-            batches={batches}
+            companySettings={effectiveCompanySettings}
+            products={effectiveProducts}
+            batches={effectiveBatches}
             outletId={outletId}
             onPostSharedStockMovements={onPostSharedStockMovements}
             onNotify={(m) => onNotify?.(m)}
@@ -539,7 +540,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
           <RetailDayClosePanel
             user={fallbackUser}
             lang={lang}
-            companySettings={companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName }}
+            companySettings={effectiveCompanySettings}
             outletId={outletId}
             onPostSharedJournal={onPostSharedJournal}
             onNotify={(m) => onNotify?.(m)}

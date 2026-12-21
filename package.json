@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "61.1.0-retailflow-second-site",
+  "version": "61.1.1-retailflow-second-site",
   "type": "module",
   "scripts": {
     "dev": "vite",
