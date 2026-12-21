@@ -445,12 +445,12 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
     // 2. Post into shared DistributionFlow/RetailFlow Stock Ledger & Accounting Journal!
     onPostSharedStockMovements?.(res.stockMovements);
     onPostSharedJournal?.(res.journalEntry);
-    if (res.bill.totalDiscount > 0) {
+    if (res.bill.totalDiscountINR > 0) {
       recordAndQueueRetailAudit({
         tenantId: user.tenantId, outletId, tillId: res.updatedTill.id,
         action: 'RETAIL_DISCOUNT', entityType: 'retail_bill', entityId: res.bill.id,
         actorUid: user.uid, actorName: activeCashier?.displayName || user.displayName, actorRole: user.role,
-        reason: `POS discount on ${res.bill.billNumber}`, amountINR: res.bill.totalDiscount
+        reason: `POS discount on ${res.bill.billNumber}`, amountINR: res.bill.totalDiscountINR
       });
     }
     if (res.bill.exceptionOverride) {

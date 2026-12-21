@@ -65,7 +65,7 @@ import {
   RecordPaymentTxParams
 } from './transactionEngine';
 import { createCleanTenantBootstrap, validateInviteCode } from './teamCompanyEngine';
-import { recordFirestoreReads, recordFirestoreWrites } from './sparkQuotaEngine';
+import { computeHistoryCutoffIso, DEFAULT_HISTORY_WINDOW_DAYS, recordFirestoreReads, recordFirestoreWrites } from './sparkQuotaEngine';
 import { recordAppError } from './errorLogEngine';
 import {
   computeExtendedExpiry,

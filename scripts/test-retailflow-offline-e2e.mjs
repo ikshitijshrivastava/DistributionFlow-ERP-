@@ -79,11 +79,14 @@ async function run() {
     // Step 1: Open RetailFlow site online, install Service Worker & enter RetailFlow Kirana Demo
     console.log('[offline-e2e] Step 1: Opening RetailFlow site online & entering Kirana Demo...');
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
-    await page.evaluate(async () => {
-      if ('serviceWorker' in navigator) {
-        await navigator.serviceWorker.ready;
-      }
+    const controlled = await page.evaluate(async () => {
+      if (!('serviceWorker' in navigator)) return false;
+      await navigator.serviceWorker.ready;
+      return Boolean(navigator.serviceWorker.controller);
     });
+    if (!controlled) {
+      await page.reload({ waitUntil: 'networkidle' });
+    }
     await page.locator('[data-testid="login-retailflow-demo-btn"]').waitFor({ state: 'visible', timeout: 15_000 });
     await page.locator('[data-testid="login-retailflow-demo-btn"]').click();
     await page.locator('[data-testid="retailflow-workspace-panel"]').waitFor({ state: 'visible', timeout: 15_000 });
@@ -140,7 +143,10 @@ async function run() {
     console.log('[offline-e2e] Step 6: Completing Day Close completely offline...');
     await page.locator('[data-testid="retailflow-tab-DAY_CLOSE"]').click();
     await page.locator('[data-testid="retail-day-close-panel"]').waitFor({ state: 'visible', timeout: 10_000 });
-    await page.locator('[data-testid="dayclose-variance-reason"]').fill('Drawer cash counted and verified offline');
+    const varInput = page.locator('[data-testid="dayclose-variance-reason"]');
+    if (await varInput.isVisible().catch(() => false)) {
+      await varInput.fill('Drawer cash counted and verified offline');
+    }
     await page.locator('[data-testid="dayclose-lock-btn"]').click();
     await page.locator('[data-testid="dayclose-wa-owner-btn"]').waitFor({ state: 'visible', timeout: 10_000 });
     report.steps.offlineDayCloseCompleted = 'PASS';

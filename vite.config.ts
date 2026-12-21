@@ -280,6 +280,7 @@ export default defineConfig({
         : ['pwa-192x192.png', 'pwa-512x512.png', 'apple-touch-icon.png'],
       workbox: {
         cleanupOutdatedCaches: true,
+        clientsClaim: true,
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         globPatterns: isRetailFlowSite
           ? ['**/*.{html,css,js,ico,png,svg,webmanifest,json}']
