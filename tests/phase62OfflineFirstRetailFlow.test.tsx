@@ -189,7 +189,7 @@ describe('Phase 62: Full Offline-First RetailFlow (Cashier Pre-Cache, Ready-for-
         actorName: 'Branch 2 Manager',
         actorRole: 'retail_manager',
         reason: 'Voided duplicate bill on Till 9',
-        createdAt: '2026-12-21T22:15:00+05:30'
+        createdAt: '2099-01-01T00:00:00+05:30'
       }
     ]);
     expect(merged).toHaveLength(10);
