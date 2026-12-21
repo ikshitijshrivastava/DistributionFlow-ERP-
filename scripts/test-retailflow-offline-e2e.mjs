@@ -130,6 +130,15 @@ async function run() {
     if (await demoBtnAfterReload.isVisible().catch(() => false)) {
       await demoBtnAfterReload.click();
     }
+    // Wait for Counter POS (or complete the 1-tap setup wizard if a fresh tenant config appeared)
+    const wizSaveBtn = page.locator('[data-testid="retail-wizard-save-btn"]');
+    await page
+      .locator('[data-testid="retail-pos-counter-panel"], [data-testid="retail-wizard-save-btn"]')
+      .first()
+      .waitFor({ state: 'visible', timeout: 15_000 });
+    if (await wizSaveBtn.isVisible().catch(() => false)) {
+      await wizSaveBtn.click();
+    }
     await page.locator('[data-testid="retail-pos-counter-panel"]').waitFor({ state: 'visible', timeout: 15_000 });
     report.steps.offlineReload = 'PASS';
 

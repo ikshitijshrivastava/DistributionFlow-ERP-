@@ -196,7 +196,8 @@ export function loadRetailShopConfig(tenantId: string): RetailShopConfig {
     shopSize: 'SMALL',
     gstStatus: 'REGULAR',
     language: 'en',
-    wizardCompleted: false
+    // Pre-configured Annapurna Kirana Demo opens straight into Counter POS without blocking on first-run setup!
+    wizardCompleted: tenantId === 'demo-kirana-annapurna'
   });
 }
 

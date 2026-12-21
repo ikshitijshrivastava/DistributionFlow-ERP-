@@ -24,6 +24,7 @@ import {
   getAllRetailAuditQueueItems
 } from '../src/lib/retailIndexedDbStore';
 import { loadRetailAuditEntries } from '../src/lib/retailHardeningEngine';
+import { loadRetailShopConfig } from '../src/lib/retailFlowConfig';
 import { OfflineReadyBadge } from '../src/components/OfflineReadyBadge';
 import { hasDevanagariScript, hasRomanHindiWords } from '../demo-videos/lib/ttsPronunciation.mjs';
 import type { OfflineCashierManifest, OfflineReadinessReport } from '../src/types/domain';
@@ -227,5 +228,12 @@ describe('Phase 62: Full Offline-First RetailFlow (Cashier Pre-Cache, Ready-for-
     // Counter POS must NEVER statically import storageService/firebase-firestore (must stay 100% offline-bootable from precache!)
     const posSrc = readFileSync(resolve(process.cwd(), 'src/components/retail/RetailPosCounterPanel.tsx'), 'utf-8');
     expect(posSrc).not.toMatch(/^import\s+.*storageService/m);
+
+    // Kirana Demo opens straight into Counter POS (wizardCompleted=true); real fresh shops still get first-run wizard!
+    expect(loadRetailShopConfig('demo-kirana-annapurna').wizardCompleted).toBe(true);
+    expect(loadRetailShopConfig('fresh-real-shop-tenant').wizardCompleted).toBe(false);
+
+    // deploy.yml builds suite right before deploying distributionflow-erp (never overwritten by RetailFlow E2E!)
+    expect(deployTpl.indexOf('npm run test:offline:e2e')).toBeLessThan(deployTpl.indexOf('VITE_PRODUCT_MODE=suite npm run build'));
   });
 });

@@ -88,6 +88,37 @@ jobs:
           npx --yes firebase-tools@13.29.1 emulators:exec --project distributionflow-erp-test --only firestore \
             "npx vitest run --config vitest.emulator.config.ts --reporter=verbose --reporter=json --outputFile=emulator-test-report.json"
 
+      - name: Build RetailFlow & Run Playwright Offline E2E Test (Install -> Offline -> Reload -> Bill, Return & Day Close)
+        env:
+          VITE_PRODUCT_MODE: retailflow
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+        run: |
+          set -euo pipefail
+          VITE_PRODUCT_MODE=retailflow npm run build
+          VITE_PRODUCT_MODE=retailflow node scripts/report-bundle-sizes.mjs
+          npx playwright install --with-deps chromium
+          SKIP_BUILD=1 npm run test:offline:e2e
+
+      - name: Build Production PWA (DistributionFlow & Suite Budgets)
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+        run: |
+          set -euo pipefail
+          VITE_PRODUCT_MODE=distributionflow npm run build
+          VITE_PRODUCT_MODE=distributionflow node scripts/report-bundle-sizes.mjs
+          VITE_PRODUCT_MODE=suite npm run build
+          VITE_PRODUCT_MODE=suite node scripts/report-bundle-sizes.mjs
+
       - name: Generate Unified QA & Security Release Report
         if: always()
         run: |
@@ -95,7 +126,7 @@ jobs:
             node scripts/generate-qa-report.mjs
           fi
 
-      - name: Upload QA & Emulator Security Reports
+      - name: Upload QA, Emulator, Bundle Size & Offline E2E Reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -110,37 +141,6 @@ jobs:
             bundle-size-report-distributionflow.md
             offline-e2e-report.json
           if-no-files-found: ignore
-
-      - name: Build Production PWA
-        env:
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
-        run: |
-          set -euo pipefail
-          VITE_PRODUCT_MODE=retailflow npm run build
-          VITE_PRODUCT_MODE=retailflow node scripts/report-bundle-sizes.mjs
-          VITE_PRODUCT_MODE=distributionflow npm run build
-          VITE_PRODUCT_MODE=distributionflow node scripts/report-bundle-sizes.mjs
-          VITE_PRODUCT_MODE=suite npm run build
-          VITE_PRODUCT_MODE=suite node scripts/report-bundle-sizes.mjs
-
-      - name: Run Playwright Offline E2E Test (RetailFlow Install -> Offline -> Reload -> Bill, Return & Day Close)
-        env:
-          VITE_PRODUCT_MODE: retailflow
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
-        run: |
-          set -euo pipefail
-          npx playwright install --with-deps chromium
-          npm run test:offline:e2e
 
       - name: Deploy DistributionFlow Suite to Cloudflare Pages (Pinned Wrangler 3.99.0)
         env:
@@ -171,7 +171,7 @@ jobs:
           RF_PROJECT="${CLOUDFLARE_RETAILFLOW_PROJECT:-retailflow-erp}"
           npm run build:retailflow
           VITE_PRODUCT_MODE=retailflow node scripts/report-bundle-sizes.mjs
-          npx --yes wrangler@3.99.0 pages deploy dist --project-name="$RF_PROJECT" || echo "::warning::Create the free Cloudflare Pages project '$RF_PROJECT' once in Cloudflare Dashboard to enable auto-deploy." 
+          npx --yes wrangler@3.99.0 pages deploy dist --project-name="$RF_PROJECT" || echo "::warning::Create the free Cloudflare Pages project '$RF_PROJECT' once in Cloudflare Dashboard to enable auto-deploy."
 
       - name: Verify Live Deployed Application & PWA Manifest
         run: |
