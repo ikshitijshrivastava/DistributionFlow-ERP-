@@ -96,9 +96,9 @@ export interface ReleaseHistoryEntry {
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
     major: 61,
-    tag: 'v61.0',
-    titleEn: "What's New in v61.0 — Dedicated RetailFlow Website (retailflow-erp.pages.dev)",
-    titleHinglish: 'v61.0 में क्या नया है — RetailFlow की अपनी अलग वेबसाइट (retailflow-erp.pages.dev)',
+    tag: 'v61.1',
+    titleEn: "What's New in v61.1 — Dedicated RetailFlow Website & Clean Customer/Vendor Logins",
+    titleHinglish: 'v61.1 में क्या नया है — RetailFlow वेबसाइट और अलग ग्राहक/Vendor लॉगिन',
     highlightsEn: [
       'Separate RetailFlow Installable PWA: dedicated emerald branding, icons, logo, manifest, start URL & scope via npm run build:retailflow so shop staff install RetailFlow separately from DistributionFlow while sharing the exact same Firebase database.',
       'Smart Landing, Cross-Site Switching & Till Site Protection: RetailFlow-only customers open straight to Counter POS, dual-product users & vendor see both cards with Open in DistributionFlow / Open in RetailFlow links, locked products show Ask vendor to enable, and tills warn if opened on two different sites.',
