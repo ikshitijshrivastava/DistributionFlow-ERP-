@@ -20,6 +20,7 @@ import {
   lockRetailDayClose
 } from '../../lib/retailDayCloseEngine';
 import { rText } from '../../lib/retailFlowConfig';
+import { toFriendlyOneSentenceError } from '../../lib/friendlyErrorEngine';
 import { formatINR } from '../../lib/indianFormat';
 import { getIstDateIso, getIstDateTimeIso } from '../../lib/istDate';
 import { clearRetailDayCloseCrashDraft, loadRetailDayCloseCrashDraft, saveRetailDayCloseCrashDraft } from '../../lib/retailHardeningEngine';
@@ -145,7 +146,7 @@ export const RetailDayClosePanel: React.FC<Props> = ({
     const res = createRetailQuickExpense({
       outletId, category: expCat, description: expDesc, amountINR: expAmt, mode: 'CASH', recordedBy: user.displayName, dateIso: closeDate
     });
-    if (!res.ok) { setErrorMsg(res.error); return; }
+    if (!res.ok) { setErrorMsg(toFriendlyOneSentenceError(res.error, lang).text); return; }
     persist({ ...state, expenses: [res.expense, ...state.expenses] });
     onPostSharedJournal?.(res.journalEntry);
     setExpDesc('');
@@ -162,7 +163,7 @@ export const RetailDayClosePanel: React.FC<Props> = ({
       posCardTotalINR: posCard, edcSlipCardTotalINR: edcCard, actorUid: user.uid, actorName: user.displayName,
       actorRole: user.role, existingLockedDates: state.records.map((r) => `${r.outletId}_${r.date}`)
     });
-    if (!res.ok) { setErrorMsg(res.error); return; }
+    if (!res.ok) { setErrorMsg(toFriendlyOneSentenceError(res.error, lang).text); return; }
     persist({ ...state, records: [res.record, ...state.records] });
     clearRetailDayCloseCrashDraft(user.tenantId);
     recordAndQueueRetailAudit({

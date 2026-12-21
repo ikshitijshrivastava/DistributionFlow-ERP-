@@ -232,3 +232,7 @@ body {
   outline: 3px solid #1d4ed8 !important;
   outline-offset: 2px !important;
 }
+
+[data-text-size='extra_large'] {
+  font-size: 20px !important;
+}

@@ -1,10 +1,15 @@
 import type { AppLanguage, UserRole } from '../types/domain';
 
 export const A11Y_PREFS_STORAGE_KEY = 'distflow_a11y_prefs_v60';
+export const PER_USER_PREFS_PREFIX = 'distflow_user_prefs_v63_';
+
+export type UserTextSize = 'normal' | 'large' | 'extra_large';
 
 export interface AccessibilityPreferences {
   easyMode: boolean;
   largeText: boolean;
+  textSize?: UserTextSize;
+  language?: 'en' | 'hinglish';
   highContrast: boolean;
   voiceHintsEnabled: boolean;
 }
@@ -23,21 +28,36 @@ export function getDefaultAccessibilityPreferences(role: UserRole): Accessibilit
   return {
     easyMode: isEasyModeDefaultForRole(role),
     largeText: false,
+    textSize: 'normal',
+    language: 'hinglish',
     highContrast: false,
     voiceHintsEnabled: false
   };
 }
 
-export function loadAccessibilityPreferences(role: UserRole): AccessibilityPreferences {
+function prefsStorageKey(uid?: string): string {
+  return uid && uid.trim() ? `${PER_USER_PREFS_PREFIX}${uid.trim()}` : A11Y_PREFS_STORAGE_KEY;
+}
+
+export function loadAccessibilityPreferences(role: UserRole, uid?: string): AccessibilityPreferences {
   const defaults = getDefaultAccessibilityPreferences(role);
+  const key = prefsStorageKey(uid);
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      const raw = window.localStorage.getItem(A11Y_PREFS_STORAGE_KEY);
+      const raw = window.localStorage.getItem(key) ?? (uid ? null : window.localStorage.getItem(A11Y_PREFS_STORAGE_KEY));
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<AccessibilityPreferences>;
+        const resolvedSize: UserTextSize =
+          parsed.textSize === 'extra_large' || parsed.textSize === 'large' || parsed.textSize === 'normal'
+            ? parsed.textSize
+            : parsed.largeText
+              ? 'large'
+              : 'normal';
         return {
           easyMode: typeof parsed.easyMode === 'boolean' ? parsed.easyMode : defaults.easyMode,
-          largeText: Boolean(parsed.largeText),
+          largeText: resolvedSize !== 'normal' || Boolean(parsed.largeText),
+          textSize: resolvedSize,
+          language: parsed.language === 'en' ? 'en' : parsed.language === 'hinglish' ? 'hinglish' : defaults.language,
           highContrast: Boolean(parsed.highContrast),
           voiceHintsEnabled: Boolean(parsed.voiceHintsEnabled)
         };
@@ -47,27 +67,64 @@ export function loadAccessibilityPreferences(role: UserRole): AccessibilityPrefe
   return defaults;
 }
 
-export function saveAccessibilityPreferences(prefs: AccessibilityPreferences): void {
+export function saveAccessibilityPreferences(prefs: AccessibilityPreferences, uid?: string): void {
+  const resolvedSize: UserTextSize =
+    prefs.textSize ?? (prefs.largeText ? 'large' : 'normal');
+  const normalized: AccessibilityPreferences = {
+    ...prefs,
+    textSize: resolvedSize,
+    largeText: resolvedSize !== 'normal'
+  };
+  const key = prefsStorageKey(uid);
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(A11Y_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+      window.localStorage.setItem(key, JSON.stringify(normalized));
     }
   } catch { /* ignore */ }
-  applyAccessibilityAttributes(prefs);
+  applyAccessibilityAttributes(normalized);
+}
+
+export function loadPerUserLanguageAndTextSize(
+  uid: string,
+  role: UserRole
+): { language: 'en' | 'hinglish'; textSize: UserTextSize; prefs: AccessibilityPreferences } {
+  const prefs = loadAccessibilityPreferences(role, uid);
+  return {
+    language: prefs.language === 'en' ? 'en' : 'hinglish',
+    textSize: prefs.textSize ?? (prefs.largeText ? 'large' : 'normal'),
+    prefs
+  };
+}
+
+export function savePerUserLanguageAndTextSize(
+  uid: string,
+  role: UserRole,
+  update: { language?: 'en' | 'hinglish'; textSize?: UserTextSize }
+): AccessibilityPreferences {
+  const cur = loadAccessibilityPreferences(role, uid);
+  const nextSize = update.textSize ?? cur.textSize ?? (cur.largeText ? 'large' : 'normal');
+  const next: AccessibilityPreferences = {
+    ...cur,
+    language: update.language ?? cur.language ?? 'hinglish',
+    textSize: nextSize,
+    largeText: nextSize !== 'normal'
+  };
+  saveAccessibilityPreferences(next, uid);
+  return next;
 }
 
 export function applyAccessibilityAttributes(prefs: AccessibilityPreferences): void {
   if (typeof document === 'undefined' || !document.documentElement) return;
   const root = document.documentElement;
+  const size: UserTextSize = prefs.textSize ?? (prefs.largeText ? 'large' : 'normal');
   if (prefs.easyMode) root.setAttribute('data-easy-mode', '1');
   else root.removeAttribute('data-easy-mode');
-  if (prefs.largeText) root.setAttribute('data-large-text', '1');
+  if (size !== 'normal' || prefs.largeText) root.setAttribute('data-large-text', '1');
   else root.removeAttribute('data-large-text');
+  root.setAttribute('data-text-size', size);
   if (prefs.highContrast) root.setAttribute('data-high-contrast', '1');
   else root.removeAttribute('data-high-contrast');
 }
-
-// ===== WCAG 2.1 AA CONTRAST VERIFICATION =====
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '').trim();
@@ -105,8 +162,6 @@ export const PHASE60_WCAG_COLOR_PAIRS = [
   { name: 'High-Contrast Text (Black on White)', fg: '#000000', bg: '#ffffff', large: false },
   { name: 'High-Contrast Amber Warning', fg: '#78350f', bg: '#fef3c7', large: false }
 ] as const;
-
-// ===== FREE ON-DEVICE VOICE HINTS (Web Speech API, zero paid services) =====
 
 export function speakVoiceHint(text: string, lang: AppLanguage, enabled: boolean = true): boolean {
   if (!enabled || !text.trim()) return false;

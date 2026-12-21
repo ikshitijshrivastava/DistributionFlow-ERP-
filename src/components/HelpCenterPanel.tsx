@@ -160,14 +160,14 @@ export const HelpCenterPanel: React.FC<Props> = ({
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
-              {cat === 'ALL' ? (lang === 'hinglish' || lang === 'hi' ? 'सभी (20)' : 'All (20)') : cat}
+              {cat === 'ALL' ? (lang === 'hinglish' || lang === 'hi' ? `सभी (${ALL_60_HOW_DO_I_GUIDES.length})` : `All (${ALL_60_HOW_DO_I_GUIDES.length})`) : cat}
             </button>
           ))}
         </div>
 
         <div data-testid="how-do-i-list" className="space-y-2 max-h-[420px] overflow-y-auto pr-0.5">
           {(() => {
-            const matchedGuides = filterHowDoIGuides(howDoIQuery, howDoICategory, allowedTabs);
+            const matchedGuides = filterAllHowDoIGuides(howDoIQuery, howDoICategory, allowedTabs);
             if (matchedGuides.length === 0) {
               return (
                 <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
@@ -216,15 +216,31 @@ export const HelpCenterPanel: React.FC<Props> = ({
                           <li key={idx} className="font-medium">{st}</li>
                         ))}
                       </ol>
-                      <button
-                        type="button"
-                        data-testid={`how-do-i-open-${g.id}`}
-                        onClick={() => onGoToTab(g.targetTab)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
-                      >
-                        <span>{txt.cta}</span>
-                        <ArrowUpRight className="h-4 w-4" />
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          data-testid={`how-do-i-open-${g.id}`}
+                          onClick={() => onGoToTab(g.targetTab)}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                        >
+                          <span>{txt.cta}</span>
+                          <ArrowUpRight className="h-4 w-4" />
+                        </button>
+                        <a
+                          href={getHowDoIGuideClip(g, lang).activeClipUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          data-testid={`how-do-i-clip-${g.id}`}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100"
+                        >
+                          <PlayCircle className="h-4 w-4 text-emerald-700" />
+                          <span>
+                            {lang === 'hinglish' || lang === 'hi'
+                              ? `30-सेकंड Video (${getHowDoIGuideClip(g, lang).durationSec}s)`
+                              : `Watch ${getHowDoIGuideClip(g, lang).durationSec}s Clip`}
+                          </span>
+                        </a>
+                      </div>
                     </div>
                   )}
                 </div>

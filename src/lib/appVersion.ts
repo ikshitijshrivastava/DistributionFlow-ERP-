@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 63,
+    tag: 'v63.0',
+    titleEn: "What's New in v63.0 — First-Time Easy RetailFlow, 30 Picture Tiles, 10-Min Setup & 60 Help Guides",
+    titleHinglish: 'v63.0 में क्या नया है — पहली बार आसान RetailFlow, 30 फोटो टाइल्स, 10-मिनट सेटअप और 60 हेल्प गाइड',
+    highlightsEn: [
+      'Clean First-Time Counter & 30 Picture Tiles: opens with only Scan/Search, Cart, Pay, and a clearly labelled More menu hiding Discount, Customer, Hold, Offers, and Returns, plus compressed on-device camera/gallery photos for the 30 most-used items.',
+      '10-Minute Setup, Per-User Language/Text Size & Plain Errors: step-by-step shop type, GST, printer test print & scanner test with plain fixes, Excel/CSV & photo price-list import with review screen, per-user language & text size on shared tablets, and plain errors with zero codes.',
+      'Owner Today Home, Hinglish Voice Commands, 60 Help Guides & Usability Kit: tappable 6-card Today home for owners, Hinglish voice commands, 60 Help how-to entries with 30-second clips, and a 5-journey usability test kit with timer, tap counter & feedback report.'
+    ],
+    highlightsHinglish: [
+      'आसान काउंटर और 30 फोटो टाइल्स: खुलते ही सिर्फ़ Scan/Search, Cart, Pay और More बटन दिखते हैं; Discount, Customer, Hold, Offers और Returns साफ़ बटन के पीछे रहते हैं, और 30 मुख्य आइटम पर कैमरे/गैलरी से छोटी फोटो सेव होती है।',
+      '10-मिनट सेटअप, प्रति-यूज़र भाषा/टेक्स्ट और सरल एरर: प्रिंटर व स्कैनर टेस्ट, Excel/CSV या रेट-लिस्ट फोटो से रिव्यू के साथ आइटम लोड, साझा टैबलेट पर हर यूज़र की अपनी भाषा/फ़ॉन्ट और बिना कोड के सरल एरर संदेश।',
+      'मालिक का Today होम, हिंग्लिश वॉइस कमांड, 60 हेल्प गाइड व यूज़ेबिलिटी किट: मालिक के लिए 6 टैप करने वाले कार्ड, वॉइस कमांड, 30-सेकंड क्लिप के साथ 60 गाइड और 5-यात्रा टाइमर व टैप काउंटर टेस्ट किट।'
+    ]
+  },
+  {
     major: 62,
     tag: 'v62.0',
     titleEn: "What's New in v62.0 — Full Offline-First RetailFlow, Ready-for-Offline Indicator & Synced Audits",

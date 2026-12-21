@@ -32,19 +32,19 @@ export const ZeroTrainingChromeHost: React.FC<Props> = ({
   onNotify
 }) => {
   const [a11yPrefs, setA11yPrefs] = useState<AccessibilityPreferences>(() =>
-    loadAccessibilityPreferences(user.role)
+    loadAccessibilityPreferences(user.role, user.uid)
   );
   const [overlayMode, setOverlayMode] = useState<'COACH_TOUR' | 'FIRST_BILL_CHALLENGE' | null>(null);
 
   useEffect(() => {
-    const loaded = loadAccessibilityPreferences(user.role);
+    const loaded = loadAccessibilityPreferences(user.role, user.uid);
     setA11yPrefs(loaded);
     applyAccessibilityAttributes(loaded);
-  }, [user.role]);
+  }, [user.role, user.uid]);
 
   const handleUpdatePrefs = (next: AccessibilityPreferences) => {
     setA11yPrefs(next);
-    saveAccessibilityPreferences(next);
+    saveAccessibilityPreferences(next, user.uid);
   };
 
   // Auto-offer coach tour ONLY on explicit button or first real run (never interrupt recordingMode!)

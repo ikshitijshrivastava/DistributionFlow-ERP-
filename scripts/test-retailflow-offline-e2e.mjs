@@ -154,7 +154,8 @@ async function run() {
 
     // Step 5: Complete a Return completely offline!
     console.log('[offline-e2e] Step 5: Completing a Return completely offline...');
-    await page.locator('[data-testid="retail-subview-BILLS"]').click();
+    await page.locator('[data-testid="retail-counter-more-btn"]').click();
+    await page.locator('[data-testid="retail-more-returns-btn"]').click();
     await page.locator('[data-testid^="retail-return-btn-"]').first().waitFor({ state: 'visible', timeout: 8_000 });
     await page.locator('[data-testid^="retail-return-btn-"]').first().click();
     await page.locator('[data-testid="retail-return-void-modal"]').waitFor({ state: 'visible', timeout: 8_000 });

@@ -12,6 +12,12 @@ import {
   resolveRetailSiteLanding
 } from './lib/siteConfig';
 import { recordSiteActivityInSummary } from './lib/vendorSiteTelemetry';
+import {
+  applyAccessibilityAttributes,
+  loadPerUserLanguageAndTextSize,
+  savePerUserLanguageAndTextSize,
+  type UserTextSize
+} from './lib/accessibilitySettingsEngine';
 import { resolveTenantEntitlements } from './lib/entitlementsEngine';
 import { AppUpdateNoticeBar } from './components/AppUpdateNoticeBar';
 import { UnifiedStatusDot } from './components/UnifiedStatusDot';
@@ -33,6 +39,7 @@ interface RetailFlowAppProps {
 export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlowAppProps = {}) {
   const { user, loading, demoMode, isSuperAdmin, companyName, switchDemoRole, logout } = useAuth();
   const [lang, setLang] = useState<AppLanguage>('hinglish');
+  const [textSize, setTextSize] = useState<UserTextSize>('normal');
   const [toast, setToast] = useState<string | null>(null);
   const [currentTenantOrg, setCurrentTenantOrg] = useState<TenantOrganisation | null>(orgOverrideForTests ?? null);
   const [viewScreen, setViewScreen] = useState<'AUTO' | 'RETAIL' | 'SUITE_HOME'>('AUTO');
@@ -65,6 +72,14 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
       : demoMode && !currentTenantOrg
         ? demoKiranaOrg
         : currentTenantOrg;
+
+  useEffect(() => {
+    if (!user) return;
+    const saved = loadPerUserLanguageAndTextSize(user.uid, user.role);
+    setLang(saved.language);
+    setTextSize(saved.textSize);
+    applyAccessibilityAttributes(saved.prefs);
+  }, [user?.uid, user?.role]);
 
   // Subscribe to live tenant organisation in cloud mode (lazy import keeps initial boot <= 200 KB gz!)
   useEffect(() => {
@@ -185,7 +200,26 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
           <ShowMeHowClipButton tab="retail" lang={lang} compact={true} />
           <button
             type="button"
-            onClick={() => setLang((l) => (l === 'en' ? 'hinglish' : 'en'))}
+            data-testid="per-user-text-size-btn"
+            onClick={() => {
+              const order: UserTextSize[] = ['normal', 'large', 'extra_large'];
+              const nextSize = order[(order.indexOf(textSize) + 1) % order.length];
+              setTextSize(nextSize);
+              savePerUserLanguageAndTextSize(user.uid, user.role, { textSize: nextSize });
+            }}
+            className="min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-2.5 text-xs font-extrabold text-slate-900"
+            title="Per-user text size"
+          >
+            {textSize === 'normal' ? 'A' : textSize === 'large' ? 'A+' : 'A++'}
+          </button>
+          <button
+            type="button"
+            data-testid="per-user-lang-btn"
+            onClick={() => {
+              const nextLang: 'en' | 'hinglish' = lang === 'en' ? 'hinglish' : 'en';
+              setLang(nextLang);
+              savePerUserLanguageAndTextSize(user.uid, user.role, { language: nextLang });
+            }}
             className="min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-bold text-slate-800"
           >
             {lang === 'en' ? 'हिंदी' : 'EN'}

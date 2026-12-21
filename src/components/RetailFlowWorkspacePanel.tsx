@@ -37,6 +37,7 @@ const loadMultiOutletPanel = () => import('./retail/RetailMultiOutletPanel');
 const loadDistLinkPanel = () => import('./retail/RetailDistributorLinkPanel');
 const loadTillRegPanel = () => import('./retail/RetailTillRegistrationPanel');
 const loadHardeningPanel = () => import('./retail/RetailHardeningPanel');
+const loadUsabilityKitPanel = () => import('./retail/RetailUsabilityTestKitPanel');
 
 const RetailOffersLoyaltyPanel = lazy(() => loadOffersPanel().then((m) => ({ default: m.RetailOffersLoyaltyPanel })));
 const RetailPaymentsKhataPanel = lazy(() => loadPaymentsPanel().then((m) => ({ default: m.RetailPaymentsKhataPanel })));
@@ -52,10 +53,13 @@ const RetailMultiOutletPanel = lazy(() => loadMultiOutletPanel().then((m) => ({ 
 const RetailDistributorLinkPanel = lazy(() => loadDistLinkPanel().then((m) => ({ default: m.RetailDistributorLinkPanel })));
 const RetailTillRegistrationPanel = lazy(() => loadTillRegPanel().then((m) => ({ default: m.RetailTillRegistrationPanel })));
 const RetailHardeningPanel = lazy(() => loadHardeningPanel().then((m) => ({ default: m.RetailHardeningPanel })));
+const RetailUsabilityTestKitPanel = lazy(() => loadUsabilityKitPanel().then((m) => ({ default: m.RetailUsabilityTestKitPanel })));
 import { createDeliveryFromOrderAndBill } from '../lib/retailHomeDeliveryEngine';
 import { LockedModuleGate } from './LockedModuleGate';
 import { ShowMeHowClipButton } from './ShowMeHowClipButton';
 import { OfflineReadyBadge } from './OfflineReadyBadge';
+import { RetailOwnerTodayHome } from './retail/RetailOwnerTodayHome';
+import { RetailVoiceCommandButton } from './retail/RetailVoiceCommandButton';
 
 interface Props {
   lang: AppLanguage;
@@ -111,7 +115,10 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
     const c2 = scheduleIdlePreload('rf-dayclose', loadDayClosePanel, 4000);
     return () => { c1(); c2(); };
   }, []);
-  const [viewMode, setViewMode] = useState<'COUNTER' | 'TILLS_SYNC' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'PURCHASES' | 'SCAN_BILL' | 'STOCK_CONTROL' | 'DAY_CLOSE' | 'BANK_RECON' | 'REPORTS' | 'MULTI_OUTLET' | 'DIST_LINK' | 'SAFETY_BACKUP' | 'MODULES'>('COUNTER');
+  type RfViewMode = 'COUNTER' | 'TODAY' | 'TILLS_SYNC' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'PURCHASES' | 'SCAN_BILL' | 'STOCK_CONTROL' | 'DAY_CLOSE' | 'BANK_RECON' | 'REPORTS' | 'MULTI_OUTLET' | 'DIST_LINK' | 'SAFETY_BACKUP' | 'USABILITY_KIT' | 'MODULES';
+  const [viewMode, setViewMode] = useState<RfViewMode>('COUNTER');
+  const [counterSubReq, setCounterSubReq] = useState<'POS' | 'BILLS' | 'MISSED' | 'TILLS' | undefined>(undefined);
+  const [extraImportedProducts, setExtraImportedProducts] = useState<ProductSKU[]>([]);
   const [confirmedScannedBill, setConfirmedScannedBill] = useState<RetailPurchaseBill | null>(null);
   const [dispatchedDeliveries, setDispatchedDeliveries] = useState<RetailDelivery[]>([]);
   const retailModules = getModulesForProduct('RETAILFLOW');
@@ -145,7 +152,8 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
   };
 
   const isKiranaPracticeSession = fallbackUser.tenantId === 'demo-kirana-annapurna';
-  const effectiveProducts = isKiranaPracticeSession ? buildKiranaDemoProducts() : products;
+  const baseEffectiveProducts = isKiranaPracticeSession ? buildKiranaDemoProducts() : products;
+  const effectiveProducts = extraImportedProducts.length > 0 ? [...extraImportedProducts, ...baseEffectiveProducts] : baseEffectiveProducts;
   const effectiveBatches = isKiranaPracticeSession ? buildKiranaDemoBatches(effectiveProducts) : batches;
   const effectiveCompanySettings = isKiranaPracticeSession ? KIRANA_DEMO_COMPANY_SETTINGS : (companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName });
 
@@ -184,6 +192,16 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               >
                 <ShoppingBag className="h-4 w-4" />
                 <span>{isHi ? 'काउंटर POS' : 'Counter POS'}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="retailflow-tab-TODAY"
+                onClick={() => setViewMode('TODAY')}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                  viewMode === 'TODAY' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-emerald-300 bg-emerald-50 text-emerald-950'
+                }`}
+              >
+                <span>{isHi ? 'आज का हाल (Today)' : 'Today'}</span>
               </button>
               <button
                 type="button"
@@ -304,6 +322,32 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               >
                 <span>{isHi ? 'सुरक्षा व Backup' : 'Safety & Backup'}</span>
               </button>
+              <button
+                type="button"
+                data-testid="retailflow-tab-USABILITY_KIT"
+                onClick={() => setViewMode('USABILITY_KIT')}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold ${
+                  viewMode === 'USABILITY_KIT' ? 'border-indigo-700 bg-indigo-700 text-white' : 'border-slate-300 bg-white text-slate-800'
+                }`}
+              >
+                <span>{isHi ? 'टेस्ट किट' : 'Usability Kit'}</span>
+              </button>
+              <RetailVoiceCommandButton
+                lang={lang}
+                onExecuteCommand={(match) => {
+                  if (match.commandId === 'OPEN_HELP') {
+                    onNavigateTab('help');
+                    return;
+                  }
+                  if (match.retailSubView) {
+                    setViewMode(match.retailSubView as RfViewMode);
+                  }
+                  if (match.counterSubView) {
+                    setCounterSubReq(match.counterSubView);
+                  }
+                  onNotify?.(isHi ? match.feedbackHinglish : match.feedbackEn);
+                }}
+              />
               <OfflineReadyBadge lang={lang} />
               <ShowMeHowClipButton tab="retail" retailSubView={viewMode} lang={lang} compact={true} />
             </>
@@ -342,7 +386,21 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
           onSyncRetailDoc={onSyncRetailDoc}
           onPostSharedStockMovements={onPostSharedStockMovements}
           onPostSharedJournal={onPostSharedJournal}
+          onOpenOffers={() => setViewMode('OFFERS')}
+          requestedSubView={counterSubReq}
+          onImportedSetupItems={(items) => setExtraImportedProducts((prev) => [...items, ...prev])}
           onNotify={(m) => onNotify?.(m)}
+        />
+      )}
+
+      {coreBillingEnabled && viewMode === 'TODAY' && (
+        <RetailOwnerTodayHome
+          user={fallbackUser}
+          lang={lang}
+          outletId={outletId}
+          products={effectiveProducts}
+          batches={effectiveBatches}
+          onJumpToView={(target) => setViewMode(target)}
         />
       )}
 
@@ -582,6 +640,14 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         ) : (
           <LockedModuleGate feature="RETAIL_DISTRIBUTOR_LINK" moduleTitle={isHi ? 'डिस्ट्रीब्यूटर लिंक' : 'Distributor Link'} lang={lang} onAskVendorToEnable={onAskVendorToEnable} onExportExistingData={onExportData} onGoBack={() => setViewMode('COUNTER')} />
         )
+      )}
+
+      {coreBillingEnabled && viewMode === 'USABILITY_KIT' && (
+        <RetailUsabilityTestKitPanel
+          lang={lang}
+          onJumpToRetailView={(sub) => setViewMode(sub as RfViewMode)}
+          onNotify={(m) => onNotify?.(m)}
+        />
       )}
 
       {coreBillingEnabled && viewMode === 'SAFETY_BACKUP' && (

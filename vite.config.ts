@@ -44,6 +44,7 @@ const RETAILFLOW_PRECACHE_IGNORE_SUBSTRINGS = [
   'RetailDistributorLinkPanel',
   'RetailReportsPanel',
   'RetailHardeningPanel',
+  'RetailUsabilityTestKitPanel',
   'BarcodeScannerModal',
   'EInvoiceQrScannerModal',
   'demo-player.html'

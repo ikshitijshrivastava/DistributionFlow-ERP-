@@ -10,6 +10,7 @@ import type {
 } from '../../types/domain';
 import { processRetailReturnOrVoid } from '../../lib/retailFlowEngine';
 import { rText } from '../../lib/retailFlowConfig';
+import { toFriendlyOneSentenceError } from '../../lib/friendlyErrorEngine';
 import { formatINR } from '../../lib/indianFormat';
 
 interface Props {
@@ -52,7 +53,7 @@ export const RetailReturnsVoidModal: React.FC<Props> = ({
       creditNoteSeq: nextCreditNoteSeq
     });
     if (!res.ok) {
-      setError(res.error);
+      setError(toFriendlyOneSentenceError(res.error, lang).text);
       return;
     }
     onComplete({

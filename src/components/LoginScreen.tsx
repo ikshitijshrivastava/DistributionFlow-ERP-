@@ -6,6 +6,7 @@ import { CustomerType } from '../types/domain';
 import { CUSTOMER_TYPE_LABELS } from '../lib/productCatalogue';
 import { APP_VERSION_INFO, isDemoBuildEnabled } from '../lib/appVersion';
 import { getCurrentSiteBrand, getOtherSiteBrand } from '../lib/siteConfig';
+import { toFriendlyOneSentenceError } from '../lib/friendlyErrorEngine';
 import type { ProductBuildMode } from '../lib/productBuildMode';
 
 type AuthMode = 'signin' | 'signup' | 'reset';
@@ -71,8 +72,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ demoBuildOverride, sit
         setMode('signin');
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Authentication failed. Please try again.';
-      setError(msg.replace('Firebase: ', ''));
+      setError(toFriendlyOneSentenceError(err, 'en').text);
     } finally {
       setSubmitting(false);
     }
