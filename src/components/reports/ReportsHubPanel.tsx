@@ -55,7 +55,10 @@ import {
 } from '../../lib/reports/reportExportEngine';
 import { MiniSparkline, ReportChartRenderer } from './ReportCharts';
 import { CustomReportBuilder } from './CustomReportBuilder';
-const RetailReportsPanel = lazy(() => import('../retail/RetailReportsPanel').then((m) => ({ default: m.RetailReportsPanel })));
+const RetailReportsPanel =
+  typeof __PRODUCT_BUILD_MODE__ !== 'undefined' && __PRODUCT_BUILD_MODE__ === 'distributionflow'
+    ? (() => null)
+    : lazy(() => import('../retail/RetailReportsPanel').then((m) => ({ default: m.RetailReportsPanel })));
 import {
   canUserDesignCustomReports,
   canUserViewCustomReport,

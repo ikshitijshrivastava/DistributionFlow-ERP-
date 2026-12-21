@@ -2803,6 +2803,9 @@ export interface RetailAuditEntry {
   reason: string;
   amountINR?: number;
   metadata?: Record<string, string | number | boolean>;
+  idempotencyKey?: string;
+  syncStatus?: 'LOCAL_ONLY' | 'SYNCING' | 'SYNCED' | 'FAILED';
+  syncedAt?: string;
   createdAt: string;
 }
 
@@ -2912,4 +2915,51 @@ export interface TenantSiteActivitySummary {
   users: SiteUserActivityEntry[];
   tills: SiteTillActivityEntry[];
   updatedAt: string;
+}
+
+
+// ===== PHASE 62: OFFLINE-FIRST RETAILFLOW (PRE-CACHE MANIFEST, READINESS & SYNCED AUDIT QUEUE) =====
+
+export interface RetailAuditQueueItem {
+  idempotencyKey: string;
+  docId: string;
+  tillId: string;
+  outletId: string;
+  entry: RetailAuditEntry;
+  status: 'LOCAL_ONLY' | 'SYNCING' | 'SYNCED' | 'FAILED';
+  attempts: number;
+  nextRetryAtMs: number;
+  createdAt: string;
+  syncedAt?: string;
+  lastError?: string;
+}
+
+export interface OfflineCashierAssetItem {
+  url: string;
+  rawBytes: number;
+  gzipBytes: number;
+  category: 'shell' | 'counter' | 'returns' | 'receipt' | 'till' | 'dayclose' | 'sync' | 'worker' | 'i18n' | 'style' | 'asset';
+}
+
+export interface OfflineCashierManifest {
+  schema: 'RETAILFLOW_OFFLINE_MANIFEST_V62';
+  appVersion: string;
+  buildMode: 'suite' | 'distributionflow' | 'retailflow';
+  generatedAtIst: string;
+  assetCount: number;
+  totalRawBytes: number;
+  totalGzipBytes: number;
+  urls: string[];
+  assets: OfflineCashierAssetItem[];
+}
+
+export interface OfflineReadinessReport {
+  status: 'READY' | 'PARTIAL' | 'NOT_READY';
+  cachedCount: number;
+  totalCount: number;
+  missingUrls: string[];
+  totalGzipKb: number;
+  swControlled: boolean;
+  checkedAtIst: string;
+  error?: string;
 }

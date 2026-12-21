@@ -26,3 +26,6 @@
 
 /shop.html
   Cache-Control: no-cache, must-revalidate
+
+/offline-cashier-manifest.json
+  Cache-Control: no-cache, must-revalidate

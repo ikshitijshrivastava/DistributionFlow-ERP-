@@ -2047,6 +2047,30 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // Phase 62: Synced RetailFlow Audit Trail (offline queue with deterministic IDs; append-only; Owner reads across ALL tills)
+      match /retail_audit_logs/{auditDocId} {
+        allow read: if isSaasSuperAdmin()
+          || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'owner_accountant', 'accountant'])
+          || (isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING') && hasRole(tenantId, ['retail_manager']) && hasOutletAccess(tenantId, resource.data));
+        allow create: if isFeatureEnabled(tenantId, 'RETAIL_CORE_BILLING')
+          && hasActiveRole(tenantId, ['distributor_owner', 'retail_owner', 'owner_accountant', 'accountant', 'retail_manager', 'retail_cashier', 'warehouse_manager'])
+          && hasOutletAccess(tenantId, request.resource.data)
+          && hasNoCardCredentials(request.resource.data)
+          && request.resource.data.id == auditDocId
+          && request.resource.data.tenantId == tenantId
+          && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.action in [
+            'RETAIL_DISCOUNT', 'RETAIL_VOID', 'RETAIL_RETURN', 'RETAIL_PRICE_CHANGE',
+            'RETAIL_STOCK_ADJUSTMENT', 'RETAIL_TILL_OPEN', 'RETAIL_TILL_CLOSE',
+            'RETAIL_PIN_FAILURE', 'RETAIL_EXCEPTION', 'RETAIL_CUSTOMER_EXPORT',
+            'RETAIL_CUSTOMER_ERASE', 'RETAIL_BACKUP_RESTORE'
+          ]
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() >= 3
+          && request.resource.data.createdAt is string;
+        allow update, delete: if false;
+      }
+
       match /audit_logs/{logId} {
         allow read: if hasRole(tenantId, ['distributor_owner', 'accountant']) || isSaasSuperAdmin();
         allow create: if request.resource.data.serverTimestamp == request.time

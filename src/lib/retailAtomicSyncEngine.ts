@@ -199,7 +199,7 @@ export function buildAtomicBillSyncBundle(input: {
 }
 
 export interface AtomicWriteOp {
-  collection: 'retail_bills' | 'retail_stock_batches' | 'retail_journals' | 'retail_till_checkpoints';
+  collection: 'retail_bills' | 'retail_stock_batches' | 'retail_journals' | 'retail_till_checkpoints' | 'retail_audit_logs';
   docId: string;
   data: Record<string, unknown>;
   merge?: boolean;

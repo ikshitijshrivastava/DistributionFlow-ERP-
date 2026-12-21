@@ -39,6 +39,7 @@ import { rText } from '../../lib/retailFlowConfig';
 import { formatINR } from '../../lib/indianFormat';
 import { getIstDateIso, getIstDateTimeIso } from '../../lib/istDate';
 import { isOwnerLevelRole } from '../../lib/rbac';
+import { recordAndQueueRetailAudit } from '../../lib/retailAuditSyncEngine';
 
 interface Props {
   user: UserProfile;
@@ -158,6 +159,13 @@ export const RetailStockControlPanel: React.FC<Props> = ({
       return;
     }
     persistSessions([res.session, ...sessions]);
+    recordAndQueueRetailAudit({
+      tenantId: user.tenantId, outletId, tillId: 'till-01',
+      action: 'RETAIL_STOCK_ADJUSTMENT', entityType: 'retail_stock_count', entityId: res.session.id,
+      actorUid: user.uid, actorName: user.displayName, actorRole: user.role,
+      reason: `Stock count (${countMode}) with ${res.session.lines.length} item(s)`,
+      amountINR: res.session.totalVarianceValueINR
+    });
     if (res.adjustmentMovements.length > 0) {
       onPostSharedStockMovements?.(res.adjustmentMovements);
     }

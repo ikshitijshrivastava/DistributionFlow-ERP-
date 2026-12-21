@@ -1,5 +1,6 @@
 import type {
   RetailAtomicSyncBundle,
+  RetailAuditQueueItem,
   RetailBill,
   RetailCreditNote,
   RetailHeldBill,
@@ -15,7 +16,7 @@ import { getIstDateIso, getIstDateTimeIso } from './istDate';
 import { APP_VERSION_INFO } from './appVersion';
 
 const IDB_NAME_PREFIX = 'distflow_retail_idb_v57_';
-const IDB_VERSION = 1;
+const IDB_VERSION = 2;
 const LEGACY_LS_PREFIX = 'distflow_retail_pos_store_v52_';
 const ROLLBACK_LS_PREFIX = 'distflow_retail_pos_rollback_v56_';
 
@@ -36,6 +37,7 @@ export interface RetailIdbMetadata {
 interface MemoryDbBucket {
   bills: Map<string, RetailBill>;
   syncQueue: Map<string, RetailAtomicSyncBundle>;
+  auditQueue: Map<string, RetailAuditQueueItem>;
   meta: Map<string, unknown>;
 }
 
@@ -45,7 +47,7 @@ const summaryCacheByTenant = new Map<string, RetailInMemorySummary>();
 function getMemoryBucket(tenantId: string): MemoryDbBucket {
   let b = memoryFallbackDbs.get(tenantId);
   if (!b) {
-    b = { bills: new Map(), syncQueue: new Map(), meta: new Map() };
+    b = { bills: new Map(), syncQueue: new Map(), auditQueue: new Map(), meta: new Map() };
     memoryFallbackDbs.set(tenantId, b);
   }
   return b;
@@ -75,6 +77,11 @@ function openRetailDb(tenantId: string): Promise<IDBDatabase> {
         const qStore = db.createObjectStore('sync_queue', { keyPath: 'idempotencyKey' });
         qStore.createIndex('by_status', 'status', { unique: false });
         qStore.createIndex('by_till', 'tillId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains('audit_queue')) {
+        const aStore = db.createObjectStore('audit_queue', { keyPath: 'idempotencyKey' });
+        aStore.createIndex('by_status', 'status', { unique: false });
+        aStore.createIndex('by_till', 'tillId', { unique: false });
       }
       if (!db.objectStoreNames.contains('meta')) {
         db.createObjectStore('meta', { keyPath: 'key' });
@@ -416,4 +423,40 @@ export async function exportRetailIdbBackupJson(tenantId: string): Promise<{
   const jsonText = JSON.stringify(payload, null, 2);
   const filename = `retailflow-offline-backup-${tenantId}-${getIstDateIso()}.json`;
   return { filename, jsonText, billCount: bills.length, queueCount: queue.length };
+}
+
+
+// ===== PHASE 62: OFFLINE AUDIT QUEUE IN INDEXEDDB (SAME LIFECYCLE AS BILLS!) =====
+
+export async function putRetailAuditQueueItem(
+  tenantId: string,
+  item: RetailAuditQueueItem
+): Promise<void> {
+  if (!hasBrowserIndexedDb()) {
+    getMemoryBucket(tenantId).auditQueue.set(item.idempotencyKey, item);
+    return;
+  }
+  try {
+    const db = await openRetailDb(tenantId);
+    await idbPut(db, 'audit_queue', item);
+    db.close();
+  } catch {
+    getMemoryBucket(tenantId).auditQueue.set(item.idempotencyKey, item);
+  }
+}
+
+export async function getAllRetailAuditQueueItems(
+  tenantId: string
+): Promise<RetailAuditQueueItem[]> {
+  if (!hasBrowserIndexedDb()) {
+    return Array.from(getMemoryBucket(tenantId).auditQueue.values());
+  }
+  try {
+    const db = await openRetailDb(tenantId);
+    const items = await idbGetAll<RetailAuditQueueItem>(db, 'audit_queue');
+    db.close();
+    return items;
+  } catch {
+    return Array.from(getMemoryBucket(tenantId).auditQueue.values());
+  }
 }

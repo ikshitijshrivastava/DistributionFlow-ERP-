@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (111 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (114 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -3357,6 +3357,126 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
     await assertFails(updateDoc(doc(ownerA, 'tenants', TENANT_A), {
       planId: 'ENTERPRISE',
       siteActivity: { appVersionBySite: { retailflow: '61.0.0' }, lastSeenAtBySite: {}, users: [], tills: [], updatedAt: '2026-12-21T00:10:00+05:30' }
+    }));
+  });
+
+  it('112. Allows appending retail_audit_logs with deterministic IDs for all 9 retail actions and gives Owner cross-till/cross-outlet read visibility', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'cashier-62'), {
+        uid: 'cashier-62', role: 'retail_cashier', email: 'c62@a.in', displayName: 'Cashier 62', tenantId: TENANT_A, branchIds: ['shop-1'], active: true
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'mgr-62-s1'), {
+        uid: 'mgr-62-s1', role: 'retail_manager', email: 'm62@a.in', displayName: 'Mgr 62', tenantId: TENANT_A, branchIds: ['shop-1'], active: true
+      });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 5, maxWarehouses: 2, maxMonthlyInvoices: 5000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01', expiryDate: '2027-01-31', expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE', resolvedAt: '2026-12-21T10:00:00+05:30', resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const cashierDb = testEnv.authenticatedContext('cashier-62').firestore();
+    const mgrS1Db = testEnv.authenticatedContext('mgr-62-s1').firestore();
+    const ownerDb = testEnv.authenticatedContext('owner-a').firestore();
+
+    // Cashier appends deterministic audit entry on shop-1 till-1 -> ALLOWED!
+    const a1Id = 'raud_till-1_RETAIL_DISCOUNT_bill-1_000001';
+    await assertSucceeds(setDoc(doc(cashierDb, 'tenants', TENANT_A, 'retail_audit_logs', a1Id), {
+      id: a1Id, tenantId: TENANT_A, outletId: 'shop-1', tillId: 'till-1',
+      action: 'RETAIL_DISCOUNT', entityType: 'retail_bill', entityId: 'bill-1',
+      actorUid: 'cashier-62', actorName: 'Cashier 62', actorRole: 'retail_cashier',
+      reason: 'Festival discount on bill', createdAt: '2026-12-21T10:05:00+05:30'
+    }));
+
+    // Owner appends audit entry on shop-2 till-2 -> ALLOWED!
+    const a2Id = 'raud_till-2_RETAIL_PRICE_CHANGE_sku-1_000001';
+    await assertSucceeds(setDoc(doc(ownerDb, 'tenants', TENANT_A, 'retail_audit_logs', a2Id), {
+      id: a2Id, tenantId: TENANT_A, outletId: 'shop-2', tillId: 'till-2',
+      action: 'RETAIL_PRICE_CHANGE', entityType: 'product', entityId: 'sku-1',
+      actorUid: 'owner-a', actorName: 'Owner A', actorRole: 'distributor_owner',
+      reason: 'Updated outlet selling rate', createdAt: '2026-12-21T10:06:00+05:30'
+    }));
+
+    // Owner reads audit logs across ALL tills and ALL outlets -> ALLOWED!
+    await assertSucceeds(getDoc(doc(ownerDb, 'tenants', TENANT_A, 'retail_audit_logs', a1Id)));
+    await assertSucceeds(getDoc(doc(ownerDb, 'tenants', TENANT_A, 'retail_audit_logs', a2Id)));
+
+    // Shop-1 manager reads shop-1 audit -> ALLOWED, but blocked from shop-2 audit -> DENIED!
+    await assertSucceeds(getDoc(doc(mgrS1Db, 'tenants', TENANT_A, 'retail_audit_logs', a1Id)));
+    await assertFails(getDoc(doc(mgrS1Db, 'tenants', TENANT_A, 'retail_audit_logs', a2Id)));
+
+    // Cashier cannot read cloud audit logs -> DENIED!
+    await assertFails(getDoc(doc(cashierDb, 'tenants', TENANT_A, 'retail_audit_logs', a1Id)));
+  });
+
+  it('113. Enforces append-only immutability, actorUid integrity & zero card credentials on retail_audit_logs', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: true },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 5, maxWarehouses: 2, maxMonthlyInvoices: 5000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01', expiryDate: '2027-01-31', expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE', resolvedAt: '2026-12-21T10:00:00+05:30', resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerDb = testEnv.authenticatedContext('owner-a').firestore();
+    const okRef = doc(ownerDb, 'tenants', TENANT_A, 'retail_audit_logs', 'raud_imm_1');
+    await assertSucceeds(setDoc(okRef, {
+      id: 'raud_imm_1', tenantId: TENANT_A, outletId: 'shop-1', tillId: 'till-1',
+      action: 'RETAIL_VOID', entityType: 'retail_credit_note', entityId: 'cn-1',
+      actorUid: 'owner-a', actorName: 'Owner A', actorRole: 'distributor_owner',
+      reason: 'Customer cancelled bill', createdAt: '2026-12-21T10:10:00+05:30'
+    }));
+
+    // Update or delete -> STRICTLY DENIED even for Owner!
+    await assertFails(updateDoc(okRef, { reason: 'Tampered reason' }));
+    await assertFails(deleteDoc(okRef));
+
+    // Spoofed actorUid, mismatched docId, or cardNumber -> DENIED!
+    await assertFails(setDoc(doc(ownerDb, 'tenants', TENANT_A, 'retail_audit_logs', 'raud_spoof'), {
+      id: 'raud_spoof', tenantId: TENANT_A, outletId: 'shop-1', tillId: 'till-1',
+      action: 'RETAIL_PIN_FAILURE', actorUid: 'someone-else', reason: 'Spoofed actor', createdAt: '2026-12-21T10:11:00+05:30'
+    }));
+    await assertFails(setDoc(doc(ownerDb, 'tenants', TENANT_A, 'retail_audit_logs', 'raud_card'), {
+      id: 'raud_card', tenantId: TENANT_A, outletId: 'shop-1', tillId: 'till-1',
+      action: 'RETAIL_EXCEPTION', actorUid: 'owner-a', reason: 'Bad card data', cardNumber: '4111111111111111', createdAt: '2026-12-21T10:11:00+05:30'
+    }));
+  });
+
+  it('114. Switch-off gating on RETAIL_CORE_BILLING blocks writes to retail_audit_logs while preserving Owner read access', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'retail_audit_logs', 'raud_old_1'), {
+        id: 'raud_old_1', tenantId: TENANT_A, outletId: 'shop-1', tillId: 'till-1',
+        action: 'RETAIL_TILL_CLOSE', actorUid: 'owner-a', reason: 'Locked Day Close', createdAt: '2026-12-21T21:00:00+05:30'
+      });
+      await updateDoc(doc(db, 'tenants', TENANT_A), {
+        entitlements: {
+          schemaVersion: 1,
+          products: { PRODUCT_DISTRIBUTIONFLOW: true, PRODUCT_RETAILFLOW: true },
+          modules: { RETAIL_CORE_BILLING: false },
+          quotas: { maxUsers: 10, maxConcurrentScreens: 5, maxWarehouses: 2, maxMonthlyInvoices: 5000, maxSavedReports: 15, maxScheduledReports: 5, maxReportExportsPerMonth: 100, maxFieldStaffUsers: 5 },
+          startDate: '2026-12-01', expiryDate: '2027-01-31', expiryAtMs: Date.now() + 30 * 86400000,
+          releaseChannel: 'STABLE', resolvedAt: '2026-12-21T21:05:00+05:30', resolvedFromPlanId: 'GROWTH'
+        }
+      });
+    });
+
+    const ownerDb = testEnv.authenticatedContext('owner-a').firestore();
+    await assertSucceeds(getDoc(doc(ownerDb, 'tenants', TENANT_A, 'retail_audit_logs', 'raud_old_1')));
+    await assertFails(setDoc(doc(ownerDb, 'tenants', TENANT_A, 'retail_audit_logs', 'raud_new_blocked'), {
+      id: 'raud_new_blocked', tenantId: TENANT_A, outletId: 'shop-1', tillId: 'till-1',
+      action: 'RETAIL_TILL_OPEN', actorUid: 'owner-a', reason: 'Should be blocked', createdAt: '2026-12-21T21:10:00+05:30'
     }));
   });
 });

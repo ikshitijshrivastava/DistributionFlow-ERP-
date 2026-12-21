@@ -56,6 +56,7 @@ import {
 import { verifyDeviceAuthorizedForTill } from '../../lib/retailTillRegistryEngine';
 import { detectCrossSiteTillConflict } from '../../lib/siteConfig';
 import { clearRetailCartCrashDraft, loadRetailCartCrashDraft, saveRetailCartCrashDraft } from '../../lib/retailHardeningEngine';
+import { flushRetailAuditQueueToFirestore, recordAndQueueRetailAudit } from '../../lib/retailAuditSyncEngine';
 import { loadSmartDefaults, recordLastSaleSmartDefaults } from '../../lib/smartDefaultsEngine';
 import { pushUndoableAction } from '../../lib/universalActionUndoEngine';
 import { toFriendlyOneSentenceError } from '../../lib/friendlyErrorEngine';
@@ -444,6 +445,32 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
     // 2. Post into shared DistributionFlow/RetailFlow Stock Ledger & Accounting Journal!
     onPostSharedStockMovements?.(res.stockMovements);
     onPostSharedJournal?.(res.journalEntry);
+    if (res.bill.totalDiscount > 0) {
+      recordAndQueueRetailAudit({
+        tenantId: user.tenantId, outletId, tillId: res.updatedTill.id,
+        action: 'RETAIL_DISCOUNT', entityType: 'retail_bill', entityId: res.bill.id,
+        actorUid: user.uid, actorName: activeCashier?.displayName || user.displayName, actorRole: user.role,
+        reason: `POS discount on ${res.bill.billNumber}`, amountINR: res.bill.totalDiscount
+      });
+    }
+    if (res.bill.exceptionOverride) {
+      recordAndQueueRetailAudit({
+        tenantId: user.tenantId, outletId, tillId: res.updatedTill.id,
+        action: 'RETAIL_EXCEPTION', entityType: 'retail_bill', entityId: res.bill.id,
+        actorUid: user.uid, actorName: activeCashier?.displayName || user.displayName, actorRole: user.role,
+        reason: res.bill.exceptionOverride.reason, amountINR: res.bill.grandTotal
+      });
+    }
+    const overriddenLine = cart.find((c) => typeof c.customUnitPriceInclusive === 'number');
+    if (overriddenLine) {
+      recordAndQueueRetailAudit({
+        tenantId: user.tenantId, outletId, tillId: res.updatedTill.id,
+        action: 'RETAIL_PRICE_CHANGE', entityType: 'product', entityId: overriddenLine.sku.id,
+        actorUid: user.uid, actorName: activeCashier?.displayName || user.displayName, actorRole: user.role,
+        reason: overriddenLine.mrpOverrideReason || `Counter rate override on ${res.bill.billNumber}`,
+        amountINR: overriddenLine.customUnitPriceInclusive
+      });
+    }
     recordLastSaleSmartDefaults({
       tenantId: user.tenantId,
       customerName: res.bill.customerName,
@@ -487,6 +514,11 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
           isOnline: true,
           commitAtomicBatch: (ops) => commitRetailAtomicBillBatchInFirestore(user.tenantId, ops),
           onBundleStateChange: (updated) => putAtomicSyncBundle(user.tenantId, updated)
+        });
+        void flushRetailAuditQueueToFirestore({
+          tenantId: user.tenantId,
+          isOnline: true,
+          commitAtomicBatch: (ops) => commitRetailAtomicBillBatchInFirestore(user.tenantId, ops)
         });
       }
     }
@@ -1274,6 +1306,19 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
             });
             onPostSharedStockMovements?.(res.returnMovements);
             onPostSharedJournal?.(res.reversingJournal);
+            recordAndQueueRetailAudit({
+              tenantId: user.tenantId, outletId, tillId: activeTill?.id,
+              action: res.creditNote.kind === 'VOID' ? 'RETAIL_VOID' : 'RETAIL_RETURN',
+              entityType: 'retail_credit_note', entityId: res.creditNote.id,
+              actorUid: user.uid, actorName: activeCashier?.displayName || user.displayName, actorRole: user.role,
+              reason: res.creditNote.reason, amountINR: res.creditNote.totalCreditINR
+            });
+            if (isOnline) {
+              void flushRetailAuditQueueToFirestore({
+                tenantId: user.tenantId, isOnline: true,
+                commitAtomicBatch: (ops) => commitRetailAtomicBillBatchInFirestore(user.tenantId, ops)
+              });
+            }
             setReturnTargetBill(null);
             if (res.startExchange) {
               setActiveExchangeCredit(res.creditNote);
@@ -1299,9 +1344,21 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
             setPinLocked(false);
             setIdleLockedReason(false);
             touchActivity();
+            recordAndQueueRetailAudit({
+              tenantId: user.tenantId, outletId, tillId: activeTill.id,
+              action: 'RETAIL_TILL_OPEN', entityType: 'retail_till', entityId: activeTill.id,
+              actorUid: matched.uid, actorName: matched.displayName, actorRole: matched.role,
+              reason: `Unlocked ${activeTill.name}`
+            });
           }}
           onFailedAttempt={(updatedCreds) => {
             persistState({ ...localState, credentials: updatedCreds });
+            recordAndQueueRetailAudit({
+              tenantId: user.tenantId, outletId, tillId: activeTill.id,
+              action: 'RETAIL_PIN_FAILURE', entityType: 'retail_pin_audit', entityId: activeTill.id,
+              actorUid: user.uid, actorName: user.displayName, actorRole: user.role,
+              reason: `Failed PIN attempt on ${activeTill.name}`
+            });
           }}
         />
       )}

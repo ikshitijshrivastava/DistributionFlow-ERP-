@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 62,
+    tag: 'v62.0',
+    titleEn: "What's New in v62.0 — Full Offline-First RetailFlow, Ready-for-Offline Indicator & Synced Audits",
+    titleHinglish: 'v62.0 में क्या नया है — पूरा ऑफ़लाइन RetailFlow, Ready-for-Offline बैज और सिंक्ड ऑडिट',
+    highlightsEn: [
+      'True Offline Cashier Pre-Cache & Raised Runtime Cache Limits: pre-caches shell, counter, returns, receipt, till, day close, sync, search worker & language assets without exceeding the 200 KB gzipped boot budget, with 500-entry / 365-day runtime caching.',
+      'Ready for Offline Indicator & Till-Safe Updates: green Ready for offline indicator verified against live Cache Storage with a 1-tap Prepare for offline button, plus update blocking whenever a till is offline or mid-shift.',
+      'Synced Retail Audit Queue & Isolated Product Builds: retail audit entries sync through the same offline queue as bills with deterministic IDs and Owner cross-till visibility, and RetailFlow/DistributionFlow builds strictly strip each other\'s code.'
+    ],
+    highlightsHinglish: [
+      'पूरा ऑफ़लाइन कैशियर प्री-कैश: शेल, काउंटर, वापसी, रसीद, Till, Day Close, sync, सर्च वर्कर और भाषा डेटा 200 KB बूट बजट के अंदर ऑफ़लाइन के लिए पहले से सेव रहते हैं।',
+      'Ready for Offline बैज और सुरक्षित अपडेट: असली कैश सत्यापन के बाद ही हरा बैज दिखता है, 1-टैप Prepare for offline बटन मिलता है और ऑफ़लाइन Till का अपडेट अपने-आप रुका रहता है।',
+      'सिंक्ड रिटेल ऑडिट और छोटे प्रोडक्ट बिल्ड: रिटेल ऑडिट उसी ऑफ़लाइन कतार से Firestore में सेव होते हैं जिसे Owner सभी Tills पर देख सकता है, और RetailFlow व DistributionFlow बिल्ड अलग-अलग छोटे बनते हैं।'
+    ]
+  },
+  {
     major: 61,
     tag: 'v61.1',
     titleEn: "What's New in v61.1 — Dedicated RetailFlow Website & Clean Customer/Vendor Logins",

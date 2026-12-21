@@ -28,7 +28,10 @@ import type { DataHealthFixAction } from '../lib/dataHealthEngine';
 import { ScreenEmptyStateGuide } from './ScreenEmptyStateGuide';
 import { SuiteHomePanel } from './SuiteHomePanel';
 import { IS_DISTRIBUTIONFLOW_INCLUDED, IS_RETAILFLOW_INCLUDED } from '../lib/productBuildMode';
-const RetailFlowWorkspacePanel = lazy(() => import('./RetailFlowWorkspacePanel').then((m) => ({ default: m.RetailFlowWorkspacePanel })));
+const RetailFlowWorkspacePanel =
+  typeof __PRODUCT_BUILD_MODE__ !== 'undefined' && __PRODUCT_BUILD_MODE__ === 'distributionflow'
+    ? (() => null)
+    : lazy(() => import('./RetailFlowWorkspacePanel').then((m) => ({ default: m.RetailFlowWorkspacePanel })));
 
 const OwnerConsolePanel = lazy(() => import('./OwnerConsolePanel').then((m) => ({ default: m.OwnerConsolePanel })));
 const DashboardPanel = lazy(() => import('./DashboardPanel').then((m) => ({ default: m.DashboardPanel })));

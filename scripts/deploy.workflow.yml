@@ -1,4 +1,4 @@
-name: DistributionFlow-ERP v61 CI/CD (Backup, Unit QA, Firestore Emulator & Deploy)
+name: DistributionFlow-ERP v62 CI/CD (Backup, Unit QA, Firestore Emulator & Deploy)
 
 on:
   push:
@@ -79,10 +79,10 @@ jobs:
       - name: TypeScript Strict Type Check
         run: npm run typecheck
 
-      - name: Run 65 Unit, UI, E2E, Financial, i18n & A11y Test Suites (Excludes Emulator)
+      - name: Run 66 Unit, UI, E2E, Financial, i18n & A11y Test Suites (Excludes Emulator)
         run: npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json
 
-      - name: Run Real Firebase Firestore Emulator Security Rules Suite (111 Live Allow/Deny & Concurrency Tests)
+      - name: Run Real Firebase Firestore Emulator Security Rules Suite (114 Live Allow/Deny & Concurrency Tests)
         run: |
           set -euo pipefail
           npx --yes firebase-tools@13.29.1 emulators:exec --project distributionflow-erp-test --only firestore \
@@ -99,7 +99,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phase61-retailflow-second-site-qa-reports
+          name: phase62-offline-first-retailflow-qa-reports
           path: |
             test-report.json
             emulator-test-report.json
@@ -108,6 +108,7 @@ jobs:
             bundle-size-report.md
             bundle-size-report-retailflow.md
             bundle-size-report-distributionflow.md
+            offline-e2e-report.json
           if-no-files-found: ignore
 
       - name: Build Production PWA
@@ -126,6 +127,20 @@ jobs:
           VITE_PRODUCT_MODE=distributionflow node scripts/report-bundle-sizes.mjs
           VITE_PRODUCT_MODE=suite npm run build
           VITE_PRODUCT_MODE=suite node scripts/report-bundle-sizes.mjs
+
+      - name: Run Playwright Offline E2E Test (RetailFlow Install -> Offline -> Reload -> Bill, Return & Day Close)
+        env:
+          VITE_PRODUCT_MODE: retailflow
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+        run: |
+          set -euo pipefail
+          npx playwright install --with-deps chromium
+          npm run test:offline:e2e
 
       - name: Deploy DistributionFlow Suite to Cloudflare Pages (Pinned Wrangler 3.99.0)
         env:

@@ -14,6 +14,7 @@ import {
 import { recordSiteActivityInSummary } from './lib/vendorSiteTelemetry';
 import { AppUpdateNoticeBar } from './components/AppUpdateNoticeBar';
 import { UnifiedStatusDot } from './components/UnifiedStatusDot';
+import { OfflineReadyBadge } from './components/OfflineReadyBadge';
 import { ShowMeHowClipButton } from './components/ShowMeHowClipButton';
 import { UndoActionBanner } from './components/UndoActionBanner';
 import { SuiteHomePanel } from './components/SuiteHomePanel';
@@ -148,6 +149,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
             <ExternalLink className="h-3.5 w-3.5" />
             <span>Open in DistributionFlow</span>
           </a>
+          <OfflineReadyBadge lang={lang} />
           <UnifiedStatusDot
             lang={lang}
             isOnline={typeof navigator !== 'undefined' ? navigator.onLine : true}

@@ -23,6 +23,7 @@ import { rText } from '../../lib/retailFlowConfig';
 import { formatINR } from '../../lib/indianFormat';
 import { getIstDateIso, getIstDateTimeIso } from '../../lib/istDate';
 import { clearRetailDayCloseCrashDraft, loadRetailDayCloseCrashDraft, saveRetailDayCloseCrashDraft } from '../../lib/retailHardeningEngine';
+import { recordAndQueueRetailAudit } from '../../lib/retailAuditSyncEngine';
 
 interface Props {
   user: UserProfile;
@@ -164,6 +165,21 @@ export const RetailDayClosePanel: React.FC<Props> = ({
     if (!res.ok) { setErrorMsg(res.error); return; }
     persist({ ...state, records: [res.record, ...state.records] });
     clearRetailDayCloseCrashDraft(user.tenantId);
+    recordAndQueueRetailAudit({
+      tenantId: user.tenantId, outletId, tillId: 'till-01',
+      action: 'RETAIL_TILL_CLOSE', entityType: 'retail_day_close', entityId: res.record.id,
+      actorUid: user.uid, actorName: user.displayName, actorRole: user.role,
+      reason: varianceReason.trim() || `Locked Day Close ${res.record.date}`,
+      amountINR: res.record.countedCashINR
+    });
+    if (res.record.cashVarianceINR !== 0 && varianceReason.trim().length >= 5) {
+      recordAndQueueRetailAudit({
+        tenantId: user.tenantId, outletId, tillId: 'till-01',
+        action: 'RETAIL_EXCEPTION', entityType: 'retail_day_close', entityId: res.record.id,
+        actorUid: user.uid, actorName: user.displayName, actorRole: user.role,
+        reason: varianceReason.trim(), amountINR: Math.abs(res.record.cashVarianceINR)
+      });
+    }
     setCrashDraft(null);
     setVarianceReason('');
     onNotify(rText(lang, `Day Close ${res.record.date} locked cleanly!`, `${res.record.date} का Day Close लॉक हो गया!`));

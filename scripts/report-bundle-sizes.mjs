@@ -62,15 +62,39 @@ const forbiddenInInitial = initialJsFiles.filter(
     f.name.includes('firebase-firestore')
 );
 
+// Phase 62: Verify Product Isolation (RetailFlow build excludes DistributionFlow; DistributionFlow excludes RetailFlow!)
+const leakedCrossProductChunks =
+  mode === 'retailflow'
+    ? files.filter((f) =>
+        ['GstBillingPanel', 'SfaDeliveryPanel', 'StepBillingWizard', 'PrincipalBiPanel', 'OwnerConsolePanel'].some((k) =>
+          f.name.includes(k)
+        )
+      )
+    : mode === 'distributionflow'
+      ? files.filter((f) =>
+          ['RetailFlowWorkspacePanel', 'RetailPosCounterPanel', 'RetailDayClosePanel', 'RetailFlowCashierApp'].some((k) =>
+            f.name.includes(k)
+          )
+        )
+      : [];
+
+// Read Offline Cashier Pre-Cache Manifest emitted by vite.config.ts
+const offlineManifestPath = path.join(distDir, 'offline-cashier-manifest.json');
+const offlineManifest = fs.existsSync(offlineManifestPath)
+  ? JSON.parse(fs.readFileSync(offlineManifestPath, 'utf8'))
+  : null;
+
 const lines = [
-  `# DistributionFlow-ERP Production Bundle & Performance Budget Report (${mode})`,
+  `# DistributionFlow-ERP Production Bundle, Offline Cache & Isolation Report (${mode})`,
   '',
   `- **Build Mode:** \`${mode}\``,
   `- **Initial JS Loaded at Boot (${initialJsFiles.length} file(s)):** **${kb(initialJsGzipBytes)} gzipped** (${kb(initialJsRawBytes)} raw) — Budget: **≤ ${budgetKb}.0 KB gzipped** -> **${withinBudget ? 'PASS' : 'FAILED'}**`,
   `- **Initial JS Files:** ${initialJsFiles.map((f) => `\`${f.name}\` (${kb(f.gzipBytes)} gz)`).join(', ')}`,
-  `- **Total JS/CSS Chunks:** ${files.length} (Total ${kb(files.reduce((s, f) => s + f.gzipBytes, 0))} gz across all lazy routes)`,
-  `- **Lazy Vendor Console Chunk(s):** ${vendorChunks.length > 0 ? vendorChunks.map((v) => `${v.name} (${kb(v.gzipBytes)} gz)`).join(', ') : 'Separate lazy chunk'}`,
-  `- **Heavy Lazy Libraries Excluded From Initial Boot:** ${forbiddenInInitial.length === 0 && !entryHasVendorConsole ? 'PASS (0 vendor/PDF/OCR/barcode/Excel code in initial boot)' : 'FAILED'}`,
+  `- **Total JS/CSS Chunks:** ${files.length} (Total **${kb(files.reduce((s, f) => s + f.gzipBytes, 0))} gz** / ${kb(files.reduce((s, f) => s + f.rawBytes, 0))} raw across all routes)`,
+  `- **Offline Cashier Pre-Cache:** ${offlineManifest ? `**${offlineManifest.assetCount} file(s)** — **${kb(offlineManifest.totalGzipBytes)} gzipped** (${kb(offlineManifest.totalRawBytes)} raw)` : 'Not generated'}`,
+  `- **Product-Mode Code Isolation:** ${leakedCrossProductChunks.length === 0 ? 'PASS (0 cross-product chunks leaked)' : `FAILED (${leakedCrossProductChunks.map((f) => f.name).join(', ')})`}`,
+  `- **Lazy Vendor Console Chunk(s):** ${vendorChunks.length > 0 ? vendorChunks.map((v) => `${v.name} (${kb(v.gzipBytes)} gz)`).join(', ') : 'Excluded / separate lazy chunk'}`,
+  `- **Heavy Lazy Libraries Excluded From Initial Boot:** ${forbiddenInInitial.length === 0 && !entryHasVendorConsole ? 'PASS (0 vendor/PDF/OCR/barcode/Firestore code in initial boot)' : 'FAILED'}`,
   '',
   '| Chunk | Raw Size | Gzipped Size | Loaded At Boot? |',
   '| --- | ---: | ---: | :---: |',
@@ -84,6 +108,10 @@ console.log(report);
 
 if (entryHasVendorConsole || forbiddenInInitial.length > 0) {
   console.error('ERROR: Heavy lazy module or Vendor Console leaked into the initial boot bundle!');
+  process.exit(1);
+}
+if (leakedCrossProductChunks.length > 0) {
+  console.error(`ERROR: Cross-product chunks leaked into ${mode} build: ${leakedCrossProductChunks.map((f) => f.name).join(', ')}`);
   process.exit(1);
 }
 if (!withinBudget) {

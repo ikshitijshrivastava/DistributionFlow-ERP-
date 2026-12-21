@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -18,7 +19,81 @@ const rawProductMode = (process.env.VITE_PRODUCT_MODE || 'suite').trim().toLower
 const productBuildMode: 'suite' | 'distributionflow' | 'retailflow' =
   rawProductMode === 'retailflow' || rawProductMode === 'distributionflow' ? rawProductMode : 'suite';
 const isRetailFlowSite = productBuildMode === 'retailflow';
+const isDistributionFlowOnlySite = productBuildMode === 'distributionflow';
 const retailFlowPublicUrl = (process.env.VITE_RETAILFLOW_SITE_URL || 'https://retailflow-erp.pages.dev').replace(/\/+$/, '');
+
+// Heavy or non-cashier lazy chunks excluded from RetailFlow cashier pre-cache (remain lazy on demand!)
+const RETAILFLOW_PRECACHE_IGNORE_SUBSTRINGS = [
+  'tesseract',
+  'jspdf',
+  'vendor-console',
+  'zxing',
+  'html2canvas',
+  'jsQR',
+  'purify',
+  'firebase-firestore',
+  'storageService',
+  'RetailPurchaseScanPanel',
+  'RetailBankReconPanel',
+  'RetailOffersLoyaltyPanel',
+  'RetailOrderDeskPanel',
+  'RetailHomeDeliveryPanel',
+  'RetailPurchasesPanel',
+  'RetailStockControlPanel',
+  'RetailMultiOutletPanel',
+  'RetailDistributorLinkPanel',
+  'RetailReportsPanel',
+  'RetailHardeningPanel',
+  'BarcodeScannerModal',
+  'EInvoiceQrScannerModal',
+  'demo-player.html'
+];
+
+// Modules excluded at build-time from RetailFlow-only builds (DistributionFlow + Vendor Console)
+const EXCLUDED_IN_RETAILFLOW_BUILD = [
+  '/src/App',
+  '/src/components/AppWorkspaceViews',
+  '/src/components/GstBillingPanel',
+  '/src/components/StepBillingWizard',
+  '/src/components/SfaDeliveryPanel',
+  '/src/components/FieldForceProductivityModules',
+  '/src/components/PrincipalBiPanel',
+  '/src/components/PrincipalClaimsModule',
+  '/src/components/ProcurementCollectionsPanels',
+  '/src/components/SalesOrderPortalPanel',
+  '/src/components/SupplierPayablesPanel',
+  '/src/components/SchemesAndTransferPanel',
+  '/src/components/ErpIntegrationPanel',
+  '/src/components/OwnerConsolePanel',
+  '/src/components/VendorSuiteControlsPanel',
+  '/src/components/VendorPlanDesignerPro',
+  '/src/components/VendorReleaseControlsHub',
+  '/src/components/VendorOrgModules',
+  '/src/components/reports/ReportsHubPanel',
+  '/src/components/reports/CustomReportBuilder'
+];
+
+// Modules excluded at build-time from DistributionFlow-only builds (RetailFlow POS)
+const EXCLUDED_IN_DISTRIBUTIONFLOW_BUILD = [
+  '/src/RetailFlowCashierApp',
+  '/src/components/RetailFlowWorkspacePanel',
+  '/src/components/retail/'
+];
+
+function classifyOfflineCashierAsset(url: string): string {
+  const low = url.toLowerCase();
+  if (low.endsWith('.css')) return 'style';
+  if (low.includes('worker') || low.includes('searchindex')) return 'worker';
+  if (low.includes('dayclose')) return 'dayclose';
+  if (low.includes('till') || low.includes('pin')) return 'till';
+  if (low.includes('return')) return 'returns';
+  if (low.includes('receipt')) return 'receipt';
+  if (low.includes('sync') || low.includes('indexeddb') || low.includes('audit')) return 'sync';
+  if (low.includes('i18n') || low.includes('retailflowconfig')) return 'i18n';
+  if (low.includes('poscounter') || low.includes('workspace')) return 'counter';
+  if (low.endsWith('.html') || low.includes('index-') || low.includes('cashierapp') || low.includes('react-core') || low.includes('boot-core')) return 'shell';
+  return 'asset';
+}
 
 export default defineConfig({
   define: {
@@ -31,7 +106,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        // Phase 58 & 61: Pin tiny boot-shared modules BEFORE vendor-console so Vite 8 / Rolldown never pulls
+        // Phase 58, 61 & 62: Pin tiny boot-shared modules BEFORE vendor-console so Vite 8 / Rolldown never pulls
         // boot dependencies into vendor-console, and let dynamic import() split jspdf/tesseract/zxing/fflate naturally!
         manualChunks(id) {
           const norm = id.replace(/\\/g, '/');
@@ -86,7 +161,27 @@ export default defineConfig({
   plugins: [
     react(),
     {
-      name: 'product-site-branding-and-routing',
+      name: 'product-mode-isolation',
+      enforce: 'pre',
+      resolveId(source, importer) {
+        if (productBuildMode === 'suite' || process.env.NODE_ENV === 'test' || !importer) return null;
+        if (!source.startsWith('.')) return null;
+        const resolved = resolve(importer, '..', source).replace(/\\/g, '/');
+        if (isRetailFlowSite && EXCLUDED_IN_RETAILFLOW_BUILD.some((p) => resolved.includes(p))) {
+          return `\0excluded-product-stub:${resolved}`;
+        }
+        if (isDistributionFlowOnlySite && EXCLUDED_IN_DISTRIBUTIONFLOW_BUILD.some((p) => resolved.includes(p))) {
+          return `\0excluded-product-stub:${resolved}`;
+        }
+        return null;
+      },
+      load(id) {
+        if (!id.startsWith('\0excluded-product-stub:')) return null;
+        return 'export default function ExcludedStub() { return null; }\nexport const RetailFlowWorkspacePanel = () => null;\nexport const RetailReportsPanel = () => null;\nexport const OwnerConsolePanel = () => null;\n';
+      }
+    },
+    {
+      name: 'product-site-branding-and-offline-manifest',
       transformIndexHtml(html) {
         if (!isRetailFlowSite) return html;
         return html
@@ -98,8 +193,9 @@ export default defineConfig({
       closeBundle() {
         const distDir = resolve(__dirname, 'dist');
         if (!existsSync(distDir)) return;
-        // Phase 61: RetailFlow site hosts pay.html & shop.html; DistributionFlow-only build redirects them to RetailFlow site!
-        if (productBuildMode === 'distributionflow') {
+
+        // 1. Cloudflare Pages SPA fallback & pay.html/shop.html hosting split
+        if (isDistributionFlowOnlySite) {
           for (const fname of ['pay.html', 'shop.html']) {
             const p = resolve(distDir, fname);
             if (existsSync(p)) rmSync(p, { force: true });
@@ -112,6 +208,69 @@ export default defineConfig({
         } else {
           writeFileSync(resolve(distDir, '_redirects'), '/* /index.html 200\n', 'utf-8');
         }
+
+        // 2. Phase 62: Emit dist/offline-cashier-manifest.json with every required cashier script, worker & style!
+        const assetsDir = resolve(distDir, 'assets');
+        const entries: Array<{ url: string; rawBytes: number; gzipBytes: number; category: string }> = [];
+        const addFile = (relUrl: string, fullPath: string) => {
+          if (!existsSync(fullPath)) return;
+          const buf = readFileSync(fullPath);
+          entries.push({
+            url: relUrl,
+            rawBytes: buf.length,
+            gzipBytes: gzipSync(buf, { level: 9 }).length,
+            category: classifyOfflineCashierAsset(relUrl)
+          });
+        };
+
+        addFile('/index.html', resolve(distDir, 'index.html'));
+        addFile('/manifest.webmanifest', resolve(distDir, 'manifest.webmanifest'));
+        if (isRetailFlowSite) {
+          addFile('/retailflow-192x192.png', resolve(distDir, 'retailflow-192x192.png'));
+          addFile('/retailflow-512x512.png', resolve(distDir, 'retailflow-512x512.png'));
+          addFile('/retailflow-logo.svg', resolve(distDir, 'retailflow-logo.svg'));
+        }
+
+        if (existsSync(assetsDir)) {
+          for (const fname of readdirSync(assetsDir).sort()) {
+            if (!fname.endsWith('.js') && !fname.endsWith('.css')) continue;
+            const low = fname.toLowerCase();
+            if (RETAILFLOW_PRECACHE_IGNORE_SUBSTRINGS.some((ig) => low.includes(ig.toLowerCase()))) continue;
+            // In Suite/DistributionFlow mode, include core shell + cashier chunks; in RetailFlow mode, include all non-ignored cashier assets!
+            const includeInCashierCache =
+              isRetailFlowSite ||
+              fname.endsWith('.css') ||
+              fname.startsWith('index-') ||
+              fname.startsWith('react-core-') ||
+              fname.startsWith('ui-icons-') ||
+              fname.startsWith('boot-core-') ||
+              fname.startsWith('firebase-auth-') ||
+              low.includes('retailflow') ||
+              low.includes('retailpos') ||
+              low.includes('retaildayclose') ||
+              low.includes('retailtill') ||
+              low.includes('retailatomic') ||
+              low.includes('searchindex');
+            if (includeInCashierCache) {
+              addFile(`/assets/${fname}`, resolve(assetsDir, fname));
+            }
+          }
+        }
+
+        const totalRawBytes = entries.reduce((s, e) => s + e.rawBytes, 0);
+        const totalGzipBytes = entries.reduce((s, e) => s + e.gzipBytes, 0);
+        const manifest = {
+          schema: 'RETAILFLOW_OFFLINE_MANIFEST_V62',
+          appVersion,
+          buildMode: productBuildMode,
+          generatedAtIst: `${buildDate}T00:00:00+05:30`,
+          assetCount: entries.length,
+          totalRawBytes,
+          totalGzipBytes,
+          urls: entries.map((e) => e.url),
+          assets: entries
+        };
+        writeFileSync(resolve(distDir, 'offline-cashier-manifest.json'), JSON.stringify(manifest, null, 2), 'utf-8');
       }
     },
     VitePWA({
@@ -121,19 +280,25 @@ export default defineConfig({
         : ['pwa-192x192.png', 'pwa-512x512.png', 'apple-touch-icon.png'],
       workbox: {
         cleanupOutdatedCaches: true,
-        globPatterns: ['**/*.{html,css,ico,png,svg,webmanifest}'],
-        globIgnores: ['**/tesseract*', '**/jspdf*', '**/vendor-console*', '**/zxing*', '**/html2canvas*'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        globPatterns: isRetailFlowSite
+          ? ['**/*.{html,css,js,ico,png,svg,webmanifest,json}']
+          : ['**/*.{html,css,ico,png,svg,webmanifest}'],
+        globIgnores: isRetailFlowSite
+          ? RETAILFLOW_PRECACHE_IGNORE_SUBSTRINGS.map((s) => `**/*${s}*`)
+          : ['**/tesseract*', '**/jspdf*', '**/vendor-console*', '**/zxing*', '**/html2canvas*'],
         runtimeCaching: [
           {
             urlPattern: ({ request }) =>
               request.destination === 'script' ||
               request.destination === 'style' ||
               request.destination === 'font' ||
-              request.destination === 'image',
+              request.destination === 'image' ||
+              request.destination === 'worker',
             handler: 'StaleWhileRevalidate',
             options: {
-              cacheName: isRetailFlowSite ? 'retailflow-assets-swr-v61' : 'distflow-assets-swr-v61',
-              expiration: { maxEntries: 120, maxAgeSeconds: 30 * 24 * 60 * 60 }
+              cacheName: isRetailFlowSite ? 'retailflow-assets-swr-v62' : 'distflow-assets-swr-v62',
+              expiration: { maxEntries: 500, maxAgeSeconds: 365 * 24 * 60 * 60 }
             }
           }
         ]

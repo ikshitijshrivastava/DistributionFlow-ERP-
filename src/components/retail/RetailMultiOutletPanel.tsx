@@ -21,6 +21,7 @@ import {
 import { rText } from '../../lib/retailFlowConfig';
 import { formatINR } from '../../lib/indianFormat';
 import { getIstDateTimeIso } from '../../lib/istDate';
+import { recordAndQueueRetailAudit } from '../../lib/retailAuditSyncEngine';
 
 interface Props {
   user: UserProfile;
@@ -183,6 +184,13 @@ export const RetailMultiOutletPanel: React.FC<Props> = ({
                 updatedBy: user.displayName
               };
               setOverrides((p) => [next, ...p.filter((x) => !(x.outletId === ovOutletId && x.skuId === sku.id))]);
+              recordAndQueueRetailAudit({
+                tenantId: user.tenantId, outletId: ovOutletId, tillId: 'till-01',
+                action: 'RETAIL_PRICE_CHANGE', entityType: 'product', entityId: sku.id,
+                actorUid: user.uid, actorName: user.displayName, actorRole: user.role,
+                reason: `Outlet price updated for ${sku.name} to INR ${next.overrideSellingPriceINR}`,
+                amountINR: next.overrideSellingPriceINR
+              });
               onNotify(`Saved outlet price override for ${sku.name}.`);
             }}
             className="min-h-[46px] w-full rounded-xl bg-emerald-600 px-4 py-2.5 font-extrabold text-white"

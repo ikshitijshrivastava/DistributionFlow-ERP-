@@ -30,6 +30,7 @@ import {
   PlatformCommercialConfig,
   SaasBillingInvoice,
   TenantInvite,
+  RetailAuditEntry,
   TenantOrganisation,
   UserProfile,
   GSTInvoice,
@@ -1565,7 +1566,7 @@ export function subscribeFirestoreCollectionWhereLimited<T>(
 export async function commitRetailAtomicBillBatchInFirestore(
   tenantId: string,
   ops: Array<{
-    collection: 'retail_bills' | 'retail_stock_batches' | 'retail_journals' | 'retail_till_checkpoints';
+    collection: 'retail_bills' | 'retail_stock_batches' | 'retail_journals' | 'retail_till_checkpoints' | 'retail_audit_logs';
     docId: string;
     data: Record<string, unknown>;
     merge?: boolean;
@@ -1591,9 +1592,9 @@ export async function commitRetailAtomicBillBatchInFirestore(
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err ?? 'Batch commit failed');
     try {
-      const billOp = ops.find((o) => o.collection === 'retail_bills');
-      if (billOp && db) {
-        const snap = await getDoc(doc(db, 'tenants', tenantId, 'retail_bills', billOp.docId));
+      const idempOp = ops.find((o) => o.collection === 'retail_bills' || o.collection === 'retail_audit_logs');
+      if (idempOp && db) {
+        const snap = await getDoc(doc(db, 'tenants', tenantId, idempOp.collection, idempOp.docId));
         if (snap.exists()) {
           return { ok: true, alreadyExists: true };
         }
@@ -1603,4 +1604,31 @@ export async function commitRetailAtomicBillBatchInFirestore(
     }
     return { ok: false, error: msg };
   }
+}
+
+
+/**
+ * Phase 62: Date-limited Firestore subscription for synced RetailFlow audit logs across all tills (Owner visibility).
+ */
+export function subscribeRetailAuditLogs(
+  tenantId: string,
+  onData: (entries: RetailAuditEntry[]) => void,
+  windowDays: number | null = DEFAULT_HISTORY_WINDOW_DAYS
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db || !tenantId) return () => {};
+  const colRef = collection(db, 'tenants', tenantId, 'retail_audit_logs');
+  const cutoffIso = computeHistoryCutoffIso(windowDays);
+  const q = cutoffIso
+    ? query(colRef, where('createdAt', '>=', cutoffIso), orderBy('createdAt', 'desc'), limit(250))
+    : query(colRef, orderBy('createdAt', 'desc'), limit(250));
+  return onSnapshot(
+    q,
+    (snap) => {
+      recordFirestoreReads(tenantId, Math.max(1, snap.size));
+      onData(snap.docs.map((d) => d.data() as RetailAuditEntry));
+    },
+    () => {
+      // Ignore permission/offline listener errors — local copy remains visible offline!
+    }
+  );
 }

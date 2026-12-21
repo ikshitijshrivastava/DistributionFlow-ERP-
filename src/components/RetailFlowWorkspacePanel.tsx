@@ -55,6 +55,7 @@ const RetailHardeningPanel = lazy(() => loadHardeningPanel().then((m) => ({ defa
 import { createDeliveryFromOrderAndBill } from '../lib/retailHomeDeliveryEngine';
 import { LockedModuleGate } from './LockedModuleGate';
 import { ShowMeHowClipButton } from './ShowMeHowClipButton';
+import { OfflineReadyBadge } from './OfflineReadyBadge';
 
 interface Props {
   lang: AppLanguage;
@@ -303,6 +304,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               >
                 <span>{isHi ? 'सुरक्षा व Backup' : 'Safety & Backup'}</span>
               </button>
+              <OfflineReadyBadge lang={lang} />
               <ShowMeHowClipButton tab="retail" retailSubView={viewMode} lang={lang} compact={true} />
             </>
           )}

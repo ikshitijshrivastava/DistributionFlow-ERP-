@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -32,6 +32,7 @@ import {
 import { getSparkQuotaMonitorReport } from '../../lib/sparkQuotaEngine';
 import { buildKiranaDemoKhataCustomers } from '../../lib/retailKiranaDemoData';
 import { rText } from '../../lib/retailFlowConfig';
+import { flushRetailAuditQueueToFirestore, mergeLocalAndCloudRetailAudits } from '../../lib/retailAuditSyncEngine';
 
 interface Props {
   user: UserProfile;
@@ -56,7 +57,22 @@ export const RetailHardeningPanel: React.FC<Props> = ({
   onNotify
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
-  const [auditEntries] = useState<RetailAuditEntry[]>(() => loadRetailAuditEntries(user.tenantId));
+  const [auditEntries, setAuditEntries] = useState<RetailAuditEntry[]>(() => loadRetailAuditEntries(user.tenantId));
+
+  useEffect(() => {
+    let unsub: (() => void) | undefined;
+    let cancelled = false;
+    void import('../../lib/storageService').then(({ subscribeRetailAuditLogs }) => {
+      if (cancelled) return;
+      unsub = subscribeRetailAuditLogs(user.tenantId, (cloudEntries) => {
+        setAuditEntries(mergeLocalAndCloudRetailAudits(user.tenantId, cloudEntries));
+      });
+    });
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
+  }, [user.tenantId]);
   const [khataList, setKhataList] = useState<RetailKhataCustomer[]>(
     () => khataCustomers ?? buildKiranaDemoKhataCustomers()
   );
@@ -273,7 +289,26 @@ export const RetailHardeningPanel: React.FC<Props> = ({
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2">
         <p className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
           <ShieldCheck className="h-4 w-4 text-emerald-700" />
-          <span>{rText(lang, `Retail Security Audit Trail (${auditEntries.length})`, `रिटेल सुरक्षा ऑडिट लॉग (${auditEntries.length})`)}</span>
+          <span>{rText(lang, `Retail Security Audit Trail Across All Tills (${auditEntries.length})`, `सभी Tills का रिटेल ऑडिट लॉग (${auditEntries.length})`)}</span>
+          <button
+            type="button"
+            data-testid="sync-retail-audits-btn"
+            onClick={() => {
+              void import('../../lib/storageService').then(({ commitRetailAtomicBillBatchInFirestore }) =>
+                flushRetailAuditQueueToFirestore({
+                  tenantId: user.tenantId,
+                  isOnline: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+                  commitAtomicBatch: (ops) => commitRetailAtomicBillBatchInFirestore(user.tenantId, ops)
+                }).then((r) => {
+                  setAuditEntries(mergeLocalAndCloudRetailAudits(user.tenantId, []));
+                  onNotify(`Synced ${r.syncedCount} retail audit entry(ies) (${r.remainingPendingCount} pending).`);
+                })
+              );
+            }}
+            className="ml-auto min-h-[36px] rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-900"
+          >
+            Sync Audits
+          </button>
         </p>
         {auditEntries.length === 0 ? (
           <p className="text-slate-500">
@@ -283,7 +318,7 @@ export const RetailHardeningPanel: React.FC<Props> = ({
           auditEntries.slice(0, 10).map((a) => (
             <div key={a.id} className="flex justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
               <span className="font-bold text-slate-900">{a.action} • {a.reason}</span>
-              <span className="font-mono text-[10px] text-slate-500">{a.actorName}</span>
+              <span className="font-mono text-[10px] text-slate-500">{a.tillId || 'till-01'} • {a.actorName} • {a.syncStatus || 'LOCAL_ONLY'}</span>
             </div>
           ))
         )}

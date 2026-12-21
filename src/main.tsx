@@ -11,9 +11,10 @@ import './index.css';
 installGlobalErrorHandlers();
 installSwUpdateWatcher();
 
-const RootApp = IS_RETAILFLOW_ONLY_BUILD
-  ? lazy(() => import('./RetailFlowCashierApp'))
-  : lazy(() => import('./App'));
+const RootApp =
+  typeof __PRODUCT_BUILD_MODE__ !== 'undefined' && __PRODUCT_BUILD_MODE__ === 'retailflow'
+    ? lazy(() => import('./RetailFlowCashierApp'))
+    : lazy(() => import('./App'));
 
 const CachedBootShell: React.FC = () => {
   const snap = loadBootShellSnapshot();
