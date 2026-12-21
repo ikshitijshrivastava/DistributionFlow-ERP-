@@ -48,7 +48,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
     if (!user || demoMode) return;
     let unsub: (() => void) | undefined;
     let cancelled = false;
-    void import('./lib/storageService').then(({ subscribeCurrentTenantOrg, upsertTenantOrganisationInFirestore }) => {
+    void import('./lib/storageService').then(({ subscribeCurrentTenantOrg, updateTenantOrganisationInFirestore }) => {
       if (cancelled) return;
       unsub = subscribeCurrentTenantOrg(user.tenantId, (org) => {
         setCurrentTenantOrg(org);
@@ -62,7 +62,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
             user: { uid: user.uid, displayName: user.displayName, role: user.role }
           });
           if (org.siteActivity?.appVersionBySite?.retailflow !== APP_VERSION_INFO.version) {
-            void upsertTenantOrganisationInFirestore({ ...org, siteActivity: updatedSummary }).catch(() => {});
+            void updateTenantOrganisationInFirestore({ ...org, siteActivity: updatedSummary }).catch(() => {});
           }
         }
       });

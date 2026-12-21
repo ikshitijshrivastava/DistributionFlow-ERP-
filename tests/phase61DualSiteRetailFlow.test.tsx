@@ -38,6 +38,7 @@ function makeTenantOrg(customerType: 'DISTRIBUTOR' | 'RETAILER' | 'BOTH'): Tenan
     ownerEmail: 'owner61@shop.in',
     planId: 'GROWTH',
     status: 'ACTIVE',
+    accessExpiresAtMs: Date.now() + 30 * 86400000,
     activeUsersCount: 3,
     warehousesCount: 1,
     monthlyInvoicesCount: 40,
@@ -46,11 +47,7 @@ function makeTenantOrg(customerType: 'DISTRIBUTOR' | 'RETAILER' | 'BOTH'): Tenan
   };
   return {
     ...base,
-    entitlements: resolveTenantEntitlements({
-      planId: 'GROWTH',
-      customerType,
-      expiryAtMs: Date.now() + 30 * 86400000
-    })
+    entitlements: resolveTenantEntitlements(base) ?? undefined
   };
 }
 
