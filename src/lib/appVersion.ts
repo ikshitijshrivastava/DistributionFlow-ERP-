@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 67,
+    tag: 'v67.0',
+    titleEn: "What's New in v67.0 — Simplified No-Code Vendor Console: Live vs Demo Clarity, System Health, Safe Confirmations & Audit History",
+    titleHinglish: 'v67.0 में क्या नया है — आसान Vendor Console: लाइव बनाम डेमो पहचान, सिस्टम हेल्थ, सुरक्षित पुष्टि और ऑडिट इतिहास',
+    highlightsEn: [
+      'Unmistakable Live vs Demonstration Data Distinction: full-width Live Production vs Demo Practice banner at the top of the Vendor Console and inside every confirmation dialog so real customer data is never confused with sample data.',
+      'Organized Customers, Subscriptions, Revenue, Support & System Health: dedicated System Health overview (Spark quota, sync errors, unsynced bills, version drift & platform status), searchable Audit History with CSV export, and collapsible Advanced Customer Controls.',
+      'Tablet-First Safe Confirmations & Quick Navigation: replaces browser popups with touch-friendly confirmation modals with 1-tap quick reasons, mandatory audit logging, 10-minute Undo, and a thumb-friendly mobile/tablet quick-jump bar.'
+    ],
+    highlightsHinglish: [
+      'लाइव बनाम डेमो डेटा की साफ़ पहचान: Vendor Console के सबसे ऊपर और हर पुष्टि बॉक्स में बड़ा लाइव या डेमो बैनर ताकि असली ग्राहक डेटा और सैंपल डेटा कभी न मिलें।',
+      'व्यवस्थित ग्राहक, सदस्यता, राजस्व, सपोर्ट और सिस्टम हेल्थ: समर्पित सिस्टम हेल्थ कार्ड (Spark कोटा, sync एरर, अनसिंक्ड बिल, ऐप वर्ज़न और प्लेटफॉर्म स्थिति), खोजने योग्य ऑडिट इतिहास (CSV सहित) और एडवांस्ड ग्राहक कंट्रोल टॉगल।',
+      'टैबलेट-फ़्रेंडली सुरक्षित पुष्टि और आसान नेविगेशन: 1-टैप कारण चिप्स के साथ सुरक्षित पुष्टि बॉक्स, ऑटो ऑडिट लॉग, 10-मिनट Undo और टैबलेट/मोबाइल के लिए नीचे त्वरित नेविगेशन बार।'
+    ]
+  },
+  {
     major: 66,
     tag: 'v66.0',
     titleEn: "What's New in v66.0 — Three-Shop Pilot Readiness: Anonymous Feedback, Vendor Pilot Dashboard, WhatsApp Diagnostics & Playbook",

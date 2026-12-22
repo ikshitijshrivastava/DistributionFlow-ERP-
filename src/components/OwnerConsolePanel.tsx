@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { tUi } from '../lib/uiTextDictionary';
 import {
-  Crown,
   IndianRupee,
   Settings,
   ShieldAlert,
@@ -9,7 +8,6 @@ import {
   Layers,
   Headphones,
   Shield,
-  ExternalLink,
   Home,
   RotateCcw,
   Search
@@ -45,7 +43,6 @@ import {
   getAllowedVendorSections,
   getAllowedVendorTabs,
   hasVendorPermission,
-  VENDOR_ROLE_LABELS,
   VendorSectionId,
   VendorTabId
 } from '../lib/vendorConsoleEngine';
@@ -78,6 +75,18 @@ import {
 
 import { VendorHomeAndHealthView, VendorVirtualCustomersCard } from './VendorHomeAndHealthView';
 import { VendorPilotDashboardPanel } from './VendorPilotDashboardPanel';
+import { computeVendorSystemHealth } from '../lib/vendorSystemHealthEngine';
+import { VendorEnvironmentBanner, VendorExecutiveHeader, VendorTabletQuickNav } from './VendorEnvironmentBanner';
+import {
+  buildRevokeKeyConfirmRequest,
+  buildSavePlatformConfigConfirmRequest,
+  buildSuspendConfirmRequest,
+  VendorSafeConfirmModal,
+  type SafeConfirmRequest
+} from './VendorSafeConfirmModal';
+import {
+  VendorSystemHealthAndAuditPanel
+} from './VendorSystemHealthAndAuditPanel';
 import { VendorCustomer360Modal, type CustomerWizardKind } from './VendorCustomer360Modal';
 import { VendorTenantsDetailSection } from './VendorTenantsDetailSection';
 import { VendorPlansAndQuotesSection } from './VendorPlansAndQuotesSection';
@@ -157,6 +166,8 @@ export const OwnerConsolePanel: React.FC<Props> = ({
   const [customer360TenantId, setCustomer360TenantId] = useState<string | null>(null);
   const [activeWizard, setActiveWizard] = useState<{ kind: CustomerWizardKind; org: TenantOrganisation } | null>(null);
   const [undoRecords, setUndoRecords] = useState<VendorUndoRecord[]>(() => loadActiveVendorUndoRecords());
+  const [safeConfirmReq, setSafeConfirmReq] = useState<SafeConfirmRequest | null>(null);
+  const [showAdvancedCustomers, setShowAdvancedCustomers] = useState(false);
   const [expandedTenantId, setExpandedTenantId] = useState<string | null>(null);
   const [previewDoc, setPreviewDoc] = useState<VendorDocModalState | null>(null);
   const [localChangeLogs, setLocalChangeLogs] = useState<VendorChangeLog[]>(vendorChangeLogs);
@@ -299,24 +310,19 @@ export const OwnerConsolePanel: React.FC<Props> = ({
 
   const handleToggleSuspend = (org: TenantOrganisation) => {
     if (!canSuspendTenants) return;
-    const suspending = org.status !== 'SUSPENDED';
-    if (
-      suspending &&
-      typeof window !== 'undefined' &&
-      !window.confirm(`Suspend ${org.companyName}? All users in this workspace will be locked out immediately.`)
-    ) {
-      return;
-    }
-    const updated: TenantOrganisation = {
-      ...org,
-      status: suspending ? 'SUSPENDED' : org.planId === 'TRIAL' ? 'TRIAL' : 'ACTIVE',
-      suspendedReason: suspending ? 'Subscription payment pending — contact Software Vendor.' : ''
-    };
-    void onUpdateTenant(updated);
-    onNotify(
-      suspending
-        ? `Suspended ${org.companyName}. Access is now locked immediately.`
-        : `Reactivated ${org.companyName}.`
+    setSafeConfirmReq(
+      buildSuspendConfirmRequest(org, async (nextOrg) => {
+        await handleUpdateTenantWithUndo(
+          nextOrg,
+          `${nextOrg.status === 'SUSPENDED' ? 'Suspended' : 'Reactivated'} ${org.companyName}`,
+          `${org.companyName} की स्थिति बदली गई`
+        );
+        onNotify(
+          nextOrg.status === 'SUSPENDED'
+            ? `Suspended ${org.companyName}. Access is locked (Undo available for 10 min).`
+            : `Reactivated ${org.companyName}.`
+        );
+      })
     );
   };
 
@@ -528,8 +534,29 @@ export const OwnerConsolePanel: React.FC<Props> = ({
 
   const handleSaveConfig = (e: React.FormEvent) => {
     e.preventDefault();
-    void onSavePlatformConfig({ ...cfgForm, customPlans: planDrafts });
-    onNotify('Global Platform Commercial Settings published to all customer workspaces.');
+    const nextCfg: PlatformCommercialConfig = { ...cfgForm, customPlans: planDrafts };
+    setSafeConfirmReq(
+      buildSavePlatformConfigConfirmRequest(platformConfig, nextCfg, async () => {
+        pushVendorUndoSnapshot({
+          labelEn: 'Published Global Platform Settings',
+          labelHinglish: 'ग्लोबल प्लेटफॉर्म सेटिंग्स बदली गईं',
+          targetType: 'PLATFORM_CONFIG',
+          previousPlatformConfig: platformConfig
+        });
+        setUndoRecords(loadActiveVendorUndoRecords());
+        await onSavePlatformConfig(nextCfg);
+        onNotify('Global Platform Commercial Settings published (10-min Undo & Audit logged).');
+      })
+    );
+  };
+
+  const handleRevokeKeyGuarded = async (keyCode: string) => {
+    setSafeConfirmReq(
+      buildRevokeKeyConfirmRequest(keyCode, async () => {
+        await onRevokeLicenseKey(keyCode);
+        onNotify(`Revoked license key ${keyCode} (logged to Audit History).`);
+      })
+    );
   };
 
   const canManageSalesCrm = hasVendorPermission(activeVendorRole, 'manage_sales_crm');
@@ -555,16 +582,16 @@ export const OwnerConsolePanel: React.FC<Props> = ({
     },
     {
       id: 'plans_revenue',
-      labelEn: canViewRevenue ? 'Plans & Revenue' : 'Plans & Quotes',
-      labelHi: canViewRevenue ? 'प्लान व आय' : 'प्लान व कोट',
+      labelEn: canViewRevenue ? 'Subscriptions & Revenue' : 'Subscriptions & Quotes',
+      labelHi: canViewRevenue ? 'सदस्यता व आय' : 'सदस्यता व कोट',
       subHint: canViewRevenue ? 'Revenue & GST Ledger' : undefined,
       Icon: canViewRevenue ? IndianRupee : Layers
     },
-    { id: 'support_tools', labelEn: 'Support & Tools', labelHi: 'सपोर्ट टूल्स', Icon: Headphones },
+    { id: 'support_tools', labelEn: 'Support', labelHi: 'सपोर्ट', Icon: Headphones },
     {
       id: 'settings_safety',
-      labelEn: 'Settings & Safety',
-      labelHi: 'सेटिंग्स व सुरक्षा',
+      labelEn: 'System Health & Safety',
+      labelHi: 'सिस्टम हेल्थ व सुरक्षा',
       subHint: canManageTeam && canManagePlatform ? 'Vendor Team & Roles • Global Controls & UPI' : undefined,
       Icon: Shield
     }
@@ -625,91 +652,28 @@ export const OwnerConsolePanel: React.FC<Props> = ({
   const customer360Org = customer360TenantId
     ? organisations.find((o) => o.tenantId === customer360TenantId) ?? null
     : null;
+  const systemHealth = computeVendorSystemHealth({ organisations, platformConfig, tickets: vendorTickets });
 
   return (
-    <div className="space-y-6">
-      {/* Parent Company Vendor Executive Header */}
-      <div className="rounded-2xl bg-slate-900 p-5 text-white shadow-sm space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500">
-              <Crown className="h-5 w-5 text-white" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-bold">{tUi(lang, 'ui_parent_company_vendor_console_a308')}</h2>
-                <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
-                  {VENDOR_ROLE_LABELS[activeVendorRole]}
-                </span>
-              </div>
-              <p className="text-xs text-slate-300">
-                Exclusive Software Vendor Operations — Commercial, Sales, Finance, Support &amp; Platform Governance
-                {demoMode ? ' • Vendor Demo Mode' : ' • Live Firestore Verified'}
-              </p>
-            </div>
-          </div>
+    <div className="space-y-5 pb-16 lg:pb-0">
+      <VendorEnvironmentBanner
+        demoMode={demoMode}
+        lang={lang}
+        healthStatus={systemHealth.overallStatus}
+        onOpenSystemHealth={allowedSections.includes('settings_safety') ? () => openSection('settings_safety') : undefined}
+      />
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Demo Mode 5-Role Vendor Organization Switcher */}
-            {demoMode && onSwitchDemoVendorRole && (
-              <select
-                aria-label="Switch Vendor Organization Role"
-                value={activeVendorRole}
-                onChange={(e) => onSwitchDemoVendorRole(e.target.value as VendorRole)}
-                className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white"
-              >
-                {(Object.keys(VENDOR_ROLE_LABELS) as VendorRole[]).map((r) => (
-                  <option key={r} value={r}>{VENDOR_ROLE_LABELS[r]}</option>
-                ))}
-              </select>
-            )}
-
-            {/* ONE-WAY VENDOR -> DISTRIBUTOR DEMO LAUNCHER (Sales Pitch Mode) */}
-            {canLaunchDemo && onLaunchCustomerDemo && (
-              <button
-                type="button"
-                onClick={onLaunchCustomerDemo}
-                className="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-400"
-              >
-                <ExternalLink className="h-3.5 w-3.5" /> {tUi(lang, 'ui_launch_distributor_demo_pitch_46f7')}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Role-Aware Executive KPI Strip (Hides Revenue KPIs from Sales & Support!) */}
-        <div className={`grid grid-cols-2 gap-3 text-xs ${canViewRevenue ? 'md:grid-cols-5' : 'md:grid-cols-3'}`}>
-          {canViewRevenue && (
-            <div className="rounded-xl bg-white/10 p-3">
-              <p className="text-slate-300">{tUi(lang, 'ui_monthly_recurring_mrr_ad79')}</p>
-              <p className="mt-1 text-lg font-bold">{formatINR(metrics.mrrINR)}</p>
-              <p className="text-[11px] text-indigo-300">ARR: {formatINR(metrics.arrINR)}</p>
-            </div>
-          )}
-          <div className="rounded-xl bg-white/10 p-3">
-            <p className="text-slate-300">{tUi(lang, 'ui_paid_active_tenants_865a')}</p>
-            <p className="mt-1 text-lg font-bold text-emerald-300">{metrics.activePaidTenants}</p>
-            <p className="text-[11px] text-slate-300">Total Orgs: {metrics.totalTenants}</p>
-          </div>
-          <div className="rounded-xl bg-white/10 p-3">
-            <p className="text-slate-300">{tUi(lang, 'ui_trial_suspended_9c8b')}</p>
-            <p className="mt-1 text-lg font-bold text-amber-300">{metrics.trialTenants} / {metrics.suspendedTenants}</p>
-            <p className="text-[11px] text-slate-300">{tUi(lang, 'ui_conversion_pipeline_d4c4')}</p>
-          </div>
-          <div className="rounded-xl bg-white/10 p-3">
-            <p className="text-slate-300">{tUi(lang, 'ui_active_platform_users_375f')}</p>
-            <p className="mt-1 text-lg font-bold">{metrics.totalActiveUsers}</p>
-            <p className="text-[11px] text-slate-300">Spark Load: {metrics.sparkCapacityUsedPercent}%</p>
-          </div>
-          {canViewRevenue && (
-            <div className="rounded-xl bg-white/10 p-3">
-              <p className="text-slate-300">{tUi(lang, 'ui_collected_saas_revenue_bb2a')}</p>
-              <p className="mt-1 text-lg font-bold text-emerald-300">{formatINR(metrics.collectedRevenueINR)}</p>
-              <p className="text-[11px] text-slate-300">{saasBillingInvoices.length} Receipt(s)</p>
-            </div>
-          )}
-        </div>
-      </div>
+      <VendorExecutiveHeader
+        lang={lang}
+        demoMode={demoMode}
+        activeVendorRole={activeVendorRole}
+        canViewRevenue={canViewRevenue}
+        canLaunchDemo={canLaunchDemo}
+        metrics={metrics}
+        receiptCount={saasBillingInvoices.length}
+        onSwitchDemoVendorRole={onSwitchDemoVendorRole}
+        onLaunchCustomerDemo={onLaunchCustomerDemo}
+      />
 
       <div data-testid="vendor-five-sections-bar" className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -923,6 +887,15 @@ export const OwnerConsolePanel: React.FC<Props> = ({
               </button>
             )}
           </div>
+          <VendorSystemHealthAndAuditPanel
+            lang={lang}
+            demoMode={demoMode}
+            organisations={organisations}
+            platformConfig={platformConfig}
+            tickets={vendorTickets}
+            changeLogs={localChangeLogs}
+            onNotify={onNotify}
+          />
           <VendorSafetyAndFairUsePanel
             lang={lang}
             actorUid={user.uid}
@@ -938,7 +911,21 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       )}
 
       {activeSection === 'customers' && view === 'tenants' && (
-        <VendorTenantsDetailSection
+        <div className="space-y-3">
+          <button
+            type="button"
+            data-testid="vendor-advanced-tenants-toggle"
+            aria-expanded={showAdvancedCustomers}
+            onClick={() => setShowAdvancedCustomers((v) => !v)}
+            className="flex min-h-[48px] w-full items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-extrabold text-slate-800 shadow-sm hover:bg-slate-50"
+          >
+            <span>{vText(lang, 'Advanced Customer & Suite Controls (Optional)', 'एडवांस्ड ग्राहक और Suite कंट्रोल (वैकल्पिक)')}</span>
+            <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600">
+              {showAdvancedCustomers ? vText(lang, 'Hide', 'छिपाएँ') : vText(lang, 'Show', 'दिखाएँ')}
+            </span>
+          </button>
+          {showAdvancedCustomers && (
+            <VendorTenantsDetailSection
           user={user}
           vendorRole={vendorRole}
           activeVendorRole={activeVendorRole}
@@ -972,6 +959,8 @@ export const OwnerConsolePanel: React.FC<Props> = ({
           onSaveVendorTicket={onSaveVendorTicket}
           onNotify={onNotify}
         />
+          )}
+        </div>
       )}
 
       {/* TAB 2: VENDOR SALES CRM & LEAD PIPELINE */}
@@ -1045,7 +1034,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
         setKeyBuyerPhone={setKeyBuyerPhone}
         handleGenerateKey={handleGenerateKey}
         handleCopyText={handleCopyText}
-        onRevokeLicenseKey={onRevokeLicenseKey}
+        onRevokeLicenseKey={handleRevokeKeyGuarded}
         billTenantId={billTenantId}
         setBillTenantId={setBillTenantId}
         billPlan={billPlan}
@@ -1141,6 +1130,31 @@ export const OwnerConsolePanel: React.FC<Props> = ({
         />
       )}
 
+      {safeConfirmReq && (
+        <VendorSafeConfirmModal
+          request={safeConfirmReq}
+          demoMode={demoMode}
+          lang={lang}
+          onClose={() => setSafeConfirmReq(null)}
+          onCompleted={async (reason) => {
+            await handleRecordChangeUnified({
+              id: `vcl-${Date.now()}`,
+              actorUid: user.uid,
+              actorName: user.displayName,
+              actorRole: activeVendorRole,
+              timestamp: getIstDateTimeIso(),
+              targetType: safeConfirmReq.auditTargetType,
+              targetId: safeConfirmReq.auditTargetId,
+              targetName: safeConfirmReq.auditTargetName,
+              field: safeConfirmReq.auditField,
+              oldValue: safeConfirmReq.auditOldValue,
+              newValue: safeConfirmReq.auditNewValue,
+              reason
+            });
+          }}
+        />
+      )}
+
       {previewDoc && (
         <VendorDocumentPreviewModal
           lang={lang}
@@ -1149,6 +1163,14 @@ export const OwnerConsolePanel: React.FC<Props> = ({
           onClose={() => setPreviewDoc(null)}
         />
       )}
+
+      <VendorTabletQuickNav
+        lang={lang}
+        activeSection={activeSection}
+        allowedSections={allowedSections}
+        canViewRevenue={canViewRevenue}
+        onSelectSection={(sec) => openSection(sec)}
+      />
     </div>
   );
 };
