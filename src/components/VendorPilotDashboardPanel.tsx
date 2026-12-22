@@ -20,7 +20,6 @@ import {
   loadLocalPilotTelemetry,
   pText
 } from '../lib/pilotTelemetryEngine';
-import { subscribePilotFeedback, subscribePilotTelemetry } from '../lib/storageVendorRetailService';
 import { PilotChecklistAndBackupPanel } from './PilotChecklistAndBackupPanel';
 
 interface Props {
@@ -41,11 +40,18 @@ export const VendorPilotDashboardPanel: React.FC<Props> = ({
 
   useEffect(() => {
     if (demoMode || feedbackOverride || telemetryOverride) return;
-    const unsubFb = subscribePilotFeedback(setCloudFeedback);
-    const unsubTel = subscribePilotTelemetry(setCloudTelemetry);
+    let active = true;
+    let unsubFb: (() => void) | null = null;
+    let unsubTel: (() => void) | null = null;
+    void import('../lib/storageVendorRetailService').then((mod) => {
+      if (!active) return;
+      unsubFb = mod.subscribePilotFeedback(setCloudFeedback);
+      unsubTel = mod.subscribePilotTelemetry(setCloudTelemetry);
+    });
     return () => {
-      unsubFb();
-      unsubTel();
+      active = false;
+      unsubFb?.();
+      unsubTel?.();
     };
   }, [demoMode, feedbackOverride, telemetryOverride]);
 

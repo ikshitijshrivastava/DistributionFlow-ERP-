@@ -140,11 +140,21 @@ export default defineConfig({
             norm.includes('/src/lib/errorLogEngine.ts') ||
             norm.includes('/src/lib/bootCacheEngine.ts') ||
             norm.includes('/src/lib/productBuildMode.ts') ||
-            norm.includes('/src/lib/siteConfig.ts') ||
+            norm.includes('/src/lib/firebaseAuth.ts') ||
             norm.includes('/src/lib/demoUrlLight.ts') ||
             norm.includes('/src/lib/swUpdateManager.ts')
           ) {
             return 'boot-core';
+          }
+          if (
+            norm.includes('/src/lib/siteConfig.ts') ||
+            norm.includes('/src/lib/entitlementsEngine.ts') ||
+            norm.includes('/src/lib/saasEngine.ts') ||
+            norm.includes('/src/lib/productCatalogue.ts') ||
+            norm.includes('/src/lib/ownerConsoleEngine.ts') ||
+            norm.includes('/src/lib/uiTextDictionary.ts')
+          ) {
+            return 'shared-core';
           }
           if (norm.includes('@firebase/firestore') || norm.includes('firebase/firestore')) {
             return 'firebase-firestore';
