@@ -283,6 +283,7 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        navigateFallbackDenylist: [/^\/demo-player\.html/i, /^\/pay\.html/i, /^\/shop\.html/i],
         globPatterns: isRetailFlowSite
           ? ['**/*.{html,css,js,ico,png,svg,webmanifest,json}']
           : ['**/*.{html,css,ico,png,svg,webmanifest}'],

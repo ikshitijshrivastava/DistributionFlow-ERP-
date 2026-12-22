@@ -182,7 +182,7 @@ export default function App() {
     chosenByUser: false
   });
   const [showBusinessProfileModal, setShowBusinessProfileModal] = useState<boolean>(false);
-  const [activeProduct, setActiveProduct] = useState<SuiteProductId>('DISTRIBUTIONFLOW');
+  const [activeProduct, setActiveProduct] = useState<SuiteProductId>(() => (user?.tenantId === 'demo-kirana-annapurna' || IS_RETAILFLOW_ONLY_BUILD ? 'RETAILFLOW' : 'DISTRIBUTIONFLOW'));
   const [bulkImportKind, setBulkImportKind] = useState<BulkImportKind | null>(null);
 
   // Collections Form State
@@ -315,17 +315,14 @@ export default function App() {
   }, [user, activeTab, isSuperAdmin]);
 
   useEffect(() => {
-    if ((demoMode && demoVendorMode) || (isSuperAdmin && user?.tenantId === 'vendor-parent-org')) {
-      setActiveTab('ownerConsole');
-    }
+    if ((demoMode && demoVendorMode) || (isSuperAdmin && user?.tenantId === 'vendor-parent-org')) setActiveTab('ownerConsole');
+    else if (user?.tenantId === 'demo-kirana-annapurna') { setActiveProduct('RETAILFLOW'); setActiveTab('retail'); }
   }, [demoMode, demoVendorMode, isSuperAdmin, user?.tenantId]);
 
   const effectiveWhatsNew = resolveEffectiveWhatsNew(platformConfig);
   useEffect(() => {
-    if (!user || urlDemoCfg.recordingMode || isSuperAdmin || showBusinessProfileModal) return;
-    if (effectiveWhatsNew.enabled && !hasSeenWhatsNewForVersion(effectiveWhatsNew.version)) {
-      setShowWhatsNew(true);
-    }
+    if (!user || !isSuperAdmin || urlDemoCfg.recordingMode || showBusinessProfileModal) return;
+    if (effectiveWhatsNew.enabled && !hasSeenWhatsNewForVersion(effectiveWhatsNew.version)) setShowWhatsNew(true);
   }, [user, urlDemoCfg.recordingMode, isSuperAdmin, showBusinessProfileModal, effectiveWhatsNew.enabled, effectiveWhatsNew.version]);
 
   const roleHomeTab: AppTabId = user ? (ROLE_HOME_TAB[user.role] ?? 'dashboard') : 'dashboard';

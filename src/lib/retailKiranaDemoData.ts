@@ -4,9 +4,11 @@ import type {
   InventoryBatch,
   ProductSKU,
   RetailKhataCustomer,
-  RetailOffer
+  RetailOffer,
+  TenantOrganisation
 } from '../types/domain';
 import { getIstDateIso, getIstDateTimeIso } from './istDate';
+import { resolveTenantEntitlements } from './entitlementsEngine';
 
 export const KIRANA_DEMO_SHOP_NAME = 'Annapurna Kirana & General Store';
 
@@ -109,3 +111,32 @@ export function buildKiranaDemoKhataCustomers(): RetailKhataCustomer[] {
 }
 
 export const KIRANA_DEMO_WHATSAPP_SAMPLE = '2 kg cheeni, 1 packet atta\n500 gm चाय\n2 soap';
+
+
+/**
+ * Canonical TenantOrganisation for Annapurna Kirana & General Store (RetailFlow Demo):
+ * Explicitly sets customerType = 'RETAILER' + planId = 'ENTERPRISE' + resolved entitlements
+ * so ALL 13/13 RetailFlow modules are ACTIVE and RetailFlow is NEVER locked in Demo Mode!
+ */
+export function buildKiranaDemoTenantOrg(): TenantOrganisation {
+  const base: TenantOrganisation = {
+    tenantId: 'demo-kirana-annapurna',
+    companyName: KIRANA_DEMO_COMPANY_SETTINGS.legalName,
+    gstin: KIRANA_DEMO_COMPANY_SETTINGS.gstin,
+    stateCode: KIRANA_DEMO_COMPANY_SETTINGS.stateCode,
+    ownerUid: 'demo-rf-retail_owner',
+    ownerEmail: 'retail_owner@annapurnakirana.in',
+    planId: 'ENTERPRISE',
+    status: 'ACTIVE',
+    accessExpiresAtMs: Date.now() + 365 * 86400000,
+    activeUsersCount: 4,
+    warehousesCount: 2,
+    monthlyInvoicesCount: 120,
+    customerType: 'RETAILER',
+    createdAt: '2026-12-01T09:00:00+05:30'
+  };
+  return {
+    ...base,
+    entitlements: resolveTenantEntitlements(base) ?? undefined
+  };
+}

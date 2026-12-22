@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, Gauge, Search, ArrowUpRight, Tag, Headphones, Send, CheckCircle2, Copy, Shield, Bug, Download, Trash2, HelpCircle, ChevronDown, ChevronRight } from 'lucide-react';
+import { BookOpen, Gauge, Search, ArrowUpRight, Tag, Headphones, Send, CheckCircle2, Copy, Shield, Bug, Download, Trash2, HelpCircle, ChevronDown, ChevronRight, PlayCircle } from 'lucide-react';
 import {
   AppLanguage,
   SupportTicketCategory,
@@ -17,7 +17,7 @@ import {
 } from '../lib/errorLogEngine';
 import { getIstDateIso } from '../lib/istDate';
 import { runOnDeviceSpeedTest, type SpeedTestReport } from '../lib/speedTestEngine';
-import { filterHowDoIGuides, getHowDoIGuideText, HOW_DO_I_CATEGORIES, HowDoICategory } from '../lib/howDoIGuides';
+import { ALL_60_HOW_DO_I_GUIDES, filterAllHowDoIGuides, getHowDoIGuideClip, getHowDoIGuideText, HOW_DO_I_CATEGORIES, HowDoICategory } from '../lib/howDoIGuides';
 
 interface Props {
   initialArticleId?: string | null;

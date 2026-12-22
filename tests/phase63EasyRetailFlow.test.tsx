@@ -1,6 +1,11 @@
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { buildKiranaDemoTenantOrg } from '../src/lib/retailKiranaDemoData';
+import { resolveProductCardStatuses } from '../src/lib/entitlementsEngine';
+import { resolveRetailSiteLanding } from '../src/lib/siteConfig';
 import {
   loadRetailTilePhotos,
   MAX_PICTURE_TILES,
@@ -296,5 +301,28 @@ describe('Phase 63: First-Time Easy RetailFlow (Clean Counter + 30 Picture Tiles
     act(() => { (container.querySelector('[data-testid="usability-record-tap-btn"]') as HTMLButtonElement).click(); });
     act(() => { (container.querySelector('[data-testid="usability-save-run-btn"]') as HTMLButtonElement).click(); });
     expect(container.querySelector('[data-testid="usability-results-report"]')).not.toBeNull();
+  });
+
+  it('4. Ensures Kirana Demo unlocks all 13/13 RetailFlow modules directly (never locked or DistributionFlow) & prevents Workbox SW from hijacking 30s video /demo-player.html to login', () => {
+    const kiranaOrg = buildKiranaDemoTenantOrg();
+    expect(kiranaOrg.customerType).toBe('RETAILER');
+    const landing = resolveRetailSiteLanding({ currentTenantOrg: kiranaOrg, isSuperAdmin: false, demoMode: true });
+    expect(landing.decision).toBe('RETAILFLOW_DIRECT');
+    expect(landing.hasRetailFlow).toBe(true);
+    expect(landing.hasDistributionFlow).toBe(false);
+
+    const cards = resolveProductCardStatuses(kiranaOrg);
+    const rfCard = cards.find((c) => c.productId === 'RETAILFLOW');
+    expect(rfCard?.state).toBe('ACTIVE');
+    expect(rfCard?.enabledModuleCount).toBe(rfCard?.totalModuleCount);
+
+    const viteCfg = readFileSync(resolve(process.cwd(), 'vite.config.ts'), 'utf-8');
+    expect(viteCfg).toContain('navigateFallbackDenylist');
+    expect(viteCfg).toContain('demo-player');
+
+    const playerHtml = readFileSync(resolve(process.cwd(), 'public/demo-player.html'), 'utf-8');
+    expect(playerHtml).toContain("params.get('scene')");
+    expect(playerHtml).toContain("id: '11'");
+    expect(playerHtml).toContain("id: '20'");
   });
 });

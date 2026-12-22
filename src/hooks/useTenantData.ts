@@ -177,7 +177,7 @@ export function useTenantData(
   const [exceptions, setExceptions] = useState<ExceptionRecord[]>([]);
   const [exceptionPolicySettings, setExceptionPolicySettings] = useState<ExceptionPolicySettings>(DEFAULT_EXCEPTION_POLICY_SETTINGS);
   const [organisations, setOrganisations] = useState<TenantOrganisation[]>(demoMode && isSuperAdmin ? DEMO_ORGANISATIONS : []);
-  const [currentTenantOrg, setCurrentTenantOrg] = useState<TenantOrganisation | null>(DEMO_ORGANISATIONS[0]);
+  const [currentTenantOrg, setCurrentTenantOrg] = useState<TenantOrganisation | null>(() => (tenantId === 'demo-kirana-annapurna' ? buildKiranaDemoTenantOrg() : DEMO_ORGANISATIONS[0]));
   const [licenseKeys, setLicenseKeys] = useState<LicenseKey[]>([]);
   const [saasBillingInvoices, setSaasBillingInvoices] = useState<SaasBillingInvoice[]>([]);
   const [vendorLeads, setVendorLeads] = useState<VendorLead[]>([]);
@@ -324,7 +324,16 @@ export function useTenantData(
       setExceptionPolicySettings(loadLocalState(`${tenantId}_exception_policies`, DEFAULT_EXCEPTION_POLICY_SETTINGS));
       const localOrgs = loadLocalState(`${tenantId}_organisations`, DEMO_ORGANISATIONS);
       setOrganisations(isSuperAdmin ? localOrgs : []);
-      setCurrentTenantOrg(localOrgs.find((o) => o.tenantId === tenantId) ?? localOrgs[0] ?? null);
+      if (tenantId === 'demo-kirana-annapurna') {
+        const kProds = buildKiranaDemoProducts();
+        setBranches(KIRANA_DEMO_OUTLETS);
+        setProducts(kProds);
+        setBatches(buildKiranaDemoBatches(kProds));
+        setCompanySettings(KIRANA_DEMO_COMPANY_SETTINGS);
+        setCurrentTenantOrg(buildKiranaDemoTenantOrg());
+      } else {
+        setCurrentTenantOrg(localOrgs.find((o) => o.tenantId === tenantId) ?? localOrgs[0] ?? null);
+      }
       setLicenseKeys(loadLocalState(`${tenantId}_license_keys`, []));
       setSaasBillingInvoices(loadLocalState(`${tenantId}_saas_invoices`, []));
       if (isSuperAdmin) {
@@ -347,7 +356,9 @@ export function useTenantData(
       setPlatformConfig(loadLocalState('platform_commercial_config', DEFAULT_PLATFORM_CONFIG));
       setInvites(loadLocalState(`${tenantId}_invites`, []));
       setTeamMembers(loadLocalState(`${tenantId}_team`, [user]));
-      setCompanySettings(loadLocalState(`${tenantId}_company_settings`, starter ? starter.companySettings : DEFAULT_DEMO_COMPANY_SETTINGS));
+      if (tenantId !== 'demo-kirana-annapurna') {
+        setCompanySettings(loadLocalState(`${tenantId}_company_settings`, starter ? starter.companySettings : DEFAULT_DEMO_COMPANY_SETTINGS));
+      }
       setSyncStatus('DEMO_LOCAL');
       setSyncError(null);
       return;

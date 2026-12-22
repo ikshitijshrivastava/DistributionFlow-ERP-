@@ -194,10 +194,18 @@ export function parseItemsFromPhotoPriceListText(rawOcrText: string): SetupRevie
   return rows;
 }
 
+function normalizeProductUom(raw: string): ProductSKU['uom'] {
+  const up = (raw || '').trim().toUpperCase();
+  if (up === 'BOX' || up === 'CASE' || up === 'KG' || up === 'LTR' || up === 'PCS') return up;
+  if (up === 'L' || up === 'LITRE' || up === 'ML') return 'LTR';
+  if (up === 'GM' || up === 'G' || up === 'GRAM' || up === 'BAG') return 'KG';
+  return 'PCS';
+}
+
 export function convertReviewedRowsToProductSkus(rows: SetupReviewItemRow[]): ProductSKU[] {
   return rows
     .filter((r) => r.name.trim().length >= 2 && r.mrp > 0)
-    .map((r, idx) => ({
+    .map((r, idx): ProductSKU => ({
       id: generateDocumentId(`sku-setup-${idx + 1}`),
       skuCode: `RF-${String(idx + 1).padStart(3, '0')}`,
       barcode: r.barcode || `890${String(300000 + idx)}`,
@@ -208,7 +216,7 @@ export function convertReviewedRowsToProductSkus(rows: SetupReviewItemRow[]): Pr
       hsnCode: '2106',
       gstRate: r.gstRate,
       cessRate: 0,
-      uom: r.uom || 'PCS',
+      uom: normalizeProductUom(r.uom),
       mrp: r.mrp,
       purchasePrice: Math.max(1, Math.round(r.sellingPrice * 0.85 * 100) / 100),
       sellingPrice: Math.min(r.mrp, r.sellingPrice > 0 ? r.sellingPrice : r.mrp),

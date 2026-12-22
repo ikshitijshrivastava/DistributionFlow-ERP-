@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { ExternalLink, Grid, LogOut, Store } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { APP_VERSION_INFO } from './lib/appVersion';
-import { buildKiranaDemoBatches, buildKiranaDemoProducts, KIRANA_DEMO_COMPANY_SETTINGS, KIRANA_DEMO_OUTLETS } from './lib/retailKiranaDemoData';
+import { buildKiranaDemoBatches, buildKiranaDemoProducts, buildKiranaDemoTenantOrg, KIRANA_DEMO_COMPANY_SETTINGS, KIRANA_DEMO_OUTLETS } from './lib/retailKiranaDemoData';
 import { getCachedRetailSummary } from './lib/retailIndexedDbStore';
 import { evaluateUnsyncedBillsGuard } from './lib/retailHardeningEngine';
 import {
@@ -18,7 +18,6 @@ import {
   savePerUserLanguageAndTextSize,
   type UserTextSize
 } from './lib/accessibilitySettingsEngine';
-import { resolveTenantEntitlements } from './lib/entitlementsEngine';
 import { AppUpdateNoticeBar } from './components/AppUpdateNoticeBar';
 import { UnifiedStatusDot } from './components/UnifiedStatusDot';
 import { OfflineReadyBadge } from './components/OfflineReadyBadge';
@@ -47,29 +46,11 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
   const siteBrand = getCurrentSiteBrand('retailflow');
   const kiranaProducts = React.useMemo(() => buildKiranaDemoProducts(), []);
   const kiranaBatches = React.useMemo(() => buildKiranaDemoBatches(kiranaProducts), [kiranaProducts]);
-  const demoKiranaOrg = React.useMemo<TenantOrganisation>(() => {
-    const base: TenantOrganisation = {
-      tenantId: 'demo-kirana-annapurna',
-      companyName: KIRANA_DEMO_COMPANY_SETTINGS.legalName,
-      gstin: KIRANA_DEMO_COMPANY_SETTINGS.gstin,
-      stateCode: KIRANA_DEMO_COMPANY_SETTINGS.stateCode,
-      ownerUid: 'demo-rf-retail_owner',
-      ownerEmail: 'retail_owner@annapurnakirana.in',
-      planId: 'ENTERPRISE',
-      status: 'ACTIVE',
-      accessExpiresAtMs: Date.now() + 365 * 86400000,
-      activeUsersCount: 4,
-      warehousesCount: 2,
-      monthlyInvoicesCount: 120,
-      customerType: 'RETAILER',
-      createdAt: '2026-12-01T09:00:00+05:30'
-    };
-    return { ...base, entitlements: resolveTenantEntitlements(base) ?? undefined };
-  }, []);
+  const demoKiranaOrg = React.useMemo<TenantOrganisation>(() => buildKiranaDemoTenantOrg(), []);
   const effectiveTenantOrg =
     orgOverrideForTests !== undefined
       ? orgOverrideForTests
-      : demoMode && !currentTenantOrg
+      : demoMode || user?.tenantId === 'demo-kirana-annapurna'
         ? demoKiranaOrg
         : currentTenantOrg;
 

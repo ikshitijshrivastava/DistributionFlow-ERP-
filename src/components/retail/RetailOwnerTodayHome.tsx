@@ -18,6 +18,7 @@ import { rText } from '../../lib/retailFlowConfig';
 import { formatINR } from '../../lib/indianFormat';
 import { getIstDateIso } from '../../lib/istDate';
 import { countUnsyncedRetailRecords, loadRetailLocalState } from '../../lib/retailOfflineStore';
+import { buildKiranaDemoKhataCustomers } from '../../lib/retailKiranaDemoData';
 
 export type OwnerTodayDestination =
   | 'REPORTS'
@@ -75,12 +76,26 @@ export const RetailOwnerTodayHome: React.FC<Props> = ({
       return qty <= (p.reorderLevel || 5);
     }).length;
 
+    let computedKhataDues = 0;
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const rawPay = window.localStorage.getItem(`distflow_retail_payments_v53_${user.tenantId}`);
+        if (rawPay) {
+          const parsed = JSON.parse(rawPay) as { khataAccounts?: Array<{ currentBalanceINR?: number }> };
+          if (Array.isArray(parsed.khataAccounts)) {
+            computedKhataDues = parsed.khataAccounts.reduce((s, k) => s + Math.max(0, Number(k.currentBalanceINR) || 0), 0);
+          }
+        }
+      }
+    } catch { /* ignore */ }
+    if (computedKhataDues === 0 && user.tenantId === 'demo-kirana-annapurna') {
+      computedKhataDues = buildKiranaDemoKhataCustomers().reduce((s, k) => s + k.currentBalanceINR, 0);
+    }
+
     const duesINR =
       typeof pendingDuesOverrideINR === 'number'
         ? pendingDuesOverrideINR
-        : todayActive
-            .filter((b) => b.paymentMode === 'CREDIT')
-            .reduce((s, b) => s + b.grandTotal, 0);
+        : computedKhataDues;
 
     const exceptionsCount = bills.filter((b) => Boolean(b.exceptionOverride)).length;
     const toFixCount = unsynced.totalUnsynced + exceptionsCount + localState.missedSales.length;
@@ -94,7 +109,7 @@ export const RetailOwnerTodayHome: React.FC<Props> = ({
       duesINR,
       toFixCount
     };
-  }, [bills, todayIso, batches, products, pendingDuesOverrideINR, unsynced.totalUnsynced, localState.missedSales.length]);
+  }, [bills, todayIso, batches, products, pendingDuesOverrideINR, unsynced.totalUnsynced, localState.missedSales.length, user.tenantId]);
 
   const cards: Array<{
     id: string;
