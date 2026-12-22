@@ -17,6 +17,9 @@ import {
 } from '../lib/errorLogEngine';
 import { getIstDateIso } from '../lib/istDate';
 import { runOnDeviceSpeedTest, type SpeedTestReport } from '../lib/speedTestEngine';
+import { PilotFeedbackWidget } from './PilotFeedbackWidget';
+import { SendDiagnosticsWhatsAppButton } from './SendDiagnosticsWhatsAppButton';
+import { PilotChecklistAndBackupPanel } from './PilotChecklistAndBackupPanel';
 import { ALL_60_HOW_DO_I_GUIDES, filterAllHowDoIGuides, getHowDoIGuideClip, getHowDoIGuideText, HOW_DO_I_CATEGORIES, HowDoICategory } from '../lib/howDoIGuides';
 
 interface Props {
@@ -299,12 +302,21 @@ export const HelpCenterPanel: React.FC<Props> = ({
               {diagCopied ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
               <span>{diagCopied ? 'Diagnostics Copied (No Personal Data)' : 'Copy diagnostics'}</span>
             </button>
+            <SendDiagnosticsWhatsAppButton lang={lang} diagnosticsInput={diagnosticsInput} />
+            <PilotFeedbackWidget lang={lang} screen="help-center" product="DISTRIBUTIONFLOW" />
           </div>
         </div>
         <p className="text-[11px] text-slate-500">
           Copies app version, plan, enabled modules, last sync time, browser and offline queue size — never copies any personal, customer, or financial data.
         </p>
       </div>
+
+      {/* Phase 66: 3-Shop Pilot Day-by-Day Checklist, Rollback Plan & Backup Reminder */}
+      <PilotChecklistAndBackupPanel
+        lang={lang}
+        defaultAudience="SHOPKEEPER"
+        onOpenBackup={() => onGoToTab('backup')}
+      />
 
       {/* Free In-App Error Log Card (Last 50 Local Errors — Privacy-Safe & Shareable) */}
       <div data-testid="help-error-log-card" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3 text-xs sm:p-5">

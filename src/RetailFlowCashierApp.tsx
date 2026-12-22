@@ -23,6 +23,8 @@ import { AppUpdateNoticeBar } from './components/AppUpdateNoticeBar';
 import { UnifiedStatusDot } from './components/UnifiedStatusDot';
 import { OfflineReadyBadge } from './components/OfflineReadyBadge';
 import { ShowMeHowClipButton } from './components/ShowMeHowClipButton';
+import { PilotFeedbackWidget } from './components/PilotFeedbackWidget';
+import { SendDiagnosticsWhatsAppButton } from './components/SendDiagnosticsWhatsAppButton';
 import { UndoActionBanner } from './components/UndoActionBanner';
 import { SuiteHomePanel } from './components/SuiteHomePanel';
 import type { AppLanguage, TenantOrganisation } from './types/domain';
@@ -180,6 +182,8 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
             unsyncedBillsCount={getCachedRetailSummary(user.tenantId)?.pendingSyncCount ?? 0}
           />
           <ShowMeHowClipButton tab="retail" lang={lang} compact={true} />
+          <PilotFeedbackWidget lang={lang} screen="retail-counter" product="RETAILFLOW" role={user.role} syncCloud={!demoMode} compact={true} />
+          <SendDiagnosticsWhatsAppButton lang={lang} tenantId={user.tenantId} compact={true} />
           <button
             type="button"
             data-testid="per-user-text-size-btn"

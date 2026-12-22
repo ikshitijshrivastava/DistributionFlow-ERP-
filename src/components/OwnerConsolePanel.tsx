@@ -77,6 +77,7 @@ import {
 } from '../lib/vendorRedesignEngine';
 
 import { VendorHomeAndHealthView, VendorVirtualCustomersCard } from './VendorHomeAndHealthView';
+import { VendorPilotDashboardPanel } from './VendorPilotDashboardPanel';
 import { VendorCustomer360Modal, type CustomerWizardKind } from './VendorCustomer360Modal';
 import { VendorTenantsDetailSection } from './VendorTenantsDetailSection';
 import { VendorPlansAndQuotesSection } from './VendorPlansAndQuotesSection';
@@ -884,7 +885,9 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       )}
 
       {activeSection === 'support_tools' && (
-        <VendorSupportToolsPanel
+        <div className="space-y-4">
+          <VendorPilotDashboardPanel lang={lang} demoMode={demoMode} />
+          <VendorSupportToolsPanel
           lang={lang}
           actorName={user.displayName}
           organisations={organisations}
@@ -893,6 +896,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
           onSavePlatformConfig={onSavePlatformConfig}
           onNotify={onNotify}
         />
+        </div>
       )}
 
       {activeSection === 'settings_safety' && (

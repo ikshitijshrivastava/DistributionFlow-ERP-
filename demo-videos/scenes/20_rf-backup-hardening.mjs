@@ -12,8 +12,8 @@ export const scene = {
   slug: 'rf-backup-hardening',
   product: 'RETAILFLOW',
   title: {
-    EN: "Multi-Device Till Safety, Quota & Dry-Run Restore",
-    HI: "मल्टी-डिवाइस Till सुरक्षा, कोटा और ड्राई-रन बैकअप"
+    EN: "Offline Ready Cache, Anonymous Feedback & WhatsApp Diagnostics",
+    HI: "ऑफ़लाइन तैयारी, गोपनीय फ़ीडबैक और WhatsApp डायग्नोस्टिक्स"
   },
   expectedText: {
     EN: ["DEMO – sample data", "Backup"],
@@ -21,16 +21,16 @@ export const scene = {
   },
   cues: {
     EN: [
-      { caption: "Each tablet registers as its own till with unique series.", text: "Run several tablets safely — each till gets a permanent unique bill series.", durationHintSec: 6 },
-      { caption: "Monitor free Firestore reads and writes with 80% alerts.", text: "Track free daily cloud quota with clear warnings at 80 percent.", durationHintSec: 5 },
-      { caption: "Crash recovery saves open carts and half-done day closes.", text: "Reloading mid-bill restores open carts and protects unsynced bills on logout.", durationHintSec: 6 },
-      { caption: "Run a dry-run check before restoring any backup file.", text: "Download verified backups and preview a safe dry-run check before restoring.", durationHintSec: 5 }
+      { caption: "Tap Prepare for offline once until the badge turns green.", text: "Tap Prepare for offline once while on Wi-Fi so billing keeps working even if internet stops.", durationHintSec: 6 },
+      { caption: "Tap Feedback anytime to rate and share what confused you.", text: "Tap the Feedback button anytime to send a rating and note with zero personal data.", durationHintSec: 5 },
+      { caption: "Tap Send diagnostics to share version, quota & errors on WhatsApp.", text: "Use Send diagnostics to share version, plan, cache status, quota, and recent errors on WhatsApp.", durationHintSec: 6 },
+      { caption: "Download daily verified backups and test Dry-Run restore safely.", text: "Download your daily verified backup and run a safe dry-run check before restoring.", durationHintSec: 5 }
     ],
     HI: [
-      { caption: "हर टैबलेट की अपनी अलग Till ID और बिल सीरीज़।", text: "कई टैबलेट सुरक्षित चलाएँ — हर Till की अपनी अनोखी बिल सीरीज़ रहती है।", durationHintSec: 6 },
-      { caption: "80% चेतावनी के साथ मुफ़्त Firestore कोटा मॉनिटर करें।", text: "मुफ़्त डेली क्लाउड रीड और राइट कोटा 80% चेतावनी के साथ लाइव देखें।", durationHintSec: 5 },
-      { caption: "अधूरे कार्ट और Day Close की ऑटो क्रैश रिकवरी।", text: "ऐप बंद होने पर अधूरा कार्ट वापस मिलता है और अनसिंक्ड बिल सुरक्षित रहते हैं।", durationHintSec: 6 },
-      { caption: "रिस्टोर से पहले ड्राई-रन जाँच से 100% सुरक्षा।", text: "सत्यापित बैकअप डाउनलोड करें और रिस्टोर से पहले ड्राई-रन जाँच देखें।", durationHintSec: 5 }
+      { caption: "हरा बैज आने तक एक बार ऑफ़लाइन तैयार करें दबाएँ।", text: "Wi-Fi पर एक बार ऑफ़लाइन तैयार करें दबाएँ ताकि इंटरनेट बंद होने पर भी बिलिंग चलती रहे।", durationHintSec: 6 },
+      { caption: "बिना निजी डेटा के कभी भी फ़ीडबैक बटन से सुझाव भेजें।", text: "फ़ीडबैक बटन दबाकर 1 से 5 रेटिंग और उलझन की बात बिना निजी डेटा के भेजें।", durationHintSec: 5 },
+      { caption: "WhatsApp पर वर्ज़न, कोटा और 50 एरर तुरंत शेयर करें।", text: "डायग्नोस्टिक्स भेजें दबाकर वर्ज़न, प्लान, कैश, कोटा और पिछले एरर WhatsApp पर भेजें।", durationHintSec: 6 },
+      { caption: "रोज़ सत्यापित बैकअप डाउनलोड करें और Dry-Run से जाँचें।", text: "दैनिक सत्यापित बैकअप सेव करें और रिस्टोर से पहले सुरक्षित Dry-Run जाँच देखें।", durationHintSec: 5 }
     ]
   },
   async run({ page, langCode, format, checkpoints, cueCtrl }) {
@@ -47,28 +47,29 @@ export const scene = {
 
     await cueCtrl.runCue(0, {
       during: async () => {
-        await captureCheckpoint(page, checkpoints, 'rf-backup-hardening-step-1');
-        const tabBtn = page.locator('[data-testid="retailflow-tab-SAFETY_BACKUP"]'); if (await tabBtn.isVisible().catch(() => false)) await humanTap(page, '[data-testid="retailflow-tab-SAFETY_BACKUP"]', 450);
+        await captureCheckpoint(page, checkpoints, 'rf-offline-ready-step-1');
+        const tabBtn = page.locator('[data-testid="retailflow-tab-SAFETY_BACKUP"]');
+        if (await tabBtn.isVisible().catch(() => false)) await humanTap(page, '[data-testid="retailflow-tab-SAFETY_BACKUP"]', 450);
       }
     });
 
     await cueCtrl.runCue(1, {
       during: async () => {
-        await captureCheckpoint(page, checkpoints, 'rf-backup-hardening-step-2');
+        await captureCheckpoint(page, checkpoints, 'rf-feedback-step-2');
         await humanPause(page, 450);
       }
     });
 
     await cueCtrl.runCue(2, {
       during: async () => {
-        await captureCheckpoint(page, checkpoints, 'rf-backup-hardening-step-3');
+        await captureCheckpoint(page, checkpoints, 'rf-diagnostics-wa-step-3');
         await humanPause(page, 450);
       }
     });
 
     await cueCtrl.runCue(3, {
       during: async () => {
-        await captureCheckpoint(page, checkpoints, 'rf-backup-hardening-step-4');
+        await captureCheckpoint(page, checkpoints, 'rf-dryrun-backup-step-4');
         await humanPause(page, 400);
       }
     });

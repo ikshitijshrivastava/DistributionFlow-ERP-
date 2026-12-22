@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (117 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (120 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -3545,5 +3545,76 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
     }));
     await assertFails(updateDoc(logRef, { reason: 'Tampered' }));
     await assertFails(deleteDoc(logRef));
+  });
+
+  it('118. Allows signed-in users to submit zero-PII /pilot_feedback while strictly DENYING payloads with email/phone/name/uid and blocking non-vendor reads', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'saas_admins', 'v-sup-66'), { uid: 'v-sup-66', vendorRole: 'vendor_support', active: true });
+    });
+
+    const shopDb = testEnv.authenticatedContext('owner-a').firestore();
+    const vendorDb = testEnv.authenticatedContext('v-sup-66').firestore();
+
+    // Valid anonymous feedback -> ALLOWED
+    await assertSucceeds(setDoc(doc(shopDb, 'pilot_feedback', 'pfb-valid-1'), {
+      id: 'pfb-valid-1', dateIso: '2026-12-22', createdAtIst: '2026-12-22T18:00:00+05:30',
+      rating: 4, confusedText: 'Could not spot Returns until opening More menu',
+      screen: 'retail-counter', product: 'RETAILFLOW', roleBucket: 'CASHIER',
+      appVersion: '66.0.0-three-shop-pilot', deviceClass: 'TABLET', hasPersonalData: false
+    }));
+
+    // Feedback containing personal data (phone / email / uid) -> STRICTLY DENIED!
+    await assertFails(setDoc(doc(shopDb, 'pilot_feedback', 'pfb-pii-phone'), {
+      id: 'pfb-pii-phone', rating: 3, confusedText: 'Test', screen: 'retail-counter',
+      product: 'RETAILFLOW', hasPersonalData: false, phone: '9845011111'
+    }));
+    await assertFails(setDoc(doc(shopDb, 'pilot_feedback', 'pfb-pii-email'), {
+      id: 'pfb-pii-email', rating: 3, confusedText: 'Test', screen: 'retail-counter',
+      product: 'RETAILFLOW', hasPersonalData: false, email: 'shop@kirana.in'
+    }));
+
+    // Shop customer CANNOT read /pilot_feedback; Vendor Support CAN read!
+    await assertFails(getDoc(doc(shopDb, 'pilot_feedback', 'pfb-valid-1')));
+    await assertSucceeds(getDoc(doc(vendorDb, 'pilot_feedback', 'pfb-valid-1')));
+
+    // Append-only immutability: update & delete DENIED even for vendor
+    await assertFails(updateDoc(doc(vendorDb, 'pilot_feedback', 'pfb-valid-1'), { rating: 5 }));
+    await assertFails(deleteDoc(doc(vendorDb, 'pilot_feedback', 'pfb-valid-1')));
+  });
+
+  it('119. Enforces valid rating [1..5] and <=300 char confusedText on /pilot_feedback', async () => {
+    const shopDb = testEnv.authenticatedContext('owner-a').firestore();
+    await assertFails(setDoc(doc(shopDb, 'pilot_feedback', 'pfb-bad-rating'), {
+      id: 'pfb-bad-rating', rating: 6, confusedText: 'Out of range rating',
+      screen: 'retail-counter', product: 'RETAILFLOW', hasPersonalData: false
+    }));
+    await assertFails(setDoc(doc(shopDb, 'pilot_feedback', 'pfb-too-long'), {
+      id: 'pfb-too-long', rating: 2, confusedText: 'x'.repeat(305),
+      screen: 'retail-counter', product: 'RETAILFLOW', hasPersonalData: false
+    }));
+  });
+
+  it('120. Allows anonymized /pilot_telemetry creates while blocking PII, customer reads, updates & deletes', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'saas_admins', 'v-admin-66'), { uid: 'v-admin-66', vendorRole: 'vendor_super_admin', active: true });
+    });
+    const shopDb = testEnv.authenticatedContext('owner-a').firestore();
+    const vendorDb = testEnv.authenticatedContext('v-admin-66').firestore();
+
+    await assertSucceeds(setDoc(doc(shopDb, 'pilot_telemetry', 'ptel-bill-1'), {
+      id: 'ptel-bill-1', dateIso: '2026-12-22', createdAtIst: '2026-12-22T18:10:00+05:30',
+      shopCode: 'SHOP-1', tillPrefix: 'RF-T1', eventType: 'BILL', screen: 'retail-counter',
+      count: 1, appVersion: '66.0.0-three-shop-pilot', hasPersonalData: false
+    }));
+
+    await assertFails(setDoc(doc(shopDb, 'pilot_telemetry', 'ptel-bad-pii'), {
+      id: 'ptel-bad-pii', shopCode: 'SHOP-1', eventType: 'SESSION', screen: 'retail-counter',
+      hasPersonalData: false, customerName: 'Ramesh'
+    }));
+
+    await assertFails(getDoc(doc(shopDb, 'pilot_telemetry', 'ptel-bill-1')));
+    await assertSucceeds(getDoc(doc(vendorDb, 'pilot_telemetry', 'ptel-bill-1')));
+    await assertFails(updateDoc(doc(vendorDb, 'pilot_telemetry', 'ptel-bill-1'), { count: 99 }));
+    await assertFails(deleteDoc(doc(vendorDb, 'pilot_telemetry', 'ptel-bill-1')));
   });
 });

@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 66,
+    tag: 'v66.0',
+    titleEn: "What's New in v66.0 — Three-Shop Pilot Readiness: Anonymous Feedback, Vendor Pilot Dashboard, WhatsApp Diagnostics & Playbook",
+    titleHinglish: 'v66.0 में क्या नया है — तीन-दुकान पायलट तैयारी: गोपनीय फ़ीडबैक, Vendor पायलट डैशबोर्ड, WhatsApp डायग्नोस्टिक्स और चेकलिस्ट',
+    highlightsEn: [
+      'In-App Anonymous Feedback & WhatsApp Diagnostics: 1-tap Feedback button with a 1-5 rating and "What confused you?" box stored in Firestore with zero personal data, plus a "Send diagnostics" button sharing version, plan, last sync, cache status, quota, and the last 50 sanitized errors on WhatsApp.',
+      'Vendor Pilot Dashboard: live tracking for sessions per day, bills per till, errors, sync failures, slowest actions, and the top five confusing screens inside the 5-section Vendor Console.',
+      'Day-by-Day Pilot Playbook, Rollback Plan & Updated Demo Videos: bilingual English & Devanagari Hinglish pilot checklists for both shopkeeper and vendor, clear rollback steps, daily backup reminders, and refreshed demo-video scenes matching the simplified screens.'
+    ],
+    highlightsHinglish: [
+      'इन-ऐप गोपनीय फ़ीडबैक और WhatsApp डायग्नोस्टिक्स: बिना किसी निजी डेटा के 1-5 रेटिंग और "क्या बात समझने में कठिन लगी?" फ़ीडबैक बटन, तथा वर्ज़न, प्लान, लास्ट sync, कैश, कोटा और पिछले 50 एरर WhatsApp पर भेजने का "Send diagnostics" बटन।',
+      'Vendor पायलट डैशबोर्ड: प्रति दिन सेशन, प्रति Till बिल, एरर, sync विफलताएँ, सबसे धीमे काम और शीर्ष 5 उलझन वाली स्क्रीन एक जगह।',
+      'दिन-वार पायलट चेकलिस्ट, रोलबैक प्लान और अपडेटेड डेमो वीडियो: दुकानदार व Vendor के लिए English व देवनागरी हिंग्लिश चेकलिस्ट, रोलबैक योजना, दैनिक बैकअप रिमाइंडर और सरल स्क्रीन के अनुसार अपडेटेड डेमो वीडियो।'
+    ]
+  },
+  {
     major: 65,
     tag: 'v65.0',
     titleEn: "What's New in v65.0 — Quality Pass: Complete RetailFlow & Vendor i18n, Modular Files (<=1,200 Lines) & Dead-Code Cleanup",

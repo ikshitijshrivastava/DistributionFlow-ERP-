@@ -19,6 +19,8 @@ import type {
   ExceptionPolicySettings,
   ExceptionRecord,
   LicenseKey,
+  PilotFeedbackEntry,
+  PilotTelemetryEvent,
   PlatformCommercialConfig,
   PrincipalAuthRequest,
   RetailAuditEntry,
@@ -664,5 +666,66 @@ export function subscribeRetailAuditLogs(
     () => {
       // Ignore permission/offline listener errors — local copy remains visible offline!
     }
+  );
+}
+
+
+// ===== PHASE 66: THREE-SHOP PILOT ANONYMOUS FEEDBACK & TELEMETRY (ZERO PERSONAL DATA) =====
+
+export async function savePilotFeedbackInFirestore(
+  entry: PilotFeedbackEntry
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await setDoc(doc(db, 'pilot_feedback', entry.id), stripUndefined(entry));
+    recordFirestoreWrites('pilot', 1);
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to save pilot feedback.' };
+  }
+}
+
+export function subscribePilotFeedback(
+  onData: (rows: PilotFeedbackEntry[]) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  const q = query(collection(db, 'pilot_feedback'), orderBy('createdAtIst', 'desc'), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      recordFirestoreReads('pilot', Math.max(1, snap.size));
+      onData(snap.docs.map((d) => ({ ...(d.data() as PilotFeedbackEntry), id: d.id })));
+    },
+    (err) => onError?.(err.message)
+  );
+}
+
+export async function savePilotTelemetryInFirestore(
+  event: PilotTelemetryEvent
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  try {
+    await setDoc(doc(db, 'pilot_telemetry', event.id), stripUndefined(event));
+    recordFirestoreWrites('pilot', 1);
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to save pilot telemetry.' };
+  }
+}
+
+export function subscribePilotTelemetry(
+  onData: (rows: PilotTelemetryEvent[]) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  const q = query(collection(db, 'pilot_telemetry'), orderBy('createdAtIst', 'desc'), limit(400));
+  return onSnapshot(
+    q,
+    (snap) => {
+      recordFirestoreReads('pilot', Math.max(1, snap.size));
+      onData(snap.docs.map((d) => ({ ...(d.data() as PilotTelemetryEvent), id: d.id })));
+    },
+    (err) => onError?.(err.message)
   );
 }

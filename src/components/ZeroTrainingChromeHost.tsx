@@ -11,6 +11,7 @@ import { hasCompletedCoachTour, resolveRoleHomePersona } from '../lib/zeroTraini
 import { RoleHomeScreen } from './RoleHomeScreen';
 import { GuidedFirstRunOverlay } from './GuidedFirstRunOverlay';
 import { UndoActionBanner } from './UndoActionBanner';
+import { PilotFeedbackWidget } from './PilotFeedbackWidget';
 
 interface Props {
   user: UserProfile;
@@ -100,6 +101,11 @@ export const ZeroTrainingChromeHost: React.FC<Props> = ({
       />
 
       <UndoActionBanner lang={lang} />
+      {!recordingMode && (
+        <div className="fixed bottom-4 left-4 z-40 print:hidden">
+          <PilotFeedbackWidget lang={lang} screen="app-workspace" product="DISTRIBUTIONFLOW" role={user.role} compact={true} />
+        </div>
+      )}
     </>
   );
 };

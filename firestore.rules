@@ -728,6 +728,47 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+
+    // Phase 66: Strict Zero-PII Guard for 3-Shop Pilot Anonymous Feedback & Telemetry
+    function hasNoPilotPersonalData(d) {
+      return d.hasPersonalData == false
+        && !('email' in d)
+        && !('phone' in d)
+        && !('mobile' in d)
+        && !('name' in d)
+        && !('displayName' in d)
+        && !('ownerEmail' in d)
+        && !('ownerPhone' in d)
+        && !('gstin' in d)
+        && !('address' in d)
+        && !('uid' in d)
+        && !('ip' in d)
+        && !('customerName' in d)
+        && !('customerPhone' in d);
+    }
+
+    match /pilot_feedback/{feedbackId} {
+      allow read: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_support']);
+      allow create: if isSignedIn()
+        && hasNoPilotPersonalData(request.resource.data)
+        && request.resource.data.rating in [1, 2, 3, 4, 5]
+        && request.resource.data.confusedText is string
+        && request.resource.data.confusedText.size() <= 300
+        && request.resource.data.screen is string
+        && request.resource.data.product in ['RETAILFLOW', 'DISTRIBUTIONFLOW'];
+      allow update, delete: if false;
+    }
+
+    match /pilot_telemetry/{entryId} {
+      allow read: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_support']);
+      allow create: if isSignedIn()
+        && hasNoPilotPersonalData(request.resource.data)
+        && request.resource.data.eventType in ['SESSION', 'BILL', 'ERROR', 'SYNC_FAILURE', 'ACTION_TIMING']
+        && request.resource.data.shopCode is string
+        && request.resource.data.screen is string;
+      allow update, delete: if false;
+    }
+
     match /saas_config/{docId} {
       allow read: if true;
       allow write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial'])

@@ -658,3 +658,44 @@ export interface ScheduledMaintenanceNotice {
   scheduledByName: string;
   updatedAt: string; // IST
 }
+
+
+// ===== PHASE 66: THREE-SHOP PILOT READINESS (ANONYMOUS FEEDBACK, PILOT TELEMETRY & DIAGNOSTICS) =====
+
+export type PilotDeviceClass = 'PHONE' | 'TABLET' | 'DESKTOP';
+
+export interface PilotFeedbackEntry {
+  id: string;
+  dateIso: string; // YYYY-MM-DD IST
+  createdAtIst: string; // IST ISO
+  rating: 1 | 2 | 3 | 4 | 5;
+  confusedText: string; // PII-stripped, max 300 chars
+  screen: string;
+  product: 'RETAILFLOW' | 'DISTRIBUTIONFLOW';
+  roleBucket: 'OWNER' | 'MANAGER' | 'CASHIER' | 'DELIVERY' | 'FIELD' | 'OTHER';
+  appVersion: string;
+  deviceClass: PilotDeviceClass;
+  hasPersonalData: false;
+}
+
+export type PilotTelemetryEventType =
+  | 'SESSION'
+  | 'BILL'
+  | 'ERROR'
+  | 'SYNC_FAILURE'
+  | 'ACTION_TIMING';
+
+export interface PilotTelemetryEvent {
+  id: string;
+  dateIso: string; // YYYY-MM-DD IST
+  createdAtIst: string; // IST ISO
+  shopCode: string; // Anonymized shop label e.g. SHOP-1, SHOP-2, SHOP-3 (no personal data)
+  tillPrefix?: string;
+  eventType: PilotTelemetryEventType;
+  screen: string;
+  actionName?: string;
+  durationMs?: number;
+  count?: number;
+  appVersion: string;
+  hasPersonalData: false;
+}
