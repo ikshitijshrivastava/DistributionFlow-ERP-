@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 69,
+    tag: 'v69.0',
+    titleEn: "What's New in v69.0 — Zero-Training RetailFlow POS, Direct Split/Credit Counter Billing, 3-Shop Demo Data Pack & 24 E2E Scenarios",
+    titleHinglish: 'v69.0 में क्या नया है — बिना ट्रेनिंग RetailFlow POS, काउंटर पर स्प्लिट व उधार बिलिंग, 3-दुकान डेमो पैक और 24 E2E जाँच',
+    highlightsEn: [
+      'Ultra-Simple 5-Step Guided Counter Billing: live progress bar (Open Counter -> Scan/Select -> Quantity -> Payment -> Receipt) with 1-tap Cash, UPI, Split (Cash+UPI), Credit (Khata) & Card right on the counter.',
+      'Complete Downloadable 3-Shop Demo Data Package (CSV & JSON): 18 realistic Indian retail products with barcodes, MRP, GST & UOM, 3-shop opening stock, suppliers, Khata customers, purchases, sales, returns, discounts, and Cash/UPI/Split payment scenarios.',
+      '1-Tap Demo Data Import, Demo Reset & 24-Point Reconciliation Verifier: isolated demo sandbox strictly separate from live business data, realistic changing transaction generator, and 24 automated end-to-end POS & accounting reconciliation tests.'
+    ],
+    highlightsHinglish: [
+      'अत्यंत सरल 5-स्टेप काउंटर बिलिंग: लाइव गाइड पट्टी (काउंटर खोलें -> स्कैन/चुनें -> मात्रा -> पेमेंट -> रसीद) और काउंटर पर ही 1-टैप कैश, UPI, स्प्लिट (कैश+UPI), उधार (खाता) व कार्ड पेमेंट।',
+      'संपूर्ण डाउनलोड योग्य 3-दुकान डेमो डेटा पैक (CSV व JSON): 18 भारतीय रिटेल प्रोडक्ट (barcode, MRP, GST, UOM सहित), 3 दुकानों का ओपनिंग स्टॉक, सप्लायर, खाता ग्राहक, खरीद, बिक्री, वापसी, छूट और कैश/UPI/स्प्लिट पेमेंट उदाहरण।',
+      '1-टैप डेमो डेटा इम्पोर्ट, डेमो रीसेट और 24-बिंदु मिलान जाँच: असली व्यापार डेटा से पूरी तरह अलग डेमो सैंडबॉक्स, बदलते लेन-देन जनरेटर और 24 ऑटोमेटेड एंड-टू-एंड POS व स्टॉक/GST/पेमेंट मिलान टेस्ट।'
+    ]
+  },
+  {
     major: 68,
     tag: 'v68.0',
     titleEn: "What's New in v68.0 — Live Three-Shop Pilot Operations Monitoring, Idempotent POS Event Sync & Interactive Demo Simulator",

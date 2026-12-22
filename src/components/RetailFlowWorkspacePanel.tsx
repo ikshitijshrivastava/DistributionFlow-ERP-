@@ -39,6 +39,7 @@ const loadDistLinkPanel = () => import('./retail/RetailDistributorLinkPanel');
 const loadTillRegPanel = () => import('./retail/RetailTillRegistrationPanel');
 const loadHardeningPanel = () => import('./retail/RetailHardeningPanel');
 const loadUsabilityKitPanel = () => import('./retail/RetailUsabilityTestKitPanel');
+const loadDemoPackPanel = () => import('./retail/RetailDemoDataPackPanel');
 
 const RetailOffersLoyaltyPanel = lazy(() => loadOffersPanel().then((m) => ({ default: m.RetailOffersLoyaltyPanel })));
 const RetailPaymentsKhataPanel = lazy(() => loadPaymentsPanel().then((m) => ({ default: m.RetailPaymentsKhataPanel })));
@@ -55,6 +56,7 @@ const RetailDistributorLinkPanel = lazy(() => loadDistLinkPanel().then((m) => ({
 const RetailTillRegistrationPanel = lazy(() => loadTillRegPanel().then((m) => ({ default: m.RetailTillRegistrationPanel })));
 const RetailHardeningPanel = lazy(() => loadHardeningPanel().then((m) => ({ default: m.RetailHardeningPanel })));
 const RetailUsabilityTestKitPanel = lazy(() => loadUsabilityKitPanel().then((m) => ({ default: m.RetailUsabilityTestKitPanel })));
+const RetailDemoDataPackPanel = lazy(() => loadDemoPackPanel().then((m) => ({ default: m.RetailDemoDataPackPanel })));
 import { createDeliveryFromOrderAndBill } from '../lib/retailHomeDeliveryEngine';
 import { LockedModuleGate } from './LockedModuleGate';
 import { ShowMeHowClipButton } from './ShowMeHowClipButton';
@@ -116,10 +118,11 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
     const c2 = scheduleIdlePreload('rf-dayclose', loadDayClosePanel, 4000);
     return () => { c1(); c2(); };
   }, []);
-  type RfViewMode = 'COUNTER' | 'TODAY' | 'TILLS_SYNC' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'PURCHASES' | 'SCAN_BILL' | 'STOCK_CONTROL' | 'DAY_CLOSE' | 'BANK_RECON' | 'REPORTS' | 'MULTI_OUTLET' | 'DIST_LINK' | 'SAFETY_BACKUP' | 'USABILITY_KIT' | 'MODULES';
+  type RfViewMode = 'COUNTER' | 'TODAY' | 'TILLS_SYNC' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'PURCHASES' | 'SCAN_BILL' | 'STOCK_CONTROL' | 'DAY_CLOSE' | 'BANK_RECON' | 'REPORTS' | 'MULTI_OUTLET' | 'DIST_LINK' | 'SAFETY_BACKUP' | 'USABILITY_KIT' | 'DEMO_PACK' | 'MODULES';
   const [viewMode, setViewMode] = useState<RfViewMode>('COUNTER');
   const [counterSubReq, setCounterSubReq] = useState<'POS' | 'BILLS' | 'MISSED' | 'TILLS' | undefined>(undefined);
   const [extraImportedProducts, setExtraImportedProducts] = useState<ProductSKU[]>([]);
+  const [extraDemoBatches, setExtraDemoBatches] = useState<InventoryBatch[]>([]);
   const [confirmedScannedBill, setConfirmedScannedBill] = useState<RetailPurchaseBill | null>(null);
   const [dispatchedDeliveries, setDispatchedDeliveries] = useState<RetailDelivery[]>([]);
   const retailModules = getModulesForProduct('RETAILFLOW');
@@ -332,6 +335,18 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
                 }`}
               >
                 <span>{isHi ? 'टेस्ट किट' : 'Usability Kit'}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="retailflow-tab-DEMO_PACK"
+                onMouseEnter={() => preloadModuleOnce('rf-DEMO_PACK', loadDemoPackPanel)}
+                onFocus={() => preloadModuleOnce('rf-DEMO_PACK', loadDemoPackPanel)}
+                onClick={() => setViewMode('DEMO_PACK')}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold ${
+                  viewMode === 'DEMO_PACK' ? 'border-amber-600 bg-amber-600 text-white' : 'border-amber-300 bg-amber-50 text-amber-950'
+                }`}
+              >
+                <span>{isHi ? '3-दुकान डेमो पैक' : '3-Shop Demo Pack'}</span>
               </button>
               <RetailVoiceCommandButton
                 lang={lang}
@@ -641,6 +656,21 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         ) : (
           <LockedModuleGate feature="RETAIL_DISTRIBUTOR_LINK" moduleTitle={isHi ? 'डिस्ट्रीब्यूटर लिंक' : 'Distributor Link'} lang={lang} onAskVendorToEnable={onAskVendorToEnable} onExportExistingData={onExportData} onGoBack={() => setViewMode('COUNTER')} />
         )
+      )}
+
+      {coreBillingEnabled && viewMode === 'DEMO_PACK' && (
+        <RetailDemoDataPackPanel
+          lang={lang}
+          onImportDemoCatalogIntoSession={(demoProds, demoBats) => {
+            setExtraImportedProducts(demoProds);
+            setExtraDemoBatches(demoBats);
+          }}
+          onResetDemoSession={() => {
+            setExtraImportedProducts([]);
+            setExtraDemoBatches([]);
+          }}
+          onNotify={(m) => onNotify?.(m)}
+        />
       )}
 
       {coreBillingEnabled && viewMode === 'USABILITY_KIT' && (

@@ -74,7 +74,7 @@ import {
   runRetailAtomicSyncCycle
 } from '../../lib/retailAtomicSyncEngine';
 import { RetailPosMoreDrawer, RetailPosPictureTiles } from './RetailPosMoreAndTiles';
-import { RetailPosCartPane } from './RetailPosCartPane';
+import { RetailPosCartPane, type CounterPayChoice } from './RetailPosCartPane';
 import { RetailPosSubViews } from './RetailPosSubViews';
 import { RetailPosLooseModal } from './RetailPosLooseModal';
 import {
@@ -154,6 +154,8 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
   const [cart, setCart] = useState<RetailCartInputLine[]>([]);
   const [priceTier, setPriceTier] = useState<RetailPriceTier>('RETAIL_STANDARD');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('CASH');
+  const [counterPayChoice, setCounterPayChoice] = useState<CounterPayChoice>('CASH');
+  const [splitCashINR, setSplitCashINR] = useState<number>(0);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [activeExchangeCredit, setActiveExchangeCredit] = useState<RetailCreditNote | null>(null);
@@ -369,6 +371,7 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
     setCrashCartDraft(null);
     setCart([]);
     setCustomerName('');
+    setSplitCashINR(0);
     setCustomerPhone('');
     onNotify(rText(effectiveLang, 'Bill put on Hold — ready for next customer.', 'बिल Hold पर रखा गया — अगले ग्राहक का बिल बनाएँ।'));
   };
@@ -967,6 +970,13 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
             posError={posError}
             paymentMode={paymentMode}
             setPaymentMode={setPaymentMode}
+            counterPayChoice={counterPayChoice}
+            setCounterPayChoice={setCounterPayChoice}
+            splitCashINR={splitCashINR}
+            setSplitCashINR={setSplitCashINR}
+            heldBillsCount={localState.heldBills.length}
+            onShowHeldBills={() => setShowHeldListSection(true)}
+            receiptOpen={Boolean(receiptBill)}
             handleCompleteBill={handleCompleteBill}
           />
         </div>

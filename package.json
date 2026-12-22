@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "68.0.2-three-shop-pilot-monitoring",
+  "version": "69.0.0-retailflow-zero-training-pos",
   "type": "module",
   "scripts": {
     "dev": "vite",
