@@ -89,7 +89,7 @@ export function computeVendorHomeFourTiles(input: {
     (t) => t.status !== 'RESOLVED' || (t.requestType === 'MODULE_ENABLE_REQUEST' && t.approvalStatus === 'PENDING')
   ).length;
 
-  const monthInvoices = input.invoices.filter((inv) => (inv.invoiceDate || '').startsWith(monthIso));
+  const monthInvoices = input.invoices.filter((inv) => (inv.paidDate || '').startsWith(monthIso));
   const revenueThisMonthINR = Math.round(monthInvoices.reduce((s, i) => s + (i.totalAmountINR || 0), 0) * 100) / 100;
   const gstThisMonthINR = Math.round(monthInvoices.reduce((s, i) => s + (i.gstAmountINR || 0), 0) * 100) / 100;
 
@@ -781,7 +781,7 @@ export function buildSimpleRevenueGstLedger(
 ): SimpleRevenueGstLedgerSummary {
   const sum = (list: SaasBillingInvoice[], pick: (i: SaasBillingInvoice) => number) =>
     Math.round(list.reduce((s, i) => s + (pick(i) || 0), 0) * 100) / 100;
-  const monthList = invoices.filter((i) => (i.invoiceDate || '').startsWith(monthIso));
+  const monthList = invoices.filter((i) => (i.paidDate || '').startsWith(monthIso));
   return {
     totalTaxableINR: sum(invoices, (i) => i.baseAmountINR),
     totalGstINR: sum(invoices, (i) => i.gstAmountINR),

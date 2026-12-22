@@ -148,7 +148,7 @@ export const VendorRenewalsAndLedgerView: React.FC<RenewalsAndLedgerProps> = ({
                 <div className="flex h-[58px] items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-1.5">
                   <div className="min-w-0">
                     <p className="truncate font-extrabold text-slate-900">{inv.invoiceNumber} • {inv.companyName}</p>
-                    <p className="text-[11px] text-slate-500">{inv.invoiceDate} • {inv.planId} ({inv.billingCycle})</p>
+                    <p className="text-[11px] text-slate-500">{inv.paidDate} • {inv.planId} ({inv.billingCycleDays}d)</p>
                   </div>
                   <div className="text-right font-mono">
                     <p className="font-extrabold text-emerald-800">{formatINR(inv.totalAmountINR)}</p>

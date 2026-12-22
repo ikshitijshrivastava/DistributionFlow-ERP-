@@ -156,7 +156,7 @@ export const VendorCustomer360Modal: React.FC<Props> = ({
   };
 
   const handleToggleAdvancedOverride = async (flag: SaasFeatureFlag) => {
-    const cur = hasEffectiveFeature(org, flag, effectivePlans);
+    const cur = hasEffectiveFeature(org, flag);
     const nextOrg: TenantOrganisation = {
       ...org,
       featureOverrides: { ...(org.featureOverrides ?? {}), [flag]: !cur },
@@ -455,21 +455,21 @@ export const VendorCustomer360Modal: React.FC<Props> = ({
                 </span>
               </p>
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                {ALL_FEATURE_FLAGS.slice(0, 18).map((flag) => {
-                  const enabled = hasEffectiveFeature(org, flag, effectivePlans);
+                {ALL_FEATURE_FLAGS.slice(0, 18).map((flagItem) => {
+                  const enabled = hasEffectiveFeature(org, flagItem.id);
                   return (
                     <button
-                      key={flag}
+                      key={flagItem.id}
                       type="button"
                       disabled={!canManagePlans}
-                      data-testid={`c360-adv-flag-${flag}`}
-                      onClick={() => void handleToggleAdvancedOverride(flag)}
+                      data-testid={`c360-adv-flag-${flagItem.id}`}
+                      onClick={() => void handleToggleAdvancedOverride(flagItem.id)}
                       className={`min-h-[44px] rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-bold ${
                         enabled ? 'border-emerald-300 bg-emerald-50 text-emerald-950' : 'border-slate-200 bg-white text-slate-600'
                       }`}
                     >
                       <span className="flex items-center justify-between gap-1">
-                        <span className="truncate">{flag.replace(/_/g, ' ')}</span>
+                        <span className="truncate">{flagItem.label}</span>
                         <Shield className={`h-3.5 w-3.5 shrink-0 ${enabled ? 'text-emerald-700' : 'text-slate-400'}`} />
                       </span>
                     </button>

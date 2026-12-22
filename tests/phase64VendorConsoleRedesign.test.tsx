@@ -109,16 +109,14 @@ function makeInvoices(): SaasBillingInvoice[] {
       tenantId: 't-healthy',
       companyName: 'Annapurna Kirana Mart',
       planId: 'GROWTH',
-      billingCycle: 'MONTHLY',
+      billingCycleDays: 30,
       baseAmountINR: 1500,
       gstAmountINR: 270,
       totalAmountINR: 1770,
       paymentMode: 'UPI',
-      paymentRef: 'UPI-6401',
-      invoiceDate: '2026-12-10',
-      periodStart: '2026-12-10',
-      periodEnd: '2027-01-09',
-      createdAt: '2026-12-10T10:00:00+05:30'
+      referenceNo: 'UPI-6401',
+      paidDate: '2026-12-10',
+      status: 'PAID'
     }
   ];
 }
@@ -131,7 +129,7 @@ function makeTickets(): VendorSupportTicket[] {
       tenantId: 't-risk-trial',
       companyName: 'Shree Ganesh Agencies',
       reporterName: 'Ganesh',
-      category: 'SYNC_OFFLINE',
+      category: 'BILLING_SYNC',
       priority: 'HIGH',
       status: 'OPEN',
       subject: 'Pending bills not syncing',
