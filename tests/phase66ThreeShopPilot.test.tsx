@@ -226,5 +226,9 @@ describe('Phase 66: Three-Shop Pilot Readiness (Anonymous Feedback, Vendor Pilot
     expect(rulesSrc).toContain('function hasNoPilotPersonalData(d)');
     expect(rulesSrc).toContain('match /pilot_feedback/{feedbackId}');
     expect(rulesSrc).toContain('match /pilot_telemetry/{entryId}');
+
+    const viteCfg = readFileSync(resolve(process.cwd(), 'vite.config.ts'), 'utf-8');
+    expect(viteCfg).toContain('vite/preload-helper');
+    expect(viteCfg).toContain('/VendorPilotDashboardPanel');
   });
 });

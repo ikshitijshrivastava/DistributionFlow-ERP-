@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "66.0.3-three-shop-pilot",
+  "version": "66.0.4-three-shop-pilot",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -133,6 +133,9 @@ export default defineConfig({
             return 'ui-icons';
           }
           if (
+            norm.includes('vite/preload-helper') ||
+            norm.includes('vite/modulepreload-polyfill') ||
+            norm.includes('commonjsHelpers') ||
             norm.endsWith('/package.json') ||
             norm.includes('/src/lib/appVersion.ts') ||
             norm.includes('/src/lib/istDate.ts') ||
@@ -140,7 +143,6 @@ export default defineConfig({
             norm.includes('/src/lib/errorLogEngine.ts') ||
             norm.includes('/src/lib/bootCacheEngine.ts') ||
             norm.includes('/src/lib/productBuildMode.ts') ||
-            norm.includes('/src/lib/firebaseAuth.ts') ||
             norm.includes('/src/lib/demoUrlLight.ts') ||
             norm.includes('/src/lib/swUpdateManager.ts')
           ) {
