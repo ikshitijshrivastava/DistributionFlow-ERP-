@@ -293,7 +293,7 @@ export function executeCustomReport(
     return true;
   });
 
-  const safeMetricField = permittedColMap.has(rawDef.metricField)
+  const safeMetricField: string = permittedColMap.has(rawDef.metricField)
     ? rawDef.metricField
     : (permittedCols.find((c) => c.aggregatable)?.key ?? schema.defaultMetricField);
 
@@ -476,7 +476,7 @@ export function executeCustomReport(
   const sortedRows = applyRowSort(rows, rawDef.sortBy);
 
   // Build up to 3 Charts (mini-dashboard!)
-  const safeCharts = (rawDef.charts.length > 0 ? rawDef.charts : [{
+  const safeCharts: CustomChartConfig[] = (rawDef.charts.length > 0 ? rawDef.charts : [{
     id: 'chart-1',
     title: rawDef.name || biText(lang, 'Custom Chart', 'कस्टम चार्ट'),
     type: 'bar' as const,

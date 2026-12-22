@@ -11,7 +11,7 @@ import {
   Sun,
   Trash2
 } from 'lucide-react';
-import type { AppLanguage } from '../../types/domain';
+import type { AppLanguage, BeatDayOfWeek } from '../../types/domain';
 import type { CustomReportAudienceRole, CustomReportDefinition, CustomReportExecutionResult } from '../../lib/reports/customReportTypes';
 import { DATA_SOURCE_SCHEMAS } from '../../lib/reports/customReportEngine';
 import { biText } from '../../lib/reports/reportTypes';

@@ -1,4 +1,4 @@
-import type { CustomChartColorTheme, CustomReportDataSource, DataSourceSchema } from './customReportTypes';
+import type { CustomChartColorTheme, CustomFormulaPreset, CustomReportDataSource, DataSourceColumnDef, DataSourceSchema } from './customReportTypes';
 import type { UserProfile } from '../../types/domain';
 import { canUserViewCostAndMargin } from './customReportEngine';
 

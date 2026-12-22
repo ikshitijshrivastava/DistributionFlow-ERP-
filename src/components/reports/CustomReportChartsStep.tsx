@@ -1,7 +1,7 @@
 import React from 'react';
 import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import type { AppLanguage } from '../../types/domain';
-import type { CustomChartConfig, CustomChartViewType, CustomReportDefinition, CustomReportExecutionResult } from '../../lib/reports/customReportTypes';
+import type { CustomChartColorTheme, CustomChartConfig, CustomChartViewType, CustomReportDefinition, CustomReportExecutionResult } from '../../lib/reports/customReportTypes';
 import { COLOR_THEMES } from '../../lib/reports/customReportEngine';
 import { biText } from '../../lib/reports/reportTypes';
 import { NumericInput } from '../NumericInput';
