@@ -317,3 +317,26 @@ export const DEMO_VENDOR_TICKETS: VendorSupportTicket[] = [
     updatedAt: '2026-12-12'
   }
 ];
+
+
+// ===== PHASE 64: 5 CLEAR VENDOR CONSOLE SECTIONS (REDUCED FROM 8 TABS WITH ROLE SCOPING) =====
+
+export type VendorSectionId =
+  | 'home'
+  | 'customers'
+  | 'plans_revenue'
+  | 'support_tools'
+  | 'settings_safety';
+
+const VENDOR_ROLE_SECTIONS: Record<VendorRole, VendorSectionId[]> = {
+  vendor_super_admin: ['home', 'customers', 'plans_revenue', 'support_tools', 'settings_safety'],
+  vendor_commercial: ['home', 'customers', 'plans_revenue', 'support_tools'],
+  vendor_sales: ['home', 'customers', 'plans_revenue', 'support_tools'],
+  vendor_finance: ['home', 'customers', 'plans_revenue'],
+  vendor_support: ['home', 'customers', 'support_tools']
+};
+
+export function getAllowedVendorSections(role: VendorRole | null | undefined): VendorSectionId[] {
+  if (!role) return [];
+  return VENDOR_ROLE_SECTIONS[role] ?? [];
+}

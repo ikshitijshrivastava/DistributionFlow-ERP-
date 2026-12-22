@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 64,
+    tag: 'v64.0',
+    titleEn: "What's New in v64.0 — Redesigned 5-Section Vendor Console, Customer 360, Health Radar & Fair-Use Guard",
+    titleHinglish: 'v64.0 में क्या नया है — आसान 5-सेक्शन Vendor Console, Customer 360, हेल्थ स्कोर और Fair-Use गार्ड',
+    highlightsEn: [
+      '4-Tile Vendor Home, 5 Clear Sections & Virtualized Lists: reduced 8 tabs to 5 searchable sections (Home, Customers, Plans & Revenue, Support & Tools, Settings & Safety) with fast virtual lists and 4 home tiles for attention, ending trials, requests & monthly revenue.',
+      'Phone-Friendly Customer 360, 3 Action Wizards & Dual-Admin Safety: full Customer 360 with usage bars, per-site versions, sync errors, support notes & collapsible Advanced switches, previewed wizards with mandatory reasons, 10-minute Undo & second vendor-admin approval for price changes, plan deletes & kill-switch.',
+      'Health Score, Fair-Use Guard, Renewals Calendar & Support Tools: 0-100 health score with Who-to-Call WhatsApp list, Spark 70%/90% Fair-Use Guard with per-customer daily limits & soft warnings, Renewals Calendar, Revenue & GST ledger, Help Diagnostics viewer, targeted announcements & scheduled maintenance.'
+    ],
+    highlightsHinglish: [
+      '4-टाइल Vendor होम, 5 सरल सेक्शन और तेज़ वर्चुअल लिस्ट: 8 टैब को खोज के साथ 5 आसान सेक्शन में बदला गया, और होम पर तुरंत ध्यान, समाप्त ट्रायल, लंबित अनुरोध व मासिक आय के 4 बड़े कार्ड दिए गए।',
+      'फ़ोन-फ़्रेंडली Customer 360, 3 विज़ार्ड और डबल-एडमिन सुरक्षा: उपयोग बार, प्रति-साइट वर्ज़न, sync एरर, सपोर्ट नोट्स व Advanced सेक्शन, प्रीव्यू और ज़रूरी कारण वाले विज़ार्ड, 10-मिनट Undo और मूल्य बदलाव, प्लान डिलीट व kill-switch के लिए दूसरे Vendor Admin की मंज़ूरी।',
+      'हेल्थ स्कोर, Fair-Use गार्ड, नवीनीकरण कैलेंडर और सपोर्ट टूल्स: 0-100 हेल्थ स्कोर और 1-टैप WhatsApp कॉल सूची, 70%/90% Spark कोटा चेतावनी व प्रति-ग्राहक सीमा, नवीनीकरण कैलेंडर, राजस्व व GST बही, डायग्नोस्टिक्स व्यूअर और लक्षित सूचना व मेंटेनेंस शेड्यूल।'
+    ]
+  },
+  {
     major: 63,
     tag: 'v63.0',
     titleEn: "What's New in v63.0 — First-Time Easy RetailFlow, 30 Picture Tiles, 10-Min Setup & 60 Help Guides",

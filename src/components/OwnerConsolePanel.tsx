@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Crown, KeyRound, IndianRupee, Settings, ShieldAlert, CheckCircle2,
   Ban, Copy, MessageCircle, Download, Plus, Sliders, Calendar, Users,
-  Monitor, Layers, Briefcase, Headphones, Shield, ExternalLink, Printer, Activity
+  Monitor, Layers, Headphones, Shield, ExternalLink, Printer, Activity, Home, RotateCcw, Search
 } from 'lucide-react';
 import {
   AppLanguage,
@@ -35,9 +35,11 @@ import {
   hasEffectiveFeature
 } from '../lib/ownerConsoleEngine';
 import {
+  getAllowedVendorSections,
   getAllowedVendorTabs,
   hasVendorPermission,
   VENDOR_ROLE_LABELS,
+  VendorSectionId,
   VendorTabId
 } from '../lib/vendorConsoleEngine';
 import { formatINR } from '../lib/indianFormat';
@@ -68,7 +70,25 @@ import {
   computeEntitlementsFromLegacyTenant,
   rollbackTenantEntitlements
 } from '../lib/entitlementsEngine';
-import { getIstDateIso, parseIstDateEndMs } from '../lib/istDate';
+import { getIstDateIso, getIstDateTimeIso, parseIstDateEndMs } from '../lib/istDate';
+import {
+  computeCustomerHealthScore,
+  consumeVendorUndoSnapshot,
+  filterVendorOrganisationsByQuery,
+  loadActiveVendorUndoRecords,
+  pushVendorUndoSnapshot,
+  vText,
+  type VendorUndoRecord
+} from '../lib/vendorRedesignEngine';
+import { VirtualList } from './VirtualList';
+import { VendorHomeAndHealthView } from './VendorHomeAndHealthView';
+import { VendorCustomer360Modal, type CustomerWizardKind } from './VendorCustomer360Modal';
+import { VendorActionWizardsModal } from './VendorActionWizardsModal';
+import {
+  VendorRenewalsAndLedgerView,
+  VendorSafetyAndFairUsePanel,
+  VendorSupportToolsPanel
+} from './VendorSupportAndFairUseTools';
 
 interface Props {
   user: UserProfile;
@@ -130,8 +150,15 @@ export const OwnerConsolePanel: React.FC<Props> = ({
   const effectivePlans = getEffectivePlans(platformConfig);
   const activeVendorRole: VendorRole = vendorRole ?? 'vendor_super_admin';
   const allowedTabs = getAllowedVendorTabs(activeVendorRole);
+  const allowedSections = getAllowedVendorSections(activeVendorRole);
 
+  const [activeSection, setActiveSection] = useState<VendorSectionId>('home');
   const [view, setView] = useState<VendorTabId>(allowedTabs[0] ?? 'tenants');
+  const [globalSearch, setGlobalSearch] = useState<string>('');
+  const [customerFilter, setCustomerFilter] = useState<'ALL' | 'ATTENTION' | 'TRIALS'>('ALL');
+  const [customer360TenantId, setCustomer360TenantId] = useState<string | null>(null);
+  const [activeWizard, setActiveWizard] = useState<{ kind: CustomerWizardKind; org: TenantOrganisation } | null>(null);
+  const [undoRecords, setUndoRecords] = useState<VendorUndoRecord[]>(() => loadActiveVendorUndoRecords());
   const [expandedTenantId, setExpandedTenantId] = useState<string | null>(null);
   const [previewDoc, setPreviewDoc] = useState<VendorDocModalState | null>(null);
   const [localChangeLogs, setLocalChangeLogs] = useState<VendorChangeLog[]>(vendorChangeLogs);
@@ -507,18 +534,99 @@ export const OwnerConsolePanel: React.FC<Props> = ({
     onNotify('Global Platform Commercial Settings published to all customer workspaces.');
   };
 
-  const allTabDefs: Array<{ id: VendorTabId; label: string; Icon: React.ComponentType<{ className?: string }> }> = [
-    { id: 'tenants', label: 'Customer Tenants', Icon: Users },
-    { id: 'sales_crm', label: 'Sales CRM & Leads', Icon: Briefcase },
-    { id: 'plans', label: canEditPlanCatalog ? 'Plan Designer & Quotes' : 'Quote Calculator', Icon: Layers },
-    { id: 'licenses', label: 'License Key Studio', Icon: KeyRound },
-    { id: 'revenue', label: 'Revenue & GST Ledger', Icon: IndianRupee },
-    { id: 'support', label: 'Support & Onboarding', Icon: Headphones },
-    { id: 'vendor_team', label: 'Vendor Team & Roles', Icon: Shield },
-    { id: 'platform', label: 'Global Controls & UPI', Icon: Settings }
-  ];
+  const canManageSalesCrm = hasVendorPermission(activeVendorRole, 'manage_sales_crm');
+  const canManageTeam = hasVendorPermission(activeVendorRole, 'manage_vendor_team');
+  const canManagePlatform = hasVendorPermission(activeVendorRole, 'manage_platform_config');
+  const canViewKeys = hasVendorPermission(activeVendorRole, 'view_license_keys');
+  const canManageSupport = hasVendorPermission(activeVendorRole, 'manage_support_tickets');
 
-  const visibleTabs = allTabDefs.filter((t) => allowedTabs.includes(t.id));
+  const sectionDefs: Array<{
+    id: VendorSectionId;
+    labelEn: string;
+    labelHi: string;
+    subHint?: string;
+    Icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'home', labelEn: 'Home', labelHi: 'होम', Icon: Home },
+    {
+      id: 'customers',
+      labelEn: 'Customers',
+      labelHi: 'ग्राहक',
+      subHint: canManageSalesCrm ? 'Sales CRM & Leads' : undefined,
+      Icon: Users
+    },
+    {
+      id: 'plans_revenue',
+      labelEn: canViewRevenue ? 'Plans & Revenue' : 'Plans & Quotes',
+      labelHi: canViewRevenue ? 'प्लान व आय' : 'प्लान व कोट',
+      subHint: canViewRevenue ? 'Revenue & GST Ledger' : undefined,
+      Icon: canViewRevenue ? IndianRupee : Layers
+    },
+    { id: 'support_tools', labelEn: 'Support & Tools', labelHi: 'सपोर्ट टूल्स', Icon: Headphones },
+    {
+      id: 'settings_safety',
+      labelEn: 'Settings & Safety',
+      labelHi: 'सेटिंग्स व सुरक्षा',
+      subHint: canManageTeam && canManagePlatform ? 'Vendor Team & Roles • Global Controls & UPI' : undefined,
+      Icon: Shield
+    }
+  ];
+  const visibleSections = sectionDefs.filter((s) => allowedSections.includes(s.id));
+
+  const openSection = (sec: VendorSectionId, presetFilter?: 'ALL' | 'ATTENTION' | 'TRIALS') => {
+    setActiveSection(sec);
+    if (presetFilter) setCustomerFilter(presetFilter);
+    if (sec === 'customers') setView('tenants');
+    else if (sec === 'plans_revenue') setView(canViewRevenue ? 'revenue' : 'plans');
+    else if (sec === 'support_tools') setView('support');
+    else if (sec === 'settings_safety') setView(canManagePlatform ? 'platform' : 'vendor_team');
+  };
+
+  const handleUpdateTenantWithUndo = async (
+    nextOrg: TenantOrganisation,
+    undoLabelEn: string,
+    undoLabelHi: string
+  ) => {
+    const prev = organisations.find((o) => o.tenantId === nextOrg.tenantId);
+    if (prev) {
+      pushVendorUndoSnapshot({
+        labelEn: undoLabelEn,
+        labelHinglish: undoLabelHi,
+        targetType: 'TENANT',
+        previousTenant: prev
+      });
+      setUndoRecords(loadActiveVendorUndoRecords());
+    }
+    await onUpdateTenant(nextOrg);
+  };
+
+  const handleTriggerUndo = async (recId: string) => {
+    const popped = consumeVendorUndoSnapshot(recId);
+    setUndoRecords(loadActiveVendorUndoRecords());
+    if (!popped) return;
+    if (popped.targetType === 'TENANT' && popped.previousTenant) {
+      await onUpdateTenant(popped.previousTenant);
+      onNotify(vText(lang, `Undid: ${popped.labelEn}`, `वापस लिया गया: ${popped.labelHinglish}`));
+    } else if (popped.targetType === 'PLATFORM_CONFIG' && popped.previousPlatformConfig) {
+      await onSavePlatformConfig(popped.previousPlatformConfig);
+      onNotify(vText(lang, `Undid: ${popped.labelEn}`, `वापस लिया गया: ${popped.labelHinglish}`));
+    }
+  };
+
+  const filteredDirectoryOrgs = filterVendorOrganisationsByQuery(organisations, globalSearch).filter((org) => {
+    if (customerFilter === 'ATTENTION') {
+      const h = computeCustomerHealthScore(org, platformConfig.latestAppVersion, saasBillingInvoices);
+      return h.status === 'AT_RISK' || org.status === 'SUSPENDED' || (org.syncErrorCount ?? 0) > 0;
+    }
+    if (customerFilter === 'TRIALS') {
+      return org.status === 'TRIAL' || org.planId === 'TRIAL';
+    }
+    return true;
+  });
+
+  const customer360Org = customer360TenantId
+    ? organisations.find((o) => o.tenantId === customer360TenantId) ?? null
+    : null;
 
   return (
     <div className="space-y-6">
@@ -605,23 +713,265 @@ export const OwnerConsolePanel: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Role-Filtered Vendor Organization Sub-Navigation */}
-      <div className="flex flex-wrap gap-2">
-        {visibleTabs.map(({ id, label, Icon }) => (
-          <button
-            key={id}
-            onClick={() => setView(id)}
-            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-              view === id ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <Icon className="h-4 w-4" /> {label}
-          </button>
-        ))}
+      <div data-testid="vendor-five-sections-bar" className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            {visibleSections.map(({ id, labelEn, labelHi, subHint, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                data-testid={`vendor-section-btn-${id}`}
+                onClick={() => openSection(id)}
+                className={`flex min-h-[44px] flex-col items-start justify-center rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
+                  activeSection === id
+                    ? 'bg-indigo-700 text-white shadow-sm'
+                    : 'border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                <span className="flex items-center gap-1.5">
+                  <Icon className="h-4 w-4" />
+                  <span>{vText(lang, labelEn, labelHi)}</span>
+                </span>
+                {subHint && (
+                  <span className={`text-[10px] font-semibold ${activeSection === id ? 'text-indigo-100' : 'text-slate-500'}`}>
+                    {subHint}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              data-testid="vendor-global-search-input"
+              value={globalSearch}
+              onChange={(e) => setGlobalSearch(e.target.value)}
+              placeholder={vText(lang, 'Search customers, GSTIN, plan, tickets...', 'ग्राहक, प्लान या टिकट खोजें...')}
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-slate-50 pl-9 pr-3 text-base focus:border-indigo-600 focus:bg-white focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {undoRecords.length > 0 && (
+          <div data-testid="vendor-undo-banner" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-950">
+            <span>
+              {vText(lang, `Recent change: ${undoRecords[0].labelEn}`, `हाल का बदलाव: ${undoRecords[0].labelHinglish}`)}
+            </span>
+            <button
+              type="button"
+              data-testid="vendor-undo-action-btn"
+              onClick={() => void handleTriggerUndo(undoRecords[0].id)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-700 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-amber-800"
+            >
+              <RotateCcw className="h-4 w-4" />
+              <span>{vText(lang, 'Undo (10-min window)', 'Undo करें (10 मिनट)')}</span>
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* TAB 1: CUSTOMER TENANTS + RENEWAL & UPSELL RADAR */}
-      {view === 'tenants' && (
+      {activeSection === 'home' && (
+        <VendorHomeAndHealthView
+          lang={lang}
+          organisations={organisations}
+          tickets={vendorTickets}
+          invoices={saasBillingInvoices}
+          canViewRevenue={canViewRevenue}
+          latestAppVersion={platformConfig.latestAppVersion}
+          onJumpToSection={(sec, flt) => openSection(sec, flt)}
+          onOpenCustomer360={(tid) => setCustomer360TenantId(tid)}
+        />
+      )}
+
+      {activeSection === 'customers' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                data-testid="vendor-customers-sub-directory"
+                onClick={() => setView('tenants')}
+                className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-extrabold ${view === 'tenants' ? 'bg-indigo-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}
+              >
+                {vText(lang, `Customer 360 Directory (${filteredDirectoryOrgs.length})`, `ग्राहक 360 सूची (${filteredDirectoryOrgs.length})`)}
+              </button>
+              {canManageSalesCrm && (
+                <button
+                  type="button"
+                  data-testid="vendor-customers-sub-crm"
+                  onClick={() => setView('sales_crm')}
+                  className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-extrabold ${view === 'sales_crm' ? 'bg-indigo-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}
+                >
+                  Sales CRM &amp; Leads ({vendorLeads.length})
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {([
+                ['ALL', vText(lang, 'All', 'सभी')],
+                ['ATTENTION', vText(lang, 'Needs Attention', 'ध्यान दें')],
+                ['TRIALS', vText(lang, 'Trials', 'ट्रायल')]
+              ] as const).map(([fId, fLbl]) => (
+                <button
+                  key={fId}
+                  type="button"
+                  data-testid={`vendor-customer-filter-${fId}`}
+                  onClick={() => setCustomerFilter(fId)}
+                  className={`min-h-[40px] rounded-xl border px-3 py-1 text-xs font-bold ${
+                    customerFilter === fId ? 'border-emerald-700 bg-emerald-50 text-emerald-950' : 'border-slate-200 bg-white text-slate-600'
+                  }`}
+                >
+                  {fLbl}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {view === 'tenants' && (
+            <div data-testid="vendor-virtual-customers-card" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3 text-xs">
+              <p className="font-extrabold text-slate-900">
+                {vText(lang, 'Fast Virtual Customer List — Tap any customer for Customer 360° & Wizards', 'तेज़ वर्चुअल ग्राहक सूची — Customer 360° व विज़ार्ड के लिए टैप करें')}
+              </p>
+              <VirtualList
+                testId="vendor-customers-virtual-list"
+                items={filteredDirectoryOrgs}
+                itemHeightPx={84}
+                containerHeightPx={Math.min(360, Math.max(92, filteredDirectoryOrgs.length * 84))}
+                getKey={(o) => o.tenantId}
+                renderItem={(o) => {
+                  const h = computeCustomerHealthScore(o, platformConfig.latestAppVersion, saasBillingInvoices);
+                  return (
+                    <div className="flex h-[78px] items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                            h.status === 'HEALTHY' ? 'bg-emerald-100 text-emerald-900' : h.status === 'WATCH' ? 'bg-amber-100 text-amber-900' : 'bg-rose-100 text-rose-900'
+                          }`}>
+                            {h.score}/100
+                          </span>
+                          <p className="truncate font-extrabold text-slate-900">{o.companyName}</p>
+                        </div>
+                        <p className="truncate text-[11px] text-slate-600">
+                          {o.planId} • {o.status} • {o.customerType || 'DISTRIBUTOR'} • {o.activeUsersCount} users
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 gap-1.5">
+                        <button
+                          type="button"
+                          data-testid={`open-c360-btn-${o.tenantId}`}
+                          onClick={() => setCustomer360TenantId(o.tenantId)}
+                          className="min-h-[44px] rounded-xl bg-indigo-700 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-indigo-800"
+                        >
+                          {vText(lang, 'Customer 360°', '360° खोलें')}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeSection === 'plans_revenue' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-1.5">
+            {canViewRevenue && (
+              <button
+                type="button"
+                data-testid="vendor-pr-sub-revenue"
+                onClick={() => setView('revenue')}
+                className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-extrabold ${view === 'revenue' ? 'bg-indigo-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}
+              >
+                {vText(lang, 'Renewals & Revenue Ledger', 'नवीनीकरण व राजस्व बही')}
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="vendor-pr-sub-plans"
+              onClick={() => setView('plans')}
+              className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-extrabold ${view === 'plans' ? 'bg-indigo-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}
+            >
+              {canEditPlanCatalog ? vText(lang, 'Plan Designer & Quotes', 'प्लान डिज़ाइनर') : vText(lang, 'Quote Calculator', 'कोट कैलकुलेटर')}
+            </button>
+            {canViewKeys && (
+              <button
+                type="button"
+                data-testid="vendor-pr-sub-licenses"
+                onClick={() => setView('licenses')}
+                className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-extrabold ${view === 'licenses' ? 'bg-indigo-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}
+              >
+                {vText(lang, 'License Key Studio', 'लाइसेंस की स्टूडियो')}
+              </button>
+            )}
+          </div>
+          {activeSection === 'plans_revenue' && view === 'revenue' && (
+            <VendorRenewalsAndLedgerView
+              lang={lang}
+              organisations={filteredDirectoryOrgs}
+              invoices={saasBillingInvoices}
+              canViewRevenue={canViewRevenue}
+              onOpenCustomer360={(tid) => setCustomer360TenantId(tid)}
+              onExportRevenueCsv={handleExportRevenueCsv}
+            />
+          )}
+        </div>
+      )}
+
+      {activeSection === 'support_tools' && (
+        <VendorSupportToolsPanel
+          lang={lang}
+          actorName={user.displayName}
+          organisations={organisations}
+          platformConfig={platformConfig}
+          canPublishBroadcasts={canManagePlatform || canManagePlans || canManageSupport}
+          onSavePlatformConfig={onSavePlatformConfig}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeSection === 'settings_safety' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-1.5">
+            {canManagePlatform && (
+              <button
+                type="button"
+                data-testid="vendor-ss-sub-platform"
+                onClick={() => setView('platform')}
+                className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-extrabold ${view === 'platform' ? 'bg-indigo-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}
+              >
+                Global Controls &amp; UPI
+              </button>
+            )}
+            {canManageTeam && (
+              <button
+                type="button"
+                data-testid="vendor-ss-sub-team"
+                onClick={() => setView('vendor_team')}
+                className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-extrabold ${view === 'vendor_team' ? 'bg-indigo-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}
+              >
+                Vendor Team &amp; Roles
+              </button>
+            )}
+          </div>
+          <VendorSafetyAndFairUsePanel
+            lang={lang}
+            actorUid={user.uid}
+            actorName={user.displayName}
+            actorRole={activeVendorRole}
+            organisations={filteredDirectoryOrgs}
+            platformConfig={platformConfig}
+            onUpdateTenant={onUpdateTenant}
+            onSavePlatformConfig={onSavePlatformConfig}
+            onNotify={onNotify}
+          />
+        </div>
+      )}
+
+      {activeSection === 'customers' && view === 'tenants' && (
         <div className="space-y-4">
           {canManagePlans && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3 text-xs">
@@ -966,7 +1316,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       )}
 
       {/* TAB 2: VENDOR SALES CRM & LEAD PIPELINE */}
-      {view === 'sales_crm' && (
+      {activeSection === 'customers' && view === 'sales_crm' && (
         <VendorSalesCrmView
           actorName={user.displayName}
           leads={vendorLeads}
@@ -978,7 +1328,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       )}
 
       {/* TAB 3: COMMERCIAL PLAN DESIGNER & QUOTE CALCULATOR */}
-      {view === 'plans' && (
+      {activeSection === 'plans_revenue' && view === 'plans' && (
         <div className="space-y-6 text-xs">
           <VendorSuiteCataloguePanel lang={lang} />
           <VendorPlanDesignerPro
@@ -1259,7 +1609,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       )}
 
       {/* TAB 4: COMMERCIAL LICENSE KEY STUDIO */}
-      {view === 'licenses' && (
+      {activeSection === 'plans_revenue' && view === 'licenses' && (
         <div className="space-y-5">
           {canMintKeys && (
             <form onSubmit={handleGenerateKey} className="rounded-2xl bg-white p-5 shadow-sm space-y-4 text-xs">
@@ -1535,7 +1885,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       )}
 
       {/* TAB 6: CUSTOMER SUPPORT & ONBOARDING DESK */}
-      {view === 'support' && (
+      {activeSection === 'support_tools' && view === 'support' && (
         <VendorSupportDeskView
           actorName={user.displayName}
           organisations={organisations}
@@ -1546,7 +1896,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       )}
 
       {/* TAB 7: VENDOR ORGANIZATION TEAM & ROLES */}
-      {view === 'vendor_team' && (
+      {activeSection === 'settings_safety' && view === 'vendor_team' && (
         <VendorTeamView
           vendorTeam={vendorTeam}
           onSaveMember={onSaveVendorMember}
@@ -1555,7 +1905,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
       )}
 
       {/* TAB 8: PLATFORM GLOBAL CONTROLS */}
-      {view === 'platform' && (
+      {activeSection === 'settings_safety' && view === 'platform' && (
         <form onSubmit={handleSaveConfig} className="rounded-2xl bg-white p-6 shadow-sm space-y-4 text-xs">
           <h3 className="text-sm font-bold text-slate-900">Global Commercial Controls &amp; Payment Collection Details</h3>
           <div className="grid gap-4 md:grid-cols-2">
@@ -1812,6 +2162,53 @@ export const OwnerConsolePanel: React.FC<Props> = ({
             Publish Global Platform Settings
           </button>
         </form>
+      )}
+
+      {customer360Org && (
+        <VendorCustomer360Modal
+          org={customer360Org}
+          allOrganisations={organisations}
+          lang={lang}
+          actorName={user.displayName}
+          actorRole={activeVendorRole}
+          canManagePlans={canManagePlans}
+          canSuspend={canSuspend}
+          effectivePlans={effectivePlans}
+          invoices={saasBillingInvoices}
+          changeLogs={localChangeLogs}
+          onClose={() => setCustomer360TenantId(null)}
+          onLaunchWizard={(kind, targetOrg) => setActiveWizard({ kind, org: targetOrg })}
+          onUpdateTenant={handleUpdateTenantWithUndo}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeWizard && (
+        <VendorActionWizardsModal
+          kind={activeWizard.kind}
+          org={activeWizard.org}
+          lang={lang}
+          effectivePlans={effectivePlans}
+          onClose={() => setActiveWizard(null)}
+          onConfirmApply={async ({ updatedOrg, reason, changeField, oldSummary, newSummary, undoLabelEn, undoLabelHi }) => {
+            await handleUpdateTenantWithUndo(updatedOrg, undoLabelEn, undoLabelHi);
+            await handleRecordChangeUnified({
+              id: `vcl-${Date.now()}`,
+              actorUid: user.uid,
+              actorName: user.displayName,
+              actorRole: activeVendorRole,
+              timestamp: getIstDateTimeIso(),
+              targetType: activeWizard.kind === 'SUSPEND_REACTIVATE' ? 'TENANT_STATUS' : 'TENANT_MODULE',
+              targetId: updatedOrg.tenantId,
+              targetName: updatedOrg.companyName,
+              field: changeField,
+              oldValue: oldSummary,
+              newValue: newSummary,
+              reason
+            });
+            onNotify(vText(lang, `Applied change to ${updatedOrg.companyName} (Undo available for 10 min).`, `${updatedOrg.companyName} पर बदलाव लागू हुआ (10 मिनट Undo उपलब्ध)।`));
+          }}
+        />
       )}
 
       {previewDoc && (

@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (114 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (117 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -3478,5 +3478,72 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
       id: 'raud_new_blocked', tenantId: TENANT_A, outletId: 'shop-1', tillId: 'till-1',
       action: 'RETAIL_TILL_OPEN', actorUid: 'owner-a', reason: 'Should be blocked', createdAt: '2026-12-21T21:10:00+05:30'
     }));
+  });
+
+  it('115. Allows Super-Admin/Commercial to create vendor_approvals for PRICE_CHANGE/PLAN_DELETE/KILL_SWITCH while blocking sales, support & customers', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'saas_admins', 'v-admin-64a'), { uid: 'v-admin-64a', role: 'vendor_super_admin', active: true });
+      await setDoc(doc(db, 'saas_admins', 'v-comm-64b'), { uid: 'v-comm-64b', role: 'vendor_commercial', active: true });
+      await setDoc(doc(db, 'saas_admins', 'v-sales-64c'), { uid: 'v-sales-64c', role: 'vendor_sales', active: true });
+    });
+
+    const admin1Db = testEnv.authenticatedContext('v-admin-64a').firestore();
+    const salesDb = testEnv.authenticatedContext('v-sales-64c').firestore();
+    const custDb = testEnv.authenticatedContext('owner-a').firestore();
+
+    await assertSucceeds(setDoc(doc(admin1Db, 'vendor_approvals', 'vappr-price-1'), {
+      id: 'vappr-price-1', actionType: 'PRICE_CHANGE', status: 'PENDING',
+      requestedByUid: 'v-admin-64a', requestedByName: 'Admin 1', reason: 'Annual GST price update', requestedAt: '2026-12-22T12:00:00+05:30'
+    }));
+
+    await assertFails(setDoc(doc(salesDb, 'vendor_approvals', 'vappr-sales-bad'), {
+      id: 'vappr-sales-bad', actionType: 'KILL_SWITCH', status: 'PENDING',
+      requestedByUid: 'v-sales-64c', reason: 'Unauthorized kill switch'
+    }));
+    await assertFails(setDoc(doc(custDb, 'vendor_approvals', 'vappr-cust-bad'), {
+      id: 'vappr-cust-bad', actionType: 'PLAN_DELETE', status: 'PENDING',
+      requestedByUid: 'owner-a', reason: 'Customer blocked'
+    }));
+  });
+
+  it('116. Strictly DENIES self-approval on vendor_approvals and ALLOWS a different second vendor admin to approve/reject (deletes denied)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'saas_admins', 'v-admin-64a'), { uid: 'v-admin-64a', role: 'vendor_super_admin', active: true });
+      await setDoc(doc(db, 'saas_admins', 'v-comm-64b'), { uid: 'v-comm-64b', role: 'vendor_commercial', active: true });
+      await setDoc(doc(db, 'vendor_approvals', 'vappr-kill-1'), {
+        id: 'vappr-kill-1', actionType: 'KILL_SWITCH', status: 'PENDING',
+        requestedByUid: 'v-admin-64a', requestedByName: 'Admin 1', reason: 'Emergency kill switch check', requestedAt: '2026-12-22T12:05:00+05:30'
+      });
+    });
+
+    const admin1Db = testEnv.authenticatedContext('v-admin-64a').firestore();
+    const admin2Db = testEnv.authenticatedContext('v-comm-64b').firestore();
+
+    await assertFails(updateDoc(doc(admin1Db, 'vendor_approvals', 'vappr-kill-1'), {
+      status: 'APPROVED', secondAdminUid: 'v-admin-64a'
+    }));
+
+    await assertSucceeds(updateDoc(doc(admin2Db, 'vendor_approvals', 'vappr-kill-1'), {
+      status: 'APPROVED', secondAdminUid: 'v-comm-64b', decidedAt: '2026-12-22T12:08:00+05:30'
+    }));
+
+    await assertFails(deleteDoc(doc(admin1Db, 'vendor_approvals', 'vappr-kill-1')));
+  });
+
+  it('117. Allows Phase 64 vendor_change_logs targetTypes (FAIR_USE, ANNOUNCEMENT, MAINTENANCE, TENANT_STATUS) while enforcing append-only immutability', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'saas_admins', 'v-admin-64a'), { uid: 'v-admin-64a', role: 'vendor_super_admin', active: true });
+    });
+    const adminDb = testEnv.authenticatedContext('v-admin-64a').firestore();
+    const logRef = doc(adminDb, 'vendor_change_logs', 'vcl-p64-fairuse');
+    await assertSucceeds(setDoc(logRef, {
+      id: 'vcl-p64-fairuse', actorUid: 'v-admin-64a', actorName: 'Admin 1', actorRole: 'vendor_super_admin',
+      targetType: 'FAIR_USE', targetId: TENANT_A, targetName: 'Tenant A',
+      field: 'fairUseConfig', oldValue: '5000', newValue: '8000', reason: 'Adjusted daily fair-use share', timestamp: '2026-12-22T12:10:00+05:30'
+    }));
+    await assertFails(updateDoc(logRef, { reason: 'Tampered' }));
+    await assertFails(deleteDoc(logRef));
   });
 });

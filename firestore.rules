@@ -701,11 +701,31 @@ service cloud.firestore {
         && request.resource.data.targetType in [
           'PLAN', 'ADDON', 'TENANT_MODULE', 'TENANT_QUOTA',
           'RELEASE_CHANNEL', 'ROLLOUT_LIST', 'BULK_APPLY', 'MODULE_REQUEST', 'SUPPORT_PREVIEW',
-          'TRIAL_GRANT', 'UPSELL_TRIAL', 'CUSTOMER_TYPE', 'BILLING_INVOICE'
+          'TRIAL_GRANT', 'UPSELL_TRIAL', 'CUSTOMER_TYPE', 'BILLING_INVOICE', 'FAIR_USE', 'SECOND_ADMIN_APPROVAL', 'ANNOUNCEMENT', 'MAINTENANCE', 'TENANT_STATUS'
         ]
         && request.resource.data.reason is string
         && request.resource.data.reason.size() >= 5;
       allow update, delete: if false;
+    }
+
+
+    // Phase 64: Second Vendor-Admin Approval Queue (Price Changes, Plan Deletes & Kill-Switch; self-approval strictly DENIED)
+    match /vendor_approvals/{approvalId} {
+      allow read: if isSaasSuperAdmin();
+      allow create: if hasVendorRole(['vendor_super_admin', 'vendor_commercial'])
+        && request.resource.data.requestedByUid == request.auth.uid
+        && request.resource.data.status == 'PENDING'
+        && request.resource.data.actionType in ['PRICE_CHANGE', 'PLAN_DELETE', 'KILL_SWITCH']
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 5;
+      allow update: if hasVendorRole(['vendor_super_admin', 'vendor_commercial'])
+        && resource.data.status == 'PENDING'
+        && request.auth.uid != resource.data.requestedByUid
+        && request.resource.data.status in ['APPROVED', 'REJECTED']
+        && request.resource.data.secondAdminUid == request.auth.uid
+        && request.resource.data.requestedByUid == resource.data.requestedByUid
+        && request.resource.data.actionType == resource.data.actionType;
+      allow delete: if false;
     }
 
     match /saas_config/{docId} {

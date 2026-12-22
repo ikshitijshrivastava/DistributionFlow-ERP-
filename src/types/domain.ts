@@ -769,6 +769,11 @@ export interface TenantOrganisation {
   productReleaseChannels?: Partial<Record<SuiteProductId, ReleaseChannel>>;
   suiteUsage?: TenantSuiteUsageSnapshot;
   siteActivity?: TenantSiteActivitySummary;
+  fairUseConfig?: TenantFairUseConfig;
+  fairUseUsage?: TenantFairUseUsage;
+  supportNotes?: TenantSupportNote[];
+  syncErrorCount?: number;
+  unsyncedBillsCount?: number;
 }
 
 export type AppLanguage = 'en' | 'hi' | 'hinglish' | 'kn' | 'ta';
@@ -988,6 +993,9 @@ export interface PlatformCommercialConfig {
   planCatalog?: CustomPlanRecord[];
   addonPacks?: AddonPackDefinition[];
   moduleRolloutLists?: Partial<Record<SaasFeatureFlag, string[]>>;
+  targetedAnnouncements?: VendorTargetedAnnouncement[];
+  scheduledMaintenance?: ScheduledMaintenanceNotice | null;
+  pendingSecondAdminApprovals?: VendorSecondAdminApproval[];
 }
 
 export interface VendorPrivateConfig {
@@ -1076,7 +1084,12 @@ export type VendorChangeTargetType =
   | 'TRIAL_GRANT'
   | 'UPSELL_TRIAL'
   | 'CUSTOMER_TYPE'
-  | 'BILLING_INVOICE';
+  | 'BILLING_INVOICE'
+  | 'FAIR_USE'
+  | 'SECOND_ADMIN_APPROVAL'
+  | 'ANNOUNCEMENT'
+  | 'MAINTENANCE'
+  | 'TENANT_STATUS';
 
 export interface VendorChangeLog {
   id: string;
@@ -2962,4 +2975,76 @@ export interface OfflineReadinessReport {
   swControlled: boolean;
   checkedAtIst: string;
   error?: string;
+}
+
+
+// ===== PHASE 64: REDESIGNED VENDOR CONSOLE (CUSTOMER 360, HEALTH, FAIR-USE, DUAL-ADMIN & SUPPORT TOOLS) =====
+
+export interface TenantFairUseConfig {
+  dailyReadLimit: number;
+  dailyWriteLimit: number;
+  softWarningEnabled: boolean;
+  softWarningMessageEn?: string;
+  softWarningMessageHinglish?: string;
+  updatedAt?: string;
+}
+
+export interface TenantFairUseUsage {
+  dateIso: string; // YYYY-MM-DD IST
+  readsToday: number;
+  writesToday: number;
+}
+
+export interface TenantSupportNote {
+  id: string;
+  text: string;
+  authorName: string;
+  authorRole?: VendorRole;
+  createdAt: string; // IST
+}
+
+export type RiskyApprovalActionType = 'PRICE_CHANGE' | 'PLAN_DELETE' | 'KILL_SWITCH';
+
+export interface VendorSecondAdminApproval {
+  id: string;
+  actionType: RiskyApprovalActionType;
+  title: string;
+  summary: string;
+  targetId: string;
+  targetName: string;
+  reason: string;
+  requestedByUid: string;
+  requestedByName: string;
+  requestedByRole: VendorRole;
+  requestedAt: string; // IST
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  secondAdminUid?: string;
+  secondAdminName?: string;
+  secondAdminRole?: VendorRole;
+  decidedAt?: string; // IST
+  decisionNote?: string;
+  payload?: Record<string, unknown>;
+}
+
+export interface VendorTargetedAnnouncement {
+  id: string;
+  titleEn: string;
+  titleHinglish: string;
+  messageEn: string;
+  messageHinglish: string;
+  targetTenantIds: string[]; // ['*'] for all customers, or explicit tenantIds
+  createdByName: string;
+  createdAt: string; // IST
+  expiresAt?: string; // YYYY-MM-DD IST
+}
+
+export interface ScheduledMaintenanceNotice {
+  id: string;
+  startIst: string; // YYYY-MM-DDTHH:mm+05:30
+  endIst: string;
+  messageEn: string;
+  messageHinglish: string;
+  active: boolean;
+  scheduledByName: string;
+  updatedAt: string; // IST
 }
