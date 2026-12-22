@@ -46,19 +46,20 @@ export function saveRetailTilePhoto(
   }
 
   const key = `${PHOTO_STORE_PREFIX}${tenantId || 'default'}`;
-  const current = { ...loadRetailTilePhotos(tenantId) };
-  current[skuId] = {
+  const newEntry: StoredTilePhoto = {
     skuId,
     dataUrl: clean,
     bytes: approxBytes,
     updatedAtIst: getIstDateTimeIso()
   };
-
-  const sortedEntries = Object.values(current)
+  const existingOthers = Object.values(loadRetailTilePhotos(tenantId))
+    .filter((item) => item.skuId !== skuId)
     .sort((a, b) => b.updatedAtIst.localeCompare(a.updatedAtIst))
-    .slice(0, MAX_PICTURE_TILES);
+    .slice(0, MAX_PICTURE_TILES - 1);
   const trimmed: Record<string, StoredTilePhoto> = {};
-  for (const item of sortedEntries) trimmed[item.skuId] = item;
+  for (const item of [newEntry, ...existingOthers]) {
+    trimmed[item.skuId] = item;
+  }
 
   memoryPhotos.set(key, trimmed);
   try {

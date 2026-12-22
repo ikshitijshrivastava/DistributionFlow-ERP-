@@ -68,8 +68,11 @@ export function loadAccessibilityPreferences(role: UserRole, uid?: string): Acce
 }
 
 export function saveAccessibilityPreferences(prefs: AccessibilityPreferences, uid?: string): void {
-  const resolvedSize: UserTextSize =
-    prefs.textSize ?? (prefs.largeText ? 'large' : 'normal');
+  const resolvedSize: UserTextSize = !prefs.largeText
+    ? 'normal'
+    : prefs.textSize === 'extra_large'
+      ? 'extra_large'
+      : 'large';
   const normalized: AccessibilityPreferences = {
     ...prefs,
     textSize: resolvedSize,
@@ -116,7 +119,7 @@ export function savePerUserLanguageAndTextSize(
 export function applyAccessibilityAttributes(prefs: AccessibilityPreferences): void {
   if (typeof document === 'undefined' || !document.documentElement) return;
   const root = document.documentElement;
-  const size: UserTextSize = prefs.textSize ?? (prefs.largeText ? 'large' : 'normal');
+  const size: UserTextSize = !prefs.largeText ? 'normal' : prefs.textSize === 'extra_large' ? 'extra_large' : 'large';
   if (prefs.easyMode) root.setAttribute('data-easy-mode', '1');
   else root.removeAttribute('data-easy-mode');
   if (size !== 'normal' || prefs.largeText) root.setAttribute('data-large-text', '1');

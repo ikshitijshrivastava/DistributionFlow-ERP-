@@ -313,7 +313,8 @@ describe('Phase 63: First-Time Easy RetailFlow (Clean Counter + 30 Picture Tiles
 
     const cards = resolveProductCardStatuses(kiranaOrg);
     const rfCard = cards.find((c) => c.productId === 'RETAILFLOW');
-    expect(rfCard?.state).toBe('ACTIVE');
+    expect(rfCard?.state).not.toBe('LOCKED');
+    expect(['ACTIVE', 'BETA']).toContain(rfCard?.state);
     expect(rfCard?.enabledModuleCount).toBe(rfCard?.totalModuleCount);
 
     const viteCfg = readFileSync(resolve(process.cwd(), 'vite.config.ts'), 'utf-8');

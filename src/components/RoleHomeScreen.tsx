@@ -117,7 +117,7 @@ export const RoleHomeScreen: React.FC<Props> = ({
             type="button"
             data-testid="toggle-large-text-btn"
             aria-pressed={a11yPrefs.largeText}
-            onClick={() => onUpdateA11yPrefs({ ...a11yPrefs, largeText: !a11yPrefs.largeText })}
+            onClick={() => { const nextLarge = !a11yPrefs.largeText; onUpdateA11yPrefs({ ...a11yPrefs, largeText: nextLarge, textSize: nextLarge ? 'large' : 'normal' }); }}
             className={`flex min-h-[44px] items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-extrabold ${
               a11yPrefs.largeText ? 'border-indigo-700 bg-indigo-700 text-white' : 'border-slate-300 bg-slate-50 text-slate-800'
             }`}
