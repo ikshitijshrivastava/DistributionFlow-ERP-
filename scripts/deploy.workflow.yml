@@ -30,7 +30,7 @@ jobs:
             git config user.email "bot@distributionflow-erp.local"
             git branch "$BACKUP_BRANCH"
             git push origin "$BACKUP_BRANCH"
-            rm -f src/lib/phase11Engine.ts src/lib/phase12Engine.ts src/lib/phase15Engine.ts src/lib/phase16Engine.ts src/lib/phase18Engine.ts
+            rm -f src/lib/phase11Engine.ts src/lib/phase12Engine.ts src/lib/phase15Engine.ts src/lib/phase16Engine.ts src/lib/phase18Engine.ts src/components/SaasSuperAdminPanel.tsx src/hooks/useFormAutoSave.ts COMMERCIAL_LAUNCH_READINESS_REPORT_V20.md QA_FINANCIAL_AND_I18N_REPORT_V20.md SECURITY_AND_ROLE_MATRIX_V20.md SECURITY_HARDENING_REPORT_V21.md USABILITY_GUIDE_AND_DEPLOYMENT_V20.md
             unzip -o "$ZIP_FILE" -x ".github/workflows/*" -d .
             rm -f distributionflow-erp-phase*.zip
             git add -A
