@@ -105,6 +105,7 @@ export default defineConfig({
     __PRODUCT_BUILD_MODE__: JSON.stringify(productBuildMode)
   },
   build: {
+        cssMinify: false,
     rollupOptions: {
       output: {
         // Phase 58, 61 & 62: Pin tiny boot-shared modules BEFORE vendor-console so Vite 8 / Rolldown never pulls
