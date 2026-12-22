@@ -379,10 +379,10 @@ export function buildWhatsAppDiagnosticsPackage(input: PilotDiagnosticsPackageIn
 } {
   const baseDiag = buildPrivacySafeDiagnostics(input.diagnostics);
   const errors = getAppErrorLogs().slice(0, MAX_ERROR_LOG_ENTRIES);
-  const readPct = Math.round((input.quotaReadsToday / Math.max(1, input.quotaReadsLimit)) * 100);
+  const readPct = Math.round((input.quotaReadsToday * 100) / Math.max(1, input.quotaReadsLimit));
   const writeLine =
     typeof input.quotaWritesToday === 'number' && typeof input.quotaWritesLimit === 'number'
-      ? ` | Writes ${input.quotaWritesToday}/${input.quotaWritesLimit} (${Math.round((input.quotaWritesToday / Math.max(1, input.quotaWritesLimit)) * 100)}%)`
+      ? ` | Writes ${input.quotaWritesToday}/${input.quotaWritesLimit} (${Math.round((input.quotaWritesToday * 100) / Math.max(1, input.quotaWritesLimit))}%)`
       : '';
 
   const errorLines =

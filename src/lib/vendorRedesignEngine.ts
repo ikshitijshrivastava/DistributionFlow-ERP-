@@ -333,8 +333,8 @@ export function computeFairUseGuardSummary(
     totalReadsToday += readsToday;
     totalWritesToday += writesToday;
 
-    const readPercent = Math.round((readsToday / dailyReadLimit) * 100);
-    const writePercent = Math.round((writesToday / dailyWriteLimit) * 100);
+    const readPercent = Math.round((readsToday * 100) / dailyReadLimit);
+    const writePercent = Math.round((writesToday * 100) / dailyWriteLimit);
     const peak = Math.max(readPercent, writePercent);
     const status: TenantFairUseRow['status'] =
       peak >= FAIR_USE_CRITICAL_PCT ? 'CRITICAL_90' : peak >= FAIR_USE_WARNING_PCT ? 'WARNING_70' : 'SAFE';
@@ -365,8 +365,8 @@ export function computeFairUseGuardSummary(
     };
   });
 
-  const projectReadPercent = Math.round((totalReadsToday / SPARK_FREE_DAILY_READS) * 100);
-  const projectWritePercent = Math.round((totalWritesToday / SPARK_FREE_DAILY_WRITES) * 100);
+  const projectReadPercent = Math.round((totalReadsToday * 100) / SPARK_FREE_DAILY_READS);
+  const projectWritePercent = Math.round((totalWritesToday * 100) / SPARK_FREE_DAILY_WRITES);
   const projectPeak = Math.max(projectReadPercent, projectWritePercent);
   const projectStatus: ProjectFairUseSummary['projectStatus'] =
     projectPeak >= FAIR_USE_CRITICAL_PCT ? 'CRITICAL_90' : projectPeak >= FAIR_USE_WARNING_PCT ? 'WARNING_70' : 'SAFE';

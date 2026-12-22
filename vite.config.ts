@@ -33,6 +33,7 @@ const RETAILFLOW_PRECACHE_IGNORE_SUBSTRINGS = [
   'purify',
   'firebase-firestore',
   'storageService',
+  'storageVendorRetailService',
   'RetailPurchaseScanPanel',
   'RetailBankReconPanel',
   'RetailOffersLoyaltyPanel',
