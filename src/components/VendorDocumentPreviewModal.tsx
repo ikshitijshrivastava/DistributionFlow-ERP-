@@ -1,5 +1,7 @@
 import React from 'react';
-import { Printer, X, FileText, Smartphone } from 'lucide-react';
+import { tUi } from '../lib/uiTextDictionary';
+import {
+  AppLanguage, Printer, X, FileText, Smartphone } from 'lucide-react';
 import {
   PlatformCommercialConfig,
   SaasBillingInvoice,
@@ -25,12 +27,14 @@ export type VendorDocModalState =
     };
 
 interface Props {
+  lang?: AppLanguage;
   doc: VendorDocModalState;
   platformConfig: PlatformCommercialConfig;
   onClose: () => void;
 }
 
 export const VendorDocumentPreviewModal: React.FC<Props> = ({
+  lang = 'en',
   doc,
   platformConfig,
   onClose
@@ -66,7 +70,7 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
               onClick={() => window.print()}
               className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 font-semibold text-white hover:bg-slate-800"
             >
-              <Printer className="h-3.5 w-3.5" /> Print / Save PDF
+              <Printer className="h-3.5 w-3.5" /> {tUi(lang, 'ui_print_save_pdf_93bc')}
             </button>
             <button
               type="button"
@@ -88,22 +92,22 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
             <h2 className="mt-1 text-xl font-extrabold text-slate-900">{vendorName}</h2>
             <p className="text-slate-600">{vendorAddress}</p>
             <p className="mt-1 font-mono text-[11px] text-slate-700">
-              GSTIN: <strong>{vendorGstin}</strong> • State Code: <strong>{vendorState}</strong> • SAC: <strong>998314</strong>
+              GSTIN: <strong>{vendorGstin}</strong> {tUi(lang, 'ui_state_code_b029')} <strong>{vendorState}</strong> • SAC: <strong>998314</strong>
             </p>
           </div>
           <div className="text-right space-y-0.5">
             {doc.kind === 'saas_invoice' ? (
               <>
                 <p className="font-mono text-sm font-bold text-slate-900">{doc.invoice.invoiceNumber}</p>
-                <p>Date: <strong>{doc.invoice.paidDate}</strong></p>
-                <p>Status: <strong className="text-emerald-700">{doc.invoice.status}</strong></p>
-                <p>Ref: <span className="font-mono">{doc.invoice.referenceNo}</span> ({doc.invoice.paymentMode})</p>
+                <p>{tUi(lang, 'ui_date_0d8d')} <strong>{doc.invoice.paidDate}</strong></p>
+                <p>{tUi(lang, 'ui_status_24a2')} <strong className="text-emerald-700">{doc.invoice.status}</strong></p>
+                <p>{tUi(lang, 'ui_ref_e78b')} <span className="font-mono">{doc.invoice.referenceNo}</span> ({doc.invoice.paymentMode})</p>
               </>
             ) : (
               <>
                 <p className="font-mono text-sm font-bold text-slate-900">QUOTE / {getIstDateIso()}</p>
-                <p>Prepared For: <strong>{doc.prospectName || 'Valued Distributor'}</strong></p>
-                <p>Validity: <strong>15 Days</strong></p>
+                <p>{tUi(lang, 'ui_prepared_for_8671')} <strong>{doc.prospectName || 'Valued Distributor'}</strong></p>
+                <p>{tUi(lang, 'ui_validity_df38')} <strong>{tUi(lang, 'ui_15_days_29ca')}</strong></p>
                 <p>Support: {platformConfig.ownerSupportPhone}</p>
               </>
             )}
@@ -116,10 +120,10 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
             return (
               <div className="space-y-4">
                 <div className="rounded-xl bg-slate-50 p-3.5">
-                  <p className="text-[10px] font-bold uppercase text-slate-500">Billed To (Customer Tenant)</p>
+                  <p className="text-[10px] font-bold uppercase text-slate-500">{tUi(lang, 'ui_billed_to_customer_tenant_6900')}</p>
                   <p className="mt-0.5 text-sm font-bold text-slate-900">{doc.invoice.companyName}</p>
                   <p className="text-slate-600">
-                    Tenant ID: <span className="font-mono">{doc.invoice.tenantId}</span>
+                    {tUi(lang, 'ui_tenant_id_21ad')} <span className="font-mono">{doc.invoice.tenantId}</span>
                     {doc.invoice.customerGstin ? ` • GSTIN: ${doc.invoice.customerGstin}` : ''}
                     {doc.invoice.customerStateCode ? ` • State: ${doc.invoice.customerStateCode}` : ''}
                   </p>
@@ -128,10 +132,10 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
                 <div className="overflow-x-auto"><table className="w-full border-collapse border border-slate-300 text-left">
                   <thead className="bg-slate-100 text-slate-700">
                     <tr>
-                      <th className="border border-slate-300 p-2.5">Description of SaaS Service</th>
+                      <th className="border border-slate-300 p-2.5">{tUi(lang, 'ui_description_of_saas_service_e100')}</th>
                       <th className="border border-slate-300 p-2.5">SAC</th>
-                      <th className="border border-slate-300 p-2.5 text-right">Cycle</th>
-                      <th className="border border-slate-300 p-2.5 text-right">Taxable Value (₹)</th>
+                      <th className="border border-slate-300 p-2.5 text-right">{tUi(lang, 'ui_cycle_46e4')}</th>
+                      <th className="border border-slate-300 p-2.5 text-right">{tUi(lang, 'ui_taxable_value_2c34')}</th>
                     </tr>
                   </thead>
                   <tbody data-testid="subscription-invoice-lines-tbody">
@@ -169,7 +173,7 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="rounded-xl border border-slate-200 p-3.5 space-y-1.5">
-                    <p className="font-bold text-slate-900">Amount Chargeable (in Words)</p>
+                    <p className="font-bold text-slate-900">{tUi(lang, 'ui_amount_chargeable_in_words_e108')}</p>
                     <p className="italic text-slate-700">{amountToIndianWords(split.grandTotalINR)}</p>
                     {vendorBank && (
                       <p className="pt-2 text-[11px] text-slate-600">
@@ -182,7 +186,7 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
                   </div>
 
                   <div className="rounded-xl border border-slate-200 p-3.5 space-y-1.5">
-                    <div className="flex justify-between"><span>Taxable Value:</span><span>{formatINR(split.baseAmountINR)}</span></div>
+                    <div className="flex justify-between"><span>{tUi(lang, 'ui_taxable_value_1674')}</span><span>{formatINR(split.baseAmountINR)}</span></div>
                     {split.supplyType === 'INTRA_STATE' ? (
                       <>
                         <div className="flex justify-between"><span>CGST @ {split.cgstRate}%:</span><span>{formatINR(split.cgstAmountINR)}</span></div>
@@ -192,7 +196,7 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
                       <div className="flex justify-between"><span>IGST @ {split.igstRate}%:</span><span>{formatINR(split.igstAmountINR)}</span></div>
                     )}
                     <div className="flex justify-between border-t border-slate-900 pt-2 text-sm font-extrabold text-slate-900">
-                      <span>Grand Total (INR):</span>
+                      <span>{tUi(lang, 'ui_grand_total_inr_3e2b')}</span>
                       <span>{formatINR(split.grandTotalINR)}</span>
                     </div>
                   </div>
@@ -212,19 +216,19 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-3 rounded-xl bg-indigo-50/70 p-4 sm:grid-cols-4">
                   <div>
-                    <p className="text-[10px] uppercase text-indigo-700">Selected Tier</p>
+                    <p className="text-[10px] uppercase text-indigo-700">{tUi(lang, 'ui_selected_tier_072b')}</p>
                     <p className="mt-0.5 font-bold text-slate-900">{doc.plan.name}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] uppercase text-indigo-700">Duration</p>
+                    <p className="text-[10px] uppercase text-indigo-700">{tUi(lang, 'ui_duration_e02d')}</p>
                     <p className="mt-0.5 font-bold text-slate-900">{doc.quote.durationDays} Days</p>
                   </div>
                   <div>
-                    <p className="text-[10px] uppercase text-indigo-700">Named Users</p>
+                    <p className="text-[10px] uppercase text-indigo-700">{tUi(lang, 'ui_named_users_d841')}</p>
                     <p className="mt-0.5 font-bold text-slate-900">{doc.plan.maxUsers + doc.extraUsers} Users</p>
                   </div>
                   <div>
-                    <p className="text-[10px] uppercase text-indigo-700">Simultaneous Screens</p>
+                    <p className="text-[10px] uppercase text-indigo-700">{tUi(lang, 'ui_simultaneous_screens_966c')}</p>
                     <p className="mt-0.5 font-bold text-slate-900">{doc.plan.maxConcurrentScreens + doc.extraScreens} Active Screens</p>
                   </div>
                 </div>
@@ -232,8 +236,8 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
                 <div className="overflow-x-auto"><table className="w-full border-collapse border border-slate-300 text-left">
                   <thead className="bg-slate-100 text-slate-700">
                     <tr>
-                      <th className="border border-slate-300 p-2.5">Commercial Package Component</th>
-                      <th className="border border-slate-300 p-2.5 text-right">Amount (₹)</th>
+                      <th className="border border-slate-300 p-2.5">{tUi(lang, 'ui_commercial_package_component_b58b')}</th>
+                      <th className="border border-slate-300 p-2.5 text-right">{tUi(lang, 'ui_amount_eea8')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -252,15 +256,15 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
                       </tr>
                     )}
                     <tr>
-                      <td className="border border-slate-300 p-2.5 font-semibold">Net Subscription Base Fee (SAC 998314)</td>
+                      <td className="border border-slate-300 p-2.5 font-semibold">{tUi(lang, 'ui_net_subscription_base_fee_sac_9983_cd40')}</td>
                       <td className="border border-slate-300 p-2.5 text-right font-semibold">{formatINR(doc.quote.netBaseINR)}</td>
                     </tr>
                     <tr>
-                      <td className="border border-slate-300 p-2.5">GST @ 18% (Eligible for B2B ITC)</td>
+                      <td className="border border-slate-300 p-2.5">{tUi(lang, 'ui_gst_18_eligible_for_b2b_itc_d172')}</td>
                       <td className="border border-slate-300 p-2.5 text-right">{formatINR(doc.quote.gst18INR)}</td>
                     </tr>
                     <tr className="bg-slate-900 text-sm font-bold text-white">
-                      <td className="border border-slate-900 p-2.5">Total Commercial Payable</td>
+                      <td className="border border-slate-900 p-2.5">{tUi(lang, 'ui_total_commercial_payable_4424')}</td>
                       <td className="border border-slate-900 p-2.5 text-right">{formatINR(doc.quote.grandTotalINR)}</td>
                     </tr>
                   </tbody>
@@ -268,9 +272,9 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
 
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
                   <div className="space-y-0.5">
-                    <p className="font-bold text-emerald-950">Zero-Fee UPI Payment Initiation (Manual UTR Verification)</p>
+                    <p className="font-bold text-emerald-950">{tUi(lang, 'ui_zero_fee_upi_payment_initiation_ma_9602')}</p>
                     <p className="text-emerald-800">
-                      Pay via UPI ID: <strong className="font-mono">{platformConfig.ownerUpiId}</strong> • Share UTR on WhatsApp ({platformConfig.ownerSupportPhone}) to receive your single-use License Key.
+                      {tUi(lang, 'ui_pay_via_upi_id_faa1')} <strong className="font-mono">{platformConfig.ownerUpiId}</strong> • Share UTR on WhatsApp ({platformConfig.ownerSupportPhone}) to receive your single-use License Key.
                     </p>
                     {vendorBank && <p className="text-[11px] text-emerald-800">NEFT/IMPS: {vendorBank}</p>}
                   </div>
@@ -279,7 +283,7 @@ export const VendorDocumentPreviewModal: React.FC<Props> = ({
                       href={upiLink}
                       className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 print:hidden"
                     >
-                      <Smartphone className="h-4 w-4" /> Initiate UPI Payment
+                      <Smartphone className="h-4 w-4" /> {tUi(lang, 'ui_initiate_upi_payment_10f8')}
                     </a>
                   )}
                 </div>

@@ -75,6 +75,10 @@ const EXCLUDED_IN_RETAILFLOW_BUILD = [
   '/src/components/VendorActionWizardsModal',
   '/src/components/VendorSupportAndFairUseTools',
   '/src/lib/vendorRedesignEngine',
+  '/src/components/VendorTenantsDetailSection',
+  '/src/components/VendorPlansAndQuotesSection',
+  '/src/components/VendorLicensesAndBillingSection',
+  '/src/components/VendorPlatformSettingsForm',
   '/src/components/reports/ReportsHubPanel',
   '/src/components/reports/CustomReportBuilder'
 ];
@@ -160,7 +164,11 @@ export default defineConfig({
             norm.includes('/VendorCustomer360Modal') ||
             norm.includes('/VendorActionWizardsModal') ||
             norm.includes('/VendorSupportAndFairUseTools') ||
-            norm.includes('/vendorRedesignEngine')
+            norm.includes('/vendorRedesignEngine') ||
+            norm.includes('/VendorTenantsDetailSection') ||
+            norm.includes('/VendorPlansAndQuotesSection') ||
+            norm.includes('/VendorLicensesAndBillingSection') ||
+            norm.includes('/VendorPlatformSettingsForm')
           ) {
             return 'vendor-console';
           }

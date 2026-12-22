@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tUi } from '../../lib/uiTextDictionary';
 import { ArrowRight, CheckCircle2, Link2, Send, Truck } from 'lucide-react';
 import type {
   AppLanguage,
@@ -147,7 +148,7 @@ export const RetailDistributorLinkPanel: React.FC<Props> = ({
               {rText(lang, 'Link Distributor', 'डिस्ट्रीब्यूटर जोड़ें')}
             </button>
             <button type="button" data-testid="dist-link-mint-code-btn" onClick={() => { const code = createDistributorLinkInviteCode('DF'); setGeneratedCode(code); setInviteCode(code); }} className="min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-bold text-slate-800">
-              Generate Sample Invite Code
+              {tUi(lang, 'ui_generate_sample_invite_code_a3fd')}
             </button>
           </div>
           {generatedCode && <p className="font-mono text-[11px] font-bold text-indigo-800">Invite Code: {generatedCode}</p>}
@@ -161,7 +162,7 @@ export const RetailDistributorLinkPanel: React.FC<Props> = ({
                 </select>
                 <input type="number" min={1} value={orderQty} onChange={(e) => setOrderQty(Number(e.target.value) || 1)} className="min-h-[40px] w-20 rounded-lg border border-slate-300 bg-white px-2 font-bold" />
                 <button type="button" data-testid={`send-b2b-reorder-${lk.id}`} onClick={() => handleSendReorderToDistributor(lk)} className="flex min-h-[40px] items-center gap-1 rounded-xl bg-indigo-600 px-3 font-bold text-white">
-                  <Send className="h-3.5 w-3.5" /> Send Reorder
+                  <Send className="h-3.5 w-3.5" /> {tUi(lang, 'ui_send_reorder_432b')}
                 </button>
               </div>
             </div>

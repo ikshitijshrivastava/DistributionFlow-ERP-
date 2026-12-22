@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { tUi } from '../lib/uiTextDictionary';
 import {
   Activity,
   AlertTriangle,
@@ -400,9 +401,9 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
                         onChange={(e) => void handleProductChannelChange(prod.id, e.target.value as ReleaseChannel)}
                         className="min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-bold"
                       >
-                        <option value="STABLE">Stable</option>
-                        <option value="EARLY_ACCESS">Early access</option>
-                        <option value="BETA">Beta</option>
+                        <option value="STABLE">{tUi(lang, 'ui_stable_fa3a')}</option>
+                        <option value="EARLY_ACCESS">{tUi(lang, 'ui_early_access_02ab')}</option>
+                        <option value="BETA">{tUi(lang, 'ui_beta_0b87')}</option>
                       </select>
                       <button
                         type="button"
@@ -488,7 +489,7 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
                       previewViewport === 'PHONE' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'
                     }`}
                   >
-                    <Smartphone className="h-3.5 w-3.5" /> Phone
+                    <Smartphone className="h-3.5 w-3.5" /> {tUi(lang, 'ui_phone_bcc2')}
                   </button>
                   <button
                     type="button"
@@ -498,7 +499,7 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
                       previewViewport === 'TABLET' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'
                     }`}
                   >
-                    <Tablet className="h-3.5 w-3.5" /> Tablet
+                    <Tablet className="h-3.5 w-3.5" /> {tUi(lang, 'ui_tablet_3638')}
                   </button>
                 </div>
               </div>
@@ -608,8 +609,8 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
                   onChange={(e) => setBulkFlag(e.target.value as SaasFeatureFlag)}
                   className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
                 >
-                  <option value="PRODUCT_DISTRIBUTIONFLOW">PRODUCT_DISTRIBUTIONFLOW</option>
-                  <option value="PRODUCT_RETAILFLOW">PRODUCT_RETAILFLOW</option>
+                  <option value="PRODUCT_DISTRIBUTIONFLOW">{tUi(lang, 'ui_product_distributionflow_7232')}</option>
+                  <option value="PRODUCT_RETAILFLOW">{tUi(lang, 'ui_product_retailflow_9f14')}</option>
                   {ALL_SUITE_MODULE_IDS.map((m) => (
                     <option key={m} value={m}>{m}</option>
                   ))}
@@ -619,8 +620,8 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
                   onChange={(e) => setBulkEnabled(e.target.value === 'ON')}
                   className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
                 >
-                  <option value="ON">Turn ON</option>
-                  <option value="OFF">Turn OFF</option>
+                  <option value="ON">{tUi(lang, 'ui_turn_on_26be')}</option>
+                  <option value="OFF">{tUi(lang, 'ui_turn_off_5e48')}</option>
                 </select>
                 <input
                   type="date"
@@ -633,7 +634,7 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
                   onChange={(e) => setBulkChannel(e.target.value as '' | ReleaseChannel)}
                   className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
                 >
-                  <option value="">Keep Release Channel</option>
+                  <option value="">{tUi(lang, 'ui_keep_release_channel_78b1')}</option>
                   <option value="STABLE">STABLE</option>
                   <option value="EARLY_ACCESS">EARLY_ACCESS</option>
                   <option value="BETA">BETA</option>
@@ -654,10 +655,10 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-100 text-slate-700">
                       <tr>
-                        <th className="p-2.5">Customer</th>
-                        <th className="p-2.5">Change</th>
-                        <th className="p-2.5">Old</th>
-                        <th className="p-2.5">New</th>
+                        <th className="p-2.5">{tUi(lang, 'ui_customer_ce26')}</th>
+                        <th className="p-2.5">{tUi(lang, 'ui_change_f4ec')}</th>
+                        <th className="p-2.5">{tUi(lang, 'ui_old_c726')}</th>
+                        <th className="p-2.5">{tUi(lang, 'ui_new_03c2')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -808,9 +809,9 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
                 onChange={(e) => setUpsellTrialDays(Number(e.target.value))}
                 className="min-h-[40px] rounded-xl border border-indigo-200 bg-white px-3 py-1 text-xs font-bold"
               >
-                <option value={7}>7 Days</option>
-                <option value={14}>14 Days (Support/Sales Max)</option>
-                <option value={30}>30 Days (Commercial/Super-Admin)</option>
+                <option value={7}>{tUi(lang, 'ui_7_days_3746')}</option>
+                <option value={14}>{tUi(lang, 'ui_14_days_support_sales_max_43b2')}</option>
+                <option value={30}>{tUi(lang, 'ui_30_days_commercial_super_admin_721b')}</option>
               </select>
             </div>
           </div>
@@ -905,19 +906,19 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
 
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <div className="rounded-xl bg-slate-50 p-2.5">
-                  <p className="text-[10px] text-slate-500">DistFlow Bills/Mo</p>
+                  <p className="text-[10px] text-slate-500">{tUi(lang, 'ui_distflow_bills_mo_ec6a')}</p>
                   <p className="font-extrabold text-slate-900">{row.distributionBillsThisMonth}</p>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-2.5">
-                  <p className="text-[10px] text-slate-500">RetailFlow Bills/Mo</p>
+                  <p className="text-[10px] text-slate-500">{tUi(lang, 'ui_retailflow_bills_mo_7598')}</p>
                   <p className="font-extrabold text-emerald-700">{row.retailBillsThisMonth}</p>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-2.5">
-                  <p className="text-[10px] text-slate-500">Purchase Scans</p>
+                  <p className="text-[10px] text-slate-500">{tUi(lang, 'ui_purchase_scans_09db')}</p>
                   <p className="font-extrabold text-indigo-700">{row.scansUsedThisMonth}</p>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-2.5">
-                  <p className="text-[10px] text-slate-500">Unsynced Bills</p>
+                  <p className="text-[10px] text-slate-500">{tUi(lang, 'ui_unsynced_bills_c24d')}</p>
                   <p className={`font-extrabold ${row.unsyncedBillsCount > 0 ? 'text-rose-700' : 'text-slate-900'}`}>
                     {row.unsyncedBillsCount}
                   </p>
@@ -1002,7 +1003,7 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
                   <div className="rounded-xl border border-slate-200 bg-white p-2.5 space-y-1">
                     <p className="text-[11px] font-extrabold text-slate-700">Tills Last Site ({row.tills.length})</p>
                     {row.tills.length === 0 ? (
-                      <p className="text-[11px] text-slate-500">No tills reported yet.</p>
+                      <p className="text-[11px] text-slate-500">{tUi(lang, 'ui_no_tills_reported_yet_ba61')}</p>
                     ) : (
                       row.tills.slice(0, 5).map((t) => (
                         <div key={t.tillId} className="flex items-center justify-between text-[11px]">

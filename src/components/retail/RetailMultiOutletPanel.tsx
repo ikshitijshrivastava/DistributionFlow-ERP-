@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { tUi } from '../../lib/uiTextDictionary';
 import { ArrowRightLeft, Building2, CheckCircle2, Tag } from 'lucide-react';
 import type {
   AppLanguage,
@@ -110,8 +111,8 @@ export const RetailMultiOutletPanel: React.FC<Props> = ({
           {hoDash.rows.map((r) => (
             <div key={r.outletId} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1">
               <p className="font-extrabold text-slate-900">{r.outletName}</p>
-              <p className="text-[11px] text-slate-600">Sales: <strong>{formatINR(r.salesINR)}</strong> ({r.billsCount} bills)</p>
-              <p className="text-[11px] text-slate-600">Stock Value: <strong>{formatINR(r.stockValueINR)}</strong> • Inbound Transit: {r.inTransitInboundCount}</p>
+              <p className="text-[11px] text-slate-600">{tUi(lang, 'ui_sales_ec3e')} <strong>{formatINR(r.salesINR)}</strong> ({r.billsCount} bills)</p>
+              <p className="text-[11px] text-slate-600">{tUi(lang, 'ui_stock_value_e9da')} <strong>{formatINR(r.stockValueINR)}</strong> • Inbound Transit: {r.inTransitInboundCount}</p>
             </div>
           ))}
         </div>
@@ -149,7 +150,7 @@ export const RetailMultiOutletPanel: React.FC<Props> = ({
               </div>
               {tr.status === 'IN_TRANSIT' && (
                 <button type="button" onClick={() => handleConfirmReceipt(tr)} className="flex min-h-[38px] items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 font-bold text-white">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Confirm Receipt
+                  <CheckCircle2 className="h-3.5 w-3.5" /> {tUi(lang, 'ui_confirm_receipt_3152')}
                 </button>
               )}
             </div>

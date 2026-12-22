@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { tUi } from '../lib/uiTextDictionary';
 import {
   Archive,
   Copy,
@@ -271,7 +272,7 @@ export const VendorPlanDesignerPro: React.FC<Props> = ({
           <div data-testid="plan-create-form" className="rounded-xl border-2 border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
             <div className="grid gap-2.5 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">Plan ID *</label>
+                <label className="mb-1 block text-xs font-bold text-slate-700">{tUi(lang, 'ui_plan_id_e682')}</label>
                 <input
                   type="text"
                   data-testid="new-plan-id-input"
@@ -710,10 +711,10 @@ export const VendorPlanDesignerPro: React.FC<Props> = ({
               onChange={(e) => setAddonCat(e.target.value as AddonPackDefinition['category'])}
               className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-base"
             >
-              <option value="REPORTS">Reports Pack</option>
-              <option value="USERS">Extra Users Pack</option>
-              <option value="WAREHOUSES">Extra Warehouses Pack</option>
-              <option value="MODULES">Feature Module Pack</option>
+              <option value="REPORTS">{tUi(lang, 'ui_reports_pack_117f')}</option>
+              <option value="USERS">{tUi(lang, 'ui_extra_users_pack_014e')}</option>
+              <option value="WAREHOUSES">{tUi(lang, 'ui_extra_warehouses_pack_4729')}</option>
+              <option value="MODULES">{tUi(lang, 'ui_feature_module_pack_c593')}</option>
             </select>
             <input
               type="text"

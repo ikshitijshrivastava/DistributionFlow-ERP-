@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { tUi } from './lib/uiTextDictionary';
 import { ExternalLink, Grid, LogOut, Store } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { APP_VERSION_INFO } from './lib/appVersion';
@@ -99,14 +100,14 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-emerald-50 p-6 text-xs font-bold text-emerald-900">
-        Loading RetailFlow...
+        {tUi(lang, 'ui_loading_retailflow_96bf')}
       </div>
     );
   }
 
   if (!user) {
     return (
-      <Suspense fallback={<div className="p-8 text-center text-xs text-emerald-800">Loading RetailFlow Sign-In...</div>}>
+      <Suspense fallback={<div className="p-8 text-center text-xs text-emerald-800">{tUi(lang, 'ui_loading_retailflow_sign_in_daf1')}</div>}>
         <LoginScreen siteModeOverride="retailflow" />
       </Suspense>
     );
@@ -169,7 +170,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
             className="hidden sm:inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-bold text-slate-800 hover:bg-slate-100"
           >
             <ExternalLink className="h-3.5 w-3.5" />
-            <span>Open in DistributionFlow</span>
+            <span>{tUi(lang, 'ui_open_in_distributionflow_55ca')}</span>
           </a>
           <OfflineReadyBadge lang={lang} />
           <UnifiedStatusDot
@@ -235,10 +236,10 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
               onChange={(e) => switchDemoRole(e.target.value as 'retail_owner' | 'retail_manager' | 'retail_cashier' | 'retail_delivery_boy')}
               className="min-h-[40px] rounded-xl border border-emerald-300 bg-white px-3 py-1 text-xs font-extrabold text-emerald-950"
             >
-              <option value="retail_owner">Shop Owner (Demo)</option>
-              <option value="retail_manager">Shop Manager (Demo)</option>
-              <option value="retail_cashier">Cashier (Demo)</option>
-              <option value="retail_delivery_boy">Delivery Boy (Demo)</option>
+              <option value="retail_owner">{tUi(lang, 'ui_shop_owner_demo_9dfa')}</option>
+              <option value="retail_manager">{tUi(lang, 'ui_shop_manager_demo_22d9')}</option>
+              <option value="retail_cashier">{tUi(lang, 'ui_cashier_demo_129b')}</option>
+              <option value="retail_delivery_boy">{tUi(lang, 'ui_delivery_boy_demo_3842')}</option>
             </select>
           </div>
         )}
@@ -265,7 +266,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
             onAskVendorToEnable={handleRequestEnable}
           />
         ) : (
-          <Suspense fallback={<div className="rounded-2xl border border-emerald-200 bg-white p-8 text-center text-xs text-emerald-800">Opening Counter POS...</div>}>
+          <Suspense fallback={<div className="rounded-2xl border border-emerald-200 bg-white p-8 text-center text-xs text-emerald-800">{tUi(lang, 'ui_opening_counter_pos_b044')}</div>}>
             <RetailFlowWorkspacePanel
               lang={lang}
               companyName={companyName || KIRANA_DEMO_COMPANY_SETTINGS.legalName}

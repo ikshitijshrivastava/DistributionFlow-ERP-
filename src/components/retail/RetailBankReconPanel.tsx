@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { tUi } from '../../lib/uiTextDictionary';
 import { AlertTriangle, CheckCircle2, Landmark, Lock, Sparkles, Upload } from 'lucide-react';
 import type {
   AppLanguage,
@@ -169,7 +170,7 @@ export const RetailBankReconPanel: React.FC<Props> = ({
         </div>
         <label className="flex items-center gap-2 font-bold text-slate-700">
           <input type="checkbox" disabled={learningStatus.inLearningMode} checked={learningConfig.autoApproveExactAfterLearning} onChange={(e) => setLearningConfig({ ...learningConfig, autoApproveExactAfterLearning: e.target.checked })} className="h-4 w-4 rounded" />
-          <span>Auto-approve exact (post-30d)</span>
+          <span>{tUi(lang, 'ui_auto_approve_exact_post_30d_0caa')}</span>
         </label>
       </div>
 
@@ -227,7 +228,7 @@ export const RetailBankReconPanel: React.FC<Props> = ({
                 <span className="rounded bg-indigo-50 px-2 py-0.5 text-[10px] font-extrabold text-indigo-800">{r.category}</span>
                 {r.locked && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-900">
-                    <Lock className="h-3 w-3" /> Reconciled
+                    <Lock className="h-3 w-3" /> {tUi(lang, 'ui_reconciled_279d')}
                   </span>
                 )}
               </div>
@@ -242,15 +243,15 @@ export const RetailBankReconPanel: React.FC<Props> = ({
               <div className="flex flex-wrap gap-1.5">
                 {r.debitINR > 0 ? (
                   <>
-                    <button type="button" onClick={() => handleAllocateOneTap(r, 'BANK_CHARGE')} className="min-h-[40px] rounded-xl bg-amber-600 px-3 py-1.5 font-bold text-white">Bank Charge</button>
-                    <button type="button" onClick={() => handleAllocateOneTap(r, 'SUPPLIER_PAYMENT')} className="min-h-[40px] rounded-xl bg-indigo-600 px-3 py-1.5 font-bold text-white">Supplier Bill</button>
+                    <button type="button" onClick={() => handleAllocateOneTap(r, 'BANK_CHARGE')} className="min-h-[40px] rounded-xl bg-amber-600 px-3 py-1.5 font-bold text-white">{tUi(lang, 'ui_bank_charge_3f68')}</button>
+                    <button type="button" onClick={() => handleAllocateOneTap(r, 'SUPPLIER_PAYMENT')} className="min-h-[40px] rounded-xl bg-indigo-600 px-3 py-1.5 font-bold text-white">{tUi(lang, 'ui_supplier_bill_1ffc')}</button>
                   </>
                 ) : (
                   <>
                     <button type="button" onClick={() => handleAllocateOneTap(r, 'POS_UPI')} className="min-h-[40px] rounded-xl bg-emerald-600 px-3 py-1.5 font-bold text-white">
-                      <CheckCircle2 className="inline h-3.5 w-3.5 mr-1" /> Match POS / Receipt
+                      <CheckCircle2 className="inline h-3.5 w-3.5 mr-1" /> {tUi(lang, 'ui_match_pos_receipt_f5da')}
                     </button>
-                    <button type="button" onClick={() => handleAllocateOneTap(r, 'BANK_INTEREST')} className="min-h-[40px] rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-bold text-slate-800">Bank Interest</button>
+                    <button type="button" onClick={() => handleAllocateOneTap(r, 'BANK_INTEREST')} className="min-h-[40px] rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-bold text-slate-800">{tUi(lang, 'ui_bank_interest_1267')}</button>
                   </>
                 )}
               </div>

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { tUi } from '../../lib/uiTextDictionary';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -286,11 +287,11 @@ export const RetailUsabilityTestKitPanel: React.FC<Props> = ({
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-100 text-slate-700">
               <tr>
-                <th className="p-2">Journey</th>
-                <th className="p-2">Runs</th>
-                <th className="p-2">Avg Taps (≤6)</th>
-                <th className="p-2">Avg Time (≤90s)</th>
-                <th className="p-2">Status</th>
+                <th className="p-2">{tUi(lang, 'ui_journey_375b')}</th>
+                <th className="p-2">{tUi(lang, 'ui_runs_294d')}</th>
+                <th className="p-2">{tUi(lang, 'ui_avg_taps_6_f2f4')}</th>
+                <th className="p-2">{tUi(lang, 'ui_avg_time_90s_8e85')}</th>
+                <th className="p-2">{tUi(lang, 'ui_status_ec53')}</th>
               </tr>
             </thead>
             <tbody>

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { tUi } from '../../lib/uiTextDictionary';
 import {
   AlertTriangle,
   Camera,
@@ -421,7 +422,7 @@ export const RetailOrderDeskPanel: React.FC<Props> = ({
 
             <div className="rounded-xl bg-slate-900 p-3 text-white space-y-1">
               <div className="flex justify-between text-slate-300">
-                <span>Subtotal</span>
+                <span>{tUi(lang, 'ui_subtotal_2194')}</span>
                 <span>{formatINR(parsedSubtotal)}</span>
               </div>
               <div className="flex justify-between text-slate-300">
@@ -432,7 +433,7 @@ export const RetailOrderDeskPanel: React.FC<Props> = ({
                 <p className="text-[11px] text-amber-300">{delCheck.reason}</p>
               )}
               <div className="flex justify-between border-t border-slate-700 pt-1 text-sm font-extrabold">
-                <span>Estimated Total</span>
+                <span>{tUi(lang, 'ui_estimated_total_f8f4')}</span>
                 <span>{formatINR(parsedSubtotal + delCheck.deliveryChargeINR)}</span>
               </div>
             </div>
@@ -487,12 +488,12 @@ export const RetailOrderDeskPanel: React.FC<Props> = ({
                       onChange={(e) => updateOrder(transitionRetailOrderStatus(ord, e.target.value as RetailOrderStatus))}
                       className="min-h-[40px] rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-950"
                     >
-                      <option value="RECEIVED">Received</option>
-                      <option value="PACKED">Packed</option>
-                      <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
-                      <option value="DELIVERED">Delivered</option>
-                      <option value="FAILED">Failed</option>
-                      <option value="CANCELLED">Cancelled</option>
+                      <option value="RECEIVED">{tUi(lang, 'ui_received_ac5b')}</option>
+                      <option value="PACKED">{tUi(lang, 'ui_packed_a197')}</option>
+                      <option value="OUT_FOR_DELIVERY">{tUi(lang, 'ui_out_for_delivery_600d')}</option>
+                      <option value="DELIVERED">{tUi(lang, 'ui_delivered_67ed')}</option>
+                      <option value="FAILED">{tUi(lang, 'ui_failed_d7c8')}</option>
+                      <option value="CANCELLED">{tUi(lang, 'ui_cancelled_a149')}</option>
                     </select>
                   </div>
 
@@ -580,7 +581,7 @@ export const RetailOrderDeskPanel: React.FC<Props> = ({
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <label className="font-bold text-slate-700">Min Order ₹:</label>
+              <label className="font-bold text-slate-700">{tUi(lang, 'ui_min_order_aa4d')}</label>
               <input
                 type="number"
                 min={0}

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { tUi } from '../lib/uiTextDictionary';
 import { AlertTriangle, CheckCircle2, Eye, ShieldCheck, X } from 'lucide-react';
 import type {
   AppLanguage,
@@ -137,8 +138,8 @@ export const VendorActionWizardsModal: React.FC<Props> = ({
                 onChange={(e) => setProductId(e.target.value as SuiteProductId)}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-base"
               >
-                <option value="RETAILFLOW">RetailFlow (Shop POS)</option>
-                <option value="DISTRIBUTIONFLOW">DistributionFlow (Wholesale ERP)</option>
+                <option value="RETAILFLOW">{tUi(lang, 'ui_retailflow_shop_pos_890a')}</option>
+                <option value="DISTRIBUTIONFLOW">{tUi(lang, 'ui_distributionflow_wholesale_erp_9ecb')}</option>
               </select>
             </label>
             <label className="space-y-1">

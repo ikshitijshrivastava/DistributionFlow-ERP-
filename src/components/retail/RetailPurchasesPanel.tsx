@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { tUi } from '../../lib/uiTextDictionary';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -397,7 +398,7 @@ export const RetailPurchasesPanel: React.FC<Props> = ({
               <input type="text" value={newSupGstin} onChange={(e) => setNewSupGstin(e.target.value.toUpperCase())} placeholder="GSTIN (Optional)" className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs uppercase" />
               <input type="number" min={0} value={newSupCreditDays} onChange={(e) => setNewSupCreditDays(Number(e.target.value) || 0)} placeholder="Credit Days" className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-2.5 text-sm" />
               <button type="button" data-testid="inline-sup-save-btn" onClick={handleCreateSupplierInline} className="min-h-[40px] rounded-lg bg-indigo-600 px-3 font-bold text-white">
-                Save Supplier
+                {tUi(lang, 'ui_save_supplier_2398')}
               </button>
             </div>
           )}
@@ -431,7 +432,7 @@ export const RetailPurchasesPanel: React.FC<Props> = ({
               }}
               className="flex min-h-[44px] items-center gap-1 rounded-xl bg-slate-900 px-4 py-2 font-bold text-white"
             >
-              <Plus className="h-4 w-4" /> Add Item
+              <Plus className="h-4 w-4" /> {tUi(lang, 'ui_add_item_1381')}
             </button>
           </div>
 
@@ -447,27 +448,27 @@ export const RetailPurchasesPanel: React.FC<Props> = ({
                   </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
                     <label className="text-[10px] font-bold text-slate-600">
-                      Billed Qty
+                      {tUi(lang, 'ui_billed_qty_6f6e')}
                       <input type="number" min={0} value={ln.billedQty} onChange={(e) => setDraftLines((p) => p.map((x, i) => (i === idx ? { ...x, billedQty: Number(e.target.value) || 0 } : x)))} className="mt-0.5 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold" />
                     </label>
                     <label className="text-[10px] font-bold text-slate-600">
-                      Free Scheme Qty
+                      {tUi(lang, 'ui_free_scheme_qty_45b6')}
                       <input type="number" min={0} value={ln.freeQty ?? 0} onChange={(e) => setDraftLines((p) => p.map((x, i) => (i === idx ? { ...x, freeQty: Number(e.target.value) || 0 } : x)))} className="mt-0.5 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold" />
                     </label>
                     <label className="text-[10px] font-bold text-slate-600">
-                      Rate ₹
+                      {tUi(lang, 'ui_rate_9943')}
                       <input type="number" min={0} step="0.01" value={ln.unitRate} onChange={(e) => setDraftLines((p) => p.map((x, i) => (i === idx ? { ...x, unitRate: Number(e.target.value) || 0 } : x)))} className="mt-0.5 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold" />
                     </label>
                     <label className="text-[10px] font-bold text-slate-600">
-                      Trade Disc %
+                      {tUi(lang, 'ui_trade_disc_abb6')}
                       <input type="number" min={0} max={100} value={ln.tradeDiscountPercent ?? 0} onChange={(e) => setDraftLines((p) => p.map((x, i) => (i === idx ? { ...x, tradeDiscountPercent: Number(e.target.value) || 0 } : x)))} className="mt-0.5 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold" />
                     </label>
                     <label className="text-[10px] font-bold text-slate-600">
-                      Short / Dmg Qty
+                      {tUi(lang, 'ui_short_dmg_qty_5791')}
                       <input type="number" min={0} value={ln.shortQty ?? 0} onChange={(e) => setDraftLines((p) => p.map((x, i) => (i === idx ? { ...x, shortQty: Number(e.target.value) || 0 } : x)))} className="mt-0.5 min-h-[38px] w-full rounded-lg border border-amber-300 bg-white px-2 text-xs font-bold" />
                     </label>
                     <label className="text-[10px] font-bold text-slate-600">
-                      New MRP ₹
+                      {tUi(lang, 'ui_new_mrp_3e2f')}
                       <input type="number" min={0} step="0.01" value={ln.mrp ?? ln.sku.mrp} onChange={(e) => setDraftLines((p) => p.map((x, i) => (i === idx ? { ...x, mrp: Number(e.target.value) || 0 } : x)))} className="mt-0.5 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold" />
                     </label>
                   </div>
@@ -547,8 +548,8 @@ export const RetailPurchasesPanel: React.FC<Props> = ({
             </h4>
             <div className="grid gap-2 sm:grid-cols-4">
               <select value={retKind} onChange={(e) => setRetKind(e.target.value as 'EXPIRY' | 'DAMAGE')} className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
-                <option value="EXPIRY">Expiry Return</option>
-                <option value="DAMAGE">Damage Return</option>
+                <option value="EXPIRY">{tUi(lang, 'ui_expiry_return_ce9e')}</option>
+                <option value="DAMAGE">{tUi(lang, 'ui_damage_return_9e81')}</option>
               </select>
               <select value={retSkuId} onChange={(e) => setRetSkuId(e.target.value)} className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
                 {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -580,7 +581,7 @@ export const RetailPurchasesPanel: React.FC<Props> = ({
                   }
                   className="min-h-[40px] rounded-xl bg-emerald-600 px-3 py-1.5 font-bold text-white"
                 >
-                  Mark CN Received
+                  {tUi(lang, 'ui_mark_cn_received_2690')}
                 </button>
               )}
             </div>
@@ -601,11 +602,11 @@ export const RetailPurchasesPanel: React.FC<Props> = ({
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-100 text-slate-700">
                   <tr>
-                    <th className="p-2">Date</th>
-                    <th className="p-2">Item</th>
-                    <th className="p-2">Supplier</th>
-                    <th className="p-2 text-right">Rate</th>
-                    <th className="p-2 text-right">Eff. Cost</th>
+                    <th className="p-2">{tUi(lang, 'ui_date_4474')}</th>
+                    <th className="p-2">{tUi(lang, 'ui_item_7d74')}</th>
+                    <th className="p-2">{tUi(lang, 'ui_supplier_ec13')}</th>
+                    <th className="p-2 text-right">{tUi(lang, 'ui_rate_dcb6')}</th>
+                    <th className="p-2 text-right">{tUi(lang, 'ui_eff_cost_4bb5')}</th>
                     <th className="p-2 text-right">MRP</th>
                   </tr>
                 </thead>

@@ -86,3 +86,17 @@ Open the app directly in **zero-login Demo Mode** inside the isolated Practice t
 
 ### One-Command Automated Video Generation (`npm run demo:videos`)
 See [`demo-videos/README.md`](./demo-videos/README.md) or run **Actions → Generate Automated Demo Videos (40 MP4s + SRTs)** on GitHub to download all 40 MP4s + SRTs directly on your Lenovo Tab P12.
+
+
+---
+
+## Architecture Overview (Dual-Site Suite)
+
+DistributionFlow-ERP and RetailFlow share one Firebase Spark backend (`firestore.rules` + multi-tenant `/tenants/{tenantId}/...` collections) and deploy as two independent, installable PWAs on Cloudflare Pages:
+
+* **Entry & Build Isolation (`src/main.tsx`, `vite.config.ts`):** `VITE_PRODUCT_MODE` (`suite`, `distributionflow`, or `retailflow`) strips cross-product screens at build time so `retailflow-erp.pages.dev` boots under 200 KB gzipped and stays 100% offline-ready for Counter POS, Returns, and Day Close.
+* **Domain Types (`src/types/`):** Split into `erpDomain.ts`, `governanceDomain.ts`, `retailBaseDomain.ts`, and `retailOpsDomain.ts`, re-exported from `src/types/domain.ts`.
+* **Storage & Atomic Sync (`src/lib/storageService.ts`, `src/lib/storageVendorRetailService.ts`, `src/lib/retailIndexedDbStore.ts`):** Local-first IndexedDB + deterministic atomic batch sync with optimistic concurrency and zero client-side secret exposure.
+* **Localization (`src/lib/i18n.ts`, `src/lib/uiTextDictionary.ts`):** Unified English and Devanagari Hinglish dictionary (strictly zero Roman-script Hindi) guarded by automated Vitest checks against hardcoded English JSX text.
+* **Modular Feature Panels (`src/components/`, `src/components/retail/`, `src/components/reports/`):** Every source file in `src/` is kept at or below 1,200 lines; Vendor Console panels (`OwnerConsolePanel`, `Vendor*`) stay isolated inside a lazy `vendor-console` chunk.
+* **Security & QA (`firestore.rules`, `tests/`):** 69 Vitest unit/UI/E2E suites + 117 live Firebase Firestore Emulator security tests + Playwright Chromium Offline E2E run automatically in GitHub Actions on every upload.

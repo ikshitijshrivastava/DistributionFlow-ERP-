@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { tUi } from '../../lib/uiTextDictionary';
 import {
   AlertTriangle,
   BarChart3,
@@ -360,25 +361,25 @@ export const RetailOffersLoyaltyPanel: React.FC<Props> = ({
                 onChange={(e) => setOType(e.target.value as RetailOfferType)}
                 className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
               >
-                <option value="PERCENT_OFF">% Off (Item / Brand / Category)</option>
-                <option value="RUPEE_OFF">₹ Off (Item / Brand / Category)</option>
-                <option value="BUY_X_GET_Y">Buy X Get Y Free</option>
-                <option value="COMBO">Combo Deal</option>
-                <option value="BILL_VALUE">Bill-Value Discount</option>
-                <option value="QUANTITY_SLAB">Quantity Slab</option>
-                <option value="TIME_BASED">Time-Based (Happy Hours)</option>
-                <option value="CUSTOMER_GROUP">Customer-Group Offer</option>
-                <option value="SCHEME_FREE_GOODS">Distributor / Brand Free Goods</option>
+                <option value="PERCENT_OFF">{tUi(lang, 'ui_off_item_brand_category_988c')}</option>
+                <option value="RUPEE_OFF">{tUi(lang, 'ui_off_item_brand_category_f96c')}</option>
+                <option value="BUY_X_GET_Y">{tUi(lang, 'ui_buy_x_get_y_free_7edc')}</option>
+                <option value="COMBO">{tUi(lang, 'ui_combo_deal_c126')}</option>
+                <option value="BILL_VALUE">{tUi(lang, 'ui_bill_value_discount_8f51')}</option>
+                <option value="QUANTITY_SLAB">{tUi(lang, 'ui_quantity_slab_ec76')}</option>
+                <option value="TIME_BASED">{tUi(lang, 'ui_time_based_happy_hours_9021')}</option>
+                <option value="CUSTOMER_GROUP">{tUi(lang, 'ui_customer_group_offer_371a')}</option>
+                <option value="SCHEME_FREE_GOODS">{tUi(lang, 'ui_distributor_brand_free_goods_12d9')}</option>
               </select>
               <select
                 value={oScope}
                 onChange={(e) => setOScope(e.target.value as RetailOfferScope)}
                 className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
               >
-                <option value="ITEM">Scope: Specific Item</option>
-                <option value="BRAND">Scope: Brand</option>
-                <option value="CATEGORY">Scope: Category</option>
-                <option value="BILL">Scope: Whole Bill</option>
+                <option value="ITEM">{tUi(lang, 'ui_scope_specific_item_c936')}</option>
+                <option value="BRAND">{tUi(lang, 'ui_scope_brand_9873')}</option>
+                <option value="CATEGORY">{tUi(lang, 'ui_scope_category_bb57')}</option>
+                <option value="BILL">{tUi(lang, 'ui_scope_whole_bill_b59e')}</option>
               </select>
               <select
                 data-testid="offer-overlap-select"
@@ -386,9 +387,9 @@ export const RetailOffersLoyaltyPanel: React.FC<Props> = ({
                 onChange={(e) => setOOverlap(e.target.value as RetailOfferOverlapRule)}
                 className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
               >
-                <option value="BEST_OF_GROUP">Overlap: Best Savings Wins</option>
-                <option value="STACKABLE">Overlap: Stackable</option>
-                <option value="EXCLUSIVE">Overlap: Exclusive Only</option>
+                <option value="BEST_OF_GROUP">{tUi(lang, 'ui_overlap_best_savings_wins_2ef7')}</option>
+                <option value="STACKABLE">{tUi(lang, 'ui_overlap_stackable_635c')}</option>
+                <option value="EXCLUSIVE">{tUi(lang, 'ui_overlap_exclusive_only_374a')}</option>
               </select>
               <select
                 data-testid="offer-bearer-select"
@@ -396,19 +397,19 @@ export const RetailOffersLoyaltyPanel: React.FC<Props> = ({
                 onChange={(e) => setOBearer(e.target.value as RetailOfferCostBearer)}
                 className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
               >
-                <option value="SHOP">Cost Bearer: Shop</option>
-                <option value="DISTRIBUTOR">Cost Bearer: Distributor</option>
-                <option value="MANUFACTURER">Cost Bearer: Manufacturer / Brand</option>
+                <option value="SHOP">{tUi(lang, 'ui_cost_bearer_shop_c774')}</option>
+                <option value="DISTRIBUTOR">{tUi(lang, 'ui_cost_bearer_distributor_5c06')}</option>
+                <option value="MANUFACTURER">{tUi(lang, 'ui_cost_bearer_manufacturer_brand_eb58')}</option>
               </select>
               <select
                 value={oGroup}
                 onChange={(e) => setOGroup(e.target.value as RetailCustomerGroup)}
                 className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
               >
-                <option value="ALL">Group: All Customers</option>
-                <option value="VIP_REGULAR">Group: VIP / Regular</option>
-                <option value="WHOLESALE_BULK">Group: Wholesale / Bulk</option>
-                <option value="MONTHLY_ACCOUNT">Group: Monthly Pay-Later</option>
+                <option value="ALL">{tUi(lang, 'ui_group_all_customers_044a')}</option>
+                <option value="VIP_REGULAR">{tUi(lang, 'ui_group_vip_regular_f918')}</option>
+                <option value="WHOLESALE_BULK">{tUi(lang, 'ui_group_wholesale_bulk_5cb6')}</option>
+                <option value="MONTHLY_ACCOUNT">{tUi(lang, 'ui_group_monthly_pay_later_ca9c')}</option>
               </select>
             </div>
 
@@ -524,9 +525,9 @@ export const RetailOffersLoyaltyPanel: React.FC<Props> = ({
                 className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-base uppercase"
               />
               <select value={vKind} onChange={(e) => setVKind(e.target.value as RetailVoucher['kind'])} className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
-                <option value="GIFT_VOUCHER">Gift Voucher</option>
-                <option value="COUPON">Discount Coupon</option>
-                <option value="STORE_CREDIT">Store Credit</option>
+                <option value="GIFT_VOUCHER">{tUi(lang, 'ui_gift_voucher_25ff')}</option>
+                <option value="COUPON">{tUi(lang, 'ui_discount_coupon_481e')}</option>
+                <option value="STORE_CREDIT">{tUi(lang, 'ui_store_credit_abab')}</option>
               </select>
               <input type="number" min={1} value={vAmount} onChange={(e) => setVAmount(Number(e.target.value) || 0)} className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-base" />
               <input type="date" value={vExpiry} onChange={(e) => setVExpiry(e.target.value)} className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-base" />
@@ -542,7 +543,7 @@ export const RetailOffersLoyaltyPanel: React.FC<Props> = ({
               <div>
                 <p className="font-mono font-extrabold text-slate-900">{v.code} • {v.kind}</p>
                 <p className="text-[11px] text-slate-500">
-                  Balance: <strong>{formatINR(v.balanceINR)}</strong> / {formatINR(v.initialValueINR)} • Expires {v.expiryDate}
+                  {tUi(lang, 'ui_balance_b539')} <strong>{formatINR(v.balanceINR)}</strong> / {formatINR(v.initialValueINR)} • Expires {v.expiryDate}
                 </p>
               </div>
               <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-900">{v.status}</span>
@@ -580,7 +581,7 @@ export const RetailOffersLoyaltyPanel: React.FC<Props> = ({
                 <div>
                   <p className="font-extrabold text-slate-900">{acc.customerName} ({acc.mobile})</p>
                   <p className="text-[11px] text-slate-500">
-                    Unexpired Balance: <strong>{avail} pts</strong> • Earned: {acc.lifetimeEarned} • Burned: {acc.lifetimeBurned}
+                    {tUi(lang, 'ui_unexpired_balance_8c4a')} <strong>{avail} pts</strong> • Earned: {acc.lifetimeEarned} • Burned: {acc.lifetimeBurned}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -640,19 +641,19 @@ export const RetailOffersLoyaltyPanel: React.FC<Props> = ({
               }}
               className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white"
             >
-              <Download className="h-4 w-4" /> Export CSV
+              <Download className="h-4 w-4" /> {tUi(lang, 'ui_export_csv_c04f')}
             </button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-100 text-slate-700">
                 <tr>
-                  <th className="p-2.5">Offer</th>
-                  <th className="p-2.5">Bearer</th>
-                  <th className="p-2.5 text-right">Bills</th>
-                  <th className="p-2.5 text-right">Sales</th>
-                  <th className="p-2.5 text-right">Shop Cost</th>
-                  <th className="p-2.5 text-right">Brand/Dist Cost</th>
+                  <th className="p-2.5">{tUi(lang, 'ui_offer_6bb2')}</th>
+                  <th className="p-2.5">{tUi(lang, 'ui_bearer_83de')}</th>
+                  <th className="p-2.5 text-right">{tUi(lang, 'ui_bills_f132')}</th>
+                  <th className="p-2.5 text-right">{tUi(lang, 'ui_sales_11ff')}</th>
+                  <th className="p-2.5 text-right">{tUi(lang, 'ui_shop_cost_effd')}</th>
+                  <th className="p-2.5 text-right">{tUi(lang, 'ui_brand_dist_cost_0f4d')}</th>
                 </tr>
               </thead>
               <tbody>

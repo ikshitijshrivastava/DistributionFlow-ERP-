@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { tUi } from '../../lib/uiTextDictionary';
 import {
   AlertTriangle,
   Bike,
@@ -240,7 +241,7 @@ export const RetailHomeDeliveryPanel: React.FC<Props> = ({
               <div>
                 <p className="font-extrabold text-slate-900">{bs.deliveryBoyName}</p>
                 <p className="text-[11px] text-slate-600">
-                  Pending Cash: <strong className="text-rose-700">{formatINR(bs.pendingCashBalanceINR)}</strong>
+                  {tUi(lang, 'ui_pending_cash_8753')} <strong className="text-rose-700">{formatINR(bs.pendingCashBalanceINR)}</strong>
                   {bs.upiCollectedUnconfirmedINR > 0 ? ` • UPI (Unconfirmed): ${formatINR(bs.upiCollectedUnconfirmedINR)}` : ''}
                 </p>
               </div>
@@ -324,19 +325,19 @@ export const RetailHomeDeliveryPanel: React.FC<Props> = ({
               <div className="flex flex-wrap gap-2">
                 {links.callUrl && (
                   <a data-testid={`delivery-call-${del.deliveryNumber}`} href={links.callUrl} className="flex min-h-[44px] items-center gap-1 rounded-xl bg-slate-900 px-3 py-2 font-bold text-white">
-                    <Phone className="h-4 w-4" /> Call
+                    <Phone className="h-4 w-4" /> {tUi(lang, 'ui_call_c375')}
                   </a>
                 )}
                 {links.mapUrl && (
                   <a data-testid={`delivery-map-${del.deliveryNumber}`} href={links.mapUrl} target="_blank" rel="noopener noreferrer" className="flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-bold text-slate-800">
-                    <MapPin className="h-4 w-4 text-indigo-600" /> Map
+                    <MapPin className="h-4 w-4 text-indigo-600" /> {tUi(lang, 'ui_map_46f3')}
                   </a>
                 )}
                 <a href={waOut.url} target="_blank" rel="noopener noreferrer" className="flex min-h-[44px] items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 font-bold text-emerald-900">
-                  <MessageCircle className="h-4 w-4" /> Out for Delivery
+                  <MessageCircle className="h-4 w-4" /> {tUi(lang, 'ui_out_for_delivery_600d')}
                 </a>
                 <a data-testid={`delivery-wa-pay-${del.deliveryNumber}`} href={waBillPay.url} target="_blank" rel="noopener noreferrer" className="flex min-h-[44px] items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 font-bold text-white">
-                  <MessageCircle className="h-4 w-4" /> Bill + Pay Link
+                  <MessageCircle className="h-4 w-4" /> {tUi(lang, 'ui_bill_pay_link_02f0')}
                 </a>
                 {(del.status === 'ASSIGNED' || del.status === 'OUT_FOR_DELIVERY') && (
                   <button
@@ -364,7 +365,7 @@ export const RetailHomeDeliveryPanel: React.FC<Props> = ({
                 {activeDelivery.deliveryNumber} — {activeDelivery.customerName}
               </h3>
               <button type="button" onClick={() => setActiveDeliveryId(null)} className="min-h-[40px] rounded-xl bg-slate-100 px-3 font-bold">
-                Close
+                {tUi(lang, 'ui_close_d3d2')}
               </button>
             </div>
 
@@ -408,15 +409,15 @@ export const RetailHomeDeliveryPanel: React.FC<Props> = ({
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="mb-1 block font-bold text-slate-700">Payment Mode</label>
+                <label className="mb-1 block font-bold text-slate-700">{tUi(lang, 'ui_payment_mode_ad37')}</label>
                 <select value={collectMode} onChange={(e) => setCollectMode(e.target.value as 'CASH' | 'UPI' | 'KHATA')} className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
-                  <option value="CASH">Cash (Added to Boy Running Cash)</option>
-                  <option value="UPI">UPI (Unconfirmed until Bank Match)</option>
-                  <option value="KHATA">Post to Customer Credit</option>
+                  <option value="CASH">{tUi(lang, 'ui_cash_added_to_boy_running_cash_49ca')}</option>
+                  <option value="UPI">{tUi(lang, 'ui_upi_unconfirmed_until_bank_match_31c5')}</option>
+                  <option value="KHATA">{tUi(lang, 'ui_post_to_customer_credit_4683')}</option>
                 </select>
               </div>
               <div>
-                <label className="mb-1 block font-bold text-slate-700">Amount Collected ₹</label>
+                <label className="mb-1 block font-bold text-slate-700">{tUi(lang, 'ui_amount_collected_5505')}</label>
                 <input type="number" min={0} value={collectAmt} onChange={(e) => setCollectAmt(Number(e.target.value) || 0)} className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-base font-bold" />
               </div>
             </div>

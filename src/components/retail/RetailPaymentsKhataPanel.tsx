@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { tUi } from '../../lib/uiTextDictionary';
 import {
   AlertTriangle,
   BookOpen,
@@ -309,13 +310,13 @@ export const RetailPaymentsKhataPanel: React.FC<Props> = ({
                 }
                 className="flex min-h-[40px] items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800"
               >
-                <Plus className="h-3.5 w-3.5" /> Add Tender
+                <Plus className="h-3.5 w-3.5" /> {tUi(lang, 'ui_add_tender_41cf')}
               </button>
             </div>
 
             <div className="grid gap-2 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block font-bold text-slate-700">Bill Total (₹)</label>
+                <label className="mb-1 block font-bold text-slate-700">{tUi(lang, 'ui_bill_total_4d0b')}</label>
                 <input
                   type="number"
                   min={1}
@@ -353,13 +354,13 @@ export const RetailPaymentsKhataPanel: React.FC<Props> = ({
                       }}
                       className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold"
                     >
-                      <option value="CASH">Cash (with Change)</option>
-                      <option value="UPI">UPI (Unconfirmed until Bank Match)</option>
-                      <option value="CARD">Card (Shop EDC — Last 4 Only)</option>
-                      <option value="WALLET">Wallet</option>
-                      <option value="VOUCHER">Voucher / Store Credit</option>
+                      <option value="CASH">{tUi(lang, 'ui_cash_with_change_c25d')}</option>
+                      <option value="UPI">{tUi(lang, 'ui_upi_unconfirmed_until_bank_match_31c5')}</option>
+                      <option value="CARD">{tUi(lang, 'ui_card_shop_edc_last_4_only_e523')}</option>
+                      <option value="WALLET">{tUi(lang, 'ui_wallet_156e')}</option>
+                      <option value="VOUCHER">{tUi(lang, 'ui_voucher_store_credit_3a43')}</option>
                       <option value="CHEQUE">Cheque</option>
-                      <option value="ADVANCE">Advance / Booking</option>
+                      <option value="ADVANCE">{tUi(lang, 'ui_advance_booking_1082')}</option>
                       <option value="KHATA">{rText(lang, 'Customer Credit (Khata)', 'ग्राहक उधार (खाता)')}</option>
                     </select>
                     <input
@@ -453,11 +454,11 @@ export const RetailPaymentsKhataPanel: React.FC<Props> = ({
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white"
               >
                 <Wallet className="h-4 w-4" />
-                <span>Open Free Hosted /pay.html Page</span>
+                <span>{tUi(lang, 'ui_open_free_hosted_pay_html_page_9740')}</span>
               </a>
             </div>
             <div className="rounded-xl bg-slate-50 p-3 space-y-1">
-              <p className="font-bold text-slate-800">Static Shop QR (Any Amount)</p>
+              <p className="font-bold text-slate-800">{tUi(lang, 'ui_static_shop_qr_any_amount_81f4')}</p>
               <p className="truncate font-mono text-[10px] text-slate-600">{shopUpi.hostedPayUrl}</p>
             </div>
           </div>
@@ -511,11 +512,11 @@ export const RetailPaymentsKhataPanel: React.FC<Props> = ({
             </h3>
             <div className="grid gap-2.5 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block font-bold text-slate-700">Payment ₹</label>
+                <label className="mb-1 block font-bold text-slate-700">{tUi(lang, 'ui_payment_c459')}</label>
                 <input type="number" min={0} data-testid="khata-pay-amount-input" value={khPayAmount} onChange={(e) => setKhPayAmount(Number(e.target.value) || 0)} className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-base font-bold" />
               </div>
               <div>
-                <label className="mb-1 block font-bold text-slate-700">Mode</label>
+                <label className="mb-1 block font-bold text-slate-700">{tUi(lang, 'ui_mode_650b')}</label>
                 <select value={khPayMode} onChange={(e) => setKhPayMode(e.target.value as RetailTenderMode)} className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
                   <option value="CASH">Cash</option>
                   <option value="UPI">UPI</option>
@@ -523,17 +524,17 @@ export const RetailPaymentsKhataPanel: React.FC<Props> = ({
                 </select>
               </div>
               <div>
-                <label className="mb-1 block font-bold text-slate-700">Settlement Discount ₹</label>
+                <label className="mb-1 block font-bold text-slate-700">{tUi(lang, 'ui_settlement_discount_d4c3')}</label>
                 <input type="number" min={0} value={khDiscAmount} onChange={(e) => setKhDiscAmount(Number(e.target.value) || 0)} className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-base" />
               </div>
             </div>
             <div className="grid gap-2.5 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block font-bold text-slate-700">Write-Off ₹ (Exception Note Required)</label>
+                <label className="mb-1 block font-bold text-slate-700">{tUi(lang, 'ui_write_off_exception_note_required_87f9')}</label>
                 <input type="number" min={0} value={khWriteOffAmount} onChange={(e) => setKhWriteOffAmount(Number(e.target.value) || 0)} className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-base" />
               </div>
               <div>
-                <label className="mb-1 block font-bold text-slate-700">Exception Note</label>
+                <label className="mb-1 block font-bold text-slate-700">{tUi(lang, 'ui_exception_note_da69')}</label>
                 <input type="text" data-testid="khata-exception-note-input" value={khExceptionNote} onChange={(e) => setKhExceptionNote(e.target.value)} placeholder="Mandatory for discount / write-off" className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-base" />
               </div>
             </div>
@@ -567,7 +568,7 @@ export const RetailPaymentsKhataPanel: React.FC<Props> = ({
                 </div>
                 <div className="flex gap-2">
                   <a href={item.callHref} className="flex min-h-[44px] items-center gap-1 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white">
-                    <Phone className="h-4 w-4" /> Call
+                    <Phone className="h-4 w-4" /> {tUi(lang, 'ui_call_c375')}
                   </a>
                   <a href={item.whatsappHref} target="_blank" rel="noopener noreferrer" className="flex min-h-[44px] items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white">
                     <MessageCircle className="h-4 w-4" /> WhatsApp

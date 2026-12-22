@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
+import { tUi } from '../lib/uiTextDictionary';
 import { generateDocumentId } from '../lib/idGenerator';
 import {
   Briefcase, Headphones, Users, Plus, MessageCircle, CheckCircle2,
   Clock, AlertTriangle, Calculator, UserCheck, UserX, ShieldCheck
 } from 'lucide-react';
 import {
+  AppLanguage,
   SubscriptionPlan,
   SubscriptionPlanId,
   SupportTicketCategory,
@@ -29,6 +31,7 @@ import { addDaysIst, getIstDateIso } from '../lib/istDate';
 // ===== 1. VENDOR SALES CRM & LEAD PIPELINE =====
 
 interface SalesCrmProps {
+  lang?: AppLanguage;
   actorName: string;
   leads: VendorLead[];
   plansCatalog: Record<SubscriptionPlanId, SubscriptionPlan>;
@@ -47,6 +50,7 @@ const LEAD_STAGES: VendorLeadStage[] = [
 ];
 
 export const VendorSalesCrmView: React.FC<SalesCrmProps> = ({
+  lang = 'en',
   actorName,
   leads,
   plansCatalog,
@@ -116,28 +120,28 @@ export const VendorSalesCrmView: React.FC<SalesCrmProps> = ({
     <div className="space-y-5 text-xs">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <div className="rounded-2xl bg-white p-4 shadow-sm">
-          <p className="text-slate-500">Open Prospects</p>
+          <p className="text-slate-500">{tUi(lang, 'ui_open_prospects_3927')}</p>
           <p className="mt-1 text-xl font-bold text-slate-900">{metrics.openLeads}</p>
           <p className="text-[11px] text-slate-500">Total Leads: {metrics.totalLeads}</p>
         </div>
         <div className="rounded-2xl bg-indigo-50 p-4 shadow-sm">
-          <p className="text-indigo-700">Weighted Annual Pipeline</p>
+          <p className="text-indigo-700">{tUi(lang, 'ui_weighted_annual_pipeline_0552')}</p>
           <p className="mt-1 text-xl font-bold text-indigo-900">{formatINR(metrics.weightedPipelineAnnualINR)}</p>
         </div>
         <div className="rounded-2xl bg-emerald-50 p-4 shadow-sm">
-          <p className="text-emerald-700">Won Annual ARR</p>
+          <p className="text-emerald-700">{tUi(lang, 'ui_won_annual_arr_7a2e')}</p>
           <p className="mt-1 text-xl font-bold text-emerald-900">{formatINR(metrics.wonAnnualINR)}</p>
           <p className="text-[11px] text-emerald-700">{metrics.wonLeads} Closed Won</p>
         </div>
         <div className="rounded-2xl bg-amber-50 p-4 shadow-sm">
-          <p className="text-amber-700">Close Conversion</p>
+          <p className="text-amber-700">{tUi(lang, 'ui_close_conversion_4437')}</p>
           <p className="mt-1 text-xl font-bold text-amber-900">{metrics.conversionRatePercent}%</p>
         </div>
       </div>
 
       <form onSubmit={handleAddLead} className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
         <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-          <Briefcase className="h-4 w-4 text-indigo-600" /> Add Distributor Prospect (B2B Sales CRM)
+          <Briefcase className="h-4 w-4 text-indigo-600" /> {tUi(lang, 'ui_add_distributor_prospect_b2b_sales_855a')}
         </h3>
         <div className="grid gap-3 md:grid-cols-4">
           <input
@@ -193,7 +197,7 @@ export const VendorSalesCrmView: React.FC<SalesCrmProps> = ({
               ariaLabel="Expected Named Users"
               className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
             />
-            <span className="mt-0.5 block text-[10px] text-slate-400">Named Users Needed</span>
+            <span className="mt-0.5 block text-[10px] text-slate-400">{tUi(lang, 'ui_named_users_needed_23d2')}</span>
           </div>
           <div>
             <NumericInput
@@ -204,7 +208,7 @@ export const VendorSalesCrmView: React.FC<SalesCrmProps> = ({
               ariaLabel="Expected Simultaneous Screens"
               className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
             />
-            <span className="mt-0.5 block text-[10px] text-slate-400">Simultaneous Screens</span>
+            <span className="mt-0.5 block text-[10px] text-slate-400">{tUi(lang, 'ui_simultaneous_screens_966c')}</span>
           </div>
           <input
             value={notes}
@@ -217,7 +221,7 @@ export const VendorSalesCrmView: React.FC<SalesCrmProps> = ({
           type="submit"
           className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
         >
-          <Plus className="h-4 w-4" /> Save Prospect Lead
+          <Plus className="h-4 w-4" /> {tUi(lang, 'ui_save_prospect_lead_d419')}
         </button>
       </form>
 
@@ -229,7 +233,7 @@ export const VendorSalesCrmView: React.FC<SalesCrmProps> = ({
             onChange={(e) => setStageFilter(e.target.value as 'ALL' | VendorLeadStage)}
             className="rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold"
           >
-            <option value="ALL">All Stages</option>
+            <option value="ALL">{tUi(lang, 'ui_all_stages_b6fd')}</option>
             {LEAD_STAGES.map((st) => (
               <option key={st} value={st}>{st.replace('_', ' ')}</option>
             ))}
@@ -237,7 +241,7 @@ export const VendorSalesCrmView: React.FC<SalesCrmProps> = ({
         </div>
 
         {visibleLeads.length === 0 ? (
-          <p className="text-slate-500">No distributor prospects in this stage.</p>
+          <p className="text-slate-500">{tUi(lang, 'ui_no_distributor_prospects_in_this_s_9950')}</p>
         ) : (
           <div className="space-y-2.5">
             {visibleLeads.map((lead) => {
@@ -253,10 +257,10 @@ export const VendorSalesCrmView: React.FC<SalesCrmProps> = ({
                         {lead.companyName} <span className="font-normal text-slate-500">• {lead.city} (State {lead.stateCode})</span>
                       </p>
                       <p className="text-[11px] text-slate-600">
-                        Contact: <strong>{lead.contactName}</strong> ({lead.phone}) • Owner: {lead.assignedTo}
+                        {tUi(lang, 'ui_contact_3ff8')} <strong>{lead.contactName}</strong> ({lead.phone}) • Owner: {lead.assignedTo}
                       </p>
                       <p className="text-[11px] text-indigo-700">
-                        Target: <strong>{lead.expectedPlan}</strong> ({lead.expectedUsers} Users / {lead.expectedScreens} Screens) • Est. Annual: <strong>{formatINR(lead.estimatedAnnualValueINR)}</strong> • Follow-up: {lead.nextFollowUpDate}
+                        {tUi(lang, 'ui_target_f1a0')} <strong>{lead.expectedPlan}</strong> ({lead.expectedUsers} Users / {lead.expectedScreens} Screens) • Est. Annual: <strong>{formatINR(lead.estimatedAnnualValueINR)}</strong> • Follow-up: {lead.nextFollowUpDate}
                       </p>
                       {lead.notes && <p className="mt-0.5 text-[11px] italic text-slate-500">{lead.notes}</p>}
                     </div>
@@ -276,7 +280,7 @@ export const VendorSalesCrmView: React.FC<SalesCrmProps> = ({
                         onClick={() => onLoadLeadIntoQuote(lead)}
                         className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100"
                       >
-                        <Calculator className="h-3.5 w-3.5" /> Price Quote
+                        <Calculator className="h-3.5 w-3.5" /> {tUi(lang, 'ui_price_quote_08ec')}
                       </button>
                       <a
                         href={`https://wa.me/${waPhone}?text=${waMsg}`}
@@ -301,6 +305,7 @@ export const VendorSalesCrmView: React.FC<SalesCrmProps> = ({
 // ===== 2. VENDOR CUSTOMER SUPPORT & ONBOARDING DESK =====
 
 interface SupportDeskProps {
+  lang?: AppLanguage;
   actorName: string;
   organisations: TenantOrganisation[];
   tickets: VendorSupportTicket[];
@@ -309,6 +314,7 @@ interface SupportDeskProps {
 }
 
 export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
+  lang = 'en',
   actorName,
   organisations,
   tickets,
@@ -371,26 +377,26 @@ export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
     <div className="space-y-5 text-xs">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <div className="rounded-2xl bg-white p-4 shadow-sm">
-          <p className="text-slate-500">Open Tickets</p>
+          <p className="text-slate-500">{tUi(lang, 'ui_open_tickets_1d3f')}</p>
           <p className="mt-1 text-xl font-bold text-amber-700">{sla.openCount}</p>
         </div>
         <div className="rounded-2xl bg-indigo-50 p-4 shadow-sm">
-          <p className="text-indigo-700">In Progress</p>
+          <p className="text-indigo-700">{tUi(lang, 'ui_in_progress_c941')}</p>
           <p className="mt-1 text-xl font-bold text-indigo-900">{sla.inProgressCount}</p>
         </div>
         <div className="rounded-2xl bg-rose-50 p-4 shadow-sm">
-          <p className="text-rose-700">High / Critical Open</p>
+          <p className="text-rose-700">{tUi(lang, 'ui_high_critical_open_f896')}</p>
           <p className="mt-1 text-xl font-bold text-rose-900">{sla.criticalOpenCount}</p>
         </div>
         <div className="rounded-2xl bg-emerald-50 p-4 shadow-sm">
-          <p className="text-emerald-700">Resolved Tickets</p>
+          <p className="text-emerald-700">{tUi(lang, 'ui_resolved_tickets_1891')}</p>
           <p className="mt-1 text-xl font-bold text-emerald-900">{sla.resolvedCount}</p>
         </div>
       </div>
 
       <form onSubmit={handleLogTicket} className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
         <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-          <Headphones className="h-4 w-4 text-indigo-600" /> Log Customer Support / Onboarding Ticket
+          <Headphones className="h-4 w-4 text-indigo-600" /> {tUi(lang, 'ui_log_customer_support_onboarding_ti_db84')}
         </h3>
         <div className="grid gap-3 md:grid-cols-4">
           <select
@@ -401,7 +407,7 @@ export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
             {organisations.map((o) => (
               <option key={o.tenantId} value={o.tenantId}>{o.companyName}</option>
             ))}
-            <option value="general">Other / Prospect</option>
+            <option value="general">{tUi(lang, 'ui_other_prospect_e5ad')}</option>
           </select>
           <input
             value={reporterName}
@@ -421,21 +427,21 @@ export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
               onChange={(e) => setCategory(e.target.value as SupportTicketCategory)}
               className="rounded-xl border border-slate-200 px-2 py-2 font-medium"
             >
-              <option value="ONBOARDING">Onboarding</option>
+              <option value="ONBOARDING">{tUi(lang, 'ui_onboarding_10bf')}</option>
               <option value="GST_FILING">GST / GSTR</option>
-              <option value="BILLING_SYNC">Billing / Sync</option>
-              <option value="LICENSE_QUOTA">License / Quota</option>
-              <option value="BUG_REPORT">Bug Report</option>
+              <option value="BILLING_SYNC">{tUi(lang, 'ui_billing_sync_26a0')}</option>
+              <option value="LICENSE_QUOTA">{tUi(lang, 'ui_license_quota_4f55')}</option>
+              <option value="BUG_REPORT">{tUi(lang, 'ui_bug_report_554d')}</option>
             </select>
             <select
               value={priority}
               onChange={(e) => setPriority(e.target.value as SupportTicketPriority)}
               className="rounded-xl border border-slate-200 px-2 py-2 font-semibold"
             >
-              <option value="LOW">Low</option>
-              <option value="MEDIUM">Medium</option>
-              <option value="HIGH">High</option>
-              <option value="CRITICAL">Critical</option>
+              <option value="LOW">{tUi(lang, 'ui_low_28d0')}</option>
+              <option value="MEDIUM">{tUi(lang, 'ui_medium_87f8')}</option>
+              <option value="HIGH">{tUi(lang, 'ui_high_655d')}</option>
+              <option value="CRITICAL">{tUi(lang, 'ui_critical_278d')}</option>
             </select>
           </div>
           <input
@@ -449,7 +455,7 @@ export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
             type="submit"
             className="flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
           >
-            <Plus className="h-4 w-4" /> Create Ticket
+            <Plus className="h-4 w-4" /> {tUi(lang, 'ui_create_ticket_dd77')}
           </button>
         </div>
       </form>
@@ -457,7 +463,7 @@ export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
       <div className="rounded-2xl bg-white p-5 shadow-sm space-y-2.5">
         <h3 className="text-sm font-bold text-slate-900">Support Queue ({tickets.length})</h3>
         {tickets.length === 0 ? (
-          <p className="text-slate-500">No support tickets logged.</p>
+          <p className="text-slate-500">{tUi(lang, 'ui_no_support_tickets_logged_09a4')}</p>
         ) : (
           tickets.map((t) => (
             <div key={t.id} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-100 p-3.5">
@@ -491,7 +497,7 @@ export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
                     onClick={() => handleUpdateStatus(t, 'IN_PROGRESS')}
                     className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-700"
                   >
-                    <Clock className="h-3.5 w-3.5" /> Start
+                    <Clock className="h-3.5 w-3.5" /> {tUi(lang, 'ui_start_a612')}
                   </button>
                 )}
                 {t.status !== 'RESOLVED' ? (
@@ -499,10 +505,10 @@ export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
                     onClick={() => handleUpdateStatus(t, 'RESOLVED')}
                     className="flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 font-semibold text-white"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Resolve
+                    <CheckCircle2 className="h-3.5 w-3.5" /> {tUi(lang, 'ui_resolve_05d2')}
                   </button>
                 ) : (
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-bold text-emerald-700">RESOLVED</span>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-bold text-emerald-700">{tUi(lang, 'ui_resolved_8745')}</span>
                 )}
                 {t.reporterPhone && (
                   <a
@@ -526,12 +532,14 @@ export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
 // ===== 3. VENDOR ORGANIZATION TEAM & ROLE GOVERNANCE (VENDOR SUPER-ADMIN ONLY) =====
 
 interface VendorTeamProps {
+  lang?: AppLanguage;
   vendorTeam: VendorMember[];
   onSaveMember: (member: VendorMember) => Promise<void>;
   onNotify: (msg: string) => void;
 }
 
 export const VendorTeamView: React.FC<VendorTeamProps> = ({
+  lang = 'en',
   vendorTeam,
   onSaveMember,
   onNotify
@@ -570,16 +578,16 @@ export const VendorTeamView: React.FC<VendorTeamProps> = ({
       <div className="flex items-start gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-indigo-950">
         <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600" />
         <div className="space-y-1">
-          <p className="font-bold">Zero-Trust Live Firebase Activation for Vendor Staff</p>
+          <p className="font-bold">{tUi(lang, 'ui_zero_trust_live_firebase_activatio_3d8f')}</p>
           <p className="text-indigo-800">
-            For maximum security, Firestore blocks client apps from editing <code className="rounded bg-white px-1">/saas_admins/{'{uid}'}</code>. After adding a staff member below, activate their live Firebase UID once in Firebase Console → Firestore → <code className="rounded bg-white px-1">saas_admins/{'{uid}'}</code> with fields: <code className="rounded bg-white px-1">active: true</code> (boolean) and <code className="rounded bg-white px-1">vendorRole: &quot;vendor_sales&quot;</code> (or <code className="rounded bg-white px-1">vendor_commercial</code>, <code className="rounded bg-white px-1">vendor_finance</code>, <code className="rounded bg-white px-1">vendor_support</code>).
+            {tUi(lang, 'ui_for_maximum_security_firestore_blo_c020')} <code className="rounded bg-white px-1">/saas_admins/{'{uid}'}</code>{tUi(lang, 'ui_after_adding_a_staff_member_below__3183')} <code className="rounded bg-white px-1">saas_admins/{'{uid}'}</code> {tUi(lang, 'ui_with_fields_508f')} <code className="rounded bg-white px-1">{tUi(lang, 'ui_active_true_668f')}</code> {tUi(lang, 'ui_boolean_and_6848')} <code className="rounded bg-white px-1">vendorRole: &quot;vendor_sales&quot;</code> (or <code className="rounded bg-white px-1">{tUi(lang, 'ui_vendor_commercial_b9ec')}</code>, <code className="rounded bg-white px-1">{tUi(lang, 'ui_vendor_finance_4106')}</code>, <code className="rounded bg-white px-1">{tUi(lang, 'ui_vendor_support_3d12')}</code>).
           </p>
         </div>
       </div>
 
       <form onSubmit={handleAddStaff} className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
         <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-          <Users className="h-4 w-4 text-indigo-600" /> Add Parent Company Staff Member
+          <Users className="h-4 w-4 text-indigo-600" /> {tUi(lang, 'ui_add_parent_company_staff_member_71a4')}
         </h3>
         <div className="grid gap-3 md:grid-cols-3">
           <input
@@ -643,7 +651,7 @@ export const VendorTeamView: React.FC<VendorTeamProps> = ({
           type="submit"
           className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
         >
-          <Plus className="h-4 w-4" /> Add to Vendor Roster
+          <Plus className="h-4 w-4" /> {tUi(lang, 'ui_add_to_vendor_roster_de58')}
         </button>
       </form>
 
@@ -689,14 +697,14 @@ export const VendorTeamView: React.FC<VendorTeamProps> = ({
                   m.active ? 'bg-rose-50 text-rose-700' : 'bg-emerald-600 text-white'
                 }`}
               >
-                {m.active ? <><UserX className="h-3.5 w-3.5" /> Disable</> : <><UserCheck className="h-3.5 w-3.5" /> Enable</>}
+                {m.active ? <><UserX className="h-3.5 w-3.5" /> {tUi(lang, 'ui_disable_bcfa')}</> : <><UserCheck className="h-3.5 w-3.5" /> {tUi(lang, 'ui_enable_2fae')}</>}
               </button>
             </div>
           </div>
         ))}
         {vendorTeam.length === 0 && (
           <div className="flex items-center gap-2 text-slate-500">
-            <AlertTriangle className="h-4 w-4 text-amber-500" /> No vendor staff records added yet.
+            <AlertTriangle className="h-4 w-4 text-amber-500" /> {tUi(lang, 'ui_no_vendor_staff_records_added_yet_dc2d')}
           </div>
         )}
       </div>

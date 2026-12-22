@@ -18,6 +18,7 @@ import type {
 import {
   buildWhoToCallThisWeekList,
   computeFairUseGuardSummary,
+  computeCustomerHealthScore,
   computeVendorHomeFourTiles,
   vText
 } from '../lib/vendorRedesignEngine';
@@ -265,5 +266,69 @@ export const VendorHomeAndHealthView: React.FC<Props> = ({
         )}
       </div>
     </div>
+  );
+};
+
+
+interface VirtualCustomersProps {
+  lang: AppLanguage;
+  organisations: TenantOrganisation[];
+  invoices: SaasBillingInvoice[];
+  latestAppVersion?: string;
+  onOpenCustomer360: (tenantId: string) => void;
+}
+
+export const VendorVirtualCustomersCard: React.FC<VirtualCustomersProps> = ({
+  lang,
+  organisations: filteredDirectoryOrgs,
+  invoices: saasBillingInvoices,
+  latestAppVersion,
+  onOpenCustomer360: setCustomer360TenantId
+}) => {
+  const platformConfig = { latestAppVersion };
+  return (
+            <div data-testid="vendor-virtual-customers-card" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3 text-xs">
+              <p className="font-extrabold text-slate-900">
+                {vText(lang, 'Fast Virtual Customer List — Tap any customer for Customer 360° & Wizards', 'तेज़ वर्चुअल ग्राहक सूची — Customer 360° व विज़ार्ड के लिए टैप करें')}
+              </p>
+              <VirtualList
+                testId="vendor-customers-virtual-list"
+                items={filteredDirectoryOrgs}
+                itemHeightPx={84}
+                containerHeightPx={Math.min(360, Math.max(92, filteredDirectoryOrgs.length * 84))}
+                getKey={(o) => o.tenantId}
+                renderItem={(o) => {
+                  const h = computeCustomerHealthScore(o, platformConfig.latestAppVersion, saasBillingInvoices);
+                  return (
+                    <div className="flex h-[78px] items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                            h.status === 'HEALTHY' ? 'bg-emerald-100 text-emerald-900' : h.status === 'WATCH' ? 'bg-amber-100 text-amber-900' : 'bg-rose-100 text-rose-900'
+                          }`}>
+                            {h.score}/100
+                          </span>
+                          <p className="truncate font-extrabold text-slate-900">{o.companyName}</p>
+                        </div>
+                        <p className="truncate text-[11px] text-slate-600">
+                          {o.planId} • {o.status} • {o.customerType || 'DISTRIBUTOR'} • {o.activeUsersCount} users
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 gap-1.5">
+                        <button
+                          type="button"
+                          data-testid={`open-c360-btn-${o.tenantId}`}
+                          onClick={() => setCustomer360TenantId(o.tenantId)}
+                          className="min-h-[44px] rounded-xl bg-indigo-700 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-indigo-800"
+                        >
+                          {vText(lang, 'Customer 360°', '360° खोलें')}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }}
+              />
+            </div>
+          )}
   );
 };

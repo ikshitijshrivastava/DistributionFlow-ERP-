@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { tUi } from '../lib/uiTextDictionary';
 import {
   Activity,
   AlertTriangle,
@@ -388,9 +389,9 @@ export const VendorReleaseControlsHub: React.FC<Props> = ({
                 className="min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-base"
               >
                 <option value="ALL">{vText(lang, 'All Channels', 'सभी Channels')}</option>
-                <option value="STABLE">Stable</option>
-                <option value="EARLY_ACCESS">Early Access</option>
-                <option value="BETA">Beta</option>
+                <option value="STABLE">{tUi(lang, 'ui_stable_fa3a')}</option>
+                <option value="EARLY_ACCESS">{tUi(lang, 'ui_early_access_e4c8')}</option>
+                <option value="BETA">{tUi(lang, 'ui_beta_0b87')}</option>
               </select>
             </div>
           </div>
@@ -421,7 +422,7 @@ export const VendorReleaseControlsHub: React.FC<Props> = ({
                       )}
                     </div>
                     <p className="text-[11px] text-slate-600">
-                      Last Active: <strong>{org.lastActiveAt ? org.lastActiveAt.slice(0, 16).replace('T', ' ') : '—'}</strong>
+                      {tUi(lang, 'ui_last_active_87d3')} <strong>{org.lastActiveAt ? org.lastActiveAt.slice(0, 16).replace('T', ' ') : '—'}</strong>
                       {' • '}Last Sync: <strong>{org.lastSyncAt ? org.lastSyncAt.slice(0, 16).replace('T', ' ') : '—'}</strong>
                     </p>
                   </div>
@@ -452,9 +453,9 @@ export const VendorReleaseControlsHub: React.FC<Props> = ({
                         }}
                         className="min-h-[44px] rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold"
                       >
-                        <option value="STABLE">Stable</option>
-                        <option value="EARLY_ACCESS">Early Access</option>
-                        <option value="BETA">Beta</option>
+                        <option value="STABLE">{tUi(lang, 'ui_stable_fa3a')}</option>
+                        <option value="EARLY_ACCESS">{tUi(lang, 'ui_early_access_e4c8')}</option>
+                        <option value="BETA">{tUi(lang, 'ui_beta_0b87')}</option>
                       </select>
                     )}
                     <button
@@ -674,9 +675,9 @@ export const VendorReleaseControlsHub: React.FC<Props> = ({
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-base"
               >
                 <option value="">{vText(lang, 'Keep current release channel', 'Release Channel न बदलें')}</option>
-                <option value="STABLE">Stable</option>
-                <option value="EARLY_ACCESS">Early Access</option>
-                <option value="BETA">Beta</option>
+                <option value="STABLE">{tUi(lang, 'ui_stable_fa3a')}</option>
+                <option value="EARLY_ACCESS">{tUi(lang, 'ui_early_access_e4c8')}</option>
+                <option value="BETA">{tUi(lang, 'ui_beta_0b87')}</option>
               </select>
               <input
                 type="text"
@@ -828,14 +829,14 @@ export const VendorReleaseControlsHub: React.FC<Props> = ({
               className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-base"
             >
               <option value="ALL">{vText(lang, 'All Change Types', 'सभी प्रकार')}</option>
-              <option value="PLAN">Plan Edits</option>
-              <option value="ADDON">Add-on Packs</option>
-              <option value="TENANT_MODULE">Module Overrides / Kill Switch</option>
-              <option value="TENANT_QUOTA">Quota Overrides</option>
-              <option value="RELEASE_CHANNEL">Release Channels</option>
-              <option value="BULK_APPLY">Bulk Apply</option>
-              <option value="MODULE_REQUEST">Customer Requests</option>
-              <option value="SUPPORT_PREVIEW">Support Preview Consent</option>
+              <option value="PLAN">{tUi(lang, 'ui_plan_edits_701f')}</option>
+              <option value="ADDON">{tUi(lang, 'ui_add_on_packs_3560')}</option>
+              <option value="TENANT_MODULE">{tUi(lang, 'ui_module_overrides_kill_switch_a6ce')}</option>
+              <option value="TENANT_QUOTA">{tUi(lang, 'ui_quota_overrides_e085')}</option>
+              <option value="RELEASE_CHANNEL">{tUi(lang, 'ui_release_channels_00d7')}</option>
+              <option value="BULK_APPLY">{tUi(lang, 'ui_bulk_apply_65b1')}</option>
+              <option value="MODULE_REQUEST">{tUi(lang, 'ui_customer_requests_7368')}</option>
+              <option value="SUPPORT_PREVIEW">{tUi(lang, 'ui_support_preview_consent_4606')}</option>
             </select>
           </div>
           <div className="space-y-2 max-h-96 overflow-y-auto">
@@ -920,7 +921,7 @@ export const VendorReleaseControlsHub: React.FC<Props> = ({
 
             <div className="grid gap-3 sm:grid-cols-3 text-xs">
               <div className="rounded-xl border border-slate-200 p-3">
-                <p className="text-slate-500">Workspace</p>
+                <p className="text-slate-500">{tUi(lang, 'ui_workspace_03a2')}</p>
                 <p className="font-extrabold text-slate-900">{previewingOrg.companyName}</p>
                 <p className="font-mono text-[11px] text-slate-500">{previewingOrg.gstin}</p>
               </div>

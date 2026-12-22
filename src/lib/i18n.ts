@@ -1035,3 +1035,4 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
 export function t(lang: AppLanguage, key: string): string {
   return DICTIONARY[lang]?.[key] ?? DICTIONARY.en[key] ?? key;
 }
+export { tUi, UI_TEXT_DICTIONARY } from './uiTextDictionary';

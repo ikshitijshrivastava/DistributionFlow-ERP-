@@ -1,29 +1,16 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { tUi } from '../../lib/uiTextDictionary';
 import {
-  AlertTriangle,
   BookmarkPlus,
   Camera,
   Grid,
-  Percent,
-  Sparkles,
-  User,
-  CheckCircle2,
   CloudOff,
   Lock,
-  Minus,
-  PauseCircle,
   PlayCircle,
-  Plus,
-  Printer,
   RefreshCw,
-  RotateCcw,
-  Scale,
   ScanBarcode,
   Search,
   Settings,
-  ShieldCheck,
-  ShoppingBag,
-  Trash2,
   Wifi
 } from 'lucide-react';
 import type {
@@ -52,28 +39,24 @@ import {
   searchRetailCatalogue,
   verifyRetailBillHashChain
 } from '../../lib/retailFlowEngine';
+import { getRetailDocumentLabel, loadRetailShopConfig, rText, saveRetailShopConfig } from '../../lib/retailFlowConfig';
 import {
-  getRetailDocumentLabel,
-  loadRetailShopConfig,
-  rText,
-  saveRetailShopConfig
-} from '../../lib/retailFlowConfig';
-import { verifyDeviceAuthorizedForTill } from '../../lib/retailTillRegistryEngine';
+  verifyDeviceAuthorizedForTill
+} from '../../lib/retailTillRegistryEngine';
 import { detectCrossSiteTillConflict } from '../../lib/siteConfig';
 import { clearRetailCartCrashDraft, loadRetailCartCrashDraft, saveRetailCartCrashDraft } from '../../lib/retailHardeningEngine';
-import { flushRetailAuditQueueToFirestore, recordAndQueueRetailAudit } from '../../lib/retailAuditSyncEngine';
+import {
+  flushRetailAuditQueueToFirestore,
+  recordAndQueueRetailAudit
+} from '../../lib/retailAuditSyncEngine';
 import { loadSmartDefaults, recordLastSaleSmartDefaults } from '../../lib/smartDefaultsEngine';
 import { pushUndoableAction } from '../../lib/universalActionUndoEngine';
 import { toFriendlyOneSentenceError } from '../../lib/friendlyErrorEngine';
+import { loadRetailTilePhotos, recordRetailItemUsage, selectTop30MostUsedItems, type StoredTilePhoto } from '../../lib/retailItemPhotoStore';
 import {
-  compressImageFileForTile,
-  loadRetailTilePhotos,
-  recordRetailItemUsage,
-  saveRetailTilePhoto,
-  selectTop30MostUsedItems,
-  type StoredTilePhoto
-} from '../../lib/retailItemPhotoStore';
-import { applyAccessibilityAttributes, loadPerUserLanguageAndTextSize } from '../../lib/accessibilitySettingsEngine';
+  applyAccessibilityAttributes,
+  loadPerUserLanguageAndTextSize
+} from '../../lib/accessibilitySettingsEngine';
 import { LocalItemSearchIndex } from '../../lib/localSearchIndex';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import {
@@ -83,6 +66,10 @@ import {
 } from '../../lib/retailIndexedDbStore';
 import {
   buildAtomicBillSyncBundle,
+import { RetailPosMoreDrawer, RetailPosPictureTiles } from './RetailPosMoreAndTiles';
+import { RetailPosCartPane } from './RetailPosCartPane';
+import { RetailPosSubViews } from './RetailPosSubViews';
+import { RetailPosLooseModal } from './RetailPosLooseModal';
   runRetailAtomicSyncCycle
 } from '../../lib/retailAtomicSyncEngine';
 import {
@@ -92,11 +79,13 @@ import {
   saveRetailLocalState,
   syncPendingRetailRecords
 } from '../../lib/retailOfflineStore';
-import { getOrCreateLocalDeviceFingerprint, isTillIdleLocked } from '../../lib/retailPinAuth';
+import {
+  getOrCreateLocalDeviceFingerprint,
+  isTillIdleLocked
+} from '../../lib/retailPinAuth';
 import { generateDocumentId } from '../../lib/idGenerator';
 import { getIstDateIso, getIstDateTimeIso } from '../../lib/istDate';
 import { formatINR } from '../../lib/indianFormat';
-const BarcodeScannerModal = lazy(() => import('../BarcodeScannerModal').then((m) => ({ default: m.BarcodeScannerModal })));
 import { VoiceSearchButton } from '../VoiceSearchButton';
 import { RetailFlowSetupWizard } from './RetailFlowSetupWizard';
 import { RetailPinLockModal } from './RetailPinLockModal';
@@ -656,7 +645,7 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
               {rText(effectiveLang, 'Restore Cart', 'कार्ट वापस लाएँ')}
             </button>
             <button type="button" onClick={() => { clearRetailCartCrashDraft(user.tenantId); setCrashCartDraft(null); }} className="min-h-[40px] rounded-xl border border-amber-400 bg-white px-3 py-1.5 font-bold text-amber-950">
-              Discard
+              {tUi(effectiveLang, 'ui_discard_d94b')}
             </button>
           </div>
         </div>
@@ -752,101 +741,22 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
         </div>
       </div>
 
-      {counterMoreOpen && (
-        <div
-          data-testid="retail-counter-more-drawer"
-          className="grid grid-cols-2 gap-2 rounded-2xl border-2 border-indigo-200 bg-indigo-50/40 p-3 text-xs sm:grid-cols-4"
-        >
-          <button
-            type="button"
-            data-testid="retail-more-discount-btn"
-            onClick={() => { setSubView('POS'); setShowDiscountTierFields((v) => !v); setCounterMoreOpen(false); }}
-            className="flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 font-extrabold text-slate-900 hover:bg-indigo-50"
-          >
-            <Percent className="h-4 w-4 text-indigo-700 shrink-0" />
-            <span>{rText(effectiveLang, 'Discount / Rate', 'छूट / रेट टियर')}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="retail-more-customer-btn"
-            onClick={() => { setSubView('POS'); setShowCustomerFields((v) => !v); setCounterMoreOpen(false); }}
-            className="flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 font-extrabold text-slate-900 hover:bg-indigo-50"
-          >
-            <User className="h-4 w-4 text-emerald-700 shrink-0" />
-            <span>{rText(effectiveLang, 'Customer', 'ग्राहक जोड़ें')}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="retail-more-hold-btn"
-            onClick={() => {
-              setSubView('POS');
-              if (cart.length > 0) handleHoldBill();
-              setShowHeldListSection(true);
-              setCounterMoreOpen(false);
-            }}
-            className="flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 font-extrabold text-slate-900 hover:bg-amber-50"
-          >
-            <PauseCircle className="h-4 w-4 text-amber-700 shrink-0" />
-            <span>{rText(effectiveLang, `Hold (${localState.heldBills.length})`, `Hold / रुके बिल (${localState.heldBills.length})`)}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="retail-more-offers-btn"
-            onClick={() => {
-              setCounterMoreOpen(false);
-              if (onOpenOffers) onOpenOffers();
-              else onNotify(rText(effectiveLang, 'Open Offers & Loyalty from top bar.', 'ऊपर से ऑफ़र व लॉयल्टी खोलें।'));
-            }}
-            className="flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 font-extrabold text-slate-900 hover:bg-emerald-50"
-          >
-            <Sparkles className="h-4 w-4 text-purple-700 shrink-0" />
-            <span>{rText(effectiveLang, 'Offers', 'ऑफ़र व कॉम्बो')}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="retail-more-returns-btn"
-            onClick={() => { setSubView('BILLS'); setCounterMoreOpen(false); }}
-            className="flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 font-extrabold text-slate-900 hover:bg-amber-50"
-          >
-            <RotateCcw className="h-4 w-4 text-rose-700 shrink-0" />
-            <span>{rText(effectiveLang, `Returns (${localState.bills.length})`, `वापसी / बिल्स (${localState.bills.length})`)}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="retail-more-photos-btn"
-            onClick={() => { setSubView('POS'); setPhotoEditMode((v) => !v); setCounterMoreOpen(false); }}
-            className="flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 font-extrabold text-slate-900 hover:bg-sky-50"
-          >
-            <Camera className="h-4 w-4 text-sky-700 shrink-0" />
-            <span>{rText(effectiveLang, photoEditMode ? 'Done Tile Photos' : 'Add Tile Photos', photoEditMode ? 'फोटो सेव हो गई' : 'आइटम फोटो जोड़ें')}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="retail-subview-MISSED"
-            onClick={() => { setSubView('MISSED'); setCounterMoreOpen(false); }}
-            className="flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 font-extrabold text-slate-900 hover:bg-slate-50"
-          >
-            <BookmarkPlus className="h-4 w-4 text-slate-700 shrink-0" />
-            <span>{rText(effectiveLang, `Not Available (${localState.missedSales.length})`, `न मिला (${localState.missedSales.length})`)}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="retail-subview-TILLS"
-            onClick={() => { setSubView('TILLS'); setCounterMoreOpen(false); }}
-            className="flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 font-extrabold text-slate-900 hover:bg-slate-50"
-          >
-            <Lock className="h-4 w-4 text-slate-700 shrink-0" />
-            <span>{rText(effectiveLang, 'Tills & Shifts', 'Tills व Shifts')}</span>
-          </button>
-        </div>
-      )}
+      <RetailPosMoreDrawer
+        counterMoreOpen={counterMoreOpen}
+        setCounterMoreOpen={setCounterMoreOpen}
+        effectiveLang={effectiveLang}
+        setSubView={setSubView}
+        setShowDiscountTierFields={setShowDiscountTierFields}
+        setShowCustomerFields={setShowCustomerFields}
+        cart={cart}
+        handleHoldBill={handleHoldBill}
+        setShowHeldListSection={setShowHeldListSection}
+        localState={localState}
+        onOpenOffers={onOpenOffers}
+        onNotify={onNotify}
+        photoEditMode={photoEditMode}
+        setPhotoEditMode={setPhotoEditMode}
+      />
 
       {/* VIEW 1: 15-SECOND COUNTER POS */}
       {subView === 'POS' && (
@@ -922,89 +832,19 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
                 )}
               </div>
 
-              {config.enabledScreens.includes('quick_keys') && !scanQuery.trim() && (
-                <div data-testid="retail-quick-keys-grid" className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[11px] font-extrabold uppercase tracking-wide text-slate-600">
-                      {rText(effectiveLang, `Top ${quickKeys.length} Picture Tiles (1-Tap Add)`, `मुख्य ${quickKeys.length} फोटो टाइल्स (1-टैप जोड़ें)`)}
-                    </p>
-                    {photoEditMode && (
-                      <button
-                        type="button"
-                        onClick={() => setPhotoEditMode(false)}
-                        className="rounded-lg bg-emerald-700 px-2.5 py-1 text-[10px] font-extrabold text-white"
-                      >
-                        {rText(effectiveLang, 'Done Photos', 'फोटो पूर्ण')}
-                      </button>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 max-h-[340px] overflow-y-auto pr-0.5">
-                    {quickKeys.map((sku) => {
-                      const savedPhoto = tilePhotos[sku.id];
-                      return (
-                        <div key={sku.id} className="relative">
-                          <button
-                            type="button"
-                            data-testid={`retail-quick-key-${sku.id}`}
-                            onClick={() => handleTapSku(sku)}
-                            className="flex min-h-[76px] w-full flex-col justify-between rounded-xl border-2 border-slate-200 bg-slate-50/80 p-2 text-left hover:border-emerald-500 hover:bg-emerald-50/60 active:scale-[0.98]"
-                          >
-                            <div className="flex items-start gap-2">
-                              {savedPhoto ? (
-                                <img
-                                  src={savedPhoto.dataUrl}
-                                  alt={sku.name}
-                                  data-testid={`retail-tile-img-${sku.id}`}
-                                  className="h-10 w-10 shrink-0 rounded-lg object-cover border border-slate-200"
-                                />
-                              ) : (
-                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-xs font-black text-emerald-800">
-                                  {sku.name.slice(0, 2).toUpperCase()}
-                                </span>
-                              )}
-                              <span className="line-clamp-2 text-xs font-extrabold text-slate-900 leading-tight">{sku.name}</span>
-                            </div>
-                            <span className="mt-1 flex items-center justify-between text-[11px] font-bold text-emerald-800">
-                              <span>{formatINR(sku.sellingPrice > 0 ? Math.min(sku.mrp, sku.sellingPrice) : sku.mrp)}</span>
-                              {sku.isLooseItem && <Scale className="h-3.5 w-3.5 text-amber-600" />}
-                            </span>
-                          </button>
-                          {photoEditMode && (
-                            <label
-                              data-testid={`retail-tile-photo-upload-${sku.id}`}
-                              className="absolute right-1 top-1 flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg bg-slate-900/85 text-white shadow"
-                              title="Pick camera or gallery photo"
-                            >
-                              <Camera className="h-3.5 w-3.5" />
-                              <input
-                                type="file"
-                                accept="image/*"
-                                capture="environment"
-                                className="hidden"
-                                onChange={(e) => {
-                                  const f = e.target.files?.[0];
-                                  if (!f) return;
-                                  void compressImageFileForTile(f)
-                                    .then((dataUrl) => {
-                                      const res = saveRetailTilePhoto(user.tenantId, sku.id, dataUrl);
-                                      if (res.ok) {
-                                        setTilePhotos(res.photos);
-                                        onNotify(rText(effectiveLang, `Saved photo for ${sku.name}.`, `${sku.name} की फोटो सेव हो गई।`));
-                                      } else {
-                                        onNotify(toFriendlyOneSentenceError(res.error, effectiveLang).text);
-                                      }
-                                    })
-                                    .catch((err) => onNotify(toFriendlyOneSentenceError(err, effectiveLang).text));
-                                }}
-                              />
-                            </label>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+              <RetailPosPictureTiles
+                config={config}
+                scanQuery={scanQuery}
+                effectiveLang={effectiveLang}
+                quickKeys={quickKeys}
+                tilePhotos={tilePhotos}
+                setTilePhotos={setTilePhotos}
+                photoEditMode={photoEditMode}
+                setPhotoEditMode={setPhotoEditMode}
+                handleTapSku={handleTapSku}
+                tenantId={user.tenantId}
+                onNotify={onNotify}
+              />
 
               {/* Search Results */}
               {scanQuery.trim() && (
@@ -1081,435 +921,62 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
             )}
           </div>
 
-          {/* Right: Active Cart, Price Tier, Payment & 1-Tap Complete Bill */}
-          <div className="rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-sm space-y-3 lg:col-span-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
-              <div className="flex items-center gap-2">
-                <ShoppingBag className="h-5 w-5 text-emerald-600" />
-                <h3 className="text-sm font-extrabold text-slate-900">
-                  {getRetailDocumentLabel(config.documentType, effectiveLang)} ({cart.length})
-                </h3>
-              </div>
-              {showHeldListSection && config.enabledScreens.includes('hold_resume') && cart.length > 0 && (
-                <button
-                  type="button"
-                  data-testid="retail-hold-bill-btn"
-                  onClick={handleHoldBill}
-                  className="flex min-h-[40px] items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900"
-                >
-                  <PauseCircle className="h-4 w-4" />
-                  <span>{rText(effectiveLang, 'Hold', 'Hold करें')}</span>
-                </button>
-              )}
-            </div>
-
-            {showCustomerFields && (
-              <div data-testid="retail-customer-fields-box" className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  data-testid="retail-customer-name-input"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder={rText(effectiveLang, 'Customer (Walk-In)', 'ग्राहक नाम (Walk-In)')}
-                  className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-base"
-                />
-                <input
-                  type="tel"
-                  data-testid="retail-customer-phone-input"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder={rText(effectiveLang, 'WhatsApp phone', 'WhatsApp नंबर')}
-                  className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-base"
-                />
-              </div>
-            )}
-
-            {showDiscountTierFields && (
-              <div data-testid="retail-discount-tier-box" className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/40 p-2.5">
-                <div className="grid grid-cols-3 gap-1.5">
-                  {([
-                    ['RETAIL_STANDARD', rText(effectiveLang, 'Standard', 'नियमित')],
-                    ['VIP_REGULAR', 'VIP (-3%)'],
-                    ['WHOLESALE_BULK', rText(effectiveLang, 'Bulk', 'थोक')]
-                  ] as const).map(([tier, lbl]) => (
-                    <button
-                      key={tier}
-                      type="button"
-                      data-testid={`retail-tier-${tier}`}
-                      onClick={() => setPriceTier(tier)}
-                      className={`min-h-[44px] rounded-xl border text-xs font-bold ${
-                        priceTier === tier ? 'border-indigo-600 bg-indigo-100 text-indigo-950' : 'border-slate-200 bg-white text-slate-700'
-                      }`}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-bold text-slate-700">{rText(effectiveLang, 'Quick Bill Discount %:', 'त्वरित छूट %:')}</span>
-                  <div className="flex gap-1">
-                    {[0, 2, 5].map((pct) => (
-                      <button
-                        key={pct}
-                        type="button"
-                        data-testid={`retail-quick-disc-${pct}`}
-                        onClick={() => {
-                          setManualDiscountPct(pct);
-                          setPriceTier(pct > 0 ? 'VIP_REGULAR' : 'RETAIL_STANDARD');
-                        }}
-                        className={`min-h-[38px] rounded-lg border px-2.5 py-1 font-bold ${
-                          manualDiscountPct === pct ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-300 bg-white text-slate-800'
-                        }`}
-                      >
-                        {pct}%
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Cart Lines */}
-            {cart.length === 0 ? (
-              <p data-testid="retail-cart-empty" className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-xs text-slate-500">
-                {rText(effectiveLang, 'Scan barcode or tap Quick Keys to add items.', 'आइटम जोड़ने के लिए स्कैन करें या Quick Key दबाएँ।')}
-              </p>
-            ) : (
-              <div data-testid="retail-cart-lines" className="max-h-60 space-y-2 overflow-y-auto pr-0.5">
-                {cart.map((item, idx) => (
-                  <div key={`${item.sku.id}-${idx}`} className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-xs space-y-1.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-extrabold text-slate-900 truncate">{item.sku.name}</p>
-                        <p className="text-[10px] text-slate-500">
-                          MRP {formatINR(item.sku.mrp)} {item.sku.isLooseItem ? `• ${item.qty} ${item.sku.looseUnit ?? 'KG'}` : ''}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        aria-label="Remove item"
-                        onClick={() => setCart((p) => p.filter((_, i) => i !== idx))}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-rose-600 hover:bg-rose-50"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCart((p) =>
-                              p
-                                .map((c, i) => (i === idx ? { ...c, qty: Math.max(0, Math.round((c.qty - (c.sku.isLooseItem ? 0.25 : 1)) * 1000) / 1000) } : c))
-                                .filter((c) => c.qty > 0)
-                            )
-                          }
-                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white"
-                        >
-                          <Minus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="min-w-[38px] text-center font-mono font-extrabold">{item.qty}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCart((p) =>
-                              p.map((c, i) => (i === idx ? { ...c, qty: Math.round((c.qty + (c.sku.isLooseItem ? 0.25 : 1)) * 1000) / 1000 } : c))
-                            )
-                          }
-                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <span className="font-extrabold text-slate-900">
-                        {liveCalc?.ok && liveCalc.lines[idx] ? formatINR(liveCalc.lines[idx].lineTotal) : ''}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {activeExchangeCredit && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900">
-                Exchange Credit Applied: {activeExchangeCredit.creditNoteNumber} (−{formatINR(activeExchangeCredit.totalCreditINR)})
-              </div>
-            )}
-
-            {posError && (
-              <p role="alert" data-testid="retail-pos-error" className="flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-900">
-                <AlertTriangle className="h-4 w-4 shrink-0" />
-                <span>{posError}</span>
-              </p>
-            )}
-
-            {/* Totals Summary */}
-            {liveCalc?.ok && (
-              <div className="rounded-xl bg-slate-900 p-3 text-white space-y-1 text-xs">
-                {liveCalc.totalDiscountINR > 0 && (
-                  <div className="flex justify-between text-emerald-300">
-                    <span>{rText(effectiveLang, 'Slab / Offer Discount', 'स्लैब / ऑफर छूट')}</span>
-                    <span>−{formatINR(liveCalc.totalDiscountINR)}</span>
-                  </div>
-                )}
-                {config.gstStatus === 'REGULAR' && (
-                  <div className="flex justify-between text-slate-300">
-                    <span>GST (Included in MRP)</span>
-                    <span>{formatINR(liveCalc.totalCgst + liveCalc.totalSgst + liveCalc.totalIgst)}</span>
-                  </div>
-                )}
-                {liveCalc.roundOff !== 0 && (
-                  <div className="flex justify-between text-slate-300">
-                    <span>Round-Off</span>
-                    <span>{liveCalc.roundOff > 0 ? '+' : ''}{liveCalc.roundOff.toFixed(2)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between border-t border-slate-700 pt-1.5 text-base font-extrabold">
-                  <span>{rText(effectiveLang, 'Grand Total', 'कुल राशि')}</span>
-                  <span data-testid="retail-pos-grand-total">{formatINR(liveCalc.grandTotal)}</span>
-                </div>
-              </div>
-            )}
-
-            {/* Payment Mode & Complete Bill */}
-            <div className="grid grid-cols-3 gap-1.5">
-              {([
-                ['CASH', 'Cash'],
-                ['UPI', 'UPI'],
-                ['BANK_TRANSFER', 'Card / Bank']
-              ] as const).map(([m, lbl]) => (
-                <button
-                  key={m}
-                  type="button"
-                  data-testid={`retail-paymode-${m}`}
-                  onClick={() => setPaymentMode(m)}
-                  className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold ${
-                    paymentMode === m ? 'border-emerald-600 bg-emerald-50 text-emerald-950' : 'border-slate-200 bg-white text-slate-700'
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              data-testid="retail-complete-bill-btn"
-              disabled={cart.length === 0}
-              onClick={() => void handleCompleteBill()}
-              className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-40"
-            >
-              <CheckCircle2 className="h-5 w-5" />
-              <span>{rText(effectiveLang, 'Complete Bill & Print Receipt', 'Bill बनाएँ और रसीद देखें')}</span>
-            </button>
-          </div>
+          <RetailPosCartPane
+            effectiveLang={effectiveLang}
+            config={config}
+            cart={cart}
+            setCart={setCart}
+            showHeldListSection={showHeldListSection}
+            handleHoldBill={handleHoldBill}
+            showCustomerFields={showCustomerFields}
+            customerName={customerName}
+            setCustomerName={setCustomerName}
+            customerPhone={customerPhone}
+            setCustomerPhone={setCustomerPhone}
+            showDiscountTierFields={showDiscountTierFields}
+            priceTier={priceTier}
+            setPriceTier={setPriceTier}
+            manualDiscountPct={manualDiscountPct}
+            setManualDiscountPct={setManualDiscountPct}
+            liveCalc={liveCalc}
+            activeExchangeCredit={activeExchangeCredit}
+            posError={posError}
+            paymentMode={paymentMode}
+            setPaymentMode={setPaymentMode}
+            handleCompleteBill={handleCompleteBill}
+          />
         </div>
       )}
 
-      {/* VIEW 2: BILLS, HASH-CHAIN TAMPER CHECK & RETURNS/EXCHANGES/VOIDS */}
-      {subView === 'BILLS' && (
-        <div data-testid="retail-bills-history" className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 text-xs">
-            <span className="flex items-center gap-1.5 font-extrabold text-slate-900">
-              <ShieldCheck className={`h-4 w-4 ${hashCheck.valid ? 'text-emerald-600' : 'text-rose-600'}`} />
-              {hashCheck.valid
-                ? rText(effectiveLang, `Bill Hash Chain Verified (${hashCheck.checkedCount} bills — zero tampering)`, `बिल हैश चेन सुरक्षित (${hashCheck.checkedCount} bills)`)
-                : `Tamper Alert on ${hashCheck.brokenBillNumber}!`}
-            </span>
-            <span className="text-[11px] font-semibold text-slate-500">
-              {rText(effectiveLang, 'Bills are immutable — never deleted', 'बिल्स कभी डिलीट नहीं होते')}
-            </span>
-          </div>
+      <RetailPosSubViews
+        subView={subView}
+        effectiveLang={effectiveLang}
+        localState={localState}
+        hashCheck={hashCheck}
+        setReceiptBill={setReceiptBill}
+        setReturnTargetBill={setReturnTargetBill}
+        missedItemName={missedItemName}
+        setMissedItemName={setMissedItemName}
+        missedQty={missedQty}
+        setMissedQty={setMissedQty}
+        missedNote={missedNote}
+        setMissedNote={setMissedNote}
+        handleLogMissedSale={handleLogMissedSale}
+      />
 
-          {localState.bills.length === 0 ? (
-            <p className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
-              {rText(effectiveLang, 'No retail bills created yet.', 'अभी कोई रिटेल bill नहीं बना है।')}
-            </p>
-          ) : (
-            localState.bills.map((b) => (
-              <div key={b.id} data-testid={`retail-bill-row-${b.billNumber}`} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 text-xs shadow-sm">
-                <div className="space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-mono font-extrabold text-slate-900">{b.billNumber}</span>
-                    <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold">{b.documentType}</span>
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-extrabold ${b.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}>
-                      {b.status}
-                    </span>
-                    <span className="font-mono text-[10px] text-slate-400">{b.billHash}</span>
-                  </div>
-                  <p className="text-[11px] text-slate-600">
-                    {b.customerName} • {b.lines.length} item(s) • <strong>{formatINR(b.grandTotal)}</strong> ({b.paymentMode})
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    data-testid={`retail-reprint-${b.billNumber}`}
-                    onClick={() => setReceiptBill(b)}
-                    className="flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-bold text-slate-800"
-                  >
-                    <Printer className="h-4 w-4" />
-                    <span>{rText(effectiveLang, 'Receipt', 'रसीद')}</span>
-                  </button>
-                  {b.status === 'ACTIVE' && (
-                    <button
-                      type="button"
-                      data-testid={`retail-return-btn-${b.billNumber}`}
-                      onClick={() => setReturnTargetBill(b)}
-                      className="flex min-h-[44px] items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 font-bold text-amber-900"
-                    >
-                      <RotateCcw className="h-4 w-4" />
-                      <span>{rText(effectiveLang, 'Return / Void', 'वापसी / Void')}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      )}
-
-      {/* VIEW 3: "ASKED BUT NOT AVAILABLE" MISSED-SALE LOG */}
-      {subView === 'MISSED' && (
-        <div data-testid="retail-missed-sales-view" className="space-y-3">
-          <form onSubmit={handleLogMissedSale} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3 text-xs">
-            <h4 className="text-sm font-extrabold text-slate-900">
-              {rText(effectiveLang, 'Log "Asked, But Not Available" Item', 'ग्राहक ने माँगा पर उपलब्ध नहीं (Missed Sale)')}
-            </h4>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <input
-                type="text"
-                data-testid="missed-sale-item-input"
-                value={missedItemName}
-                onChange={(e) => setMissedItemName(e.target.value)}
-                placeholder={rText(effectiveLang, 'Item requested by customer...', 'ग्राहक ने क्या माँगा...')}
-                className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-base sm:col-span-2"
-              />
-              <input
-                type="number"
-                min={1}
-                value={missedQty}
-                onChange={(e) => setMissedQty(Math.max(1, Number(e.target.value) || 1))}
-                className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-base"
-              />
-            </div>
-            <input
-              type="text"
-              value={missedNote}
-              onChange={(e) => setMissedNote(e.target.value)}
-              placeholder={rText(effectiveLang, 'Optional brand / pack size note', 'ब्रांड या पैक साइज़ नोट (वैकल्पिक)')}
-              className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-base"
-            />
-            <button
-              type="submit"
-              data-testid="missed-sale-save-btn"
-              className="min-h-[48px] rounded-xl bg-amber-600 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-amber-700"
-            >
-              {rText(effectiveLang, 'Save Missed Sale', 'Missed Sale सेव करें')}
-            </button>
-          </form>
-
-          {localState.missedSales.map((ms) => (
-            <div key={ms.id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3 text-xs">
-              <div>
-                <p className="font-extrabold text-slate-900">{ms.itemNameRequested} × {ms.requestedQty}</p>
-                <p className="text-[11px] text-slate-500">{ms.date} • {ms.loggedBy} {ms.customerNote ? `• ${ms.customerNote}` : ''}</p>
-              </div>
-              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-900">{ms.syncStatus}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* VIEW 4: REGISTERED TILLS & SHIFTS */}
-      {subView === 'TILLS' && (
-        <div data-testid="retail-tills-shifts-view" className="grid gap-3 md:grid-cols-2">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2 text-xs">
-            <h4 className="text-sm font-extrabold text-slate-900">
-              {rText(effectiveLang, 'Registered Tills (Devices)', 'रजिस्टर्ड काउंटर (Tills)')}
-            </h4>
-            {localState.tills.map((t) => (
-              <div key={t.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-0.5">
-                <p className="font-extrabold text-slate-900">{t.name} ({t.seriesPrefix})</p>
-                <p className="font-mono text-[10px] text-slate-500">Device: {t.deviceFingerprint} • Last Bill #{t.lastBillSeq}</p>
-                <p className="text-[10px] text-emerald-700 font-bold">Idle Lock: {t.idleLockMinutes} min • Chain Hash: {t.lastBillHash}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2 text-xs">
-            <h4 className="text-sm font-extrabold text-slate-900">
-              {rText(effectiveLang, 'Active Cashier Shift', 'चालू शिफ्ट (Shift)')}
-            </h4>
-            {localState.shifts.map((sh) => (
-              <div key={sh.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1">
-                <p className="font-extrabold text-slate-900">{sh.cashierName} • {sh.status}</p>
-                <p className="text-[11px] text-slate-600">
-                  Bills: {sh.billsCount} • Cash: {formatINR(sh.cashSalesINR)} • UPI: {formatINR(sh.upiSalesINR)}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Loose / Weighed Item Modal (Weight in grams OR ₹ Rupee Amount!) */}
-      {looseSku && (
-        <div role="dialog" aria-modal="true" data-testid="retail-loose-item-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl space-y-4">
-            <h3 className="text-sm font-extrabold text-slate-900">
-              {looseSku.name} ({formatINR(looseSku.sellingPrice || looseSku.mrp)}/{looseSku.looseUnit ?? 'KG'})
-            </h3>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                data-testid="loose-mode-WEIGHT"
-                onClick={() => { setLooseMode('WEIGHT'); setLooseInput('500'); }}
-                className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold ${looseMode === 'WEIGHT' ? 'border-emerald-600 bg-emerald-50 text-emerald-950' : 'border-slate-200'}`}
-              >
-                {rText(effectiveLang, 'By Weight (grams)', 'वज़न से (ग्राम)')}
-              </button>
-              <button
-                type="button"
-                data-testid="loose-mode-RUPEES"
-                onClick={() => { setLooseMode('RUPEES'); setLooseInput('50'); }}
-                className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold ${looseMode === 'RUPEES' ? 'border-emerald-600 bg-emerald-50 text-emerald-950' : 'border-slate-200'}`}
-              >
-                {rText(effectiveLang, 'By ₹ Amount', 'रुपये (₹) से')}
-              </button>
-            </div>
-            <input
-              type="number"
-              data-testid="loose-value-input"
-              value={looseInput}
-              onChange={(e) => setLooseInput(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border-2 border-slate-300 px-3 py-2 font-mono text-lg font-bold"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setLooseSku(null)} className="min-h-[48px] rounded-xl border border-slate-300 text-xs font-bold">
-                Cancel
-              </button>
-              <button type="button" data-testid="loose-confirm-btn" onClick={handleConfirmLooseAdd} className="min-h-[48px] rounded-xl bg-emerald-600 text-xs font-extrabold text-white">
-                Add to Bill
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showBarcodeModal && (
-        <Suspense fallback={null}>
-        <BarcodeScannerModal
-          onDetected={(code) => {
-            setShowBarcodeModal(false);
-            handleBarcodeOrEnter(code);
-          }}
-          onClose={() => setShowBarcodeModal(false)}
-        />
-        </Suspense>
-      )}
+      <RetailPosLooseModal
+        effectiveLang={effectiveLang}
+        looseSku={looseSku}
+        setLooseSku={setLooseSku}
+        looseMode={looseMode}
+        setLooseMode={setLooseMode}
+        looseInput={looseInput}
+        setLooseInput={setLooseInput}
+        handleConfirmLooseAdd={handleConfirmLooseAdd}
+        showBarcodeModal={showBarcodeModal}
+        setShowBarcodeModal={setShowBarcodeModal}
+        handleBarcodeOrEnter={handleBarcodeOrEnter}
+      />
 
       {receiptBill && (
         <RetailReceiptModal

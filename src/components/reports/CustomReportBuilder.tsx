@@ -2,34 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
-  Bell,
   Copy,
   Database,
-  Download,
-  FileText,
-  Home,
-  MessageCircle,
-  Plus,
   Save,
-  Shield,
-  Sparkles,
-  Sun,
-  Trash2,
   Upload
 } from 'lucide-react';
-import { AppLanguage, BeatDayOfWeek } from '../../types/domain';
+import { AppLanguage } from '../../types/domain';
 import { AppTabId } from '../../lib/helpIndex';
 import { generateDocumentId } from '../../lib/idGenerator';
-import { BEAT_DAYS, pickLabel } from '../../lib/fieldForceEngine';
-import {
-  biText,
-  ReportDataset,
-  ReportId,
-  ReportSortOrder
-} from '../../lib/reports/reportTypes';
+
+import { biText, ReportDataset, ReportId, ReportSortOrder } from '../../lib/reports/reportTypes';
 import { getReportFilterOptions, REPORT_CATALOG } from '../../lib/reports/reportsEngine';
 import {
-  COLOR_THEMES,
   createBlankCustomReport,
   createCustomReportFromTemplate,
   DATA_SOURCE_SCHEMAS,
@@ -42,7 +26,6 @@ import {
 } from '../../lib/reports/customReportEngine';
 import {
   CustomCalculatedColumn,
-  CustomChartColorTheme,
   CustomChartConfig,
   CustomChartViewType,
   CustomFormulaPreset,
@@ -53,10 +36,13 @@ import {
 } from '../../lib/reports/customReportTypes';
 import {
   downloadReportPdfWithChart,
-  shareReportOnWhatsAppAsImage,
-  triggerReportCsvDownload
+  shareReportOnWhatsAppAsImage
 } from '../../lib/reports/reportExportEngine';
 import { NumericInput } from '../NumericInput';
+import { CustomReportFormulasStep } from './CustomReportFormulasStep';
+import { CustomReportChartsStep } from './CustomReportChartsStep';
+import { CustomReportSaveStep } from './CustomReportSaveStep';
+import { CustomReportPreviewPane } from './CustomReportPreviewPane';
 import { ReportChartRenderer } from './ReportCharts';
 
 interface Props {
@@ -995,631 +981,74 @@ export const CustomReportBuilder: React.FC<Props> = ({
             </div>
           )}
 
-          {/* STEP 3: MENU-PICKED CALCULATED COLUMNS & CONDITIONAL COLOURS */}
           {step === 'FORMULAS' && (
-            <div data-testid="builder-panel-FORMULAS" className="space-y-4">
-              <div className="space-y-2.5 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5">
-                <p className="text-xs font-extrabold text-indigo-950">
-                  {biText(lang, 'Add Calculated Column (Pick from Menu — No Code)', 'कैलकुलेटेड कॉलम जोड़ें (मेनू से चुनें — बिना कोडिंग)')}
-                </p>
-                <input
-                  type="text"
-                  data-testid="formula-label-input"
-                  aria-label="Calculated Column Name"
-                  value={formulaLabel}
-                  onChange={(e) => setFormulaLabel(e.target.value)}
-                  placeholder={biText(lang, 'Column Name (e.g. Achievement %)', 'कॉलम नाम (जैसे: Achievement %)')}
-                  className={`w-full rounded-xl border px-3 py-2 text-base ${inputCls}`}
-                />
-                <select
-                  data-testid="formula-preset-select"
-                  value={formulaPreset}
-                  onChange={(e) => setFormulaPreset(e.target.value as CustomFormulaPreset)}
-                  className={`w-full rounded-xl border px-3 py-2 text-base ${inputCls}`}
-                >
-                  {FORMULA_PRESETS.filter((fp) => !fp.requiresCostPermission || permittedCols.some((c) => c.isCostOrMargin)).map((fp) => (
-                    <option key={fp.preset} value={fp.preset}>
-                      {isHi ? fp.labelHinglish : fp.labelEn}
-                    </option>
-                  ))}
-                </select>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="mb-1 block text-[11px] font-bold">Field A</label>
-                    <select
-                      data-testid="formula-field-a"
-                      value={formulaFieldA || numericCols[0]?.key || ''}
-                      onChange={(e) => setFormulaFieldA(e.target.value)}
-                      className={`w-full rounded-xl border px-2.5 py-2 text-base ${inputCls}`}
-                    >
-                      {numericCols.map((c) => (
-                        <option key={c.key} value={c.key}>{isHi ? c.labelHinglish : c.labelEn}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-bold">Field B</label>
-                    <select
-                      data-testid="formula-field-b"
-                      value={formulaFieldB || numericCols[1]?.key || '__COUNT__'}
-                      onChange={(e) => setFormulaFieldB(e.target.value)}
-                      className={`w-full rounded-xl border px-2.5 py-2 text-base ${inputCls}`}
-                    >
-                      {numericCols.map((c) => (
-                        <option key={c.key} value={c.key}>{isHi ? c.labelHinglish : c.labelEn}</option>
-                      ))}
-                      <option value="__COUNT__">{biText(lang, 'Row Count', 'कुल गिनती')}</option>
-                    </select>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  data-testid="add-formula-col-btn"
-                  onClick={handleAddCalculatedColumn}
-                  className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white"
-                >
-                  <Plus className="h-4 w-4" /> {biText(lang, 'Add Formula Column', 'फ़ॉर्मूला कॉलम जोड़ें')}
-                </button>
-              </div>
-
-              {draft.calculatedColumns.length > 0 && (
-                <div className="space-y-1.5">
-                  {draft.calculatedColumns.map((cc) => (
-                    <div key={cc.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-                      <span className="font-bold text-slate-800">{cc.label} ({cc.preset})</span>
-                      <button
-                        type="button"
-                        onClick={() => setDraft((p) => ({ ...p, calculatedColumns: p.calculatedColumns.filter((x) => x.id !== cc.id) }))}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-50 text-rose-600"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Conditional Colours (Red < 80%, Amber 80-100%, Green > 100%) */}
-              <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5">
-                <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs font-extrabold text-emerald-950">
-                  <input
-                    type="checkbox"
-                    data-testid="cond-color-toggle"
-                    checked={draft.conditionalColors.enabled}
-                    onChange={(e) =>
-                      setDraft((p) => ({
-                        ...p,
-                        conditionalColors: { ...p.conditionalColors, enabled: e.target.checked }
-                      }))
-                    }
-                    className="h-4 w-4 accent-emerald-600"
-                  />
-                  {biText(lang, 'Conditional Colours (Red <80%, Amber 80–100%, Green >100%)', 'रंग नियम (80% से कम लाल, 80–100% पीला, 100%+ हरा)')}
-                </label>
-
-                {draft.conditionalColors.enabled && (
-                  <div className="grid grid-cols-3 gap-2">
-                    <div>
-                      <label className="mb-1 block text-[11px] font-bold">{biText(lang, 'Target Value', 'Target मान')}</label>
-                      <NumericInput
-                        min={1}
-                        value={draft.conditionalColors.targetValue}
-                        onChange={(v) => setDraft((p) => ({ ...p, conditionalColors: { ...p.conditionalColors, targetValue: v } }))}
-                        className={`w-full rounded-xl border px-2.5 py-2 text-base font-bold ${inputCls}`}
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[11px] font-bold">{biText(lang, 'Red Below %', 'लाल सीमा %')}</label>
-                      <NumericInput
-                        min={1}
-                        max={100}
-                        value={draft.conditionalColors.redBelowPct}
-                        onChange={(v) => setDraft((p) => ({ ...p, conditionalColors: { ...p.conditionalColors, redBelowPct: v } }))}
-                        className={`w-full rounded-xl border px-2.5 py-2 text-base font-bold ${inputCls}`}
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[11px] font-bold">{biText(lang, 'Green Above %', 'हरा सीमा %')}</label>
-                      <NumericInput
-                        min={1}
-                        max={200}
-                        value={draft.conditionalColors.greenAbovePct}
-                        onChange={(v) => setDraft((p) => ({ ...p, conditionalColors: { ...p.conditionalColors, greenAbovePct: v } }))}
-                        className={`w-full rounded-xl border px-2.5 py-2 text-base font-bold ${inputCls}`}
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+            <CustomReportFormulasStep
+              lang={lang}
+              isHi={isHi}
+              inputCls={inputCls}
+              draft={draft}
+              setDraft={setDraft}
+              permittedCols={permittedCols}
+              numericCols={numericCols}
+              formulaLabel={formulaLabel}
+              setFormulaLabel={setFormulaLabel}
+              formulaPreset={formulaPreset}
+              setFormulaPreset={setFormulaPreset}
+              formulaFieldA={formulaFieldA}
+              setFormulaFieldA={setFormulaFieldA}
+              formulaFieldB={formulaFieldB}
+              setFormulaFieldB={setFormulaFieldB}
+              handleAddCalculatedColumn={handleAddCalculatedColumn}
+            />
           )}
 
-          {/* STEP 4: SMART SUGGESTED CHARTS + UP TO 3 MINI-DASHBOARD CHARTS */}
           {step === 'CHARTS' && activeChart && (
-            <div data-testid="builder-panel-CHARTS" className="space-y-4">
-              {/* Mini-Dashboard Chart Slots (up to 3) */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                {draft.charts.map((c, idx) => (
-                  <div key={c.id} className="inline-flex items-center gap-1">
-                    <button
-                      type="button"
-                      data-testid={`builder-chart-slot-${idx}`}
-                      onClick={() => setActiveChartIdx(idx)}
-                      className={`min-h-[42px] rounded-xl border px-3 py-1.5 text-xs font-bold ${
-                        activeChartIdx === idx
-                          ? 'border-indigo-600 bg-indigo-600 text-white'
-                          : 'border-slate-200 bg-slate-50 text-slate-700'
-                      }`}
-                    >
-                      {biText(lang, `Chart ${idx + 1}`, `चार्ट ${idx + 1}`)}
-                    </button>
-                    {draft.charts.length > 1 && (
-                      <button
-                        type="button"
-                        aria-label={`Remove Chart ${idx + 1}`}
-                        onClick={() => handleRemoveChart(idx)}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-50 text-rose-600"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-                {draft.charts.length < 3 && (
-                  <button
-                    type="button"
-                    data-testid="builder-add-chart-btn"
-                    onClick={handleAddMiniDashboardChart}
-                    className="flex min-h-[42px] items-center gap-1 rounded-xl border border-dashed border-indigo-400 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800"
-                  >
-                    <Plus className="h-3.5 w-3.5" /> {biText(lang, 'Add Chart', 'चार्ट जोड़ें')}
-                  </button>
-                )}
-              </div>
-
-              {/* 3 Small Visual "Suggested Charts" Previews */}
-              <div data-testid="builder-suggested-charts" className="space-y-2">
-                <p className="flex items-center gap-1.5 text-xs font-extrabold text-indigo-700">
-                  <Sparkles className="h-4 w-4" />
-                  {biText(lang, 'Suggested Charts (Tap any preview)', 'सुझाए गए चार्ट (प्रीव्यू पर tap करें)')}
-                </p>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  {execution.suggestions.map((sugg, sIdx) => (
-                    <button
-                      key={sugg.type}
-                      type="button"
-                      data-testid={`suggested-chart-card-${sIdx}`}
-                      onClick={() => updateActiveChart({ type: sugg.type })}
-                      className={`flex flex-col items-start rounded-xl border-2 p-2 text-left transition ${
-                        activeChart.type === sugg.type
-                          ? 'border-indigo-600 bg-indigo-50/70'
-                          : 'border-slate-200 bg-slate-50 hover:border-indigo-300'
-                      }`}
-                    >
-                      <span className="text-[11px] font-extrabold text-indigo-900">
-                        {isHi ? sugg.reasonHinglish : sugg.reasonEn}
-                      </span>
-                      <div className="pointer-events-none mt-1 w-full overflow-hidden rounded-lg opacity-90">
-                        <ReportChartRenderer
-                          spec={{ ...sugg.previewSpec, title: '', showValues: false }}
-                          lang={lang}
-                          darkMode={false}
-                          compact
-                          activeDrillKey={null}
-                          onSelectDrill={() => {}}
-                          emptyStateMessage={biText(lang, 'Preview', 'प्रीव्यू')}
-                          emptyStateActionLabel=""
-                          onEmptyAction={() => {}}
-                        />
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Manual Switcher: Bar, Horizontal Bar, Line, Donut, Progress Bar, Table */}
-              <div className="space-y-1.5">
-                <p className="text-xs font-bold">{biText(lang, 'Chart / View Type', 'चार्ट का प्रकार')}</p>
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                  {CHART_TYPE_CHOICES.map((ch) => (
-                    <button
-                      key={ch.id}
-                      type="button"
-                      data-testid={`builder-chart-type-${ch.id}`}
-                      onClick={() => updateActiveChart({ type: ch.id })}
-                      className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-bold ${
-                        activeChart.type === ch.id
-                          ? 'border-indigo-600 bg-indigo-600 text-white'
-                          : 'border-slate-200 bg-slate-50 text-slate-800'
-                      }`}
-                    >
-                      {isHi ? ch.hinglish : ch.en}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Chart Options: Title, Show Values, Top N + Others, Compare Previous, Target Line, Color Theme */}
-              <div className="space-y-2.5">
-                <input
-                  type="text"
-                  data-testid="builder-chart-title-input"
-                  value={activeChart.title}
-                  onChange={(e) => updateActiveChart({ title: e.target.value })}
-                  placeholder={biText(lang, 'Chart Title', 'चार्ट शीर्षक')}
-                  className={`w-full rounded-xl border px-3 py-2 text-base ${inputCls}`}
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800">
-                    <input
-                      type="checkbox"
-                      data-testid="builder-show-values-toggle"
-                      checked={activeChart.showValues}
-                      onChange={(e) => updateActiveChart({ showValues: e.target.checked })}
-                      className="h-4 w-4 accent-indigo-600"
-                    />
-                    {biText(lang, 'Show Values', 'मान दिखाएँ')}
-                  </label>
-                  <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800">
-                    <input
-                      type="checkbox"
-                      data-testid="builder-compare-prev-toggle"
-                      checked={activeChart.comparePreviousPeriod}
-                      onChange={(e) => updateActiveChart({ comparePreviousPeriod: e.target.checked })}
-                      className="h-4 w-4 accent-indigo-600"
-                    />
-                    {biText(lang, 'Compare Prev Period', 'पिछली अवधि से तुलना')}
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-bold">{biText(lang, 'Top N + Others', 'Top N + अन्य')}</label>
-                    <NumericInput
-                      min={3}
-                      max={20}
-                      value={activeChart.topN}
-                      onChange={(v) => updateActiveChart({ topN: Math.max(3, Math.min(20, v)) })}
-                      className={`w-full rounded-xl border px-3 py-2 text-base font-bold ${inputCls}`}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold">{biText(lang, 'Target Line (Optional)', 'Target रेखा (Optional)')}</label>
-                    <NumericInput
-                      min={0}
-                      value={activeChart.targetLineValue ?? 0}
-                      onChange={(v) => updateActiveChart({ targetLineValue: v > 0 ? v : undefined })}
-                      className={`w-full rounded-xl border px-3 py-2 text-base font-bold ${inputCls}`}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold">{biText(lang, 'Colour Theme', 'रंग थीम')}</label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {COLOR_THEMES.map((th) => (
-                      <button
-                        key={th.id}
-                        type="button"
-                        data-testid={`builder-theme-${th.id}`}
-                        onClick={() => updateActiveChart({ colorTheme: th.id as CustomChartColorTheme })}
-                        className={`flex min-h-[40px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold ${
-                          activeChart.colorTheme === th.id
-                            ? 'border-indigo-600 bg-indigo-50 text-indigo-950'
-                            : 'border-slate-200 bg-white text-slate-700'
-                        }`}
-                      >
-                        <span className="h-3.5 w-3.5 rounded-full" style={{ backgroundColor: th.swatch }} />
-                        {isHi ? th.labelHinglish : th.labelEn}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
+            <CustomReportChartsStep
+              lang={lang}
+              isHi={isHi}
+              darkMode={darkMode}
+              inputCls={inputCls}
+              draft={draft}
+              activeChart={activeChart}
+              activeChartIdx={activeChartIdx}
+              setActiveChartIdx={setActiveChartIdx}
+              handleRemoveChart={handleRemoveChart}
+              handleAddMiniDashboardChart={handleAddMiniDashboardChart}
+              updateActiveChart={updateActiveChart}
+              execution={execution}
+            />
           )}
 
-          {/* STEP 5: ROLE ACCESS, PIN TO HOME, MORNING BRIEF, REMINDERS & SAVE/SHARE */}
           {step === 'SAVE' && (
-            <div data-testid="builder-panel-SAVE" className="space-y-4">
-              {/* Role Access */}
-              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-                <p className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
-                  <Shield className="h-4 w-4 text-indigo-600" />
-                  {biText(lang, 'Who Can View This Report?', 'यह रिपोर्ट कौन देख सकता है?')}
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  {AUDIENCE_ROLES.map((r) => {
-                    const checked = draft.allowedRoles.includes(r.id);
-                    const costBlocksFos =
-                      r.id === 'FOS' &&
-                      (draft.source === 'PURCHASES' ||
-                        draft.selectedColumns.some((k) => DATA_SOURCE_SCHEMAS[draft.source].columns.find((c) => c.key === k)?.isCostOrMargin) ||
-                        draft.calculatedColumns.some((cc) => cc.requiresCostPermission || cc.preset === 'MARGIN_PCT'));
-                    return (
-                      <label
-                        key={r.id}
-                        className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold ${
-                          costBlocksFos
-                            ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
-                            : checked
-                              ? 'border-indigo-500 bg-indigo-50 text-indigo-950'
-                              : 'border-slate-200 bg-white text-slate-700'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          data-testid={`builder-role-${r.id}`}
-                          disabled={costBlocksFos}
-                          checked={!costBlocksFos && checked}
-                          onChange={(e) =>
-                            setDraft((p) => ({
-                              ...p,
-                              allowedRoles: e.target.checked
-                                ? Array.from(new Set([...p.allowedRoles, r.id]))
-                                : p.allowedRoles.filter((x) => x !== r.id)
-                            }))
-                          }
-                          className="h-4 w-4 accent-indigo-600"
-                        />
-                        <span>{isHi ? r.hinglish : r.en}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Pin to Home & Add to Morning Brief */}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <label className="flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/50 px-3 py-2 text-xs font-bold text-indigo-950">
-                  <input
-                    type="checkbox"
-                    data-testid="builder-pin-home-toggle"
-                    checked={Boolean(draft.pinnedToHome)}
-                    onChange={(e) => setDraft((p) => ({ ...p, pinnedToHome: e.target.checked }))}
-                    className="h-4 w-4 accent-indigo-600"
-                  />
-                  <Home className="h-4 w-4 text-indigo-600" />
-                  {biText(lang, 'Pin to Home Dashboard', 'Home पर पिन करें')}
-                </label>
-                <label className="flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/50 px-3 py-2 text-xs font-bold text-amber-950">
-                  <input
-                    type="checkbox"
-                    data-testid="builder-morning-brief-toggle"
-                    checked={Boolean(draft.addedToMorningBrief)}
-                    onChange={(e) => setDraft((p) => ({ ...p, addedToMorningBrief: e.target.checked }))}
-                    className="h-4 w-4 accent-amber-600"
-                  />
-                  <Sun className="h-4 w-4 text-amber-600" />
-                  {biText(lang, 'Add to Morning Brief', 'Morning Brief में जोड़ें')}
-                </label>
-              </div>
-
-              {/* In-App Reminder (Daily / Weekly — zero email service!) */}
-              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-                <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs font-extrabold text-slate-900">
-                  <input
-                    type="checkbox"
-                    data-testid="builder-reminder-toggle"
-                    checked={Boolean(draft.reminder?.enabled)}
-                    onChange={(e) =>
-                      setDraft((p) => ({
-                        ...p,
-                        reminder: {
-                          enabled: e.target.checked,
-                          frequency: p.reminder?.frequency ?? 'WEEKLY',
-                          weekday: p.reminder?.weekday ?? 'MON',
-                          timeHHMM: p.reminder?.timeHHMM ?? '09:00'
-                        }
-                      }))
-                    }
-                    className="h-4 w-4 accent-indigo-600"
-                  />
-                  <Bell className="h-4 w-4 text-indigo-600" />
-                  {biText(lang, 'In-App Reminder to Open Report', 'ऐप में रिपोर्ट रिमाइंडर सेट करें')}
-                </label>
-                {draft.reminder?.enabled && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      data-testid="builder-reminder-freq"
-                      value={draft.reminder.frequency}
-                      onChange={(e) =>
-                        setDraft((p) => ({
-                          ...p,
-                          reminder: { ...(p.reminder!), frequency: e.target.value as 'DAILY' | 'WEEKLY' }
-                        }))
-                      }
-                      className={`rounded-xl border px-3 py-2 text-base ${inputCls}`}
-                    >
-                      <option value="DAILY">{biText(lang, 'Daily', 'रोज़ाना (Daily)')}</option>
-                      <option value="WEEKLY">{biText(lang, 'Weekly', 'साप्ताहिक (Weekly)')}</option>
-                    </select>
-                    {draft.reminder.frequency === 'WEEKLY' && (
-                      <select
-                        data-testid="builder-reminder-day"
-                        value={draft.reminder.weekday ?? 'MON'}
-                        onChange={(e) =>
-                          setDraft((p) => ({
-                            ...p,
-                            reminder: { ...(p.reminder!), weekday: e.target.value as BeatDayOfWeek }
-                          }))
-                        }
-                        className={`rounded-xl border px-3 py-2 text-base ${inputCls}`}
-                      >
-                        {BEAT_DAYS.map((d) => (
-                          <option key={d.code} value={d.code}>{pickLabel(lang, d)}</option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Save / Save as Copy / Export / Share Actions */}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  data-testid="builder-save-btn"
-                  onClick={() => finalizeAndSave(false)}
-                  className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white hover:bg-indigo-700"
-                >
-                  <Save className="h-4 w-4" /> {biText(lang, 'Save Report', 'रिपोर्ट सेव करें')}
-                </button>
-                <button
-                  type="button"
-                  data-testid="builder-save-copy-btn"
-                  onClick={() => finalizeAndSave(true)}
-                  className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border-2 border-indigo-600 bg-white px-4 py-3 text-sm font-bold text-indigo-700 hover:bg-indigo-50"
-                >
-                  <Copy className="h-4 w-4" /> {biText(lang, 'Save as Copy', 'कॉपी सेव करें')}
-                </button>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  data-testid="builder-export-json-btn"
-                  onClick={handleExportJsonFile}
-                  className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
-                >
-                  <Download className="h-4 w-4" /> {biText(lang, 'Share JSON File', 'JSON फ़ाइल शेयर')}
-                </button>
-                <button
-                  type="button"
-                  data-testid="builder-export-csv-btn"
-                  onClick={() => triggerReportCsvDownload(execution.asComputedReport)}
-                  className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white"
-                >
-                  <Download className="h-4 w-4" /> CSV
-                </button>
-                <button
-                  type="button"
-                  data-testid="builder-export-pdf-btn"
-                  disabled={busyExport !== null}
-                  onClick={() => void handleExportPdf()}
-                  className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white"
-                >
-                  <FileText className="h-4 w-4" /> PDF
-                </button>
-                <button
-                  type="button"
-                  data-testid="builder-share-wa-btn"
-                  disabled={busyExport !== null}
-                  onClick={() => void handleShareWhatsApp()}
-                  className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white"
-                >
-                  <MessageCircle className="h-4 w-4" /> WhatsApp
-                </button>
-                {onDeleteReport && (
-                  <button
-                    type="button"
-                    data-testid="builder-delete-btn"
-                    onClick={() => onDeleteReport(draft)}
-                    className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700"
-                  >
-                    <Trash2 className="h-4 w-4" /> {biText(lang, 'Delete', 'हटाएँ')}
-                  </button>
-                )}
-              </div>
-            </div>
+            <CustomReportSaveStep
+              lang={lang}
+              isHi={isHi}
+              inputCls={inputCls}
+              draft={draft}
+              setDraft={setDraft}
+              execution={execution}
+              busyExport={busyExport}
+              finalizeAndSave={finalizeAndSave}
+              handleExportPdf={handleExportPdf}
+              handleShareWhatsApp={handleShareWhatsApp}
+              handleExportJsonFile={handleExportJsonFile}
+              onDeleteReport={onDeleteReport}
+            />
           )}
         </div>
 
-        {/* RIGHT COLUMN: LIVE MINI-DASHBOARD PREVIEW (UP TO 3 CHARTS + RESPONSIVE TABLE/CARDS) */}
-        <div data-testid="builder-live-preview" className="min-w-0 space-y-4 lg:col-span-7">
-          {/* KPI Summary Strip */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {execution.summaryCards.map((c) => (
-              <div key={c.label} className={`rounded-2xl border p-3 shadow-sm ${cardCls}`}>
-                <p className="text-[11px] font-bold opacity-75">{c.label}</p>
-                <p className="mt-1 truncate text-base font-extrabold">{c.value}</p>
-                {c.sublabel && <p className="text-[11px] opacity-70">{c.sublabel}</p>}
-              </div>
-            ))}
-          </div>
-
-          {/* Live Charts (1 to 3 charts!) */}
-          <div className="space-y-3">
-            {execution.charts.map(({ config, spec }, idx) =>
-              config.type === 'table' ? null : (
-                <ReportChartRenderer
-                  key={`${spec.id}-${config.type}-${config.colorTheme}`}
-                  spec={spec}
-                  lang={lang}
-                  darkMode={darkMode}
-                  compact={idx > 0}
-                  activeDrillKey={drillKey}
-                  onSelectDrill={(k) => setDrillKey(k)}
-                  emptyStateMessage={execution.asComputedReport.emptyStateMessage}
-                  emptyStateActionLabel={execution.asComputedReport.emptyStateActionLabel}
-                  onEmptyAction={() => onNavigateTab('dashboard')}
-                  svgRef={idx === 0 ? mainSvgRef : idx === 1 ? secondSvgRef : undefined}
-                />
-              )
-            )}
-          </div>
-
-          {/* Live Data Preview Table (Stacked Cards on 375px Phone, Table on 768px+ Tablet) */}
-          <div className={`rounded-2xl border p-4 shadow-sm space-y-2.5 ${cardCls}`}>
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider opacity-80">
-                {biText(lang, 'Live Preview Rows', 'लाइव प्रीव्यू')} ({previewRows.length})
-              </h3>
-              {drillKey && (
-                <button
-                  type="button"
-                  onClick={() => setDrillKey(null)}
-                  className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700"
-                >
-                  {biText(lang, 'Show All', 'सभी दिखाएँ')}
-                </button>
-              )}
-            </div>
-
-            {previewRows.length === 0 ? (
-              <p className="text-xs opacity-70">{execution.asComputedReport.emptyStateMessage}</p>
-            ) : (
-              <>
-                <div className="space-y-2 md:hidden">
-                  {previewRows.slice(0, 12).map((row) => (
-                    <div key={row.id} className={`rounded-xl border p-3 text-xs space-y-1 ${darkMode ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>
-                      {execution.columns.map((col) => (
-                        <div key={col.key} className="flex justify-between gap-2">
-                          <span className="opacity-70">{col.label}</span>
-                          <span className="font-bold text-right">{row.cells[col.key] ?? '—'}</span>
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-                <div className="hidden overflow-x-auto md:block">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 opacity-75">
-                        {execution.columns.map((col) => (
-                          <th key={col.key} className={`px-2.5 py-2 font-bold ${col.align === 'right' ? 'text-right' : 'text-left'}`}>
-                            {col.label}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {previewRows.slice(0, 20).map((row) => (
-                        <tr key={row.id}>
-                          {execution.columns.map((col) => (
-                            <td key={col.key} className={`px-2.5 py-2 font-medium ${col.align === 'right' ? 'text-right' : 'text-left'}`}>
-                              {row.cells[col.key] ?? '—'}
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+        <CustomReportPreviewPane
+          lang={lang}
+          darkMode={darkMode}
+          cardCls={cardCls}
+          execution={execution}
+          previewRows={previewRows}
+          drillKey={drillKey}
+          setDrillKey={setDrillKey}
+          onNavigateTab={onNavigateTab}
+          mainSvgRef={mainSvgRef}
+          secondSvgRef={secondSvgRef}
+        />
       </div>
       </>
       )}

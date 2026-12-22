@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { tUi } from '../../lib/uiTextDictionary';
 import { AlertTriangle, CheckCircle2, Coins, Lock, MessageCircle, Plus, Receipt } from 'lucide-react';
 import type {
   AppLanguage,
@@ -212,7 +213,7 @@ export const RetailDayClosePanel: React.FC<Props> = ({
               {rText(lang, 'Restore Day Close', 'Day Close वापस लाएँ')}
             </button>
             <button type="button" onClick={() => { clearRetailDayCloseCrashDraft(user.tenantId); setCrashDraft(null); }} className="min-h-[40px] rounded-xl border border-amber-400 bg-white px-3 py-1.5 font-bold text-amber-950">
-              Discard
+              {tUi(lang, 'ui_discard_d94b')}
             </button>
           </div>
         </div>
@@ -243,14 +244,14 @@ export const RetailDayClosePanel: React.FC<Props> = ({
                 </label>
               ))}
               <div className="rounded-xl bg-amber-50 p-2 border border-amber-200">
-                <p className="text-[10px] font-bold text-amber-800">Quick Expenses (−)</p>
+                <p className="text-[10px] font-bold text-amber-800">{tUi(lang, 'ui_quick_expenses_5815')}</p>
                 <p className="mt-1 text-sm font-extrabold text-amber-950">{formatINR(todayCashExpenses)}</p>
               </div>
             </div>
 
             <div className="grid gap-2 sm:grid-cols-2 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3">
               <div className="space-y-1.5">
-                <p className="font-extrabold text-indigo-950">UPI Soundbox vs POS</p>
+                <p className="font-extrabold text-indigo-950">{tUi(lang, 'ui_upi_soundbox_vs_pos_b8f6')}</p>
                 <div className="grid grid-cols-2 gap-1.5">
                   <input type="number" value={posUpi} onChange={(e) => setPosUpi(Number(e.target.value) || 0)} placeholder="POS UPI" className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold" />
                   <input type="number" data-testid="dayclose-soundbox-upi" value={soundboxUpi} onChange={(e) => setSoundboxUpi(Number(e.target.value) || 0)} placeholder="Soundbox" className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold" />
@@ -260,7 +261,7 @@ export const RetailDayClosePanel: React.FC<Props> = ({
                 </p>
               </div>
               <div className="space-y-1.5">
-                <p className="font-extrabold text-indigo-950">Card EDC Slip vs POS</p>
+                <p className="font-extrabold text-indigo-950">{tUi(lang, 'ui_card_edc_slip_vs_pos_498f')}</p>
                 <div className="grid grid-cols-2 gap-1.5">
                   <input type="number" value={posCard} onChange={(e) => setPosCard(Number(e.target.value) || 0)} placeholder="POS Card" className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold" />
                   <input type="number" data-testid="dayclose-edc-card" value={edcCard} onChange={(e) => setEdcCard(Number(e.target.value) || 0)} placeholder="EDC Slip" className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold" />
@@ -279,15 +280,15 @@ export const RetailDayClosePanel: React.FC<Props> = ({
             </h4>
             <div className="grid gap-2 sm:grid-cols-4">
               <select value={expCat} onChange={(e) => setExpCat(e.target.value as ExpenseCategory)} className="min-h-[42px] rounded-xl border border-slate-300 px-2.5 text-xs font-bold">
-                <option value="UTILITIES">Tea / Electricity</option>
-                <option value="LOADING_HANDLING">Hamali / Loading</option>
-                <option value="FUEL_FREIGHT">Delivery Fuel</option>
-                <option value="MISC_ADMIN">Misc Shop Expense</option>
+                <option value="UTILITIES">{tUi(lang, 'ui_tea_electricity_682f')}</option>
+                <option value="LOADING_HANDLING">{tUi(lang, 'ui_hamali_loading_695e')}</option>
+                <option value="FUEL_FREIGHT">{tUi(lang, 'ui_delivery_fuel_55fe')}</option>
+                <option value="MISC_ADMIN">{tUi(lang, 'ui_misc_shop_expense_5620')}</option>
               </select>
               <input type="text" data-testid="dayclose-exp-desc" value={expDesc} onChange={(e) => setExpDesc(e.target.value)} placeholder="Description" className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm" />
               <input type="number" min={1} value={expAmt} onChange={(e) => setExpAmt(Number(e.target.value) || 0)} className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-bold" />
               <button type="submit" data-testid="dayclose-add-exp-btn" className="flex min-h-[42px] items-center justify-center gap-1 rounded-xl bg-amber-600 px-3 font-bold text-white">
-                <Plus className="h-4 w-4" /> Add
+                <Plus className="h-4 w-4" /> {tUi(lang, 'ui_add_ec21')}
               </button>
             </div>
           </form>
@@ -319,15 +320,15 @@ export const RetailDayClosePanel: React.FC<Props> = ({
 
           <div className="rounded-xl bg-slate-900 p-3 text-white space-y-1">
             <div className="flex justify-between">
-              <span className="text-slate-300">Expected Cash</span>
+              <span className="text-slate-300">{tUi(lang, 'ui_expected_cash_f95c')}</span>
               <span data-testid="dayclose-expected-cash" className="font-extrabold">{formatINR(expectedCash)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-300">Counted Cash</span>
+              <span className="text-slate-300">{tUi(lang, 'ui_counted_cash_00a7')}</span>
               <span data-testid="dayclose-counted-cash" className="font-extrabold text-emerald-300">{formatINR(countedCash)}</span>
             </div>
             <div className="flex justify-between border-t border-slate-700 pt-1 text-sm font-extrabold">
-              <span>Variance</span>
+              <span>{tUi(lang, 'ui_variance_700b')}</span>
               <span className={cashVariance === 0 ? 'text-emerald-300' : 'text-amber-300'}>{formatINR(cashVariance)}</span>
             </div>
           </div>

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { tUi } from '../lib/uiTextDictionary';
 import {
   Activity,
   AlertTriangle,
@@ -185,7 +186,7 @@ export const VendorCustomer360Modal: React.FC<Props> = ({
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-extrabold text-indigo-900">
-                Customer 360°
+                {tUi(lang, 'ui_customer_360_9697')}
               </span>
               <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
                 health.status === 'HEALTHY' ? 'bg-emerald-100 text-emerald-900' : health.status === 'WATCH' ? 'bg-amber-100 text-amber-900' : 'bg-rose-100 text-rose-900'

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tUi } from '../../lib/uiTextDictionary';
 import {
   AlertTriangle,
   Camera,
@@ -250,7 +251,7 @@ export const RetailPurchaseScanPanel: React.FC<Props> = ({
         <div className="grid gap-2 sm:grid-cols-2">
           <div>
             <label className="mb-1 flex items-center gap-1 font-bold text-slate-700">
-              <QrCode className="h-3.5 w-3.5 text-indigo-600" /> e-Invoice QR Payload (Checked First!)
+              <QrCode className="h-3.5 w-3.5 text-indigo-600" /> {tUi(lang, 'ui_e_invoice_qr_payload_checked_first_ca1b')}
             </label>
             <input
               type="text"
@@ -263,7 +264,7 @@ export const RetailPurchaseScanPanel: React.FC<Props> = ({
           </div>
           <div>
             <label className="mb-1 flex items-center gap-1 font-bold text-slate-700">
-              <FileText className="h-3.5 w-3.5 text-emerald-600" /> Bill Text / Sample OCR Input
+              <FileText className="h-3.5 w-3.5 text-emerald-600" /> {tUi(lang, 'ui_bill_text_sample_ocr_input_0f3e')}
             </label>
             <textarea
               rows={2}
@@ -394,7 +395,7 @@ export const RetailPurchaseScanPanel: React.FC<Props> = ({
                     }}
                     className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold"
                   >
-                    <option value="">-- Map to Shop Item --</option>
+                    <option value="">{tUi(lang, 'ui_map_to_shop_item_32a3')}</option>
                     {products.map((p) => (
                       <option key={p.id} value={p.id}>{p.name}</option>
                     ))}

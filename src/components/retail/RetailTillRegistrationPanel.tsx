@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { tUi } from '../../lib/uiTextDictionary';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -321,7 +322,7 @@ export const RetailTillRegistrationPanel: React.FC<Props> = ({
                   }}
                   className="min-h-[40px] rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 font-bold text-rose-800"
                 >
-                  Deactivate
+                  {tUi(lang, 'ui_deactivate_109f')}
                 </button>
               )}
             </div>
@@ -346,11 +347,11 @@ export const RetailTillRegistrationPanel: React.FC<Props> = ({
           {summary && (
             <div className="grid grid-cols-2 gap-2">
               <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-200">
-                <p className="text-[10px] font-bold text-slate-500">Bills on Device</p>
+                <p className="text-[10px] font-bold text-slate-500">{tUi(lang, 'ui_bills_on_device_61d3')}</p>
                 <p className="text-base font-extrabold text-slate-900">{summary.totalBillsCount}</p>
               </div>
               <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-200">
-                <p className="text-[10px] font-bold text-slate-500">Today Sales (In-Memory)</p>
+                <p className="text-[10px] font-bold text-slate-500">{tUi(lang, 'ui_today_sales_in_memory_6b30')}</p>
                 <p className="text-base font-extrabold text-emerald-800">{formatINR(summary.todaySalesINR)}</p>
               </div>
             </div>

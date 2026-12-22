@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { tUi } from '../lib/uiTextDictionary';
 import {
   AlertTriangle,
   Calendar,
@@ -250,12 +251,12 @@ export const VendorSupportToolsPanel: React.FC<SupportToolsProps> = ({
         {parsedDiag && parsedDiag.valid && (
           <div data-testid="vendor-diagnostics-parsed-card" className="rounded-xl border-2 border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              <div><span className="text-slate-500">Product:</span> <strong>{parsedDiag.activeProduct}</strong></div>
-              <div><span className="text-slate-500">Version:</span> <strong className="font-mono">{parsedDiag.appVersion}</strong></div>
-              <div><span className="text-slate-500">Plan:</span> <strong>{parsedDiag.plan}</strong></div>
-              <div><span className="text-slate-500">Network:</span> <strong>{parsedDiag.network}</strong></div>
-              <div><span className="text-slate-500">Offline Queue:</span> <strong>{parsedDiag.offlineQueueSize}</strong></div>
-              <div><span className="text-slate-500">Client:</span> <strong>{parsedDiag.client}</strong></div>
+              <div><span className="text-slate-500">{tUi(lang, 'ui_product_465d')}</span> <strong>{parsedDiag.activeProduct}</strong></div>
+              <div><span className="text-slate-500">{tUi(lang, 'ui_version_9d29')}</span> <strong className="font-mono">{parsedDiag.appVersion}</strong></div>
+              <div><span className="text-slate-500">{tUi(lang, 'ui_plan_6ba4')}</span> <strong>{parsedDiag.plan}</strong></div>
+              <div><span className="text-slate-500">{tUi(lang, 'ui_network_cba3')}</span> <strong>{parsedDiag.network}</strong></div>
+              <div><span className="text-slate-500">{tUi(lang, 'ui_offline_queue_0bba')}</span> <strong>{parsedDiag.offlineQueueSize}</strong></div>
+              <div><span className="text-slate-500">{tUi(lang, 'ui_client_7a97')}</span> <strong>{parsedDiag.client}</strong></div>
             </div>
             {(isHi ? parsedDiag.alertsHinglish : parsedDiag.alertsEn).map((al, idx) => (
               <p key={idx} className="flex items-center gap-1.5 rounded-lg bg-amber-100 px-2.5 py-1.5 font-bold text-amber-950">
@@ -514,9 +515,9 @@ export const VendorSafetyAndFairUsePanel: React.FC<SafetyAndFairUseProps> = ({
             onChange={(e) => setReqActionType(e.target.value as RiskyApprovalActionType)}
             className="min-h-[44px] rounded-xl border border-slate-300 px-2.5 text-xs font-bold"
           >
-            <option value="PRICE_CHANGE">Price Change</option>
-            <option value="PLAN_DELETE">Plan Delete</option>
-            <option value="KILL_SWITCH">Kill-Switch</option>
+            <option value="PRICE_CHANGE">{tUi(lang, 'ui_price_change_2168')}</option>
+            <option value="PLAN_DELETE">{tUi(lang, 'ui_plan_delete_eeee')}</option>
+            <option value="KILL_SWITCH">{tUi(lang, 'ui_kill_switch_17ee')}</option>
           </select>
           <input
             type="text"
@@ -568,7 +569,7 @@ export const VendorSafetyAndFairUsePanel: React.FC<SafetyAndFairUseProps> = ({
                       onClick={() => void handleDecide(ap, 'APPROVED')}
                       className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-emerald-700 px-3 py-1.5 font-extrabold text-white"
                     >
-                      <CheckCircle2 className="h-4 w-4" /> Approve
+                      <CheckCircle2 className="h-4 w-4" /> {tUi(lang, 'ui_approve_6f73')}
                     </button>
                     <button
                       type="button"
@@ -576,7 +577,7 @@ export const VendorSafetyAndFairUsePanel: React.FC<SafetyAndFairUseProps> = ({
                       onClick={() => void handleDecide(ap, 'REJECTED')}
                       className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-rose-700 px-3 py-1.5 font-extrabold text-white"
                     >
-                      <XCircle className="h-4 w-4" /> Reject
+                      <XCircle className="h-4 w-4" /> {tUi(lang, 'ui_reject_d98a')}
                     </button>
                   </div>
                 )}

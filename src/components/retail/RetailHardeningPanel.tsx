@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { tUi } from '../../lib/uiTextDictionary';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -176,7 +177,7 @@ export const RetailHardeningPanel: React.FC<Props> = ({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5">
             <div className="flex justify-between font-bold text-slate-700">
-              <span>Daily Reads (50,000 free)</span>
+              <span>{tUi(lang, 'ui_daily_reads_50_000_free_26c0')}</span>
               <span data-testid="quota-reads-value">{quota.reads.reads} / {quota.reads.limit} ({quota.reads.percentUsed}%)</span>
             </div>
             <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
@@ -185,7 +186,7 @@ export const RetailHardeningPanel: React.FC<Props> = ({
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5">
             <div className="flex justify-between font-bold text-slate-700">
-              <span>Daily Writes (20,000 free)</span>
+              <span>{tUi(lang, 'ui_daily_writes_20_000_free_55bf')}</span>
               <span data-testid="quota-writes-value">{quota.writes.writes} / {quota.writes.limit} ({quota.writes.percentUsed}%)</span>
             </div>
             <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
@@ -275,10 +276,10 @@ export const RetailHardeningPanel: React.FC<Props> = ({
         <div className="flex flex-wrap gap-2">
           <input type="tel" data-testid="privacy-mobile-input" value={privacyMobile} onChange={(e) => setPrivacyMobile(e.target.value)} placeholder="10-digit customer mobile" className="min-h-[44px] flex-1 rounded-xl border border-slate-300 px-3 text-base" />
           <button type="button" data-testid="privacy-export-btn" onClick={handleExportCustomer} className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-bold text-white">
-            <Download className="h-4 w-4" /> Export Data
+            <Download className="h-4 w-4" /> {tUi(lang, 'ui_export_data_2f1f')}
           </button>
           <button type="button" data-testid="privacy-delete-btn" onClick={handleDeleteCustomerData} className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 font-bold text-white">
-            <Trash2 className="h-4 w-4" /> Delete Mobile/PII
+            <Trash2 className="h-4 w-4" /> {tUi(lang, 'ui_delete_mobile_pii_08ad')}
           </button>
         </div>
         {privacyStatus && (
@@ -307,7 +308,7 @@ export const RetailHardeningPanel: React.FC<Props> = ({
             }}
             className="ml-auto min-h-[36px] rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-900"
           >
-            Sync Audits
+            {tUi(lang, 'ui_sync_audits_72c4')}
           </button>
         </p>
         {auditEntries.length === 0 ? (

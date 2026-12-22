@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 65,
+    tag: 'v65.0',
+    titleEn: "What's New in v65.0 — Quality Pass: Complete RetailFlow & Vendor i18n, Modular Files (<=1,200 Lines) & Dead-Code Cleanup",
+    titleHinglish: 'v65.0 में क्या नया है — क्वालिटी पास: RetailFlow व Vendor का पूरा हिंग्लिश अनुवाद, छोटे मॉड्यूलर फ़ाइल और साफ़ कोडबेस',
+    highlightsEn: [
+      'Complete English & Natural Devanagari Hinglish Localization: moved all hardcoded English UI strings across RetailFlow and Vendor screens into the centralized language dictionary with an automated test guard that blocks new hardcoded UI text.',
+      'Modular Codebase (Every Source File <= 1,200 Lines): split OwnerConsolePanel, RetailPosCounterPanel, StepBillingWizard, CustomReportBuilder, ReportsHubPanel, AppWorkspaceViews, storageService, domain types, and report engines into clean feature files with zero behavior changes.',
+      'Dead-Code Cleanup & Architecture Guide: removed unused legacy shims and stale V20/V21 docs, added a concise Architecture Overview to README.md, and preserved all 117 live Firebase Firestore Emulator security tests.'
+    ],
+    highlightsHinglish: [
+      'पूरा English और देवनागरी हिंग्लिश अनुवाद: RetailFlow व Vendor स्क्रीन के सभी हार्डकोडेड English टेक्स्ट को केंद्रीकृत भाषा सिस्टम में जोड़ा गया और नए हार्डकोडेड टेक्स्ट को रोकने का ऑटोमेटेड टेस्ट बनाया गया।',
+      'मॉड्यूलर कोडबेस (हर सोर्स फ़ाइल 1,200 लाइनों से कम): सभी बड़े पैनल, टाइप और रिपोर्ट इंजन को बिना व्यवहार बदले छोटे फीचर फ़ाइलों में बाँटा गया।',
+      'डेड-कोड सफ़ाई और आर्किटेक्चर नोट: पुराने अनुपयोगी फ़ाइल हटाए गए, README में संक्षिप्त आर्किटेक्चर गाइड जोड़ा गया और सभी 117 लाइव Firestore Emulator सुरक्षा टेस्ट सुरक्षित रखे गए।'
+    ]
+  },
+  {
     major: 64,
     tag: 'v64.0',
     titleEn: "What's New in v64.0 — Redesigned 5-Section Vendor Console, Customer 360, Health Radar & Fair-Use Guard",

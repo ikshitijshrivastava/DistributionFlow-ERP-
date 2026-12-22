@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { tUi } from '../lib/uiTextDictionary';
 import { preloadModuleOnce, scheduleIdlePreload } from '../lib/modulePreloader';
 import { CheckCircle2, Download, Lock, Send, ShieldCheck, ShoppingBag, Store, WifiOff } from 'lucide-react';
 import type {
@@ -404,7 +405,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         />
       )}
 
-      <Suspense fallback={<div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs font-semibold text-slate-500">Loading RetailFlow module...</div>}>
+      <Suspense fallback={<div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs font-semibold text-slate-500">{tUi(lang, 'ui_loading_retailflow_module_3046')}</div>}>
       {coreBillingEnabled && viewMode === 'TILLS_SYNC' && (
         <RetailTillRegistrationPanel
           user={fallbackUser}
@@ -735,7 +736,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
                   >
                     {mod.id === 'RETAIL_CORE_BILLING' ? (isHi ? 'काउंटर खोलें' : 'Open Counter POS') : (isHi ? 'खोलें' : 'Open Shared Core')}
                   </button>
-                ) : requested[mod.id] ? (
+                {tUi(lang, 'ui_requested_mod_id_edf4')}
                   <p className="text-center text-[11px] font-bold text-emerald-700 py-2">
                     {isHi ? 'Vendor को अनुरोध भेजा गया' : 'Requested from Vendor'}
                   </p>

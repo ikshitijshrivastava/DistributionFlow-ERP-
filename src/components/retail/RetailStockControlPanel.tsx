@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { tUi } from '../../lib/uiTextDictionary';
 import {
   AlertTriangle,
   CalendarClock,
@@ -264,12 +265,12 @@ export const RetailStockControlPanel: React.FC<Props> = ({
                         }
                         className="min-h-[40px] rounded-lg border border-amber-300 bg-white px-2 text-xs font-bold"
                       >
-                        <option value="">Variance Reason...</option>
-                        <option value="DAMAGE">Damage</option>
-                        <option value="THEFT">Theft / Shrinkage</option>
-                        <option value="COUNTING_ERROR">Counting Error</option>
-                        <option value="UNRECORDED_SALE">Unrecorded Sale</option>
-                        <option value="UNRECORDED_PURCHASE">Unrecorded Purchase</option>
+                        <option value="">{tUi(lang, 'ui_variance_reason_10cd')}</option>
+                        <option value="DAMAGE">{tUi(lang, 'ui_damage_b9f2')}</option>
+                        <option value="THEFT">{tUi(lang, 'ui_theft_shrinkage_7c3f')}</option>
+                        <option value="COUNTING_ERROR">{tUi(lang, 'ui_counting_error_c4e8')}</option>
+                        <option value="UNRECORDED_SALE">{tUi(lang, 'ui_unrecorded_sale_d267')}</option>
+                        <option value="UNRECORDED_PURCHASE">{tUi(lang, 'ui_unrecorded_purchase_8689')}</option>
                       </select>
                     )}
                   </div>
@@ -374,7 +375,7 @@ export const RetailStockControlPanel: React.FC<Props> = ({
                 </div>
                 <div className="flex gap-2">
                   <a href={dr.whatsappUrl} target="_blank" rel="noopener noreferrer" className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 font-bold text-white">
-                    <MessageCircle className="h-4 w-4" /> WhatsApp Order
+                    <MessageCircle className="h-4 w-4" /> {tUi(lang, 'ui_whatsapp_order_036b')}
                   </a>
                   <button
                     type="button"
@@ -416,7 +417,7 @@ export const RetailStockControlPanel: React.FC<Props> = ({
               }}
               className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 font-bold text-white"
             >
-              <Download className="h-4 w-4" /> Export CSV
+              <Download className="h-4 w-4" /> {tUi(lang, 'ui_export_csv_c04f')}
             </button>
           </div>
           {wastage.rows.map((r) => (

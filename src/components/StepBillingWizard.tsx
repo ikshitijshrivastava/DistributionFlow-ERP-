@@ -1,9 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { generateDocumentId } from '../lib/idGenerator';
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, BookmarkCheck, CheckCircle2,
-  Download, FileText, MessageCircle, Minus, Plus, Printer,
-  ScanBarcode, Search, ShieldAlert, Sparkles, Trash2, UserCheck, UserPlus
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  BookmarkCheck,
+  CheckCircle2,
+  Minus,
+  Plus,
+  ScanBarcode,
+  Search,
+  ShieldAlert,
+  Sparkles,
+  Trash2
 } from 'lucide-react';
 import {
   AppLanguage,
@@ -21,12 +30,7 @@ import {
   TradeScheme,
   UserProfile
 } from '../types/domain';
-import {
-  buildEstimateChallanRecord,
-  calculateQuickSaleTotals,
-  createWalkInCashRetailer,
-  WALKIN_RETAILER_ID
-} from '../lib/quickSaleEngine';
+import { buildEstimateChallanRecord, calculateQuickSaleTotals, createWalkInCashRetailer, WALKIN_RETAILER_ID } from '../lib/quickSaleEngine';
 import {
   getDefaultDocumentTypeForCompany,
   getPartyRateSuggestion,
@@ -53,7 +57,7 @@ import {
   QUICK_PICK_EXCEPTION_REASONS,
   validateExceptionReason
 } from '../lib/exceptionEngine';
-import { downloadGstInvoicePdf, shareGstInvoicePdfOnWhatsApp } from '../lib/invoicePdfGenerator';
+
 import { formatINR } from '../lib/indianFormat';
 import { NumericInput } from './NumericInput';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
@@ -61,6 +65,8 @@ import { VoiceSearchButton } from './VoiceSearchButton';
 import { clearDraft, formatDraftSavedTime, loadDraft, saveDraft } from '../lib/draftPersistenceEngine';
 import { t } from '../lib/i18n';
 import { addDaysIst, getIstDateIso } from '../lib/istDate';
+import { StepBillingCustomerStep } from './StepBillingCustomerStep';
+import { StepBillingSuccessStep } from './StepBillingSuccessStep';
 
 interface StepCartRow {
   rowId: string;
@@ -164,7 +170,6 @@ export const StepBillingWizard: React.FC<Props> = ({
   // Step 4: Save & Share
   const [savedInvoice, setSavedInvoice] = useState<GSTInvoice | null>(null);
   const [savedEstimate, setSavedEstimate] = useState<EstimateChallan | null>(null);
-  const [sharingBusy, setSharingBusy] = useState(false);
 
   const existingWalkIn = retailers.find((r) => r.id === WALKIN_RETAILER_ID);
   const activeRetailer: Retailer = useWalkIn
@@ -537,198 +542,34 @@ export const StepBillingWizard: React.FC<Props> = ({
         </div>
       )}
 
-      {/* ==================== STEP 1: CUSTOMER ==================== */}
       {step === 1 && (
-        <div data-testid="step-billing-step-1" className="rounded-2xl bg-white p-4 shadow-sm space-y-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                {lang === 'hi' ? '1. ग्राहक चुनें' : lang === 'hinglish' ? '1. Party चुनें' : '1. Pick Customer'}
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                Choose a recent party, walk-in cash customer, or tap + New (name &amp; phone only).
-              </p>
-            </div>
-            {onQuickCreateRetailer && (
-              <button
-                type="button"
-                data-testid="step-new-customer-btn"
-                onClick={() => { setShowNewCustomer((v) => !v); setNewCustError(null); }}
-                className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
-              >
-                <UserPlus className="h-4 w-4" /> {showNewCustomer ? 'Cancel' : '+ New'}
-              </button>
-            )}
-          </div>
-
-          {/* Inline "+ New" Customer Form (Name & Phone only) */}
-          {showNewCustomer && onQuickCreateRetailer && (
-            <div data-testid="step-inline-new-customer-form" className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-2.5">
-              <p className="font-bold text-indigo-950">New Customer (Name &amp; Phone Only)</p>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <input
-                  data-testid="step-new-customer-name"
-                  type="text"
-                  aria-label="Step New Customer Name"
-                  value={newCustName}
-                  onChange={(e) => { setNewCustName(e.target.value); setNewCustError(null); }}
-                  placeholder="Customer / Shop Name *"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5"
-                />
-                <input
-                  data-testid="step-new-customer-phone"
-                  type="tel"
-                  aria-label="Step New Customer Phone"
-                  value={newCustPhone}
-                  onChange={(e) => { setNewCustPhone(e.target.value); setNewCustError(null); }}
-                  placeholder="10-Digit Mobile *"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5"
-                />
-              </div>
-              {newCustError && <p className="font-semibold text-rose-600">{newCustError}</p>}
-              <button
-                type="button"
-                data-testid="step-save-new-customer-btn"
-                onClick={handleQuickCreateCustomer}
-                className="min-h-[44px] w-full rounded-xl bg-indigo-600 py-2.5 font-bold text-white hover:bg-indigo-700"
-              >
-                Save Customer &amp; Pick Items →
-              </button>
-            </div>
-          )}
-
-          {/* Walk-In Cash Party Quick Card */}
-          <button
-            type="button"
-            data-testid="step-walkin-card"
-            onClick={() => {
-              setUseWalkIn(true);
-              setStep(2);
-            }}
-            className={`flex min-h-[56px] w-full items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition ${
-              useWalkIn ? 'border-emerald-500 bg-emerald-50/70' : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-                <UserCheck className="h-5 w-5" />
-              </span>
-              <div>
-                <p className="text-sm font-bold text-slate-900">Walk-in / Cash Party</p>
-                <p className="text-[11px] text-slate-500">Fast counter sale without saving a full party account</p>
-              </div>
-            </div>
-            <ArrowRight className="h-4 w-4 text-emerald-700" />
-          </button>
-
-          {useWalkIn && (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <input
-                type="text"
-                aria-label="Walk-in Name Optional"
-                value={walkInName}
-                onChange={(e) => setWalkInName(e.target.value)}
-                placeholder="Walk-in Name (optional)"
-                className="rounded-xl border border-slate-200 px-3 py-2"
-              />
-              <input
-                type="tel"
-                aria-label="Walk-in Phone Optional"
-                value={walkInPhone}
-                onChange={(e) => setWalkInPhone(e.target.value)}
-                placeholder="WhatsApp Mobile (optional)"
-                className="rounded-xl border border-slate-200 px-3 py-2"
-              />
-            </div>
-          )}
-
-          {/* Recent Customers Chips */}
-          {recentCustomers.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Recent Customers</p>
-              <div className="flex flex-wrap gap-1.5">
-                {recentCustomers.map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    data-testid={`step-recent-cust-${r.id}`}
-                    onClick={() => {
-                      setUseWalkIn(false);
-                      setSelectedRetailerId(r.id);
-                      setStep(2);
-                    }}
-                    className={`inline-flex flex-wrap items-center gap-1 rounded-xl border px-3 py-2 text-left text-xs font-bold leading-snug transition ${
-                      !useWalkIn && selectedRetailerId === r.id
-                        ? 'border-indigo-600 bg-indigo-600 text-white'
-                        : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-indigo-300 hover:bg-indigo-50'
-                    }`}
-                  >
-                    {r.name}
-                    {(r.defaultDiscountPercent ?? 0) > 0 && (
-                      <span className="ml-1 text-[10px] opacity-80">({r.defaultDiscountPercent}% off)</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Customer Search Box */}
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
-                <input
-                  id="step-customer-search"
-                  data-testid="step-customer-search-input"
-                  type="text"
-                  aria-label="Search customer"
-                  value={customerSearch}
-                  onChange={(e) => setCustomerSearch(e.target.value)}
-                  placeholder="Search customer by name, phone, or city..."
-                  className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3"
-                />
-              </div>
-              <VoiceSearchButton
-                lang={lang}
-                testId="step-customer-voice-btn"
-                ariaLabel="Voice search customer"
-                onResult={setCustomerSearch}
-                onError={onNotify}
-              />
-            </div>
-            <div className="max-h-64 space-y-1.5 overflow-y-auto">
-              {filteredCustomers.map((r) => {
-                const customRateCount = Object.keys(r.customPrices ?? {}).length;
-                return (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => {
-                      setUseWalkIn(false);
-                      setSelectedRetailerId(r.id);
-                      setStep(2);
-                    }}
-                    className={`flex min-h-[52px] w-full items-center justify-between gap-2 rounded-xl border p-3 text-left transition ${
-                      !useWalkIn && selectedRetailerId === r.id
-                        ? 'border-indigo-600 bg-indigo-50'
-                        : 'border-slate-100 bg-white hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-bold text-slate-900">{r.name}</p>
-                      <p className="truncate text-[11px] text-slate-500">
-                        Ph: {r.phone} • Due: {formatINR(r.outstandingBalance)}
-                        {customRateCount > 0 ? ` • ${customRateCount} saved rate(s)` : ''}
-                      </p>
-                    </div>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+        <StepBillingCustomerStep
+          lang={lang}
+          onQuickCreateRetailer={onQuickCreateRetailer}
+          showNewCustomer={showNewCustomer}
+          setShowNewCustomer={setShowNewCustomer}
+          newCustName={newCustName}
+          setNewCustName={setNewCustName}
+          newCustPhone={newCustPhone}
+          setNewCustPhone={setNewCustPhone}
+          newCustError={newCustError}
+          setNewCustError={setNewCustError}
+          handleQuickCreateCustomer={handleQuickCreateCustomer}
+          useWalkIn={useWalkIn}
+          setUseWalkIn={setUseWalkIn}
+          walkInName={walkInName}
+          setWalkInName={setWalkInName}
+          walkInPhone={walkInPhone}
+          setWalkInPhone={setWalkInPhone}
+          recentCustomers={recentCustomers}
+          selectedRetailerId={selectedRetailerId}
+          setSelectedRetailerId={setSelectedRetailerId}
+          customerSearch={customerSearch}
+          setCustomerSearch={setCustomerSearch}
+          filteredCustomers={filteredCustomers}
+          setStep={setStep}
+          onNotify={onNotify}
+        />
       )}
 
       {/* ==================== STEP 2: ITEMS ==================== */}
@@ -1219,89 +1060,17 @@ export const StepBillingWizard: React.FC<Props> = ({
         </div>
       )}
 
-      {/* ==================== STEP 4: SAVE & SHARE ==================== */}
       {step === 4 && (savedInvoice || savedEstimate) && (
-        <div data-testid="step-billing-step-4" className="rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm space-y-5 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
-            <CheckCircle2 className="h-8 w-8" />
-          </div>
-          <div className="space-y-1">
-            <h2 className="text-lg font-extrabold text-slate-900">
-              {savedInvoice
-                ? `${savedInvoice.documentType === 'BILL_OF_SUPPLY' ? 'Bill of Supply' : 'GST Invoice'} Saved!`
-                : 'Estimate Saved!'}
-            </h2>
-            <p className="text-sm font-bold text-indigo-700">
-              {savedInvoice ? savedInvoice.invoiceNumber : savedEstimate?.estimateNumber} •{' '}
-              {formatINR(savedInvoice ? savedInvoice.grandTotal : (savedEstimate?.grandTotal ?? 0))}
-            </p>
-            <p className="text-xs text-slate-500">
-              {savedInvoice ? `${savedInvoice.retailerName} • ${savedInvoice.status}` : savedEstimate?.retailerName}
-            </p>
-          </div>
-
-          {savedInvoice && (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              <button
-                type="button"
-                data-testid="step4-download-pdf-btn"
-                disabled={sharingBusy}
-                onClick={async () => {
-                  setSharingBusy(true);
-                  try {
-                    const ret = retailers.find((r) => r.id === savedInvoice.retailerId) ?? activeRetailer;
-                    const fname = await downloadGstInvoicePdf(savedInvoice, companySettings, ret);
-                    onNotify(`Downloaded ${fname}.`);
-                  } finally {
-                    setSharingBusy(false);
-                  }
-                }}
-                className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white hover:bg-slate-800"
-              >
-                <Download className="h-4 w-4" /> Download PDF
-              </button>
-
-              <button
-                type="button"
-                data-testid="step4-whatsapp-pdf-btn"
-                disabled={sharingBusy}
-                onClick={async () => {
-                  setSharingBusy(true);
-                  try {
-                    const ret = retailers.find((r) => r.id === savedInvoice.retailerId) ?? activeRetailer;
-                    const { filename } = await shareGstInvoicePdfOnWhatsApp(savedInvoice, companySettings, ret);
-                    onNotify(`Downloaded ${filename} and opened WhatsApp with UPI link.`);
-                  } finally {
-                    setSharingBusy(false);
-                  }
-                }}
-                className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-700"
-              >
-                <MessageCircle className="h-4 w-4" /> Share WhatsApp
-              </button>
-
-              {onPreviewInvoice && (
-                <button
-                  type="button"
-                  data-testid="step4-print-btn"
-                  onClick={() => onPreviewInvoice(savedInvoice)}
-                  className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-800 hover:bg-slate-100"
-                >
-                  <Printer className="h-4 w-4" /> Print
-                </button>
-              )}
-            </div>
-          )}
-
-          <button
-            type="button"
-            data-testid="step4-next-bill-btn"
-            onClick={resetForNextBill}
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white hover:bg-indigo-700"
-          >
-            <FileText className="h-4 w-4" /> Create Another Bill
-          </button>
-        </div>
+        <StepBillingSuccessStep
+          savedInvoice={savedInvoice}
+          savedEstimate={savedEstimate}
+          retailers={retailers}
+          activeRetailer={activeRetailer}
+          companySettings={companySettings}
+          onPreviewInvoice={onPreviewInvoice}
+          onNotify={onNotify}
+          resetForNextBill={resetForNextBill}
+        />
       )}
 
       {showScanner && (

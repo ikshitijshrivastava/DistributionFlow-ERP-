@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "64.0.2-vendor-console-redesign",
+  "version": "65.0.0-quality-pass",
   "type": "module",
   "scripts": {
     "dev": "vite",
