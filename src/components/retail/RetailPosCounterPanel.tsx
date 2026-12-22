@@ -529,7 +529,7 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
       shopId: outletId,
       shopLabel: companySettings.legalName || outletId,
       bill: res.bill,
-      pendingTxCount: countUnsyncedRetailRecords(savedState),
+      pendingTxCount: countUnsyncedRetailRecords(savedState).totalUnsynced,
       isOnline
     });
 
@@ -590,9 +590,9 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
         shopLabel: companySettings.legalName || outletId,
         tillId: activeTill?.seriesPrefix || activeTill?.id,
         syncId: `sync_${Date.now()}`,
-        ok: true,
+        ok: res.failedCount === 0,
         isOnline,
-        pendingTxCount: countUnsyncedRetailRecords(res.nextState),
+        pendingTxCount: countUnsyncedRetailRecords(res.nextState).totalUnsynced,
         lastSyncAtIst: res.nextState.lastSyncedAt
       });
       onNotify(
