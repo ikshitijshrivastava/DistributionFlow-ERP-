@@ -115,8 +115,8 @@ export const HelpCenterPanel: React.FC<Props> = ({
             <div>
               <h2 className="text-sm font-extrabold text-slate-900">
                 {lang === 'hinglish' || lang === 'hi'
-                  ? 'मैं यह काम कैसे करूँ? (How do I…? — 20 आसान गाइड)'
-                  : 'How do I…? (20 Guided Tasks)'}
+                  ? 'मैं यह काम कैसे करूँ? (How do I…? — 60 आसान गाइड)'
+                  : 'How do I…? (60 Guided Tasks)'}
               </h2>
               <p className="text-[11px] text-slate-500">
                 {lang === 'hinglish' || lang === 'hi'
@@ -126,7 +126,7 @@ export const HelpCenterPanel: React.FC<Props> = ({
             </div>
           </div>
           <span className="rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-extrabold text-indigo-700">
-            {filterHowDoIGuides(howDoIQuery, howDoICategory, allowedTabs).length} {lang === 'hinglish' || lang === 'hi' ? 'गाइड' : 'guides'}
+            {filterAllHowDoIGuides(howDoIQuery, howDoICategory, allowedTabs).length} {lang === 'hinglish' || lang === 'hi' ? 'गाइड' : 'guides'}
           </span>
         </div>
 
