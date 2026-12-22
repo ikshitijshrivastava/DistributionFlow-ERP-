@@ -3483,9 +3483,9 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
   it('115. Allows Super-Admin/Commercial to create vendor_approvals for PRICE_CHANGE/PLAN_DELETE/KILL_SWITCH while blocking sales, support & customers', async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
-      await setDoc(doc(db, 'saas_admins', 'v-admin-64a'), { uid: 'v-admin-64a', role: 'vendor_super_admin', active: true });
-      await setDoc(doc(db, 'saas_admins', 'v-comm-64b'), { uid: 'v-comm-64b', role: 'vendor_commercial', active: true });
-      await setDoc(doc(db, 'saas_admins', 'v-sales-64c'), { uid: 'v-sales-64c', role: 'vendor_sales', active: true });
+      await setDoc(doc(db, 'saas_admins', 'v-admin-64a'), { uid: 'v-admin-64a', vendorRole: 'vendor_super_admin', active: true });
+      await setDoc(doc(db, 'saas_admins', 'v-comm-64b'), { uid: 'v-comm-64b', vendorRole: 'vendor_commercial', active: true });
+      await setDoc(doc(db, 'saas_admins', 'v-sales-64c'), { uid: 'v-sales-64c', vendorRole: 'vendor_sales', active: true });
     });
 
     const admin1Db = testEnv.authenticatedContext('v-admin-64a').firestore();
@@ -3510,8 +3510,8 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
   it('116. Strictly DENIES self-approval on vendor_approvals and ALLOWS a different second vendor admin to approve/reject (deletes denied)', async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
-      await setDoc(doc(db, 'saas_admins', 'v-admin-64a'), { uid: 'v-admin-64a', role: 'vendor_super_admin', active: true });
-      await setDoc(doc(db, 'saas_admins', 'v-comm-64b'), { uid: 'v-comm-64b', role: 'vendor_commercial', active: true });
+      await setDoc(doc(db, 'saas_admins', 'v-admin-64a'), { uid: 'v-admin-64a', vendorRole: 'vendor_super_admin', active: true });
+      await setDoc(doc(db, 'saas_admins', 'v-comm-64b'), { uid: 'v-comm-64b', vendorRole: 'vendor_commercial', active: true });
       await setDoc(doc(db, 'vendor_approvals', 'vappr-kill-1'), {
         id: 'vappr-kill-1', actionType: 'KILL_SWITCH', status: 'PENDING',
         requestedByUid: 'v-admin-64a', requestedByName: 'Admin 1', reason: 'Emergency kill switch check', requestedAt: '2026-12-22T12:05:00+05:30'
@@ -3534,7 +3534,7 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
 
   it('117. Allows Phase 64 vendor_change_logs targetTypes (FAIR_USE, ANNOUNCEMENT, MAINTENANCE, TENANT_STATUS) while enforcing append-only immutability', async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
-      await setDoc(doc(ctx.firestore(), 'saas_admins', 'v-admin-64a'), { uid: 'v-admin-64a', role: 'vendor_super_admin', active: true });
+      await setDoc(doc(ctx.firestore(), 'saas_admins', 'v-admin-64a'), { uid: 'v-admin-64a', vendorRole: 'vendor_super_admin', active: true });
     });
     const adminDb = testEnv.authenticatedContext('v-admin-64a').firestore();
     const logRef = doc(adminDb, 'vendor_change_logs', 'vcl-p64-fairuse');
