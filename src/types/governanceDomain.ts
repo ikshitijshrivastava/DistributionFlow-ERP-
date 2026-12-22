@@ -699,3 +699,46 @@ export interface PilotTelemetryEvent {
   appVersion: string;
   hasPersonalData: false;
 }
+
+
+// ===== PHASE 68: LIVE THREE-SHOP PILOT OPERATIONAL MONITORING & DEMO SIMULATOR =====
+
+export type PilotDataSourceMode = 'LIVE' | 'SIMULATED' | 'DEMO';
+
+export type PilotOpEventType =
+  | 'POS_BILL'
+  | 'POS_RETURN'
+  | 'PURCHASE'
+  | 'STOCK_MOVEMENT'
+  | 'PAYMENT'
+  | 'SYNC_HEARTBEAT'
+  | 'SYNC_ERROR';
+
+export type PilotDeviceHealthStatus = 'ONLINE' | 'OFFLINE' | 'DEGRADED';
+
+export type PilotPaymentSummaryMode = 'CASH' | 'UPI' | 'CARD' | 'CREDIT' | 'CHEQUE' | 'SPLIT';
+
+export interface PilotOperationalEvent {
+  id: string; // Deterministic idempotency key (prevents duplicate counting!)
+  idempotencyKey: string;
+  tenantId: string;
+  shopId: string;
+  shopLabel: string;
+  tillId: string;
+  deviceStatus: PilotDeviceHealthStatus;
+  dataMode: PilotDataSourceMode;
+  eventType: PilotOpEventType;
+  sourceEntityId: string;
+  dateIso: string; // YYYY-MM-DD IST
+  timestampIst: string; // IST ISO
+  amountINR: number;
+  taxAmountINR?: number;
+  itemCount?: number;
+  stockDeltaUnits?: number;
+  paymentMode?: PilotPaymentSummaryMode;
+  pendingTxCount?: number;
+  errorMessage?: string; // PII-redacted
+  lastSyncAtIst?: string;
+  appVersion: string;
+  hasPersonalData: false;
+}

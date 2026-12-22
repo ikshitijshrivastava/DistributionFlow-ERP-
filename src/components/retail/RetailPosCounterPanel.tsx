@@ -519,6 +519,14 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
         .reduce((s, b) => s + b.grandTotal, 0)
     });
     void putAtomicSyncBundle(user.tenantId, atomicBundle);
+    void emitPosBillOperationalEvents({
+      tenantId: user.tenantId,
+      shopId: outletId,
+      shopLabel: companySettings.legalName || outletId,
+      bill: res.bill,
+      pendingTxCount: countUnsyncedRetailRecords(savedState),
+      isOnline
+    });
 
     // 4. Best-effort background cloud sync when online (atomic & idempotent; failure never cancels the bill!)
     if (isOnline) {
@@ -571,6 +579,17 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
         writeRecord: onSyncRetailDoc
       });
       persistState(res.nextState);
+      void emitSyncStatusOperationalEvent({
+        tenantId: user.tenantId,
+        shopId: outletId,
+        shopLabel: companySettings.legalName || outletId,
+        tillId: activeTill?.seriesPrefix || activeTill?.id,
+        syncId: `sync_${Date.now()}`,
+        ok: true,
+        isOnline,
+        pendingTxCount: countUnsyncedRetailRecords(res.nextState),
+        lastSyncAtIst: res.nextState.lastSyncedAt
+      });
       onNotify(
         rText(
           effectiveLang,
@@ -1008,6 +1027,15 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
               entityType: 'retail_credit_note', entityId: res.creditNote.id,
               actorUid: user.uid, actorName: activeCashier?.displayName || user.displayName, actorRole: user.role,
               reason: res.creditNote.reason, amountINR: res.creditNote.totalCreditINR
+            });
+            void emitPosReturnOperationalEvents({
+              tenantId: user.tenantId,
+              shopId: outletId,
+              shopLabel: companySettings.legalName || outletId,
+              tillId: activeTill?.seriesPrefix || activeTill?.id,
+              creditNote: res.creditNote,
+              returnedUnits: res.returnMovements.reduce((s, m) => s + Math.abs(m.qtyDelta || 0), 0),
+              isOnline
             });
             if (isOnline) {
               void import('../../lib/storageService')

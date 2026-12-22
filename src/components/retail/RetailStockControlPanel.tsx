@@ -41,6 +41,7 @@ import { formatINR } from '../../lib/indianFormat';
 import { getIstDateIso, getIstDateTimeIso } from '../../lib/istDate';
 import { isOwnerLevelRole } from '../../lib/rbac';
 import { recordAndQueueRetailAudit } from '../../lib/retailAuditSyncEngine';
+import { emitStockCountOperationalEvent } from '../../lib/pilotMonitoringEngine';
 
 interface Props {
   user: UserProfile;
@@ -170,6 +171,12 @@ export const RetailStockControlPanel: React.FC<Props> = ({
     if (res.adjustmentMovements.length > 0) {
       onPostSharedStockMovements?.(res.adjustmentMovements);
     }
+    void emitStockCountOperationalEvent({
+      tenantId: user.tenantId,
+      shopId: outletId,
+      shopLabel: companySettings.legalName || outletId,
+      session: res.session
+    });
     onNotify(
       rText(
         lang,

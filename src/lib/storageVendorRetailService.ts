@@ -20,6 +20,7 @@ import type {
   ExceptionRecord,
   LicenseKey,
   PilotFeedbackEntry,
+  PilotOperationalEvent,
   PilotTelemetryEvent,
   PlatformCommercialConfig,
   PrincipalAuthRequest,
@@ -725,6 +726,45 @@ export function subscribePilotTelemetry(
     (snap) => {
       recordFirestoreReads('pilot', Math.max(1, snap.size));
       onData(snap.docs.map((d) => ({ ...(d.data() as PilotTelemetryEvent), id: d.id })));
+    },
+    (err) => onError?.(err.message)
+  );
+}
+
+
+// ===== PHASE 68: TENANT-ISOLATED THREE-SHOP PILOT OPERATIONAL EVENTS (IDEMPOTENT, ZERO PII) =====
+
+export async function savePilotOperationalEventInFirestore(
+  event: PilotOperationalEvent
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  if (event.dataMode !== 'LIVE') return { ok: true }; // Never push simulated/demo events to live Firestore
+  try {
+    const clean = stripUndefined(event);
+    const batch = writeBatch(db);
+    // 1. Strict tenant-isolated record
+    batch.set(doc(db, 'tenants', event.tenantId, 'pilot_ops_events', event.idempotencyKey), clean);
+    // 2. Vendor-readable zero-PII operational feed (idempotent doc ID = idempotencyKey!)
+    batch.set(doc(db, 'pilot_ops_monitor', event.idempotencyKey), clean);
+    await batch.commit();
+    recordFirestoreWrites(event.tenantId, 2);
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to sync pilot operational event.' };
+  }
+}
+
+export function subscribePilotOperationalEvents(
+  onData: (rows: PilotOperationalEvent[]) => void,
+  onError?: (msg: string) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) return () => {};
+  const q = query(collection(db, 'pilot_ops_monitor'), orderBy('timestampIst', 'desc'), limit(500));
+  return onSnapshot(
+    q,
+    (snap) => {
+      recordFirestoreReads('pilot', Math.max(1, snap.size));
+      onData(snap.docs.map((d) => ({ ...(d.data() as PilotOperationalEvent), id: d.id })));
     },
     (err) => onError?.(err.message)
   );

@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (120 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (123 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -3616,5 +3616,72 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
     await assertSucceeds(getDoc(doc(vendorDb, 'pilot_telemetry', 'ptel-bill-1')));
     await assertFails(updateDoc(doc(vendorDb, 'pilot_telemetry', 'ptel-bill-1'), { count: 99 }));
     await assertFails(deleteDoc(doc(vendorDb, 'pilot_telemetry', 'ptel-bill-1')));
+  });
+
+  it('121. Enforces strict tenant isolation and zero-PII on /tenants/{tenantId}/pilot_ops_events and /pilot_ops_monitor (blocks cross-tenant writes, SIMULATED/DEMO writes & PII)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'saas_admins', 'v-admin-68'), { uid: 'v-admin-68', vendorRole: 'vendor_super_admin', active: true });
+    });
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const ownerB = testEnv.authenticatedContext('owner-b').firestore();
+    const vendorDb = testEnv.authenticatedContext('v-admin-68').firestore();
+
+    const evId = 'tenant-alpha__SHOP-1__POS_BILL__bill-6801';
+    const validEv = {
+      id: evId, idempotencyKey: evId, tenantId: TENANT_A, shopId: 'SHOP-1', shopLabel: 'Shop 1',
+      tillId: 'RF-T1', deviceStatus: 'ONLINE', dataMode: 'LIVE', eventType: 'POS_BILL',
+      sourceEntityId: 'bill-6801', dateIso: '2026-12-22', timestampIst: '2026-12-22T20:00:00+05:30',
+      amountINR: 450, paymentMode: 'UPI', appVersion: '68.0.0-three-shop-pilot-monitoring', hasPersonalData: false
+    };
+
+    await assertSucceeds(setDoc(doc(ownerA, 'tenants', TENANT_A, 'pilot_ops_events', evId), validEv));
+    await assertSucceeds(setDoc(doc(ownerA, 'pilot_ops_monitor', evId), validEv));
+
+    await assertFails(getDoc(doc(ownerB, 'tenants', TENANT_A, 'pilot_ops_events', evId)));
+    await assertFails(setDoc(doc(ownerB, 'tenants', TENANT_A, 'pilot_ops_events', 'tenant-alpha__SHOP-1__POS_BILL__forged'), {
+      ...validEv, id: 'tenant-alpha__SHOP-1__POS_BILL__forged', idempotencyKey: 'tenant-alpha__SHOP-1__POS_BILL__forged'
+    }));
+
+    await assertFails(setDoc(doc(ownerA, 'pilot_ops_monitor', 'tenant-alpha__SHOP-1__POS_BILL__sim-bad'), {
+      ...validEv, id: 'tenant-alpha__SHOP-1__POS_BILL__sim-bad', idempotencyKey: 'tenant-alpha__SHOP-1__POS_BILL__sim-bad', dataMode: 'SIMULATED'
+    }));
+
+    await assertFails(getDoc(doc(ownerA, 'pilot_ops_monitor', evId)));
+    await assertSucceeds(getDoc(doc(vendorDb, 'pilot_ops_monitor', evId)));
+  });
+
+  it('122. Prevents duplicate event overwrites & deletes on /pilot_ops_monitor and /tenants/{tenantId}/pilot_ops_events (append-only idempotency)', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const evId = 'tenant-alpha__SHOP-1__POS_BILL__bill-6802';
+    const validEv = {
+      id: evId, idempotencyKey: evId, tenantId: TENANT_A, shopId: 'SHOP-1', shopLabel: 'Shop 1',
+      tillId: 'RF-T1', deviceStatus: 'ONLINE', dataMode: 'LIVE', eventType: 'POS_BILL',
+      sourceEntityId: 'bill-6802', dateIso: '2026-12-22', timestampIst: '2026-12-22T20:05:00+05:30',
+      amountINR: 320, paymentMode: 'CASH', appVersion: '68.0.0-three-shop-pilot-monitoring', hasPersonalData: false
+    };
+
+    await assertSucceeds(setDoc(doc(ownerA, 'pilot_ops_monitor', evId), validEv));
+    await assertFails(setDoc(doc(ownerA, 'pilot_ops_monitor', evId), { ...validEv, amountINR: 999 }));
+    await assertFails(updateDoc(doc(ownerA, 'pilot_ops_monitor', evId), { amountINR: 999 }));
+    await assertFails(deleteDoc(doc(ownerA, 'pilot_ops_monitor', evId)));
+  });
+
+  it('123. Strictly DENIES /pilot_ops_monitor writes containing personal data (customerPhone/email) or forged tenantId', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const piiId = 'tenant-alpha__SHOP-1__POS_BILL__pii-bad';
+    await assertFails(setDoc(doc(ownerA, 'pilot_ops_monitor', piiId), {
+      id: piiId, idempotencyKey: piiId, tenantId: TENANT_A, shopId: 'SHOP-1', shopLabel: 'Shop 1',
+      tillId: 'RF-T1', deviceStatus: 'ONLINE', dataMode: 'LIVE', eventType: 'POS_BILL',
+      sourceEntityId: 'pii-bad', dateIso: '2026-12-22', timestampIst: '2026-12-22T20:10:00+05:30',
+      amountINR: 120, customerPhone: '9845012345', hasPersonalData: false
+    }));
+
+    const forgedId = 'tenant-beta__SHOP-2__POS_BILL__forged-a';
+    await assertFails(setDoc(doc(ownerA, 'pilot_ops_monitor', forgedId), {
+      id: forgedId, idempotencyKey: forgedId, tenantId: TENANT_B, shopId: 'SHOP-2', shopLabel: 'Shop 2',
+      tillId: 'RF-T1', deviceStatus: 'ONLINE', dataMode: 'LIVE', eventType: 'POS_BILL',
+      sourceEntityId: 'forged-a', dateIso: '2026-12-22', timestampIst: '2026-12-22T20:11:00+05:30',
+      amountINR: 500, hasPersonalData: false
+    }));
   });
 });

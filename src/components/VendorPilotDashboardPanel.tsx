@@ -21,6 +21,7 @@ import {
   pText
 } from '../lib/pilotTelemetryEngine';
 import { PilotChecklistAndBackupPanel } from './PilotChecklistAndBackupPanel';
+import { VendorPilotOpsMonitorPanel } from './VendorPilotOpsMonitorPanel';
 
 interface Props {
   lang: AppLanguage;
@@ -77,6 +78,7 @@ export const VendorPilotDashboardPanel: React.FC<Props> = ({
 
   return (
     <div data-testid="vendor-pilot-dashboard" className="space-y-4 text-xs">
+      <VendorPilotOpsMonitorPanel lang={lang} demoMode={demoMode} />
       {/* Header + Top KPI Strip */}
       <div className="rounded-2xl border-2 border-indigo-200 bg-white p-4 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

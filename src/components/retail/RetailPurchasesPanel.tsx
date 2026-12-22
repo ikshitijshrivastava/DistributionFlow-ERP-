@@ -41,6 +41,7 @@ import {
 import { rText } from '../../lib/retailFlowConfig';
 import { getIstDateIso, getIstDateTimeIso } from '../../lib/istDate';
 import { formatINR } from '../../lib/indianFormat';
+import { emitPurchaseOperationalEvents } from '../../lib/pilotMonitoringEngine';
 
 interface Props {
   user: UserProfile;
@@ -274,6 +275,13 @@ export const RetailPurchasesPanel: React.FC<Props> = ({
     });
     onPostSharedStockMovements?.(res.stockMovements);
     onPostSharedJournal?.(res.journalEntry);
+    void emitPurchaseOperationalEvents({
+      tenantId: user.tenantId,
+      shopId: outletId,
+      shopLabel: companySettings.legalName || outletId,
+      purchaseBill: res.bill,
+      stockMovements: res.stockMovements
+    });
     setInvNo('');
     onNotify(
       rText(

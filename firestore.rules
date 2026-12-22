@@ -769,6 +769,23 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+
+    // Phase 68: Idempotent, Zero-PII 3-Shop Pilot Operational Feed (strict tenant ownership on create; vendor-only read; immutable)
+    match /pilot_ops_monitor/{eventId} {
+      allow read: if hasVendorRole(['vendor_super_admin', 'vendor_commercial', 'vendor_support']);
+      allow create: if isSignedIn()
+        && hasNoPilotPersonalData(request.resource.data)
+        && request.resource.data.tenantId is string
+        && isTenantMember(request.resource.data.tenantId)
+        && request.resource.data.idempotencyKey == eventId
+        && request.resource.data.id == eventId
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.eventType in ['POS_BILL', 'POS_RETURN', 'PURCHASE', 'STOCK_MOVEMENT', 'PAYMENT', 'SYNC_HEARTBEAT', 'SYNC_ERROR']
+        && request.resource.data.shopId is string
+        && !exists(/databases/$(database)/documents/pilot_ops_monitor/$(eventId));
+      allow update, delete: if false;
+    }
+
     match /saas_config/{docId} {
       allow read: if true;
       allow write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial'])
@@ -2109,6 +2126,20 @@ service cloud.firestore {
       }
 
       // Phase 62: Synced RetailFlow Audit Trail (offline queue with deterministic IDs; append-only; Owner reads across ALL tills)
+
+      // Phase 68: Strict Tenant & Shop Isolated Pilot Operational Events (idempotent, append-only, zero PII)
+      match /pilot_ops_events/{eventId} {
+        allow read: if isSaasSuperAdmin() || isTenantMember(tenantId);
+        allow create: if isTenantMember(tenantId)
+          && hasNoPilotPersonalData(request.resource.data)
+          && request.resource.data.tenantId == tenantId
+          && request.resource.data.idempotencyKey == eventId
+          && request.resource.data.dataMode == 'LIVE'
+          && request.resource.data.eventType in ['POS_BILL', 'POS_RETURN', 'PURCHASE', 'STOCK_MOVEMENT', 'PAYMENT', 'SYNC_HEARTBEAT', 'SYNC_ERROR']
+          && !exists(/databases/$(database)/documents/tenants/$(tenantId)/pilot_ops_events/$(eventId));
+        allow update, delete: if false;
+      }
+
       match /retail_audit_logs/{auditDocId} {
         allow read: if isSaasSuperAdmin()
           || hasRole(tenantId, ['distributor_owner', 'retail_owner', 'owner_accountant', 'accountant'])

@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 68,
+    tag: 'v68.0',
+    titleEn: "What's New in v68.0 — Live Three-Shop Pilot Operations Monitoring, Idempotent POS Event Sync & Interactive Demo Simulator",
+    titleHinglish: 'v68.0 में क्या नया है — लाइव तीन-दुकान पायलट मॉनिटरिंग, डुप्लीकेट-मुक्त POS इवेंट Sync और इंटरैक्टिव डेमो सिम्युलेटर',
+    highlightsEn: [
+      'Real POS-to-Vendor Console Monitoring Across 3 Independent Shops: connects actual RetailFlow POS bills, returns, purchases, stock movements, payments, device status, last sync, pending queues & errors directly to consolidated and per-shop Vendor reports.',
+      'Idempotent Deduplication & Strict Tenant/Shop Isolation: deterministic event keys prevent duplicate counting across retries, Firestore rules enforce strict tenant isolation and zero personal data, and Live vs Simulated vs Demo modes never mix.',
+      'Interactive 3-Shop Demo Simulator & CSV/JSON Exports: generate realistic bills, returns, purchases, stock movements, payment modes, and sync events across all three shops in Demo Mode without real payments, and export consolidated or per-shop CSV & JSON reports.'
+    ],
+    highlightsHinglish: [
+      'तीन स्वतंत्र दुकानों की असली POS मॉनिटरिंग: RetailFlow के bills, वापसी, खरीद, स्टॉक बदलाव, पेमेंट, डिवाइस स्थिति, लास्ट sync, बाकी लेन-देन और एरर सीधे Vendor Console की समेकित व प्रति-दुकान रिपोर्ट से जुड़े।',
+      'डुप्लीकेट-मुक्त गिनती और सख्त टेनेंट/दुकान अलगाव: अनोखी इवेंट की से दोबारा गिनती रुकती है, Firestore नियम निजी डेटा व क्रॉस-टेनेंट एक्सेस रोकते हैं, और लाइव, सिम्युलेटेड व डेमो डेटा कभी नहीं मिलते।',
+      'इंटरैक्टिव 3-दुकान डेमो सिम्युलेटर व CSV/JSON डाउनलोड: बिना असली ग्राहक या पेमेंट के तीनों दुकानों के लिए बिल, वापसी, खरीद, स्टॉक, पेमेंट व sync इवेंट चलाएँ और समेकित या व्यक्तिगत दुकान की CSV/JSON रिपोर्ट डाउनलोड करें।'
+    ]
+  },
+  {
     major: 67,
     tag: 'v67.0',
     titleEn: "What's New in v67.0 — Simplified No-Code Vendor Console: Live vs Demo Clarity, System Health, Safe Confirmations & Audit History",
