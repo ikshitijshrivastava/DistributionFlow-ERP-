@@ -19,7 +19,6 @@ export const ReportsHubDataTable: React.FC<Props> = ({
   report,
   displayedRows
 }) => (
-          {/* Responsive Data View: Desktop Table (md:block) + Phone Stacked Cards (md:hidden) */}
           <div className={`rounded-2xl border p-4 shadow-sm space-y-3 ${cardSurface}`}>
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold">

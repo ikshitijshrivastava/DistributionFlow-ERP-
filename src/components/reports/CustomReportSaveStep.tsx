@@ -30,8 +30,8 @@ interface Props {
   draft: CustomReportDefinition;
   setDraft: React.Dispatch<React.SetStateAction<CustomReportDefinition>>;
   execution: CustomReportExecutionResult;
-  busyExport: boolean;
-  finalizeAndSave: () => void;
+  busyExport: 'pdf' | 'wa' | null;
+  finalizeAndSave: (asCopy: boolean) => void;
   handleExportPdf: () => Promise<void>;
   handleShareWhatsApp: () => Promise<void>;
   handleExportJsonFile: () => void;

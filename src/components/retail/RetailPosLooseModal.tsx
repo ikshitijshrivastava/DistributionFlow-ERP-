@@ -12,8 +12,8 @@ interface Props {
   effectiveLang: AppLanguage;
   looseSku: ProductSKU | null;
   setLooseSku: (s: ProductSKU | null) => void;
-  looseMode: 'GRAMS' | 'RUPEES';
-  setLooseMode: (m: 'GRAMS' | 'RUPEES') => void;
+  looseMode: 'WEIGHT' | 'RUPEES';
+  setLooseMode: (m: 'WEIGHT' | 'RUPEES') => void;
   looseInput: string;
   setLooseInput: (v: string) => void;
   handleConfirmLooseAdd: () => void;

@@ -736,7 +736,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
                   >
                     {mod.id === 'RETAIL_CORE_BILLING' ? (isHi ? 'काउंटर खोलें' : 'Open Counter POS') : (isHi ? 'खोलें' : 'Open Shared Core')}
                   </button>
-                {tUi(lang, 'ui_requested_mod_id_edf4')}
+                ) : requested[mod.id] ? (
                   <p className="text-center text-[11px] font-bold text-emerald-700 py-2">
                     {isHi ? 'Vendor को अनुरोध भेजा गया' : 'Requested from Vendor'}
                   </p>

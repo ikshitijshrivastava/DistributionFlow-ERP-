@@ -52,12 +52,12 @@ interface Props {
   radar: ReturnType<typeof computeTenantHealthAndRadar>;
   healthByTenant: Map<string, TenantHealthInsight>;
   handleMigrateAllTenantEntitlements: () => Promise<void>;
-  handleCustomerTypeChange: (org: TenantOrganisation, nextType: CustomerType) => Promise<void>;
-  handlePlanChange: (org: TenantOrganisation, planId: SubscriptionPlanId) => Promise<void>;
-  handleExtendDays: (org: TenantOrganisation, days: number) => Promise<void>;
-  handleToggleSuspend: (org: TenantOrganisation) => Promise<void>;
-  handleQuotaOverride: (org: TenantOrganisation, field: 'customMaxUsers' | 'customMaxConcurrentScreens' | 'customMaxWarehouses' | 'customMaxMonthlyInvoices', raw: string) => Promise<void>;
-  handleToggleFeature: (org: TenantOrganisation, feature: SaasFeatureFlag) => Promise<void>;
+  handleCustomerTypeChange: (org: TenantOrganisation, nextType: CustomerType) => void;
+  handlePlanChange: (org: TenantOrganisation, planId: SubscriptionPlanId) => void;
+  handleExtendDays: (org: TenantOrganisation, days: number) => void;
+  handleToggleSuspend: (org: TenantOrganisation) => void;
+  handleQuotaOverride: (org: TenantOrganisation, field: 'customMaxUsers' | 'customMaxConcurrentScreens' | 'customMaxWarehouses' | 'customMaxMonthlyInvoices', rawValue: number) => void;
+  handleToggleFeature: (org: TenantOrganisation, feature: SaasFeatureFlag) => void;
   handleRollbackTenantEntitlements: (org: TenantOrganisation) => Promise<void>;
   handleRecordChangeUnified: (log: VendorChangeLog) => Promise<void>;
   onUpdateTenant: (org: TenantOrganisation) => Promise<void>;

@@ -6,7 +6,7 @@ import { VoiceSearchButton } from './VoiceSearchButton';
 
 interface Props {
   lang: AppLanguage;
-  onQuickCreateRetailer?: (input: { name: string; phone: string }) => Retailer;
+  onQuickCreateRetailer?: (retailer: Retailer) => void;
   showNewCustomer: boolean;
   setShowNewCustomer: React.Dispatch<React.SetStateAction<boolean>>;
   newCustName: string;

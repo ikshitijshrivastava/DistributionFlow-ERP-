@@ -834,6 +834,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
               latestAppVersion={platformConfig.latestAppVersion}
               onOpenCustomer360={(tid) => setCustomer360TenantId(tid)}
             />
+          )}
         </div>
       )}
 

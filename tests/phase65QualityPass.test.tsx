@@ -65,7 +65,7 @@ function findHardcodedEnglishJsxNodes(src: string): string[] {
 
       const raw = m[1].trim();
       if (!raw || /[\u0900-\u097F]/.test(raw)) continue;
-      if (/&&|\|\||===|!==|=>|;|return |const |let |typeof /.test(raw)) continue;
+      if (/&&|\|\||===|!==|=>|;|return |const |let |typeof |^\)\s*:|\?\s*\($/.test(raw)) continue;
 
       const unesc = raw
         .replace(/&amp;/g, '&')

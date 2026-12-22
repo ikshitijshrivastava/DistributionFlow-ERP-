@@ -275,7 +275,6 @@ export const UI_TEXT_DICTIONARY: Readonly<Record<string, readonly [string, strin
   ui_release_channels_00d7: ["Release Channels", "रिलीज़ Channels"],
   ui_renewal_expiring_7d_8903: ["Renewal / Expiring \u22647d", "नवीनीकरण / Expiring ≤7d"],
   ui_reports_pack_117f: ["Reports Pack", "रिपोर्ट Pack"],
-  ui_requested_mod_id_edf4: [") : requested[mod.id] ? (", ") : requested[mod.id] ? ( (विकल्प)"],
   ui_resolve_05d2: ["Resolve", "Resolve (विकल्प)"],
   ui_resolved_8745: ["RESOLVED", "RESOLVED (विकल्प)"],
   ui_resolved_tickets_1891: ["Resolved Tickets", "Resolved टिकट"],

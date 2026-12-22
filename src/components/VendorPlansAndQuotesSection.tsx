@@ -41,8 +41,8 @@ interface Props {
   setCalcExtraScreens: (n: number) => void;
   keyBuyerNote: string;
   liveQuote: ReturnType<typeof calculatePlanPrice>;
-  updatePlanField: <K extends keyof SubscriptionPlan>(planId: SubscriptionPlanId, field: K, value: SubscriptionPlan[K]) => void;
-  updatePlanDiscount: (planId: SubscriptionPlanId, minDays: number, discountPercent: number) => void;
+  updatePlanField: (planId: SubscriptionPlanId, field: keyof SubscriptionPlan, val: string | number) => void;
+  updatePlanDiscount: (planId: SubscriptionPlanId, key: 'd90' | 'd180' | 'd365', val: number) => void;
   handleApplyQuoteToLicense: () => void;
   handleApplyQuoteToBilling: () => void;
   handlePublishPlans: () => void;

@@ -329,6 +329,5 @@ export const VendorVirtualCustomersCard: React.FC<VirtualCustomersProps> = ({
                 }}
               />
             </div>
-          )}
   );
 };
