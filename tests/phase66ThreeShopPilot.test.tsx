@@ -25,8 +25,7 @@ import { PilotFeedbackWidget } from '../src/components/PilotFeedbackWidget';
 import { SendDiagnosticsWhatsAppButton } from '../src/components/SendDiagnosticsWhatsAppButton';
 import { PilotChecklistAndBackupPanel } from '../src/components/PilotChecklistAndBackupPanel';
 import { VendorPilotDashboardPanel } from '../src/components/VendorPilotDashboardPanel';
-import { scene as scene11 } from '../demo-videos/scenes/11_rf-counter-pos.mjs';
-import { scene as scene20 } from '../demo-videos/scenes/20_rf-backup-hardening.mjs';
+import { RETAILFLOW_SCENES } from '../demo-videos/scenes/index.mjs';
 import { hasDevanagariScript, hasRomanHindiWords } from '../demo-videos/lib/ttsPronunciation.mjs';
 
 describe('Phase 66: Three-Shop Pilot Readiness (Anonymous Feedback, Vendor Pilot Dashboard, WhatsApp Diagnostics w/ Last 50 Errors, Bilingual Checklist/Rollback/Backup Reminder & Simplified Demo Videos)', () => {
@@ -200,6 +199,10 @@ describe('Phase 66: Three-Shop Pilot Readiness (Anonymous Feedback, Vendor Pilot
     expect(hasRomanHindiWords(container.textContent || '')).toBe(false);
 
     // Updated demo video scenes match simplified screens & have zero Roman Hindi
+    const scene11 = RETAILFLOW_SCENES.find((s) => s.id === '11')!;
+    const scene20 = RETAILFLOW_SCENES.find((s) => s.id === '20')!;
+    expect(scene11).toBeDefined();
+    expect(scene20).toBeDefined();
     expect(scene11.title.EN).toContain('30 Picture Tiles');
     expect(scene20.title.EN).toContain('WhatsApp Diagnostics');
     for (const sc of [scene11, scene20]) {

@@ -315,7 +315,7 @@ export const HelpCenterPanel: React.FC<Props> = ({
       <PilotChecklistAndBackupPanel
         lang={lang}
         defaultAudience="SHOPKEEPER"
-        onOpenBackup={() => onGoToTab('backup')}
+        onOpenBackup={() => onGoToTab('saas')}
       />
 
       {/* Free In-App Error Log Card (Last 50 Local Errors — Privacy-Safe & Shareable) */}
