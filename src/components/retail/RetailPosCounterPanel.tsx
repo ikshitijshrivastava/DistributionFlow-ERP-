@@ -49,6 +49,11 @@ import {
   flushRetailAuditQueueToFirestore,
   recordAndQueueRetailAudit
 } from '../../lib/retailAuditSyncEngine';
+import {
+  emitPosBillOperationalEvents,
+  emitPosReturnOperationalEvents,
+  emitSyncStatusOperationalEvent
+} from '../../lib/pilotMonitoringEngine';
 import { loadSmartDefaults, recordLastSaleSmartDefaults } from '../../lib/smartDefaultsEngine';
 import { pushUndoableAction } from '../../lib/universalActionUndoEngine';
 import { toFriendlyOneSentenceError } from '../../lib/friendlyErrorEngine';
@@ -1034,7 +1039,7 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
               shopLabel: companySettings.legalName || outletId,
               tillId: activeTill?.seriesPrefix || activeTill?.id,
               creditNote: res.creditNote,
-              returnedUnits: res.returnMovements.reduce((s, m) => s + Math.abs(m.qtyDelta || 0), 0),
+              returnedUnits: res.returnMovements.reduce((s, m) => s + Math.abs(m.quantityDelta || 0), 0),
               isOnline
             });
             if (isOnline) {

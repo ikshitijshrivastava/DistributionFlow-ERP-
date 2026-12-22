@@ -364,7 +364,7 @@ export async function emitPurchaseOperationalEvents(input: {
   syncCloud?: boolean;
 }): Promise<PilotOperationalEvent[]> {
   const inwardQty = round2(
-    (input.stockMovements ?? []).reduce((s, m) => s + Math.abs(m.qtyDelta || 0), 0) ||
+    (input.stockMovements ?? []).reduce((s, m) => s + Math.abs(m.quantityDelta || 0), 0) ||
       input.purchaseBill.lines.reduce((s, l) => s + (l.receivedGoodQty || l.billedQty || 0), 0)
   );
   const purchEv = createPilotOperationalEvent({
