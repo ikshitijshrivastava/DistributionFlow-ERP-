@@ -10,7 +10,7 @@ export function stripTechnicalErrorCodes(raw: string): string {
   return (raw || '')
     .replace(/FirebaseError:\s*/gi, '')
     .replace(/\(auth\/[a-z0-9-]+\)\.?/gi, '')
-    .replace(/\b(?:ERR|TS|HTTP|CODE)[-_:\s]?\d{3,5}\b/gi, '')
+    .replace(/\b(?:ERR|TS|HTTP|CODE)(?:-|_|:|\s)?\d{3,5}\b/gi, '')
     .replace(/\b[a-z]+\/[a-z0-9-]+\b/gi, '')
     .replace(/\s+/g, ' ')
     .trim();

@@ -325,5 +325,12 @@ describe('Phase 63: First-Time Easy RetailFlow (Clean Counter + 30 Picture Tiles
     expect(playerHtml).toContain("params.get('scene')");
     expect(playerHtml).toContain("id: '11'");
     expect(playerHtml).toContain("id: '20'");
+
+    // Prevent Tailwind v3 from parsing regex character classes containing ':' as broken CSS arbitrary properties!
+    const feeSrc = readFileSync(resolve(process.cwd(), 'src/lib/friendlyErrorEngine.ts'), 'utf-8');
+    const setupSrc = readFileSync(resolve(process.cwd(), 'src/lib/retailTenMinSetupEngine.ts'), 'utf-8');
+    expect(feeSrc).not.toContain('[-_:\\s]');
+    expect(setupSrc).not.toContain('[-:|]');
+    expect(viteCfg).toContain('import.meta.dirname');
   });
 });

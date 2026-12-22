@@ -169,7 +169,7 @@ export function parseItemsFromPhotoPriceListText(rawOcrText: string): SetupRevie
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (/^(total|grand total|gstin|invoice|date|subtotal|thank you)/i.test(line)) continue;
-    const m = line.match(/^([A-Za-z0-9\u0900-\u097F .()/%&-]{2,}?)\s*[-:|]?\s*(?:rs\.?|₹|mrp)?\s*(\d+(?:\.\d{1,2})?)(?:\s+(?:rs\.?|₹)?\s*(\d+(?:\.\d{1,2})?))?/i);
+    const m = line.match(/^([A-Za-z0-9\u0900-\u097F .()/%&-]{2,}?)\s*(?:-|:|\|)?\s*(?:rs\.?|₹|mrp)?\s*(\d+(?:\.\d{1,2})?)(?:\s+(?:rs\.?|₹)?\s*(\d+(?:\.\d{1,2})?))?/i);
     if (!m) continue;
     const name = m[1].trim();
     if (name.length < 2 || /^\d+$/.test(name)) continue;

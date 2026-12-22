@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf-8')) as { version?: string };
+const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf-8')) as { version?: string };
 const appVersion = pkg.version || '0.0.0';
 const istNow = new Date(Date.now() + 330 * 60 * 1000);
 const buildDate = `${istNow.getUTCFullYear()}-${String(istNow.getUTCMonth() + 1).padStart(2, '0')}-${String(istNow.getUTCDate()).padStart(2, '0')}`;
@@ -192,7 +192,7 @@ export default defineConfig({
           .replace(/href="\/apple-touch-icon\.png"/g, 'href="/retailflow-apple-touch-icon.png"');
       },
       closeBundle() {
-        const distDir = resolve(__dirname, 'dist');
+        const distDir = resolve(import.meta.dirname, 'dist');
         if (!existsSync(distDir)) return;
 
         // 1. Cloudflare Pages SPA fallback & pay.html/shop.html hosting split
