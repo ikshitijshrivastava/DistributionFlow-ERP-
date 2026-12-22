@@ -1,13 +1,11 @@
 import React from 'react';
 import { tUi } from '../lib/uiTextDictionary';
-import {
-  Copy,
+import { Ban, Copy,
   Download,
   KeyRound,
   MessageCircle,
   Plus,
-  Printer
-} from 'lucide-react';
+  Printer } from 'lucide-react';
 import type {
   AppLanguage,
   LicenseKey,

@@ -4,15 +4,16 @@ import type { AppLanguage } from '../../types/domain';
 import type { CustomChartConfig, CustomChartViewType, CustomReportDefinition, CustomReportExecutionResult } from '../../lib/reports/customReportTypes';
 import { COLOR_THEMES } from '../../lib/reports/customReportEngine';
 import { biText } from '../../lib/reports/reportTypes';
+import { NumericInput } from '../NumericInput';
+import { ReportChartRenderer } from './ReportCharts';
 
 const CHART_TYPE_CHOICES: ReadonlyArray<{ id: CustomChartViewType; en: string; hinglish: string }> = [
-  { id: 'bar', en: 'Bar Chart', hinglish: 'Bar चार्ट' },
-  { id: 'line', en: 'Line Chart', hinglish: 'Line चार्ट' },
-  { id: 'donut', en: 'Donut Chart', hinglish: 'Donut चार्ट' },
-  { id: 'stacked_bar', en: 'Stacked Bar', hinglish: 'Stacked Bar' },
-  { id: 'heatmap', en: 'Heatmap Grid', hinglish: 'Heatmap' },
-  { id: 'kpi_cards', en: 'KPI Cards', hinglish: 'KPI कार्ड्स' },
-  { id: 'table', en: 'Table Only', hinglish: 'केवल टेबल' }
+  { id: 'bar', en: 'Bar', hinglish: 'Bar चार्ट' },
+  { id: 'horizontal_bar', en: 'Horizontal Bar', hinglish: 'Horizontal Bar' },
+  { id: 'line', en: 'Line', hinglish: 'Line चार्ट' },
+  { id: 'donut', en: 'Donut', hinglish: 'Donut चार्ट' },
+  { id: 'progress_gauge', en: 'Progress Bar', hinglish: 'Progress बार' },
+  { id: 'table', en: 'Table Only', hinglish: 'सिर्फ़ Table' }
 ];
 
 interface Props {

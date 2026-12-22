@@ -30,7 +30,6 @@ import {
   CustomChartViewType,
   CustomFormulaPreset,
   CustomReportAggregate,
-  CustomReportAudienceRole,
   CustomReportDataSource,
   CustomReportDefinition
 } from '../../lib/reports/customReportTypes';
@@ -62,22 +61,6 @@ interface Props {
 }
 
 type BuilderStep = 'DATA' | 'FILTERS' | 'FORMULAS' | 'CHARTS' | 'SAVE';
-
-const CHART_TYPE_CHOICES: ReadonlyArray<{ id: CustomChartViewType; en: string; hinglish: string }> = [
-  { id: 'bar', en: 'Bar', hinglish: 'Bar चार्ट' },
-  { id: 'horizontal_bar', en: 'Horizontal Bar', hinglish: 'Horizontal Bar' },
-  { id: 'line', en: 'Line', hinglish: 'Line चार्ट' },
-  { id: 'donut', en: 'Donut', hinglish: 'Donut चार्ट' },
-  { id: 'progress_gauge', en: 'Progress Bar', hinglish: 'Progress बार' },
-  { id: 'table', en: 'Table Only', hinglish: 'सिर्फ़ Table' }
-];
-
-const AUDIENCE_ROLES: ReadonlyArray<{ id: CustomReportAudienceRole; en: string; hinglish: string }> = [
-  { id: 'OWNER', en: 'Owner', hinglish: 'Owner (मालिक)' },
-  { id: 'MANAGER', en: 'Sales Manager', hinglish: 'Manager' },
-  { id: 'ACCOUNTANT', en: 'Accountant', hinglish: 'Accountant' },
-  { id: 'FOS', en: 'FOS (own data only)', hinglish: 'FOS (सिर्फ़ अपना डेटा)' }
-];
 
 export const CustomReportBuilder: React.FC<Props> = ({
   dataset,

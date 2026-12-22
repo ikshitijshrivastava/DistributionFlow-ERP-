@@ -4,6 +4,7 @@ import type { AppLanguage } from '../../types/domain';
 import type { CustomFormulaPreset, CustomReportDefinition, DataSourceColumnDef } from '../../lib/reports/customReportTypes';
 import { FORMULA_PRESETS } from '../../lib/reports/customReportEngine';
 import { biText } from '../../lib/reports/reportTypes';
+import { NumericInput } from '../NumericInput';
 
 interface Props {
   lang: AppLanguage;

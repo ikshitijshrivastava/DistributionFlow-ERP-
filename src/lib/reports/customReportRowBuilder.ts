@@ -1,6 +1,6 @@
 import { round2 } from '../gstEngine';
-import { addDaysIst } from '../istDate';
-import type { ReportDataset } from './reportTypes';
+import { addDaysIst, getIstDateIso } from '../istDate';
+import { diffDaysIso, isDateInRange, type ReportDataset } from './reportTypes';
 import type { CustomReportDataSource } from './customReportTypes';
 
 // ===== 3. ROW EXTRACTION + SPARK-SAFE DATE FILTERING + FOS OWN-DATA SCOPING =====

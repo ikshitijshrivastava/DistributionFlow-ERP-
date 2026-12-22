@@ -39,6 +39,7 @@ import {
   validateLicenseKey
 } from './ownerConsoleEngine';
 
+import { getIstDateIso, parseIstDateEndMs } from './istDate';
 import { stripUndefined } from './storageService';
 
 // ===== SOFTWARE OWNER CONSOLE FIRESTORE SUBSCRIPTIONS & MUTATIONS =====

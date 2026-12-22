@@ -75,12 +75,12 @@ import {
   canUserDesignCustomReports,
   canUserViewCustomReport,
   createBlankCustomReport,
-import { ReportsHubDataTable } from './ReportsHubDataTable';
   createCustomReportFromTemplate,
   executeCustomReport,
   getDueCustomReportReminders,
   markCustomReportReminderOpened
 } from '../../lib/reports/customReportEngine';
+import { ReportsHubDataTable } from './ReportsHubDataTable';
 import type { CustomReportDefinition } from '../../lib/reports/customReportTypes';
 
 interface Props {

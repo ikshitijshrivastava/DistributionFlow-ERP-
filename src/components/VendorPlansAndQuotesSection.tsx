@@ -1,6 +1,6 @@
 import React from 'react';
 import { tUi } from '../lib/uiTextDictionary';
-import { Printer } from 'lucide-react';
+import { Monitor, Printer } from 'lucide-react';
 import type {
   AddonPackDefinition,
   AppLanguage,

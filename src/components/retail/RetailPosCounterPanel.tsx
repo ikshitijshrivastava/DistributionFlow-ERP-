@@ -66,12 +66,12 @@ import {
 } from '../../lib/retailIndexedDbStore';
 import {
   buildAtomicBillSyncBundle,
+  runRetailAtomicSyncCycle
+} from '../../lib/retailAtomicSyncEngine';
 import { RetailPosMoreDrawer, RetailPosPictureTiles } from './RetailPosMoreAndTiles';
 import { RetailPosCartPane } from './RetailPosCartPane';
 import { RetailPosSubViews } from './RetailPosSubViews';
 import { RetailPosLooseModal } from './RetailPosLooseModal';
-  runRetailAtomicSyncCycle
-} from '../../lib/retailAtomicSyncEngine';
 import {
   countUnsyncedRetailRecords,
   loadRetailLocalState,

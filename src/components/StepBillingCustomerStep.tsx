@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Search, UserPlus } from 'lucide-react';
+import { ArrowRight, Search, UserCheck, UserPlus } from 'lucide-react';
 import type { AppLanguage, Retailer } from '../types/domain';
 import { formatINR } from '../lib/indianFormat';
 import { VoiceSearchButton } from './VoiceSearchButton';

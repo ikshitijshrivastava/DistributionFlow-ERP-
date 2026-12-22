@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "65.0.1-quality-pass",
+  "version": "65.0.2-quality-pass",
   "type": "module",
   "scripts": {
     "dev": "vite",

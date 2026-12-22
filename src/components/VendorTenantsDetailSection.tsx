@@ -28,6 +28,8 @@ import {
   type computeTenantHealthAndRadar,
   type TenantHealthInsight
 } from '../lib/commercialGrowthEngine';
+import { formatINR } from '../lib/indianFormat';
+import { NumericInput } from './NumericInput';
 import { VendorSuiteControlsPanel } from './VendorSuiteControlsPanel';
 import { VendorReleaseControlsHub } from './VendorReleaseControlsHub';
 
