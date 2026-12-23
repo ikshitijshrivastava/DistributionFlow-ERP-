@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
+const B2bConnectionsHub = lazy(() => import('./b2b/B2bConnectionsHub').then((m) => ({ default: m.B2bConnectionsHub })));
 import { generateDocumentId } from '../lib/idGenerator';
 import { ClipboardCheck, Plus, Trash2, CheckCircle2, XCircle, ArrowRight, Smartphone, FileText } from 'lucide-react';
 import {
@@ -68,6 +69,7 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
   const [pickSkuId, setPickSkuId] = useState<string>(products[0]?.id ?? '');
   const [pickQty, setPickQty] = useState<number>(10);
   const [notes, setNotes] = useState<string>('');
+  const [showTradeNetwork, setShowTradeNetwork] = useState<boolean>(false);
   const [cart, setCart] = useState<OrderCartRow[]>([]);
   const [convertingId, setConvertingId] = useState<string | null>(null);
 
@@ -239,6 +241,37 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
 
   return (
     <div className="grid gap-6 lg:grid-cols-5">
+      <div className="lg:col-span-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-indigo-200 bg-white px-4 py-3 shadow-sm text-xs">
+        <div>
+          <p className="font-extrabold text-slate-900">Distributor Trade Portal — B2B Retailer Network</p>
+          <p className="text-[11px] text-slate-600">Invite RetailFlow shops via QR/WhatsApp, approve two-way connections &amp; set retailer-specific credit/price terms.</p>
+        </div>
+        <button
+          type="button"
+          data-testid="df-toggle-b2b-network-btn"
+          onClick={() => setShowTradeNetwork((v) => !v)}
+          className="min-h-[44px] rounded-xl bg-indigo-700 px-4 py-2 font-extrabold text-white hover:bg-indigo-800"
+        >
+          {showTradeNetwork ? 'Hide Retailer Network' : 'Manage Connected Retailers'}
+        </button>
+      </div>
+      {showTradeNetwork && (
+        <div className="lg:col-span-5">
+        <Suspense fallback={null}>
+          <B2bConnectionsHub
+            role="DISTRIBUTOR"
+            user={user}
+            businessName={companySettings.legalName}
+            businessGstin={companySettings.gstin}
+            businessCity={companySettings.city}
+            businessPhone={companySettings.phone}
+            lang="en"
+            demoMode={user.tenantId.includes('demo')}
+            onNotify={onNotify}
+          />
+        </Suspense>
+        </div>
+      )}
       {/* Left 2 cols: Place B2B / Field Order */}
       <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4 lg:col-span-2">
         <div className="flex items-center gap-2">

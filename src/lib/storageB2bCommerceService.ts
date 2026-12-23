@@ -1,0 +1,110 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  onSnapshot,
+  query,
+  setDoc,
+  where,
+  writeBatch,
+  type Unsubscribe
+} from 'firebase/firestore';
+import { db, isFirebaseConfigured } from './firebase';
+import { recordFirestoreReads, recordFirestoreWrites } from './sparkQuotaEngine';
+import type {
+  B2bAuditLogEntry,
+  B2bBusinessConnection,
+  B2bBusinessInvitation
+} from '../types/domain';
+
+function stripUndefined<T>(obj: T): T {
+  return JSON.parse(JSON.stringify(obj)) as T;
+}
+
+export async function saveB2bInvitationInFirestore(
+  invitation: B2bBusinessInvitation
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  if (invitation.dataMode !== 'LIVE') return { ok: true }; // Never push DEMO_SANDBOX to live Firestore
+  try {
+    await setDoc(doc(db, 'b2b_invitations', invitation.inviteCode), stripUndefined(invitation));
+    recordFirestoreWrites(invitation.initiatorTenantId, 1);
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to save B2B invitation.' };
+  }
+}
+
+export async function fetchB2bInvitationByCode(
+  inviteCode: string
+): Promise<B2bBusinessInvitation | null> {
+  if (!isFirebaseConfigured || !db) return null;
+  const clean = inviteCode.trim().toUpperCase();
+  if (!clean) return null;
+  try {
+    const snap = await getDoc(doc(db, 'b2b_invitations', clean));
+    recordFirestoreReads('b2b', 1);
+    if (!snap.exists()) return null;
+    return snap.data() as B2bBusinessInvitation;
+  } catch {
+    return null;
+  }
+}
+
+export async function commitB2bConnectionApprovalInFirestore(input: {
+  invitation: B2bBusinessInvitation;
+  connection?: B2bBusinessConnection;
+  auditLog: B2bAuditLogEntry;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  if (input.invitation.dataMode !== 'LIVE') return { ok: true };
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'b2b_invitations', input.invitation.inviteCode), stripUndefined(input.invitation));
+    if (input.connection) {
+      batch.set(doc(db, 'b2b_connections', input.connection.id), stripUndefined(input.connection));
+    }
+    batch.set(doc(db, 'b2b_audit_logs', input.auditLog.id), stripUndefined(input.auditLog));
+    await batch.commit();
+    recordFirestoreWrites(input.auditLog.actorTenantId, input.connection ? 3 : 2);
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to finalize B2B connection.' };
+  }
+}
+
+export async function saveB2bConnectionUpdateInFirestore(input: {
+  connection: B2bBusinessConnection;
+  auditLog: B2bAuditLogEntry;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db) return { ok: true };
+  if (input.connection.dataMode !== 'LIVE') return { ok: true };
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'b2b_connections', input.connection.id), stripUndefined(input.connection));
+    batch.set(doc(db, 'b2b_audit_logs', input.auditLog.id), stripUndefined(input.auditLog));
+    await batch.commit();
+    recordFirestoreWrites(input.auditLog.actorTenantId, 2);
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to update B2B connection.' };
+  }
+}
+
+export function subscribeB2bConnectionsForTenant(
+  tenantId: string,
+  role: 'DISTRIBUTOR' | 'RETAILER',
+  onData: (rows: B2bBusinessConnection[]) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db || !tenantId) return () => {};
+  const field = role === 'DISTRIBUTOR' ? 'distributorTenantId' : 'retailerTenantId';
+  const q = query(collection(db, 'b2b_connections'), where(field, '==', tenantId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      recordFirestoreReads(tenantId, Math.max(1, snap.size));
+      onData(snap.docs.map((d) => ({ ...(d.data() as B2bBusinessConnection), id: d.id })));
+    },
+    () => {}
+  );
+}

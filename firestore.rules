@@ -786,6 +786,84 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+
+    // Phase 74 (Phase B): Shared B2B Commerce Layer — Two-Way Invitations, Connections & Append-Only Audit Logs
+    match /b2b_invitations/{inviteCode} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.inviteCode == inviteCode
+        && request.resource.data.id == inviteCode
+        && request.resource.data.initiatorTenantId is string
+        && isTenantMember(request.resource.data.initiatorTenantId)
+        && request.resource.data.status == 'PENDING_INVITEE'
+        && request.resource.data.secureToken is string
+        && request.resource.data.secureToken.size() >= 6
+        && request.resource.data.expiresAtMs is int
+        && !exists(/databases/$(database)/documents/b2b_invitations/$(inviteCode));
+      allow update: if isSignedIn()
+        && resource.data.dataMode == 'LIVE'
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.inviteCode == resource.data.inviteCode
+        && request.resource.data.initiatorTenantId == resource.data.initiatorTenantId
+        && request.resource.data.secureToken == resource.data.secureToken
+        && (
+          (resource.data.status == 'PENDING_INVITEE'
+            && request.resource.data.status in ['AWAITING_INITIATOR_APPROVAL', 'REJECTED']
+            && request.resource.data.responderTenantId is string
+            && request.resource.data.responderTenantId != resource.data.initiatorTenantId
+            && isTenantMember(request.resource.data.responderTenantId))
+          || (isTenantMember(resource.data.initiatorTenantId)
+            && resource.data.status in ['PENDING_INVITEE', 'AWAITING_INITIATOR_APPROVAL']
+            && request.resource.data.status in ['APPROVED', 'REJECTED', 'CANCELLED'])
+        );
+      allow delete: if false;
+    }
+
+    match /b2b_connections/{connectionId} {
+      allow read: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          isTenantMember(resource.data.distributorTenantId)
+          || isTenantMember(resource.data.retailerTenantId)
+        ));
+      allow create: if isSignedIn()
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.id == connectionId
+        && request.resource.data.distributorTenantId is string
+        && request.resource.data.retailerTenantId is string
+        && request.resource.data.distributorTenantId != request.resource.data.retailerTenantId
+        && request.resource.data.status == 'ACTIVE'
+        && (isTenantMember(request.resource.data.distributorTenantId) || isTenantMember(request.resource.data.retailerTenantId));
+      allow update: if isSignedIn()
+        && resource.data.dataMode == 'LIVE'
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.distributorTenantId == resource.data.distributorTenantId
+        && request.resource.data.retailerTenantId == resource.data.retailerTenantId
+        && request.resource.data.status in ['ACTIVE', 'SUSPENDED', 'TERMINATED']
+        && (
+          isTenantMember(resource.data.distributorTenantId)
+          || (isTenantMember(resource.data.retailerTenantId)
+            && request.resource.data.terms == resource.data.terms)
+        );
+      allow delete: if false;
+    }
+
+    match /b2b_audit_logs/{auditId} {
+      allow read: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          isTenantMember(resource.data.distributorTenantId)
+          || isTenantMember(resource.data.retailerTenantId)
+        ));
+      allow create: if isSignedIn()
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.id == auditId
+        && request.resource.data.actorTenantId is string
+        && isTenantMember(request.resource.data.actorTenantId)
+        && (request.resource.data.actorTenantId == request.resource.data.distributorTenantId
+          || request.resource.data.actorTenantId == request.resource.data.retailerTenantId);
+      allow update, delete: if false;
+    }
+
     match /saas_config/{docId} {
       allow read: if true;
       allow write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial'])

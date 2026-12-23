@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (123 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (127 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -3683,5 +3683,99 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
       sourceEntityId: 'forged-a', dateIso: '2026-12-22', timestampIst: '2026-12-22T20:11:00+05:30',
       amountINR: 500, hasPersonalData: false
     }));
+  });
+
+  it('124. B2B Commerce Phase B: Allows LIVE invitation creation by tenant member; DENIES DEMO_SANDBOX writes and forged initiatorTenantId', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const invCode = 'B2B-DIST-7401AA';
+    const validInvite = {
+      id: invCode, inviteCode: invCode, secureToken: 'SEC74TOKEN', direction: 'DISTRIBUTOR_TO_RETAILER',
+      initiatorTenantId: TENANT_A, initiatorBusinessName: 'Alpha Distributors', initiatorRole: 'DISTRIBUTOR',
+      status: 'PENDING_INVITEE', createdAtIst: '2026-12-23T19:30:00+05:30', expiresAtIso: '2026-12-30',
+      expiresAtMs: Date.now() + 7 * 86400000, createdByUid: 'owner-a', createdByName: 'Owner A', dataMode: 'LIVE'
+    };
+
+    await assertSucceeds(setDoc(doc(ownerA, 'b2b_invitations', invCode), validInvite));
+    await assertFails(setDoc(doc(ownerA, 'b2b_invitations', 'B2B-DIST-DEMO01'), {
+      ...validInvite, id: 'B2B-DIST-DEMO01', inviteCode: 'B2B-DIST-DEMO01', dataMode: 'DEMO_SANDBOX'
+    }));
+    await assertFails(setDoc(doc(ownerA, 'b2b_invitations', 'B2B-DIST-FORG01'), {
+      ...validInvite, id: 'B2B-DIST-FORG01', inviteCode: 'B2B-DIST-FORG01', initiatorTenantId: TENANT_B
+    }));
+  });
+
+  it('125. B2B Commerce Phase B: Enforces two-party invitation approval & strictly isolates /b2b_connections from third-party tenants', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'tenants', 'tenant-gamma', 'users', 'owner-c'), { uid: 'owner-c', role: 'distributor_owner', active: true, tenantId: 'tenant-gamma' });
+    });
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const ownerB = testEnv.authenticatedContext('owner-b').firestore();
+    const ownerC = testEnv.authenticatedContext('owner-c').firestore();
+
+    const invCode = 'B2B-DIST-7402BB';
+    await assertSucceeds(setDoc(doc(ownerA, 'b2b_invitations', invCode), {
+      id: invCode, inviteCode: invCode, secureToken: 'TOK7402BB1', direction: 'DISTRIBUTOR_TO_RETAILER',
+      initiatorTenantId: TENANT_A, initiatorBusinessName: 'Alpha Distributors', initiatorRole: 'DISTRIBUTOR',
+      status: 'PENDING_INVITEE', createdAtIst: '2026-12-23T19:30:00+05:30', expiresAtIso: '2026-12-30',
+      expiresAtMs: Date.now() + 7 * 86400000, createdByUid: 'owner-a', createdByName: 'Owner A', dataMode: 'LIVE'
+    }));
+
+    await assertSucceeds(updateDoc(doc(ownerB, 'b2b_invitations', invCode), {
+      responderTenantId: TENANT_B, responderBusinessName: 'Beta Kirana', status: 'AWAITING_INITIATOR_APPROVAL'
+    }));
+    await assertSucceeds(updateDoc(doc(ownerA, 'b2b_invitations', invCode), { status: 'APPROVED' }));
+    const connId = `${TENANT_A}__${TENANT_B}`;
+    const connDoc = {
+      id: connId, distributorTenantId: TENANT_A, distributorBusinessName: 'Alpha Distributors',
+      retailerTenantId: TENANT_B, retailerBusinessName: 'Beta Kirana', inviteCode: invCode,
+      status: 'ACTIVE', terms: { priceListId: 'STD', priceListName: 'Standard', creditLimitINR: 50000, paymentTermsDays: 14, deliveryTerritory: 'South', minOrderValueINR: 1000 },
+      connectedAtIst: '2026-12-23T19:35:00+05:30', updatedAtIst: '2026-12-23T19:35:00+05:30', history: [], dataMode: 'LIVE'
+    };
+    await assertSucceeds(setDoc(doc(ownerA, 'b2b_connections', connId), connDoc));
+
+    await assertSucceeds(getDoc(doc(ownerA, 'b2b_connections', connId)));
+    await assertSucceeds(getDoc(doc(ownerB, 'b2b_connections', connId)));
+    await assertFails(getDoc(doc(ownerC, 'b2b_connections', connId)));
+  });
+
+  it('126. B2B Commerce Phase B: Prevents Retailer from tampering with Distributor commercial credit/pricing terms while allowing Retailer to suspend connection', async () => {
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const ownerB = testEnv.authenticatedContext('owner-b').firestore();
+    const connId = `${TENANT_A}__${TENANT_B}`;
+    const terms = { priceListId: 'STD', priceListName: 'Standard', creditLimitINR: 25000, paymentTermsDays: 14, deliveryTerritory: 'East', minOrderValueINR: 1000 };
+    await assertSucceeds(setDoc(doc(ownerA, 'b2b_connections', connId), {
+      id: connId, distributorTenantId: TENANT_A, distributorBusinessName: 'Alpha Dist',
+      retailerTenantId: TENANT_B, retailerBusinessName: 'Beta Shop', inviteCode: 'B2B-DIST-7403CC',
+      status: 'ACTIVE', terms, connectedAtIst: '2026-12-23T19:40:00+05:30', updatedAtIst: '2026-12-23T19:40:00+05:30', history: [], dataMode: 'LIVE'
+    }));
+
+    await assertFails(updateDoc(doc(ownerB, 'b2b_connections', connId), {
+      terms: { ...terms, creditLimitINR: 999999 }
+    }));
+    await assertSucceeds(updateDoc(doc(ownerA, 'b2b_connections', connId), {
+      terms: { ...terms, creditLimitINR: 75000 }
+    }));
+    await assertSucceeds(updateDoc(doc(ownerB, 'b2b_connections', connId), {
+      status: 'SUSPENDED', statusReason: 'Temporarily paused buying'
+    }));
+    await assertFails(deleteDoc(doc(ownerA, 'b2b_connections', connId)));
+  });
+
+  it('127. B2B Commerce Phase B: Enforces append-only immutability and two-party read isolation on /b2b_audit_logs', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'tenants', 'tenant-gamma', 'users', 'owner-c'), { uid: 'owner-c', role: 'distributor_owner', active: true, tenantId: 'tenant-gamma' });
+    });
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+    const ownerC = testEnv.authenticatedContext('owner-c').firestore();
+    const audId = 'b2baud-7401';
+
+    await assertSucceeds(setDoc(doc(ownerA, 'b2b_audit_logs', audId), {
+      id: audId, timestampIst: '2026-12-23T19:45:00+05:30', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+      actorTenantId: TENANT_A, actorUid: 'owner-a', actorName: 'Owner A', action: 'CONNECTION_APPROVED',
+      summary: 'Approved connection', dataMode: 'LIVE'
+    }));
+    await assertFails(getDoc(doc(ownerC, 'b2b_audit_logs', audId)));
+    await assertFails(updateDoc(doc(ownerA, 'b2b_audit_logs', audId), { summary: 'Tampered' }));
+    await assertFails(deleteDoc(doc(ownerA, 'b2b_audit_logs', audId)));
   });
 });

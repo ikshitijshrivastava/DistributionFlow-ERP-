@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 74,
+    tag: 'v74.0',
+    titleEn: "What's New in v74.0 — Unified B2B Commerce Ecosystem (Phase A & B): Architecture Assessment, Shared Commerce Layer & Two-Way Connections",
+    titleHinglish: 'v74.0 में क्या नया है — एकीकृत B2B कॉमर्स नेटवर्क (फेज़ A व B): आर्किटेक्चर, साझा कॉमर्स लेयर और टू-वे बिज़नेस कनेक्शन',
+    highlightsEn: [
+      'Phase A Complete Architecture & Compatibility Assessment: full inspection of DistributionFlow-ERP and RetailFlow, shared B2B transaction data model, backward-compatibility plan, and zero-cost Firebase Spark quota design.',
+      'Phase B Shared Commerce Layer & Two-Way Invitations: distributors and retailers can invite each other via secure expiring codes, QR codes, or WhatsApp links with mandatory two-party approval before commercial data is shared.',
+      'Strict Multi-Tenant Isolation & Relationship Governance: supports multiple distributors per retailer and multiple retailers per distributor, retailer-specific credit limits, price lists & delivery territories, safe suspend/terminate confirmations, and 4 new live Firestore Emulator security tests.'
+    ],
+    highlightsHinglish: [
+      'फेज़ A संपूर्ण आर्किटेक्चर व संगतता योजना: DistributionFlow-ERP और RetailFlow की पूरी जाँच, साझा B2B डेटा मॉडल, बिना डेटा बदलाव के बैकवर्ड संगतता और मुफ़्त Firebase Spark कोटा योजना।',
+      'फेज़ B साझा कॉमर्स लेयर और टू-वे आमंत्रण: डिस्ट्रीब्यूटर व रिटेलर सुरक्षित कोड, QR कोड या WhatsApp लिंक से एक-दूसरे को जोड़ सकते हैं और दोनों पक्षों की मंज़ूरी के बाद ही बिज़नेस कनेक्शन सक्रिय होता है।',
+      'सख्त टेनेंट अलगाव और कनेक्शन प्रबंधन: एक रिटेलर कई डिस्ट्रीब्यूटर से और एक डिस्ट्रीब्यूटर कई रिटेलर से जुड़ सकता है — रिटेलर-वार क्रेडिट लिमिट, प्राइस लिस्ट, डिलीवरी रूट, सुरक्षित निलंबन पुष्टि और 4 नए Firestore सुरक्षा टेस्ट सहित।'
+    ]
+  },
+  {
     major: 73,
     tag: 'v73.0',
     titleEn: "What's New in v73.0 — Final Usability Polish, Safe Confirmations, Shopkeeper Error Messages & Unified Lenovo Tab P12 Handbook",

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
+const B2bConnectionsHub = lazy(() => import('../b2b/B2bConnectionsHub').then((m) => ({ default: m.B2bConnectionsHub })));
 import { tUi } from '../../lib/uiTextDictionary';
 import { ArrowRight, CheckCircle2, Link2, Send, Truck } from 'lucide-react';
 import type {
@@ -110,6 +111,17 @@ export const RetailDistributorLinkPanel: React.FC<Props> = ({
 
   return (
     <div data-testid="retail-distributor-link-panel" className="space-y-4 text-xs">
+      <Suspense fallback={null}>
+        <B2bConnectionsHub
+          role="RETAILER"
+          user={user}
+          businessName={companyName}
+          businessGstin={currentTenantOrg?.gstin}
+          lang={lang}
+          demoMode={user.tenantId.includes('demo')}
+          onNotify={onNotify}
+        />
+      </Suspense>
       <div className="rounded-2xl border-2 border-indigo-200 bg-white p-4 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">

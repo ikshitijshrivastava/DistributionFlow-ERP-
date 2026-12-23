@@ -1,0 +1,829 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import QRCode from 'qrcode';
+import {
+  AlertTriangle,
+  Ban,
+  Building2,
+  CheckCircle2,
+  Copy,
+  FlaskConical,
+  History,
+  Link2,
+  MessageCircle,
+  QrCode,
+  ShieldCheck,
+  SlidersHorizontal,
+  UserPlus,
+  XCircle
+} from 'lucide-react';
+import type {
+  AppLanguage,
+  B2bBusinessConnection,
+  B2bBusinessInvitation,
+  B2bConnectionStatus,
+  B2bDataMode,
+  B2bPartyRole,
+  UserProfile
+} from '../../types/domain';
+import {
+  b2bText,
+  buildB2bInviteShareLinks,
+  createB2bInvitation,
+  finalizeB2bConnectionApproval,
+  listConnectionsForTenant,
+  loadLocalB2bConnectionsStore,
+  respondToB2bInvitation,
+  saveLocalB2bConnectionsStore,
+  transitionB2bConnectionStatus,
+  updateB2bConnectionCommercialTerms,
+  type B2bLocalConnectionsStore
+} from '../../lib/b2bCommerceConnectionsEngine';
+import { formatINR } from '../../lib/indianFormat';
+
+interface Props {
+  role: B2bPartyRole;
+  user: UserProfile;
+  businessName: string;
+  businessGstin?: string;
+  businessCity?: string;
+  businessPhone?: string;
+  lang: AppLanguage;
+  demoMode?: boolean;
+  onNotify: (msg: string) => void;
+}
+
+export const B2bConnectionsHub: React.FC<Props> = ({
+  role,
+  user,
+  businessName,
+  businessGstin,
+  businessCity,
+  businessPhone,
+  lang,
+  demoMode = false,
+  onNotify
+}) => {
+  const dataMode: B2bDataMode = demoMode ? 'DEMO_SANDBOX' : 'LIVE';
+  const [store, setStore] = useState<B2bLocalConnectionsStore>(() => loadLocalB2bConnectionsStore(dataMode));
+  const [targetHint, setTargetHint] = useState('');
+  const [targetPhone, setTargetPhone] = useState('');
+  const [expiryDays, setExpiryDays] = useState(7);
+
+  // Accept incoming invite form
+  const [acceptCode, setAcceptCode] = useState('');
+  const [acceptToken, setAcceptToken] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // QR preview for latest invite
+  const [qrInviteCode, setQrInviteCode] = useState<string | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+
+  // Terms edit modal state (Distributor only)
+  const [editingTermsConn, setEditingTermsConn] = useState<B2bBusinessConnection | null>(null);
+  const [termsPriceList, setTermsPriceList] = useState('Standard Trade Price List');
+  const [termsCredit, setTermsCredit] = useState(50000);
+  const [termsDays, setTermsDays] = useState(14);
+  const [termsTerritory, setTermsTerritory] = useState('Local Route');
+  const [termsMinOrder, setTermsMinOrder] = useState(1000);
+
+  // Safe confirmation for Suspend / Terminate / Reactivate
+  const [statusTarget, setStatusTarget] = useState<{ conn: B2bBusinessConnection; nextStatus: B2bConnectionStatus } | null>(null);
+  const [statusReason, setStatusReason] = useState('');
+
+  // History expand
+  const [historyConnId, setHistoryConnId] = useState<string | null>(null);
+
+  // Lazy Firestore subscription ONLY in LIVE mode (zero static firestore import!)
+  useEffect(() => {
+    if (dataMode !== 'LIVE') return;
+    let unsub: (() => void) | null = null;
+    let active = true;
+    void import('../../lib/storageB2bCommerceService').then((mod) => {
+      if (!active) return;
+      unsub = mod.subscribeB2bConnectionsForTenant(user.tenantId, role, (cloudRows) => {
+        if (cloudRows.length === 0) return;
+        setStore((prev) => {
+          const map = new Map(prev.connections.map((c) => [c.id, c]));
+          for (const row of cloudRows) map.set(row.id, row);
+          const next = { ...prev, connections: Array.from(map.values()) };
+          saveLocalB2bConnectionsStore(dataMode, next);
+          return next;
+        });
+      });
+    });
+    return () => {
+      active = false;
+      unsub?.();
+    };
+  }, [dataMode, user.tenantId, role]);
+
+  const persistStore = (next: B2bLocalConnectionsStore) => {
+    setStore(next);
+    saveLocalB2bConnectionsStore(dataMode, next);
+  };
+
+  const myConnections = useMemo(
+    () => listConnectionsForTenant(store.connections, user.tenantId, role),
+    [store.connections, user.tenantId, role]
+  );
+
+  const mySentInvites = useMemo(
+    () => store.invitations.filter((inv) => inv.initiatorTenantId === user.tenantId),
+    [store.invitations, user.tenantId]
+  );
+
+  const awaitingMyFinalApproval = useMemo(
+    () => mySentInvites.filter((inv) => inv.status === 'AWAITING_INITIATOR_APPROVAL'),
+    [mySentInvites]
+  );
+
+  const handleGenerateQr = async (inv: B2bBusinessInvitation) => {
+    const links = buildB2bInviteShareLinks(inv, lang);
+    setQrInviteCode(inv.inviteCode);
+    try {
+      const url = await QRCode.toDataURL(links.qrPayload, { width: 200, margin: 1 });
+      setQrDataUrl(url);
+    } catch {
+      setQrDataUrl(null);
+    }
+  };
+
+  const handleCreateInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    const direction = role === 'DISTRIBUTOR' ? 'DISTRIBUTOR_TO_RETAILER' : 'RETAILER_TO_DISTRIBUTOR';
+    const res = createB2bInvitation({
+      direction,
+      initiatorTenantId: user.tenantId,
+      initiatorBusinessName: businessName,
+      initiatorGstin: businessGstin,
+      initiatorCity: businessCity,
+      initiatorPhone: businessPhone,
+      targetBusinessNameHint: targetHint,
+      targetPhoneHint: targetPhone,
+      expiryDays,
+      createdByUid: user.uid,
+      createdByName: user.displayName,
+      dataMode
+    });
+    if (!res.ok) {
+      setErrorMsg(res.error);
+      return;
+    }
+    const nextStore: B2bLocalConnectionsStore = {
+      ...store,
+      invitations: [res.invitation, ...store.invitations]
+    };
+    persistStore(nextStore);
+    setTargetHint('');
+    setTargetPhone('');
+    void handleGenerateQr(res.invitation);
+    if (dataMode === 'LIVE') {
+      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bInvitationInFirestore(res.invitation));
+    }
+    onNotify(
+      b2bText(
+        lang,
+        `Created B2B Invite ${res.invitation.inviteCode} (valid until ${res.invitation.expiresAtIso}). Share via WhatsApp or QR.`,
+        `B2B आमंत्रण ${res.invitation.inviteCode} बन गया (${res.invitation.expiresAtIso} तक वैध)। WhatsApp या QR से भेजें।`
+      )
+    );
+  };
+
+  const handleAcceptInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    const cleanCode = acceptCode.trim().toUpperCase();
+    let targetInv = store.invitations.find((i) => i.inviteCode.toUpperCase() === cleanCode) ?? null;
+    if (!targetInv && dataMode === 'LIVE') {
+      const mod = await import('../../lib/storageB2bCommerceService');
+      targetInv = await mod.fetchB2bInvitationByCode(cleanCode);
+    }
+    if (!targetInv) {
+      setErrorMsg(
+        b2bText(
+          lang,
+          `Invitation code "${cleanCode}" not found. Ask the sender to share a valid code.`,
+          `आमंत्रण कोड "${cleanCode}" नहीं मिला। कृपया सही कोड जाँचें।`
+        )
+      );
+      return;
+    }
+    const res = respondToB2bInvitation({
+      invitation: targetInv,
+      providedToken: acceptToken,
+      responderTenantId: user.tenantId,
+      responderBusinessName: businessName,
+      responderGstin: businessGstin,
+      responderCity: businessCity,
+      responderPhone: businessPhone,
+      responderName: user.displayName,
+      decision: 'ACCEPT'
+    });
+    if (!res.ok) {
+      setErrorMsg(res.error);
+      return;
+    }
+    const existsLocally = store.invitations.some((i) => i.inviteCode === res.updatedInvitation.inviteCode);
+    const nextInvites = existsLocally
+      ? store.invitations.map((i) => (i.inviteCode === res.updatedInvitation.inviteCode ? res.updatedInvitation : i))
+      : [res.updatedInvitation, ...store.invitations];
+    persistStore({ ...store, invitations: nextInvites });
+    setAcceptCode('');
+    setAcceptToken('');
+    if (dataMode === 'LIVE') {
+      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bInvitationInFirestore(res.updatedInvitation));
+    }
+    onNotify(
+      b2bText(
+        lang,
+        `Accepted invite ${res.updatedInvitation.inviteCode}! Awaiting final approval from ${res.updatedInvitation.initiatorBusinessName}.`,
+        `आमंत्रण ${res.updatedInvitation.inviteCode} स्वीकार किया गया! ${res.updatedInvitation.initiatorBusinessName} की अंतिम मंज़ूरी बाकी है।`
+      )
+    );
+  };
+
+  const handleFinalApproval = (inv: B2bBusinessInvitation, decision: 'APPROVE' | 'REJECT') => {
+    setErrorMsg(null);
+    const res = finalizeB2bConnectionApproval({
+      invitation: inv,
+      approverTenantId: user.tenantId,
+      approverUid: user.uid,
+      approverName: user.displayName,
+      decision,
+      existingConnections: store.connections
+    });
+    if (!res.ok) {
+      setErrorMsg(res.error);
+      return;
+    }
+    const nextInvites = store.invitations.map((i) => (i.inviteCode === inv.inviteCode ? res.updatedInvitation : i));
+    const nextConnections = res.connection
+      ? [res.connection, ...store.connections.filter((c) => c.id !== res.connection!.id)]
+      : store.connections;
+    persistStore({
+      invitations: nextInvites,
+      connections: nextConnections,
+      auditLogs: [res.auditLog, ...store.auditLogs]
+    });
+    if (dataMode === 'LIVE') {
+      void import('../../lib/storageB2bCommerceService').then((m) =>
+        m.commitB2bConnectionApprovalInFirestore({
+          invitation: res.updatedInvitation,
+          connection: res.connection,
+          auditLog: res.auditLog
+        })
+      );
+    }
+    onNotify(
+      decision === 'APPROVE'
+        ? b2bText(lang, 'Two-party business connection is now ACTIVE!', 'दोनों पक्षों की मंज़ूरी पूरी — बिज़नेस कनेक्शन सक्रिय हो गया!')
+        : b2bText(lang, 'Connection request declined.', 'कनेक्शन अनुरोध अस्वीकार किया गया।')
+    );
+  };
+
+  const handleSaveTerms = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTermsConn) return;
+    const res = updateB2bConnectionCommercialTerms({
+      connection: editingTermsConn,
+      actorTenantId: user.tenantId,
+      actorUid: user.uid,
+      actorName: user.displayName,
+      patch: {
+        priceListName: termsPriceList,
+        creditLimitINR: termsCredit,
+        paymentTermsDays: termsDays,
+        deliveryTerritory: termsTerritory,
+        minOrderValueINR: termsMinOrder
+      }
+    });
+    if (!res.ok) {
+      setErrorMsg(res.error);
+      return;
+    }
+    persistStore({
+      ...store,
+      connections: store.connections.map((c) => (c.id === res.updatedConnection.id ? res.updatedConnection : c)),
+      auditLogs: [res.auditLog, ...store.auditLogs]
+    });
+    if (dataMode === 'LIVE') {
+      void import('../../lib/storageB2bCommerceService').then((m) =>
+        m.saveB2bConnectionUpdateInFirestore({ connection: res.updatedConnection, auditLog: res.auditLog })
+      );
+    }
+    setEditingTermsConn(null);
+    onNotify(b2bText(lang, 'Updated commercial terms & recorded in relationship history.', 'व्यापारिक शर्तें अपडेट होकर इतिहास में दर्ज हुईं।'));
+  };
+
+  const handleConfirmStatusChange = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!statusTarget) return;
+    setErrorMsg(null);
+    const res = transitionB2bConnectionStatus({
+      connection: statusTarget.conn,
+      actorTenantId: user.tenantId,
+      actorUid: user.uid,
+      actorName: user.displayName,
+      nextStatus: statusTarget.nextStatus,
+      reason: statusReason
+    });
+    if (!res.ok) {
+      setErrorMsg(res.error);
+      return;
+    }
+    persistStore({
+      ...store,
+      connections: store.connections.map((c) => (c.id === res.updatedConnection.id ? res.updatedConnection : c)),
+      auditLogs: [res.auditLog, ...store.auditLogs]
+    });
+    if (dataMode === 'LIVE') {
+      void import('../../lib/storageB2bCommerceService').then((m) =>
+        m.saveB2bConnectionUpdateInFirestore({ connection: res.updatedConnection, auditLog: res.auditLog })
+      );
+    }
+    setStatusTarget(null);
+    setStatusReason('');
+    onNotify(b2bText(lang, `Connection updated to ${res.updatedConnection.status}.`, `कनेक्शन स्थिति ${res.updatedConnection.status} हुई।`));
+  };
+
+  const partnerLabel =
+    role === 'DISTRIBUTOR'
+      ? b2bText(lang, 'Retailer / Kirana Shop', 'रिटेलर / किराना दुकान')
+      : b2bText(lang, 'Distributor / Wholesaler', 'डिस्ट्रीब्यूटर / थोक विक्रेता');
+
+  return (
+    <div data-testid="b2b-connections-hub" data-b2b-role={role} className="space-y-4 text-xs">
+      {/* Header & Live vs Demo Distinction */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-4 shadow-sm ${
+          demoMode ? 'border-amber-400 bg-amber-50 text-amber-950' : 'border-indigo-300 bg-indigo-50/60 text-slate-900'
+        }`}
+      >
+        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+          <div className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${demoMode ? 'bg-amber-500 text-slate-950' : 'bg-indigo-700 text-white'}`}>
+            {demoMode ? <FlaskConical className="h-5 w-5" /> : <Link2 className="h-5 w-5" />}
+          </div>
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                data-testid="b2b-hub-mode-badge"
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${
+                  demoMode ? 'bg-amber-500 text-slate-950' : 'bg-emerald-700 text-white'
+                }`}
+              >
+                {demoMode ? b2bText(lang, 'DEMO SANDBOX', 'डेमो सैंडबॉक्स') : b2bText(lang, 'LIVE B2B NETWORK', 'लाइव B2B नेटवर्क')}
+              </span>
+              <h3 className="text-sm font-extrabold text-slate-900">
+                {role === 'DISTRIBUTOR'
+                  ? b2bText(lang, 'Distributor Trade Portal — Two-Way Retailer Connections', 'डिस्ट्रीब्यूटर ट्रेड पोर्टल — टू-वे रिटेलर कनेक्शन')
+                  : b2bText(lang, 'Buy from Distributor — Two-Way Business Connections', 'डिस्ट्रीब्यूटर से खरीदें — टू-वे बिज़नेस कनेक्शन')}
+              </h3>
+            </div>
+            <p className="text-[11px] font-semibold text-slate-700">
+              {b2bText(
+                lang,
+                'Connect multiple distributors & retailers with expiring QR/WhatsApp invites, mandatory two-party approval & confidential pricing isolation.',
+                'सुरक्षित QR/WhatsApp आमंत्रण और दोनों पक्षों की मंज़ूरी के साथ कई डिस्ट्रीब्यूटर व रिटेलर को सुरक्षित रूप से जोड़ें।'
+              )}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 font-extrabold">
+          <span className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-indigo-900">
+            {b2bText(lang, `Connected: ${myConnections.filter((c) => c.status === 'ACTIVE').length}`, `सक्रिय कनेक्शन: ${myConnections.filter((c) => c.status === 'ACTIVE').length}`)}
+          </span>
+        </div>
+      </div>
+
+      {errorMsg && (
+        <p role="alert" data-testid="b2b-conn-error" className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 font-bold text-rose-900">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>{errorMsg}</span>
+        </p>
+      )}
+
+      {/* Pending Two-Party Final Approvals */}
+      {awaitingMyFinalApproval.length > 0 && (
+        <div data-testid="b2b-pending-approvals-card" className="rounded-2xl border-2 border-emerald-400 bg-emerald-50 p-4 shadow-sm space-y-2.5">
+          <p className="flex items-center gap-1.5 text-sm font-extrabold text-emerald-950">
+            <ShieldCheck className="h-5 w-5 text-emerald-700" />
+            <span>
+              {b2bText(
+                lang,
+                `Action Needed: Approve Connected ${partnerLabel} (${awaitingMyFinalApproval.length})`,
+                `मंज़ूरी बाकी: नए ${partnerLabel} कनेक्शन की पुष्टि करें (${awaitingMyFinalApproval.length})`
+              )}
+            </span>
+          </p>
+          {awaitingMyFinalApproval.map((inv) => (
+            <div key={inv.inviteCode} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-white p-3">
+              <div>
+                <p className="font-extrabold text-slate-900">{inv.responderBusinessName}</p>
+                <p className="text-[11px] text-slate-600">
+                  {inv.inviteCode} • {inv.responderCity || 'India'} {inv.responderGstin ? `• GSTIN ${inv.responderGstin}` : ''}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  data-testid={`b2b-approve-invite-${inv.inviteCode}`}
+                  onClick={() => handleFinalApproval(inv, 'APPROVE')}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white hover:bg-emerald-800"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>{b2bText(lang, 'Approve Connection', 'कनेक्शन मंज़ूर करें')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid={`b2b-reject-invite-${inv.inviteCode}`}
+                  onClick={() => handleFinalApproval(inv, 'REJECT')}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 font-bold text-rose-800"
+                >
+                  <XCircle className="h-4 w-4" />
+                  <span>{b2bText(lang, 'Decline', 'अस्वीकार')}</span>
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Two-Column Action Cards: 1. Send Invitation | 2. Accept Incoming Invitation */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <form onSubmit={(e) => void handleCreateInvite(e)} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+          <h4 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+            <UserPlus className="h-4 w-4 text-indigo-700" />
+            <span>{b2bText(lang, `Invite a ${partnerLabel}`, `नया ${partnerLabel} आमंत्रित करें`)}</span>
+          </h4>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input
+              type="text"
+              data-testid="b2b-invite-target-name"
+              value={targetHint}
+              onChange={(e) => setTargetHint(e.target.value)}
+              placeholder={b2bText(lang, `${partnerLabel} name (optional)`, `${partnerLabel} का नाम (वैकल्पिक)`)}
+              className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-base"
+            />
+            <input
+              type="tel"
+              data-testid="b2b-invite-target-phone"
+              value={targetPhone}
+              onChange={(e) => setTargetPhone(e.target.value)}
+              placeholder={b2bText(lang, 'WhatsApp mobile (optional)', 'WhatsApp नंबर (वैकल्पिक)')}
+              className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-base"
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="flex items-center gap-2 font-bold text-slate-700">
+              <span>{b2bText(lang, 'Valid for (days):', 'वैधता (दिन):')}</span>
+              <input
+                type="number"
+                min={1}
+                max={30}
+                value={expiryDays}
+                onChange={(e) => setExpiryDays(Math.max(1, Math.min(30, Number(e.target.value) || 7)))}
+                className="min-h-[44px] w-20 rounded-xl border border-slate-300 px-2.5 text-base font-bold"
+              />
+            </label>
+            <button
+              type="submit"
+              data-testid="b2b-create-invite-btn"
+              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-indigo-700 px-4 py-2 text-xs font-extrabold text-white hover:bg-indigo-800"
+            >
+              <QrCode className="h-4 w-4" />
+              <span>{b2bText(lang, 'Generate Invite, QR & WhatsApp', 'आमंत्रण, QR व WhatsApp बनाएँ')}</span>
+            </button>
+          </div>
+
+          {mySentInvites.slice(0, 3).map((inv) => {
+            const links = buildB2bInviteShareLinks(inv, lang);
+            return (
+              <div key={inv.inviteCode} data-testid={`b2b-sent-invite-${inv.inviteCode}`} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-mono font-extrabold text-slate-900">{inv.inviteCode}</p>
+                    <p className="font-mono text-[10px] text-slate-600">
+                      {b2bText(lang, 'Token:', 'टोकन:')} {inv.secureToken} • {b2bText(lang, 'Expires:', 'वैधता:')} {inv.expiresAtIso}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-black text-indigo-900">
+                    {inv.status}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                        void navigator.clipboard.writeText(`Code: ${inv.inviteCode} | Token: ${inv.secureToken}`);
+                        onNotify(b2bText(lang, 'Copied invite code & security token.', 'आमंत्रण कोड व टोकन कॉपी हो गया।'));
+                      }
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1 font-bold text-slate-800"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>{b2bText(lang, 'Copy', 'कॉपी')}</span>
+                  </button>
+                  <a
+                    href={links.whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1 font-extrabold text-white"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>WhatsApp</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateQr(inv)}
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1 font-bold text-indigo-900"
+                  >
+                    <QrCode className="h-3.5 w-3.5" />
+                    <span>QR</span>
+                  </button>
+                </div>
+                {qrInviteCode === inv.inviteCode && qrDataUrl && (
+                  <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2.5">
+                    <img src={qrDataUrl} alt={inv.inviteCode} className="h-24 w-24 rounded-lg border border-slate-100" />
+                    <p className="text-[11px] font-semibold text-slate-600">
+                      {b2bText(lang, 'Show this QR code to scan or share the WhatsApp link above.', 'यह QR कोड स्कैन करवाएँ या ऊपर WhatsApp लिंक भेजें।')}
+                    </p>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </form>
+
+        <form onSubmit={(e) => void handleAcceptInvite(e)} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+          <h4 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+            <Link2 className="h-4 w-4 text-emerald-700" />
+            <span>{b2bText(lang, `Accept an Invitation from a ${partnerLabel}`, `${partnerLabel} का आमंत्रण स्वीकार करें`)}</span>
+          </h4>
+          <p className="text-[11px] text-slate-600">
+            {b2bText(
+              lang,
+              'Enter the Invite Code and Security Token shared via WhatsApp or QR. Both businesses must approve before trading starts.',
+              'WhatsApp या QR से मिला आमंत्रण कोड और सुरक्षा टोकन डालें। दोनों पक्षों की मंज़ूरी के बाद व्यापार शुरू होगा।'
+            )}
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input
+              type="text"
+              data-testid="b2b-accept-code-input"
+              value={acceptCode}
+              onChange={(e) => setAcceptCode(e.target.value.toUpperCase())}
+              placeholder="B2B-DIST-XXXXXX"
+              className="min-h-[44px] rounded-xl border border-slate-300 px-3 font-mono text-base uppercase"
+            />
+            <input
+              type="text"
+              data-testid="b2b-accept-token-input"
+              value={acceptToken}
+              onChange={(e) => setAcceptToken(e.target.value.toUpperCase())}
+              placeholder={b2bText(lang, 'Security Token', 'सुरक्षा टोकन')}
+              className="min-h-[44px] rounded-xl border border-slate-300 px-3 font-mono text-base uppercase"
+            />
+          </div>
+          <button
+            type="submit"
+            data-testid="b2b-accept-invite-btn"
+            disabled={!acceptCode.trim() || !acceptToken.trim()}
+            className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2 text-xs font-extrabold text-white hover:bg-emerald-800 disabled:opacity-40"
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            <span>{b2bText(lang, 'Verify & Submit Acceptance', 'सत्यापित करें और स्वीकार करें')}</span>
+          </button>
+        </form>
+      </div>
+
+      {/* Connected Business Partners List */}
+      <div data-testid="b2b-active-connections-list" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+        <h4 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+          <Building2 className="h-4 w-4 text-indigo-700" />
+          <span>
+            {role === 'DISTRIBUTOR'
+              ? b2bText(lang, `Connected Retailers (${myConnections.length})`, `जुड़े हुए रिटेलर (${myConnections.length})`)
+              : b2bText(lang, `Connected Distributors (${myConnections.length})`, `जुड़े हुए डिस्ट्रीब्यूटर (${myConnections.length})`)}
+          </span>
+        </h4>
+
+        {myConnections.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center font-semibold text-slate-500">
+            {b2bText(
+              lang,
+              'No connected business partners yet. Send an invitation or enter an invite code above to link securely.',
+              'अभी कोई जुड़ा हुआ बिज़नेस पार्टनर नहीं है। सुरक्षित रूप से जुड़ने के लिए ऊपर आमंत्रण भेजें या कोड डालें।'
+            )}
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {myConnections.map((conn) => {
+              const partnerName = role === 'DISTRIBUTOR' ? conn.retailerBusinessName : conn.distributorBusinessName;
+              const partnerCity = role === 'DISTRIBUTOR' ? conn.retailerCity : conn.distributorCity;
+              const partnerGstin = role === 'DISTRIBUTOR' ? conn.retailerGstin : conn.distributorGstin;
+              return (
+                <div key={conn.id} data-testid={`b2b-conn-card-${conn.id}`} className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-extrabold text-slate-900">{partnerName}</p>
+                      <p className="text-[11px] text-slate-600">
+                        {partnerCity || 'India'} {partnerGstin ? `• GSTIN ${partnerGstin}` : ''} • {conn.terms.deliveryTerritory}
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${
+                        conn.status === 'ACTIVE'
+                          ? 'bg-emerald-100 text-emerald-900'
+                          : conn.status === 'SUSPENDED'
+                            ? 'bg-amber-100 text-amber-950'
+                            : 'bg-rose-100 text-rose-900'
+                      }`}
+                    >
+                      {conn.status}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 text-[11px]">
+                    <div className="rounded-xl bg-white border border-slate-200 p-2">
+                      <span className="text-slate-500">{b2bText(lang, 'Price List', 'प्राइस लिस्ट')}</span>
+                      <p className="font-extrabold text-slate-900 truncate">{conn.terms.priceListName}</p>
+                    </div>
+                    <div className="rounded-xl bg-white border border-slate-200 p-2">
+                      <span className="text-slate-500">{b2bText(lang, 'Credit Limit', 'क्रेडिट सीमा')}</span>
+                      <p className="font-extrabold text-emerald-800">{formatINR(conn.terms.creditLimitINR)}</p>
+                    </div>
+                    <div className="rounded-xl bg-white border border-slate-200 p-2">
+                      <span className="text-slate-500">{b2bText(lang, 'Payment Terms', 'भुगतान अवधि')}</span>
+                      <p className="font-extrabold text-slate-900">{conn.terms.paymentTermsDays}d</p>
+                    </div>
+                    <div className="rounded-xl bg-white border border-slate-200 p-2">
+                      <span className="text-slate-500">{b2bText(lang, 'Min Order', 'न्यूनतम ऑर्डर')}</span>
+                      <p className="font-extrabold text-slate-900">{formatINR(conn.terms.minOrderValueINR)}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {role === 'DISTRIBUTOR' && conn.status !== 'TERMINATED' && (
+                      <button
+                        type="button"
+                        data-testid={`b2b-edit-terms-${conn.id}`}
+                        onClick={() => {
+                          setEditingTermsConn(conn);
+                          setTermsPriceList(conn.terms.priceListName);
+                          setTermsCredit(conn.terms.creditLimitINR);
+                          setTermsDays(conn.terms.paymentTermsDays);
+                          setTermsTerritory(conn.terms.deliveryTerritory);
+                          setTermsMinOrder(conn.terms.minOrderValueINR);
+                        }}
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-indigo-300 bg-white px-3 py-1.5 font-bold text-indigo-900"
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        <span>{b2bText(lang, 'Edit Credit & Terms', 'क्रेडिट व शर्तें बदलें')}</span>
+                      </button>
+                    )}
+                    {conn.status === 'ACTIVE' && (
+                      <button
+                        type="button"
+                        data-testid={`b2b-suspend-btn-${conn.id}`}
+                        onClick={() => { setStatusTarget({ conn, nextStatus: 'SUSPENDED' }); setStatusReason(''); }}
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 font-bold text-amber-950"
+                      >
+                        <Ban className="h-3.5 w-3.5" />
+                        <span>{b2bText(lang, 'Suspend', 'निलंबित करें')}</span>
+                      </button>
+                    )}
+                    {conn.status === 'SUSPENDED' && (
+                      <button
+                        type="button"
+                        data-testid={`b2b-reactivate-btn-${conn.id}`}
+                        onClick={() => { setStatusTarget({ conn, nextStatus: 'ACTIVE' }); setStatusReason(''); }}
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-emerald-700 px-3 py-1.5 font-extrabold text-white"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>{b2bText(lang, 'Reactivate', 'दोबारा चालू करें')}</span>
+                      </button>
+                    )}
+                    {conn.status !== 'TERMINATED' && (
+                      <button
+                        type="button"
+                        data-testid={`b2b-terminate-btn-${conn.id}`}
+                        onClick={() => { setStatusTarget({ conn, nextStatus: 'TERMINATED' }); setStatusReason(''); }}
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-3 py-1.5 font-bold text-rose-800"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        <span>{b2bText(lang, 'Terminate', 'समाप्त करें')}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      data-testid={`b2b-history-btn-${conn.id}`}
+                      onClick={() => setHistoryConnId((cur) => (cur === conn.id ? null : conn.id))}
+                      className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-bold text-slate-700"
+                    >
+                      <History className="h-3.5 w-3.5" />
+                      <span>{b2bText(lang, `History (${conn.history.length})`, `इतिहास (${conn.history.length})`)}</span>
+                    </button>
+                  </div>
+
+                  {historyConnId === conn.id && (
+                    <div data-testid={`b2b-history-panel-${conn.id}`} className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5">
+                      {conn.history.map((h) => (
+                        <p key={h.id} className="text-[11px] text-slate-700">
+                          <span className="font-mono text-[10px] text-slate-500">{h.timestampIst.slice(0, 16).replace('T', ' ')}</span>{' '}
+                          <strong>{h.actorName}:</strong> {h.summary} {h.reason ? `(${h.reason})` : ''}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Edit Commercial Terms Modal (Distributor Only) */}
+      {editingTermsConn && (
+        <div role="dialog" aria-modal="true" data-testid="b2b-edit-terms-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
+          <form onSubmit={handleSaveTerms} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
+            <h4 className="text-base font-extrabold text-slate-900">
+              {b2bText(lang, `Commercial Terms — ${editingTermsConn.retailerBusinessName}`, `व्यापारिक शर्तें — ${editingTermsConn.retailerBusinessName}`)}
+            </h4>
+            <label className="block space-y-1">
+              <span className="font-bold text-slate-700">{b2bText(lang, 'Price List Name', 'प्राइस लिस्ट नाम')}</span>
+              <input type="text" value={termsPriceList} onChange={(e) => setTermsPriceList(e.target.value)} className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-base" />
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block space-y-1">
+                <span className="font-bold text-slate-700">{b2bText(lang, 'Credit Limit (₹)', 'क्रेडिट सीमा (₹)')}</span>
+                <input type="number" min={0} value={termsCredit} onChange={(e) => setTermsCredit(Number(e.target.value) || 0)} className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-base" />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-bold text-slate-700">{b2bText(lang, 'Payment Days', 'भुगतान दिन')}</span>
+                <input type="number" min={0} max={180} value={termsDays} onChange={(e) => setTermsDays(Number(e.target.value) || 0)} className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-base" />
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block space-y-1">
+                <span className="font-bold text-slate-700">{b2bText(lang, 'Delivery Route', 'डिलीवरी रूट')}</span>
+                <input type="text" value={termsTerritory} onChange={(e) => setTermsTerritory(e.target.value)} className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-base" />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-bold text-slate-700">{b2bText(lang, 'Min Order (₹)', 'न्यूनतम ऑर्डर (₹)')}</span>
+                <input type="number" min={0} value={termsMinOrder} onChange={(e) => setTermsMinOrder(Number(e.target.value) || 0)} className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-base" />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditingTermsConn(null)} className="min-h-[48px] rounded-xl border border-slate-300 bg-white px-4 py-2 font-bold text-slate-700">
+                {b2bText(lang, 'Cancel', 'रद्द करें')}
+              </button>
+              <button type="submit" data-testid="b2b-save-terms-btn" className="min-h-[48px] rounded-xl bg-indigo-700 px-4 py-2 font-extrabold text-white">
+                {b2bText(lang, 'Save Terms', 'शर्तें सेव करें')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Safe Confirmation Modal for Suspend / Terminate / Reactivate */}
+      {statusTarget && (
+        <div role="dialog" aria-modal="true" data-testid="b2b-status-confirm-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
+          <form onSubmit={handleConfirmStatusChange} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
+            <h4 className="text-base font-extrabold text-rose-900">
+              {b2bText(
+                lang,
+                `Change Connection Status to ${statusTarget.nextStatus}?`,
+                `कनेक्शन स्थिति ${statusTarget.nextStatus} में बदलें?`
+              )}
+            </h4>
+            <p className="text-slate-600">
+              {b2bText(
+                lang,
+                'Past invoices and ledgers stay safely preserved. Enter a mandatory reason (minimum 5 characters) for the relationship history.',
+                'पुराने बिल और बही-खाता सुरक्षित रहेंगे। इतिहास में दर्ज करने के लिए कारण लिखें (कम से कम 5 अक्षर)।'
+              )}
+            </p>
+            <input
+              type="text"
+              data-testid="b2b-status-reason-input"
+              value={statusReason}
+              onChange={(e) => setStatusReason(e.target.value)}
+              placeholder={b2bText(lang, 'Reason (min 5 chars)...', 'कारण लिखें (कम से कम 5 अक्षर)...')}
+              className="min-h-[44px] w-full rounded-xl border-2 border-slate-300 px-3 text-base"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setStatusTarget(null)} className="min-h-[48px] rounded-xl border border-slate-300 bg-white px-4 py-2 font-bold text-slate-700">
+                {b2bText(lang, 'Cancel', 'रद्द करें')}
+              </button>
+              <button type="submit" data-testid="b2b-status-confirm-btn" className="min-h-[48px] rounded-xl bg-rose-700 px-4 py-2 font-extrabold text-white">
+                {b2bText(lang, 'Confirm Change', 'बदलाव की पुष्टि करें')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+};
