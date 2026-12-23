@@ -371,18 +371,6 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
     persistState({ ...localState, heldBills: [held, ...localState.heldBills] });
     clearRetailCartCrashDraft(user.tenantId);
     setCrashCartDraft(null);
-    if (isCreditSale) {
-      recordCounterCreditInLocalKhata({
-        tenantId: user.tenantId,
-        customerName: res.bill.customerName,
-        customerPhone: res.bill.customerPhone,
-        billId: res.bill.id,
-        billNumber: res.bill.billNumber,
-        billDate: res.bill.billDate,
-        amountINR: res.bill.grandTotal,
-        recordedBy: activeCashier?.displayName || user.displayName
-      });
-    }
     setCart([]);
     setCustomerName('');
     setSplitCashINR(0);
@@ -538,9 +526,24 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
       items: res.bill.lines.map((ln) => ({ skuId: ln.skuId, skuName: ln.skuName, qty: ln.qty, unitPriceINR: ln.unitPriceInclusive }))
     });
 
+    if (isCreditSale) {
+      recordCounterCreditInLocalKhata({
+        tenantId: user.tenantId,
+        customerName: res.bill.customerName,
+        customerPhone: res.bill.customerPhone,
+        billId: res.bill.id,
+        billNumber: res.bill.billNumber,
+        billDate: res.bill.billDate,
+        amountINR: res.bill.grandTotal,
+        recordedBy: activeCashier?.displayName || user.displayName
+      });
+    }
     setCart([]);
     setCustomerName('');
     setCustomerPhone('');
+    setSplitCashINR(0);
+    setManualDiscountPct(0);
+    setCounterPayChoice('CASH');
     setActiveExchangeCredit(null);
     setReceiptBill(res.bill);
 

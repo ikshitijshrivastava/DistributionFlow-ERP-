@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "70.0.0-commercial-launch-audit",
+  "version": "70.0.1-commercial-launch-audit",
   "type": "module",
   "scripts": {
     "dev": "vite",
