@@ -1,0 +1,234 @@
+name: DistributionFlow-ERP v80 CI/CD (Backup, Reproducible QA, Dual-Site Deploy & Live Verification)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  deployments: write
+
+jobs:
+  extract-test-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Auto-backup Repository Before Extracting Uploaded ZIP
+        id: backup_extract
+        run: |
+          set -euo pipefail
+          PRE_SHA=$(git rev-parse HEAD)
+          ZIP_FILE=$(ls -t distributionflow-erp-phase*.zip 2>/dev/null | head -n 1 || true)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Found uploaded package: $ZIP_FILE"
+            BACKUP_BRANCH="backup/pre-$(date +%Y%m%d-%H%M%S)"
+            git config user.name "DistributionFlow-ERP Bot"
+            git config user.email "bot@distributionflow-erp.local"
+            # STRICT ORDER: Create and push remote backup branch FIRST; abort immediately if backup push fails!
+            git branch "$BACKUP_BRANCH" "$PRE_SHA"
+            git push origin "$BACKUP_BRANCH"
+            git ls-remote --exit-code --heads origin "$BACKUP_BRANCH" >/dev/null
+            echo "Verified remote backup branch: $BACKUP_BRANCH (commit $PRE_SHA)"
+
+            rm -f src/lib/phase11Engine.ts src/lib/phase12Engine.ts src/lib/phase15Engine.ts src/lib/phase16Engine.ts src/lib/phase18Engine.ts src/components/SaasSuperAdminPanel.tsx src/hooks/useFormAutoSave.ts COMMERCIAL_LAUNCH_READINESS_REPORT_V20.md QA_FINANCIAL_AND_I18N_REPORT_V20.md SECURITY_AND_ROLE_MATRIX_V20.md SECURITY_HARDENING_REPORT_V21.md USABILITY_GUIDE_AND_DEPLOYMENT_V20.md
+            # Extract repository files while preserving committed package-lock.json and GitHub workflow security boundaries
+            unzip -o "$ZIP_FILE" -x ".github/workflows/*" -d .
+            rm -f distributionflow-erp-phase*.zip
+            git add -A
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: auto-extract $ZIP_FILE (backup: $BACKUP_BRANCH)"
+              git push origin main
+            fi
+            printf '{"zipFile":"%s","backupBranch":"%s","preExtractCommitSha":"%s","createdAtIso":"%s"}\n' "$ZIP_FILE" "$BACKUP_BRANCH" "$PRE_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > backup-metadata.json
+          else
+            echo "No new ZIP archive found; building current repository files."
+            printf '{"zipFile":null,"backupBranch":"N/A (direct push / workflow_dispatch)","preExtractCommitSha":"%s","createdAtIso":"%s"}\n' "$PRE_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > backup-metadata.json
+          fi
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup Java 17 (Required for Firebase Firestore Emulator)
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Reproducible Dependency Installation (Strict package-lock.json + npm ci)
+        id: install_deps
+        run: |
+          set -euo pipefail
+          if [ ! -f package-lock.json ] || ! node scripts/check-lockfile-reproducibility.mjs; then
+            echo "Committed package-lock.json is missing or out-of-sync with package.json — regenerating canonical lockfile..."
+            rm -f package-lock.json
+            npm install --package-lock-only --no-audit --no-fund --include=optional
+            git config user.name "DistributionFlow-ERP Bot"
+            git config user.email "bot@distributionflow-erp.local"
+            git add package-lock.json
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: sync canonical package-lock.json with package.json [skip ci]"
+              git push origin main
+            fi
+          fi
+          node scripts/check-lockfile-reproducibility.mjs
+          # STRICT REPRODUCIBLE INSTALL — NO SILENT FALLBACK TO npm install!
+          npm ci --no-audit --no-fund --include=optional
+
+      - name: Run npm audit Security Check (Production Dependencies)
+        id: npm_audit
+        run: |
+          set -euo pipefail
+          npm audit --omit=dev --json > npm-audit-report.json || true
+          npm audit --omit=dev --audit-level=high
+
+      - name: TypeScript Strict Type Check
+        id: typecheck
+        run: npm run typecheck
+
+      - name: Run 84 Unit, UI, E2E, Financial, i18n, DevOps & A11y Test Suites (Excludes Emulator)
+        id: unit_tests
+        run: npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json
+
+      - name: Run Real Firebase Firestore Emulator Security Rules Suite (147 Live Allow/Deny & Concurrency Tests)
+        id: emulator_tests
+        run: |
+          set -euo pipefail
+          npx --yes firebase-tools@13.29.1 emulators:exec --project distributionflow-erp-test --only firestore \
+            "npx vitest run --config vitest.emulator.config.ts --reporter=verbose --reporter=json --outputFile=emulator-test-report.json"
+
+      - name: Build RetailFlow & Run Playwright Offline E2E Test (Install -> Offline -> Reload -> Bill, Return & Day Close)
+        id: offline_e2e
+        env:
+          VITE_PRODUCT_MODE: retailflow
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+        run: |
+          set -euo pipefail
+          VITE_PRODUCT_MODE=retailflow npm run build
+          VITE_PRODUCT_MODE=retailflow node scripts/report-bundle-sizes.mjs
+          npx playwright install --with-deps chromium
+          SKIP_BUILD=1 npm run test:offline:e2e
+
+      - name: Build Production PWA (DistributionFlow & Suite Budgets)
+        id: prod_builds
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+        run: |
+          set -euo pipefail
+          VITE_PRODUCT_MODE=distributionflow npm run build
+          VITE_PRODUCT_MODE=distributionflow node scripts/report-bundle-sizes.mjs
+          VITE_PRODUCT_MODE=suite npm run build
+          VITE_PRODUCT_MODE=suite node scripts/report-bundle-sizes.mjs
+          test -f dist/index.html
+          test -f dist/manifest.webmanifest
+
+      - name: Deploy Site 1 — DistributionFlow Suite (distributionflow-erp.pages.dev)
+        id: deploy_df
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Cloudflare secrets (CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID) are missing."
+            exit 1
+          fi
+          npx --yes wrangler@3.99.0 pages deploy dist --project-name=distributionflow-erp
+
+      - name: Build & Deploy Site 2 — RetailFlow (retailflow-erp.pages.dev)
+        id: deploy_rf
+        env:
+          VITE_PRODUCT_MODE: retailflow
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_RETAILFLOW_PROJECT: ${{ vars.CLOUDFLARE_RETAILFLOW_PROJECT }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Cloudflare secrets (CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID) are missing."
+            exit 1
+          fi
+          RF_PROJECT="${CLOUDFLARE_RETAILFLOW_PROJECT:-retailflow-erp}"
+          npm run build:retailflow
+          VITE_PRODUCT_MODE=retailflow node scripts/report-bundle-sizes.mjs
+          test -f dist/index.html
+          test -f dist/manifest.webmanifest
+          test -f dist/offline-cashier-manifest.json
+          # STRICT DEPLOY: ZERO FAILURE SUPPRESSION — FAILS THE JOB IF RETAILFLOW DEPLOY FAILS!
+          npx --yes wrangler@3.99.0 pages deploy dist --project-name="$RF_PROJECT"
+
+      - name: Independently Verify BOTH Live Deployed Websites (HTTP, Root Mount, JS Bundle & PWA Manifest)
+        id: verify_live
+        env:
+          DISTRIBUTIONFLOW_LIVE_URL: https://distributionflow-erp.pages.dev
+          RETAILFLOW_LIVE_URL: https://retailflow-erp.pages.dev
+          VERIFY_MAX_ATTEMPTS: '5'
+          VERIFY_RETRY_DELAY_MS: '5000'
+        run: |
+          set -euo pipefail
+          sleep 5
+          node scripts/verify-live-deployments.mjs
+
+      - name: Generate Unified QA, Security & Dual-Site Deployment Release Reports
+        if: always()
+        env:
+          OUTCOME_BACKUP: ${{ steps.backup_extract.outcome }}
+          OUTCOME_INSTALL: ${{ steps.install_deps.outcome }}
+          OUTCOME_AUDIT: ${{ steps.npm_audit.outcome }}
+          OUTCOME_TYPECHECK: ${{ steps.typecheck.outcome }}
+          OUTCOME_UNIT: ${{ steps.unit_tests.outcome }}
+          OUTCOME_EMULATOR: ${{ steps.emulator_tests.outcome }}
+          OUTCOME_OFFLINE_E2E: ${{ steps.offline_e2e.outcome }}
+          OUTCOME_BUILDS: ${{ steps.prod_builds.outcome }}
+          OUTCOME_DEPLOY_DF: ${{ steps.deploy_df.outcome }}
+          OUTCOME_DEPLOY_RF: ${{ steps.deploy_rf.outcome }}
+          OUTCOME_VERIFY_LIVE: ${{ steps.verify_live.outcome }}
+        run: |
+          if [ -f test-report.json ]; then
+            node scripts/generate-qa-report.mjs || true
+          fi
+          node scripts/generate-deployment-report.mjs
+
+      - name: Upload Downloadable Deployment, Verification, QA, Emulator & Bundle Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase80-b2b-commerce-final-acceptance-reports
+          path: |
+            deployment-release-report.md
+            deployment-release-report.json
+            live-deployment-verification.md
+            live-deployment-verification.json
+            backup-metadata.json
+            test-report.json
+            emulator-test-report.json
+            qa-release-report.md
+            npm-audit-report.json
+            bundle-size-report.md
+            bundle-size-report-retailflow.md
+            bundle-size-report-distributionflow.md
+            offline-e2e-report.json
+          if-no-files-found: ignore
