@@ -104,6 +104,7 @@ export const StockAuditPanel: React.FC<Props> = ({
   const [selectedRack, setSelectedRack] = useState<string>('ALL');
   const [itemSearch, setItemSearch] = useState<string>('');
   const [showScanner, setShowScanner] = useState<boolean>(false);
+  const [confirmPostAudit, setConfirmPostAudit] = useState<boolean>(false);
 
   const [physicalCounts, setPhysicalCounts] = useState<Record<string, number>>({});
   const [rowReasons, setRowReasons] = useState<Record<string, PhysicalCountReason>>({});

@@ -107,7 +107,7 @@ describe('Phase 73: Final Usability Polish, Safe Confirmations, Shopkeeper Frien
     expect(loadThreeShopDemoSandbox()).not.toBeNull();
 
     // (c) Team Suspend opens inline Safe Confirm modal instead of browser window.confirm!
-    let updatedMember: UserProfile | null = null;
+    const updatedMembers: UserProfile[] = [];
     act(() => {
       root.render(
         <TeamManagementPanel
@@ -118,7 +118,8 @@ describe('Phase 73: Final Usability Polish, Safe Confirmations, Shopkeeper Frien
           invites={[]}
           maxUsersAllowed={10}
           onCreateInvite={async () => {}}
-          onUpdateMember={async (m) => { updatedMember = m; }}
+          onRevokeInvite={async () => {}}
+          onUpdateMember={async (m) => { updatedMembers.push(m); }}
           onNotify={() => {}}
         />
       );
@@ -127,9 +128,10 @@ describe('Phase 73: Final Usability Polish, Safe Confirmations, Shopkeeper Frien
     expect(suspendBtn).toBeDefined();
     act(() => { suspendBtn?.click(); });
     expect(container.querySelector('[data-testid="team-suspend-confirm-modal"]')).not.toBeNull();
-    expect(updatedMember).toBeNull();
+    expect(updatedMembers).toHaveLength(0);
     act(() => { (container.querySelector('[data-testid="team-suspend-confirm-btn"]') as HTMLButtonElement).click(); });
-    expect(updatedMember?.active).toBe(false);
+    expect(updatedMembers).toHaveLength(1);
+    expect(updatedMembers[0].active).toBe(false);
   });
 
   it('3. Verifies Demo vs Live clarity, 44px+ cart touch targets, text-base setup inputs, Master README & Lenovo Tab P12 Handbook', () => {
