@@ -38,7 +38,7 @@ On tablets and phones, you can switch sections from the top bar OR the sticky **
 
 ## 4. Zero-Code Deployment From Your Lenovo Tab P12 (सिर्फ़ ZIP अपलोड करें)
 
-1. Download the release ZIP (`distributionflow-erp-phase67-vendor-console-admin-ux.zip`) on your tablet.
+1. Download the release ZIP (`distributionflow-erp-phase73-usability-and-docs-final.zip`) on your tablet.
 2. Open your **`distributionflow-erp`** repository in Chrome → tap **Code → Add file → Upload files** → choose the ZIP → tap **Commit changes**.
-3. Open the **Actions** tab (~4–5 minutes): GitHub automatically backs up your previous version to a `backup/pre-...` branch, extracts the ZIP, runs TypeScript strict checks, all **71 automated Vitest suites**, all **120 live Firebase Firestore Emulator tests**, Playwright Offline E2E, and deploys both Cloudflare Pages sites (`distributionflow-erp` and `retailflow-erp`) on the free tier.
+3. Open the **Actions** tab (~4–5 minutes): GitHub automatically backs up your previous version to a `backup/pre-...` branch, extracts the ZIP, runs TypeScript strict checks, all **77 automated Vitest suites**, all **123 live Firebase Firestore Emulator tests**, Playwright Offline E2E, and deploys both Cloudflare Pages sites (`distributionflow-erp` and `retailflow-erp`) on the free tier.
 4. No Firebase Console rules edits or terminal commands are required for this release.

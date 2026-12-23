@@ -40,6 +40,7 @@ export const TeamManagementPanel: React.FC<Props> = ({
   const [branchId, setBranchId] = useState<string>(branches[0]?.id ?? 'br-hq-01');
   const [expiryDays, setExpiryDays] = useState<number>(7);
   const [creating, setCreating] = useState(false);
+  const [confirmSuspendMember, setConfirmSuspendMember] = useState<UserProfile | null>(null);
 
   if (!hasPermission(user, 'manage_team')) {
     return (
@@ -90,18 +91,24 @@ export const TeamManagementPanel: React.FC<Props> = ({
     }
   };
 
-  const handleToggleMemberActive = (member: UserProfile) => {
+  const executeMemberToggle = (member: UserProfile) => {
     if (!onUpdateMember || member.uid === user.uid) return;
-    if (member.active && typeof window !== 'undefined' && !window.confirm(`Suspend ${member.displayName}? Their access will be blocked immediately.`)) {
-      return;
-    }
     const next: UserProfile = { ...member, active: !member.active };
     void onUpdateMember(next);
     onNotify(
       next.active
         ? `Reactivated ${member.displayName} (${ROLE_LABELS[member.role]}).`
-        : `Suspended ${member.displayName}. Firestore rules immediately block their access.`
+        : `Suspended ${member.displayName}. Access is now blocked and can be reactivated anytime.`
     );
+  };
+
+  const handleToggleMemberActive = (member: UserProfile) => {
+    if (!onUpdateMember || member.uid === user.uid) return;
+    if (member.active) {
+      setConfirmSuspendMember(member);
+      return;
+    }
+    executeMemberToggle(member);
   };
 
   const handleRoleUpdate = (member: UserProfile, newRole: UserRole) => {
@@ -293,6 +300,34 @@ export const TeamManagementPanel: React.FC<Props> = ({
           })}
         </div>
       </div>
+
+      {confirmSuspendMember && (
+        <div role="dialog" aria-modal="true" data-testid="team-suspend-confirm-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4 text-xs">
+            <h3 className="text-base font-extrabold text-rose-900">Suspend {confirmSuspendMember.displayName}?</h3>
+            <p className="text-sm text-slate-700">
+              Their login access will be blocked immediately. You can tap <strong>Reactivate</strong> later anytime — past bills remain safely preserved.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmSuspendMember(null)}
+                className="min-h-[48px] rounded-xl border border-slate-300 bg-white px-4 py-2 font-bold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="team-suspend-confirm-btn"
+                onClick={() => { executeMemberToggle(confirmSuspendMember); setConfirmSuspendMember(null); }}
+                className="min-h-[48px] rounded-xl bg-rose-700 px-4 py-2 font-extrabold text-white"
+              >
+                Confirm Suspend
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

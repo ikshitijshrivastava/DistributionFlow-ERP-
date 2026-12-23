@@ -1,4 +1,6 @@
-# Lenovo Tab P12 — Complete Setup, Upload, Usage, Backup & Rollback Guide
+# Lenovo Tab P12 — Complete Setup, Upload, Usage, Backup & Rollback Guide (v73.0)
+
+> **Primary Handbook:** For the simplified all-in-one handbook, see **`LENOVO_TAB_P12_HANDBOOK.md`** and **`README.md`**.
 
 Designed exclusively for **no-code operation in Chrome on your Lenovo Tab P12** (zero terminal commands, zero manual code editing, zero paid services).
 
@@ -6,17 +8,17 @@ Designed exclusively for **no-code operation in Chrome on your Lenovo Tab P12** 
 
 ## 1. GitHub Upload Instructions (Lenovo Tab P12)
 
-1. Download **`distributionflow-erp-phase70-commercial-launch-audit.zip`** to your tablet's **Downloads** folder.
+1. Download **`distributionflow-erp-phase73-usability-and-docs-final.zip`** to your tablet's **Downloads** folder.
 2. Open Chrome → visit your **`distributionflow-erp`** GitHub repository (`main` branch).
 3. Tap **Add file** → **Upload files**.
-4. Tap **choose your files** → open **Files / Downloads** → select **`distributionflow-erp-phase70-commercial-launch-audit.zip`**.
+4. Tap **choose your files** → open **Files / Downloads** → select **`distributionflow-erp-phase73-usability-and-docs-final.zip`**.
 5. Wait until the upload bar reaches 100% → tap the green **Commit changes** button.
-6. Tap the **Actions** tab → open the running **`DistributionFlow-ERP v70 CI/CD`** workflow (~4–5 minutes).
+6. Tap the **Actions** tab → open the running **`DistributionFlow-ERP v73 CI/CD`** workflow (~4–5 minutes).
 7. Wait for all steps to turn green:
    * Auto-Backup branch created (`backup/pre-YYYYMMDD-HHMMSS`)
    * `npm audit` Security Check
    * TypeScript Strict Type Check
-   * 74 Automated Vitest Suites (354 tests)
+   * 77 Automated Vitest Suites
    * 123 Live Firebase Firestore Emulator Security Tests
    * RetailFlow Playwright Offline E2E Test
    * Production PWA Builds & Bundle Budgets
@@ -56,6 +58,6 @@ Designed exclusively for **no-code operation in Chrome on your Lenovo Tab P12** 
 1. **Option A — 1-Click Cloudflare Pages Rollback (Fastest, 15 seconds):**
    * Open Cloudflare Dashboard → **Workers & Pages** → select `retailflow-erp` or `distributionflow-erp` → **Deployments** → tap `⋮` on the previous green deployment → **Rollback to this deployment**.
 2. **Option B — Full GitHub Repository Restore From Auto-Backup:**
-   * Every ZIP upload automatically creates a `backup/pre-YYYYMMDD-HHMMSS` branch in GitHub (and you also have `backup-before-phase70-commercial-launch-audit.zip` saved locally).
+   * Every ZIP upload automatically creates a `backup/pre-YYYYMMDD-HHMMSS` branch in GitHub (and you also have `backup-before-phase73-usability-docs-polish.zip` saved locally).
    * Simply upload the previous known-good ZIP via **GitHub → Add file → Upload files → Commit changes** to redeploy the exact previous release cleanly.
 3. **Tablet Refresh Rule:** Ask the shopkeeper to confirm the header status dot shows **0 pending offline bills**, then reload once online so the rolled-back app version activates safely.

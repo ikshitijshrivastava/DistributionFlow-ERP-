@@ -25,6 +25,7 @@ import {
   loadThreeShopDemoSandbox,
   reconcileThreeShopDemoPack,
   resetThreeShopDemoSandbox,
+  saveThreeShopDemoSandbox,
   RETAILFLOW_24_E2E_SCENARIOS,
   type ThreeShopDemoDataPackage
 } from '../../lib/retailThreeShopDemoPack';
@@ -46,6 +47,7 @@ export const RetailDemoDataPackPanel: React.FC<Props> = ({
   const [pack, setPack] = useState<ThreeShopDemoDataPackage | null>(() => loadThreeShopDemoSandbox());
   const [selectedShopIdx, setSelectedShopIdx] = useState<0 | 1 | 2>(0);
   const [busyGen, setBusyGen] = useState(false);
+  const [undoResetPack, setUndoResetPack] = useState<ThreeShopDemoDataPackage | null>(null);
 
   const recon = useMemo(() => (pack ? reconcileThreeShopDemoPack(pack) : null), [pack]);
 
@@ -61,6 +63,7 @@ export const RetailDemoDataPackPanel: React.FC<Props> = ({
 
   const handleImportDemo = () => {
     const imported = importThreeShopDemoSandbox();
+    setUndoResetPack(null);
     setPack(imported);
     onImportDemoCatalogIntoSession?.(imported.products, imported.openingStock);
     onNotify?.(
@@ -73,6 +76,7 @@ export const RetailDemoDataPackPanel: React.FC<Props> = ({
   };
 
   const handleResetDemo = () => {
+    if (pack) setUndoResetPack(pack);
     resetThreeShopDemoSandbox();
     setPack(null);
     onResetDemoSession?.();
@@ -158,6 +162,43 @@ export const RetailDemoDataPackPanel: React.FC<Props> = ({
           </button>
         </div>
       </div>
+
+      {undoResetPack && !pack && (
+        <div
+          data-testid="retail-demo-undo-reset-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-indigo-300 bg-indigo-50 px-4 py-3 text-xs font-bold text-indigo-950"
+        >
+          <span>
+            {rText(
+              lang,
+              'Demo Sandbox was reset. Restore your previous demo bills & stock in 1 tap.',
+              'डेमो सैंडबॉक्स रीसेट हुआ। पुराने डेमो बिल व स्टॉक 1-टैप में वापस लाएँ।'
+            )}
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              data-testid="retail-demo-undo-reset-btn"
+              onClick={() => {
+                saveThreeShopDemoSandbox(undoResetPack);
+                setPack(undoResetPack);
+                onImportDemoCatalogIntoSession?.(undoResetPack.products, undoResetPack.openingStock);
+                setUndoResetPack(null);
+              }}
+              className="min-h-[44px] rounded-xl bg-indigo-700 px-3.5 py-2 font-extrabold text-white"
+            >
+              {rText(lang, 'Restore Demo Pack', 'डेमो वापस लाएँ')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setUndoResetPack(null)}
+              className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-700"
+            >
+              {rText(lang, 'Dismiss', 'बंद करें')}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div data-testid="retail-demo-downloads-card" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

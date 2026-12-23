@@ -45,6 +45,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
   const [toast, setToast] = useState<string | null>(null);
   const [currentTenantOrg, setCurrentTenantOrg] = useState<TenantOrganisation | null>(orgOverrideForTests ?? null);
   const [viewScreen, setViewScreen] = useState<'AUTO' | 'RETAIL' | 'SUITE_HOME'>('AUTO');
+  const [logoutWarningMsg, setLogoutWarningMsg] = useState<string | null>(null);
 
   const siteBrand = getCurrentSiteBrand('retailflow');
   const kiranaProducts = React.useMemo(() => buildKiranaDemoProducts(), []);
@@ -178,7 +179,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
           <UnifiedStatusDot
             lang={lang}
             isOnline={typeof navigator !== 'undefined' ? navigator.onLine : true}
-            syncStatus="CLOUD_LIVE"
+            syncStatus={demoMode ? 'DEMO_LOCAL' : 'CLOUD_LIVE'}
             unsyncedBillsCount={getCachedRetailSummary(user.tenantId)?.pendingSyncCount ?? 0}
           />
           <ShowMeHowClipButton tab="retail" lang={lang} compact={true} />
@@ -215,7 +216,8 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
             onClick={() => {
               const pend = getCachedRetailSummary(user.tenantId)?.pendingSyncCount ?? 0;
               const guard = evaluateUnsyncedBillsGuard(pend);
-              if (guard.warnBeforeLogout && typeof window !== 'undefined' && !window.confirm(lang === 'hinglish' ? guard.logoutWarningHinglish : guard.logoutWarningEn)) {
+              if (guard.warnBeforeLogout) {
+                setLogoutWarningMsg(lang === 'hinglish' ? guard.logoutWarningHinglish : guard.logoutWarningEn);
                 return;
               }
               void logout();
@@ -232,7 +234,11 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
         {isSuperAdmin && <AppUpdateNoticeBar tenantId={user.tenantId} lang={lang} />}
         {demoMode && (
           <div data-testid="retailflow-demo-practice-banner" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-950">
-            <span>DEMO – Annapurna Kirana &amp; General Store (RetailFlow Practice Data)</span>
+            <span>
+              {lang === 'hinglish' || lang === 'hi'
+                ? 'डेमो मोड – अन्नपूर्णा किराना (अभ्यास डेटा — असली ग्राहक या पेमेंट नहीं)'
+                : 'DEMO MODE – Annapurna Kirana & General Store (Practice Data — Not Real Sales)'}
+            </span>
             <select
               aria-label="Switch RetailFlow Demo Role"
               data-testid="retailflow-demo-role-select"
@@ -290,6 +296,40 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
           </Suspense>
         )}
       </main>
+
+      {logoutWarningMsg && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="retailflow-safe-logout-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4 text-xs">
+            <h3 className="text-base font-extrabold text-rose-900">
+              {lang === 'hinglish' || lang === 'hi' ? 'अधूरे बिल बाकी हैं — साइन आउट से पहले जाँचें' : 'Unsynced Bills Waiting — Check Before Signing Out'}
+            </h3>
+            <p className="text-sm font-semibold text-slate-700">{logoutWarningMsg}</p>
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <button
+                type="button"
+                data-testid="retailflow-logout-cancel-btn"
+                onClick={() => setLogoutWarningMsg(null)}
+                className="min-h-[48px] rounded-xl bg-emerald-700 px-4 py-2 text-sm font-extrabold text-white"
+              >
+                {lang === 'hinglish' || lang === 'hi' ? 'रुकें और पहले Sync करें' : 'Stay & Sync First'}
+              </button>
+              <button
+                type="button"
+                data-testid="retailflow-logout-confirm-btn"
+                onClick={() => { setLogoutWarningMsg(null); void logout(); }}
+                className="min-h-[48px] rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-sm font-bold text-rose-800"
+              >
+                {lang === 'hinglish' || lang === 'hi' ? 'फिर भी बाहर जाएँ' : 'Sign Out Anyway'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <UndoActionBanner lang={lang} />
       <footer className="mt-6 border-t border-emerald-200 py-3 text-center text-[11px] font-medium text-slate-600">

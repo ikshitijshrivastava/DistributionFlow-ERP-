@@ -73,6 +73,42 @@ export function toFriendlyOneSentenceError(
       sentenceEn: 'Some rows could not be read clearly, so edit the highlighted items on the review screen and tap Confirm.',
       sentenceHinglish: 'कुछ लाइनें साफ़ नहीं पढ़ी जा सकीं, इसलिए रिव्यू स्क्रीन पर उन्हें सुधारें और Confirm दबाएँ।'
     };
+  } else if (/over-return|already fully returned|duplicate return/.test(low)) {
+    details = {
+      category: 'VALIDATION',
+      sentenceEn: 'This item or bill was already returned, so check the remaining returnable quantity before making a new return.',
+      sentenceHinglish: 'यह आइटम या बिल पहले ही वापस हो चुका है, इसलिए नई वापसी से पहले बाकी बची मात्रा जाँचें।'
+    };
+  } else if (/already voided|cannot void/.test(low)) {
+    details = {
+      category: 'VALIDATION',
+      sentenceEn: 'This bill cannot be cancelled now, so return the remaining items individually instead.',
+      sentenceHinglish: 'यह बिल अब रद्द नहीं हो सकता, इसलिए बाकी बचे आइटम की अलग से वापसी दर्ज करें।'
+    };
+  } else if (/credit limit|khata limit/.test(low)) {
+    details = {
+      category: 'VALIDATION',
+      sentenceEn: 'This customer has reached their credit limit, so collect a partial payment or ask the Owner to raise the limit.',
+      sentenceHinglish: 'इस ग्राहक की उधार सीमा पूरी हो चुकी है, इसलिए कुछ भुगतान लें या Owner से सीमा बढ़वाएँ।'
+    };
+  } else if (/already locked|day close.*locked/.test(low)) {
+    details = {
+      category: 'VALIDATION',
+      sentenceEn: 'Day Close for this date is already locked, so pick today’s open date to record new entries.',
+      sentenceHinglish: 'इस तारीख़ का Day Close पहले ही लॉक हो चुका है, इसलिए नई एंट्री के लिए आज की खुली तारीख़ चुनें।'
+    };
+  } else if (/split.*cash|tender.*mismatch|must equal/.test(low)) {
+    details = {
+      category: 'VALIDATION',
+      sentenceEn: 'The Cash and UPI split amounts do not match the bill total, so adjust the Cash box until both totals match.',
+      sentenceHinglish: 'कैश और UPI की राशि कुल बिल से मेल नहीं खा रही, इसलिए कैश राशि सुधारकर मिलान पूरा करें।'
+    };
+  } else if (/cross-site/.test(low)) {
+    details = {
+      category: 'DEVICE',
+      sentenceEn: 'This till is linked to the other website, so open the matching website or ask the Owner to check Tills & Sync.',
+      sentenceHinglish: 'यह Till दूसरी वेबसाइट से जुड़ा है, इसलिए सही वेबसाइट खोलें या Owner से Tills & Sync जाँचवाएँ।'
+    };
   } else if (/mrp/.test(low)) {
     details = {
       category: 'MRP',

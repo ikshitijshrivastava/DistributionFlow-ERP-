@@ -1,4 +1,4 @@
-# Automated Demo Video Pipeline (`/demo-videos`) — Adaptive Multi-Device Studio Edition (`v32.3`)
+# Automated Demo Video Pipeline (`/demo-videos`) — Adaptive Multi-Device Studio Edition (`v73.0`)
 
 Generates **40 broadcast-grade MP4 demo videos + 40 `.srt` subtitle files + an offline-ready Auto-Adapting `demo-player.html`** (10 scenes × 2 languages × 2 universal formats, plus optional `1x1` square) using **100% free, open-source tools**:
 

@@ -405,7 +405,7 @@ export const RetailFlowSetupWizard: React.FC<Props> = ({
                 accept=".csv,.txt,.tsv"
                 data-testid="setup-import-csv-file"
                 onChange={(e) => void handleCsvFileUpload(e)}
-                className="text-xs"
+                className="min-h-[44px] w-full text-base"
               />
               <button
                 type="button"
@@ -428,7 +428,7 @@ export const RetailFlowSetupWizard: React.FC<Props> = ({
                 setReviewRows(parseItemsFromSpreadsheetText(e.target.value));
               }}
               placeholder="Item Name,MRP,Selling Price,GST%,Barcode,Unit"
-              className="w-full rounded-xl border border-slate-300 p-2 font-mono text-xs"
+              className="w-full rounded-xl border border-slate-300 p-2.5 font-mono text-base"
             />
           </div>
         )}
@@ -441,7 +441,7 @@ export const RetailFlowSetupWizard: React.FC<Props> = ({
               capture="environment"
               data-testid="setup-import-photo-input"
               onChange={handlePhotoSelect}
-              className="text-xs"
+              className="min-h-[44px] w-full text-base"
             />
             <textarea
               rows={3}
@@ -452,7 +452,7 @@ export const RetailFlowSetupWizard: React.FC<Props> = ({
                 setReviewRows(parseItemsFromPhotoPriceListText(e.target.value));
               }}
               placeholder={rText(wizLang, 'Or paste lines from your price list (e.g. Tata Salt 1kg 28 27)', 'या रेट-लिस्ट की लाइनें लिखें (जैसे Tata Salt 1kg 28 27)')}
-              className="w-full rounded-xl border border-slate-300 p-2 font-mono text-xs"
+              className="w-full rounded-xl border border-slate-300 p-2.5 font-mono text-base"
             />
           </div>
         )}

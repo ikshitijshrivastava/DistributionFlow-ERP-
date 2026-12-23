@@ -1,7 +1,7 @@
 # DistributionFlow-ERP & RetailFlow — Final Commercial Launch Audit Report (v70.0)
 
 **Audit Date:** 23 December 2026 (IST)  
-**Audited Release:** `v70.0.0-commercial-launch-audit` (built on `v69.0.2-retailflow-zero-training-pos`)  
+**Historical Milestone Audited:** `v70.0` Commercial Launch Audit (superseded by current unified release `v73.0.0-usability-and-docs-final` — see `README.md` and `LENOVO_TAB_P12_HANDBOOK.md` for current deployment steps and **77 Vitest suites + 123 Emulator tests**)  
 **Audit Scope:** Full 12-dimension commercial readiness audit, defect remediation, free-tier cost verification, and Lenovo Tab P12 no-code deployment readiness.
 
 ---

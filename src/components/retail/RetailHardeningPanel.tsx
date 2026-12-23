@@ -81,6 +81,7 @@ export const RetailHardeningPanel: React.FC<Props> = ({
   const [billList, setBillList] = useState<RetailBill[]>(bills);
   const [privacyMobile, setPrivacyMobile] = useState('9845022334');
   const [privacyStatus, setPrivacyStatus] = useState<string | null>(null);
+  const [confirmEraseOpen, setConfirmEraseOpen] = useState(false);
 
   const [restoreText, setRestoreText] = useState('');
   const [dryRunReport, setDryRunReport] = useState<RetailBackupDryRunReport | null>(null);
@@ -278,10 +279,39 @@ export const RetailHardeningPanel: React.FC<Props> = ({
           <button type="button" data-testid="privacy-export-btn" onClick={handleExportCustomer} className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-bold text-white">
             <Download className="h-4 w-4" /> {tUi(lang, 'ui_export_data_2f1f')}
           </button>
-          <button type="button" data-testid="privacy-delete-btn" onClick={handleDeleteCustomerData} className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 font-bold text-white">
+          <button type="button" data-testid="privacy-delete-btn" onClick={() => setConfirmEraseOpen(true)} className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 font-bold text-white">
             <Trash2 className="h-4 w-4" /> {tUi(lang, 'ui_delete_mobile_pii_08ad')}
           </button>
         </div>
+        {confirmEraseOpen && (
+          <div data-testid="privacy-delete-confirm-box" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-rose-300 bg-rose-50 p-3 font-bold text-rose-950">
+            <span>
+              {rText(
+                lang,
+                `Erase personal mobile details for "${privacyMobile}"? Tax bills & amounts stay preserved.`,
+                `"${privacyMobile}" का मोबाइल व निजी डेटा हटाएँ? GST बिल व राशि सुरक्षित रहेंगे।`
+              )}
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                data-testid="privacy-delete-cancel-btn"
+                onClick={() => setConfirmEraseOpen(false)}
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-slate-800"
+              >
+                {rText(lang, 'Cancel', 'रद्द करें')}
+              </button>
+              <button
+                type="button"
+                data-testid="privacy-delete-confirm-btn"
+                onClick={() => { setConfirmEraseOpen(false); handleDeleteCustomerData(); }}
+                className="min-h-[44px] rounded-xl bg-rose-700 px-3.5 py-1.5 text-white"
+              >
+                {rText(lang, 'Confirm Erase', 'हटाने की पुष्टि करें')}
+              </button>
+            </div>
+          </div>
+        )}
         {privacyStatus && (
           <p data-testid="privacy-status-msg" className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 font-bold text-slate-800">{privacyStatus}</p>
         )}

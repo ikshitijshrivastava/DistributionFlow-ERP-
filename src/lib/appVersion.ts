@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 73,
+    tag: 'v73.0',
+    titleEn: "What's New in v73.0 — Final Usability Polish, Safe Confirmations, Shopkeeper Error Messages & Unified Lenovo Tab P12 Handbook",
+    titleHinglish: 'v73.0 में क्या नया है — आसान उपयोगिता सुधार, सुरक्षित पुष्टि बॉक्स, सरल हिंदी/English एरर और संपूर्ण टैबलेट हैंडबुक',
+    highlightsEn: [
+      'Tablet-First Usability & Safe Confirmations: upgraded cart/header touch targets to 44px+, fixed Android Chrome auto-zoom on setup inputs, replaced browser popups with inline safe confirmations across Logout, Team Suspend, Stock Audit & Customer Data Erase, and added 1-tap Undo for Demo Reset.',
+      'Clearer Demo vs Live Clarity & Shopkeeper Errors: fixed RetailFlow Demo header dot to show DEMO_LOCAL instead of CLOUD_LIVE, made Demo banners bilingual, and added 6 plain-language Hindi/English errors (over-return, void after return, credit limit, locked Day Close, split mismatch, cross-site till).',
+      'Unified Master Documentation & Zero Contradictions: rewrote README.md to match the actual release, added LENOVO_TAB_P12_HANDBOOK.md (Setup, Daily Use, Demo vs Live, Backup & Rollback), and purged outdated version numbers & obsolete ZIP names across all guides.'
+    ],
+    highlightsHinglish: [
+      'टैबलेट-फ़्रेंडली बटन व सुरक्षित पुष्टि: कार्ट व हेडर बटन 44px+ किए गए, सेटअप इनपुट से ऑटो-ज़ूम हटाया, लॉगआउट, स्टाफ़ निलंबन, स्टॉक ऑडिट व ग्राहक डेटा हटाने के लिए सुरक्षित पुष्टि बॉक्स और डेमो रीसेट के लिए 1-टैप Undo जोड़ा गया।',
+      'डेमो बनाम लाइव की साफ़ पहचान व सरल एरर संदेश: डेमो मोड में हेडर अब सही DEMO_LOCAL दिखाता है, डेमो बैनर द्विभाषी हुए और ओवर-रिटर्न, उधार सीमा, लॉक्ड Day Close व स्प्लिट पेमेंट के 6 आसान हिंदी/English एरर संदेश जोड़े गए।',
+      'एकसमान संपूर्ण डॉक्यूमेंटेशन: README.md को वर्तमान रिलीज़ के अनुसार अपडेट किया, LENOVO_TAB_P12_HANDBOOK.md जोड़ा और सभी गाइड से पुराने वर्ज़न नंबर व पुराने ZIP नाम हटाए।'
+    ]
+  },
+  {
     major: 72,
     tag: 'v72.0',
     titleEn: "What's New in v72.0 — Independent 3-Shop QA Audit Fixes: Split/Credit Bill Persistence, Over-Return Guard, Outlet-Isolated Day Close & Offline Sync Safety",

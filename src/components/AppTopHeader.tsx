@@ -403,7 +403,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
                         onReturnToVendor();
                         setProfileMenuOpen(false);
                       }}
-                      className="w-full rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800"
+                      className="min-h-[40px] w-full rounded-lg bg-slate-900 px-2.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
                     >
                       ← Return to Vendor Console
                     </button>
@@ -424,7 +424,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
                       data-compact-touch="true"
                       data-testid={`header-lang-${code}`}
                       onClick={() => onChangeLang(code)}
-                      className={`rounded-lg py-1.5 text-[11px] font-bold transition ${lang === code ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                      className={`min-h-[40px] rounded-lg py-2 text-xs font-bold transition ${lang === code ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
                     >
                       {label}
                     </button>

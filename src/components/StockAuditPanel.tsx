@@ -293,15 +293,11 @@ export const StockAuditPanel: React.FC<Props> = ({
     }
 
     if (!canAuditStock && !canApproveAdjustment) return;
-    if (
-      typeof window !== 'undefined' &&
-      !window.confirm(
-        `Post audited stock adjustment for ${variances.length} batch(es) (Cost impact: ${formatINR(netVarianceValueINR)})?`
-      )
-    ) {
-      return;
-    }
+    setConfirmPostAudit(true);
+  };
 
+  const executeConfirmedPostAudit = () => {
+    setConfirmPostAudit(false);
     const { updatedBatches, changedBatches, movements } = applyStockAuditAdjustments(
       batches,
       variances,
@@ -786,6 +782,34 @@ export const StockAuditPanel: React.FC<Props> = ({
         onSubmitForApproval={handleSubmitSingleForOwnerApproval}
         onClose={() => setPendingAdjustment(null)}
       />
+
+      {confirmPostAudit && (
+        <div role="dialog" aria-modal="true" data-testid="stock-audit-confirm-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4 text-xs">
+            <h3 className="text-base font-extrabold text-slate-900">Post Stock Adjustment?</h3>
+            <p className="text-sm text-slate-700">
+              Update <strong>{variances.length}</strong> batch(es) with net variance <strong>{netVarianceUnits > 0 ? '+' : ''}{netVarianceUnits} units</strong> (Cost impact: <strong>{formatINR(netVarianceValueINR)}</strong>). Every change is recorded in the Stock Ledger.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmPostAudit(false)}
+                className="min-h-[48px] rounded-xl border border-slate-300 bg-white px-4 py-2 font-bold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="stock-audit-confirm-btn"
+                onClick={executeConfirmedPostAudit}
+                className="min-h-[48px] rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white"
+              >
+                Confirm &amp; Post
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showScanner && (
         <BarcodeScannerModal

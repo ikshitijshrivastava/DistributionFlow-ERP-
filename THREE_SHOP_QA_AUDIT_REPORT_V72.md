@@ -1,6 +1,7 @@
 # Three-Shop RetailFlow QA Audit Report (v72.0)
 
 **Audit Date:** 23 December 2026 (IST)  
+**Current Release Status:** All 6 defects (`QA-72-01`–`QA-72-06`) are included in current release `v73.0.0-usability-and-docs-final` (77 Vitest suites + 123 Emulator tests).
 **Scope:** Independent 14-stage QA audit of the three-shop RetailFlow POS & Vendor Console implementation using the three-shop demo data package (`SHOP-1`, `SHOP-2`, `SHOP-3`) plus expanded regression tests for every confirmed defect.
 
 ---

@@ -216,7 +216,7 @@ export const RetailPosCartPane: React.FC<Props> = ({
                   onClick={() => {
                     setManualDiscountPct(pct);
                   }}
-                  className={`min-h-[38px] rounded-lg border px-2.5 py-1 font-bold ${
+                  className={`min-h-[44px] min-w-[44px] rounded-xl border px-2.5 py-1 font-bold ${
                     manualDiscountPct === pct ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-300 bg-white text-slate-800'
                   }`}
                 >
@@ -247,7 +247,7 @@ export const RetailPosCartPane: React.FC<Props> = ({
                   type="button"
                   aria-label="Remove item"
                   onClick={() => setCart((p) => p.filter((_, i) => i !== idx))}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg text-rose-600 hover:bg-rose-50"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg text-rose-600 hover:bg-rose-50"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -263,7 +263,7 @@ export const RetailPosCartPane: React.FC<Props> = ({
                           .filter((c) => c.qty > 0)
                       )
                     }
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white"
+                    className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-300 bg-white"
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </button>
@@ -275,7 +275,7 @@ export const RetailPosCartPane: React.FC<Props> = ({
                         p.map((c, i) => (i === idx ? { ...c, qty: Math.round((c.qty + (c.sku.isLooseItem ? 0.25 : 1)) * 1000) / 1000 } : c))
                       )
                     }
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white"
+                    className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-300 bg-white"
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>
