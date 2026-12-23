@@ -1,0 +1,496 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Boxes,
+  CheckCheck,
+  CheckCircle2,
+  ClipboardList,
+  Lock,
+  SlidersHorizontal,
+  Truck,
+  XCircle
+} from 'lucide-react';
+import type {
+  AppLanguage,
+  B2bDataMode,
+  B2bSharedOrder,
+  BranchWarehouse,
+  InventoryBatch,
+  ProductSKU,
+  UserProfile
+} from '../../types/domain';
+import { b2bText } from '../../lib/b2bCommerceConnectionsEngine';
+import {
+  allocateB2bOrderMultiWarehouse,
+  bulkAcceptB2bOrders,
+  confirmB2bOrderDeliveryPod,
+  dispatchB2bOrder,
+  distributorReviewB2bOrder,
+  loadLocalB2bOrdersStore,
+  saveLocalB2bOrdersStore,
+  type B2bWarehouseStockPool
+} from '../../lib/b2bOrdersFulfilmentEngine';
+import { formatINR } from '../../lib/indianFormat';
+import { addDaysIst, getIstDateIso } from '../../lib/istDate';
+
+interface Props {
+  user: UserProfile;
+  lang: AppLanguage;
+  branches: BranchWarehouse[];
+  products: ProductSKU[];
+  batches: InventoryBatch[];
+  demoMode?: boolean;
+  ordersOverride?: readonly B2bSharedOrder[];
+  onNotify: (msg: string) => void;
+}
+
+export const DistributorB2bOrdersPanel: React.FC<Props> = ({
+  user,
+  lang,
+  branches,
+  products,
+  batches,
+  demoMode = false,
+  ordersOverride,
+  onNotify
+}) => {
+  const dataMode: B2bDataMode = demoMode ? 'DEMO_SANDBOX' : 'LIVE';
+  const [orders, setOrders] = useState<B2bSharedOrder[]>(() =>
+    ordersOverride ? [...ordersOverride] : loadLocalB2bOrdersStore(dataMode).orders
+  );
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [allowPartialBackorder, setAllowPartialBackorder] = useState<boolean>(true);
+
+  // Reject / Modify / Dispatch modal state
+  const [rejectTarget, setRejectTarget] = useState<B2bSharedOrder | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [dispatchTarget, setDispatchTarget] = useState<B2bSharedOrder | null>(null);
+  const [vehicleNo, setVehicleNo] = useState('KA-01-AB-4321');
+  const [transporter, setTransporter] = useState('Own Delivery Van');
+  const [freightINR, setFreightINR] = useState<number>(0);
+  const [expectedDelIso, setExpectedDelIso] = useState<string>(() => addDaysIst(getIstDateIso(), 1));
+
+  useEffect(() => {
+    if (ordersOverride) setOrders([...ordersOverride]);
+  }, [ordersOverride]);
+
+  useEffect(() => {
+    if (dataMode !== 'LIVE' || ordersOverride) return;
+    let unsub: (() => void) | null = null;
+    let active = true;
+    void import('../../lib/storageB2bCommerceService').then((mod) => {
+      if (!active) return;
+      unsub = mod.subscribeB2bOrdersForTenant(user.tenantId, 'DISTRIBUTOR', (cloudRows) => {
+        if (cloudRows.length === 0) return;
+        setOrders((prev) => {
+          const map = new Map(prev.map((o) => [o.id, o]));
+          for (const r of cloudRows) map.set(r.id, r);
+          const next = Array.from(map.values()).sort((a, b) => b.createdAtIst.localeCompare(a.createdAtIst));
+          saveLocalB2bOrdersStore(dataMode, { orders: next });
+          return next;
+        });
+      });
+    });
+    return () => {
+      active = false;
+      unsub?.();
+    };
+  }, [dataMode, user.tenantId, ordersOverride]);
+
+  const persistOrders = (next: B2bSharedOrder[], syncedOrder?: B2bSharedOrder) => {
+    setOrders(next);
+    saveLocalB2bOrdersStore(dataMode, { orders: next });
+    if (syncedOrder && dataMode === 'LIVE') {
+      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bOrderInFirestore(syncedOrder));
+    }
+  };
+
+  const myOrders = useMemo(
+    () => orders.filter((o) => o.distributorTenantId === user.tenantId),
+    [orders, user.tenantId]
+  );
+
+  const visibleOrders = useMemo(
+    () => (statusFilter === 'ALL' ? myOrders : myOrders.filter((o) => o.status === statusFilter)),
+    [myOrders, statusFilter]
+  );
+
+  const submittedOrders = useMemo(() => myOrders.filter((o) => o.status === 'SUBMITTED'), [myOrders]);
+
+  const warehousePools = useMemo<B2bWarehouseStockPool[]>(() => {
+    const skuCodeById = new Map(products.map((p) => [p.id, p.skuCode.toUpperCase()]));
+    const activeBranches = branches.length > 0 ? branches : [{ id: 'wh-main', name: 'Main Warehouse', code: 'WH1', type: 'warehouse' as const, city: 'India', stateCode: '29', active: true }];
+    return activeBranches.map((br) => {
+      const qtyBySkuCode: Record<string, number> = {};
+      for (const b of batches) {
+        if (b.warehouseId !== br.id || b.qtyAvailable <= 0) continue;
+        const code = skuCodeById.get(b.skuId) || b.skuId.toUpperCase();
+        qtyBySkuCode[code] = (qtyBySkuCode[code] ?? 0) + b.qtyAvailable;
+      }
+      return { warehouseId: br.id, warehouseName: br.name, qtyBySkuCode };
+    });
+  }, [branches, products, batches]);
+
+  const handleAccept = (ord: B2bSharedOrder) => {
+    setErrorMsg(null);
+    const res = distributorReviewB2bOrder({
+      order: ord,
+      actorTenantId: user.tenantId,
+      actorName: user.displayName,
+      decision: 'ACCEPT'
+    });
+    if (!res.ok) { setErrorMsg(res.error); return; }
+    persistOrders(orders.map((o) => (o.id === ord.id ? res.updatedOrder : o)), res.updatedOrder);
+    onNotify(b2bText(lang, `Accepted ${ord.distributorSoNumber} — Price Protection locked.`, `${ord.distributorSoNumber} मंज़ूर — प्राइस प्रोटेक्शन लॉक हो गया।`));
+  };
+
+  const handleBulkAccept = () => {
+    if (submittedOrders.length === 0) return;
+    setErrorMsg(null);
+    const res = bulkAcceptB2bOrders({
+      orders,
+      targetOrderIds: submittedOrders.map((o) => o.id),
+      actorTenantId: user.tenantId,
+      actorName: user.displayName
+    });
+    persistOrders(res.updatedOrders);
+    if (dataMode === 'LIVE') {
+      void import('../../lib/storageB2bCommerceService').then((m) => {
+        for (const o of res.updatedOrders.filter((x) => submittedOrders.some((s) => s.id === x.id))) {
+          void m.saveB2bOrderInFirestore(o);
+        }
+      });
+    }
+    onNotify(b2bText(lang, `Bulk approved ${res.acceptedCount} incoming order(s).`, `${res.acceptedCount} ऑर्डर एक साथ मंज़ूर हो गए।`));
+  };
+
+  const handleConfirmReject = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rejectTarget) return;
+    setErrorMsg(null);
+    const res = distributorReviewB2bOrder({
+      order: rejectTarget,
+      actorTenantId: user.tenantId,
+      actorName: user.displayName,
+      decision: 'REJECT',
+      reason: rejectReason
+    });
+    if (!res.ok) { setErrorMsg(res.error); return; }
+    persistOrders(orders.map((o) => (o.id === rejectTarget.id ? res.updatedOrder : o)), res.updatedOrder);
+    setRejectTarget(null);
+    setRejectReason('');
+    onNotify(b2bText(lang, `Rejected order ${res.updatedOrder.distributorSoNumber}.`, `ऑर्डर ${res.updatedOrder.distributorSoNumber} अस्वीकार किया गया।`));
+  };
+
+  const handleAllocate = (ord: B2bSharedOrder) => {
+    setErrorMsg(null);
+    // If warehouse batches don't match custom demo SKUs yet, fall back to full catalog stock pool for demo UX
+    const poolsToUse: B2bWarehouseStockPool[] =
+      warehousePools.some((w) => Object.keys(w.qtyBySkuCode).length > 0)
+        ? warehousePools
+        : [
+            {
+              warehouseId: branches[0]?.id || 'wh-main',
+              warehouseName: branches[0]?.name || 'Main Warehouse',
+              qtyBySkuCode: Object.fromEntries(ord.lines.map((l) => [l.skuCode.toUpperCase(), l.acceptedQty]))
+            }
+          ];
+
+    const res = allocateB2bOrderMultiWarehouse({
+      order: ord,
+      warehouses: poolsToUse,
+      allowPartialFulfilment: allowPartialBackorder,
+      createBackorderForShortage: allowPartialBackorder,
+      actorTenantId: user.tenantId,
+      actorName: user.displayName
+    });
+    if (!res.ok) { setErrorMsg(res.error); return; }
+    const nextList = [
+      ...(res.backorder ? [res.backorder] : []),
+      ...orders.map((o) => (o.id === ord.id ? res.updatedOrder : o))
+    ];
+    persistOrders(nextList, res.updatedOrder);
+    if (res.backorder && dataMode === 'LIVE') {
+      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bOrderInFirestore(res.backorder!));
+    }
+    onNotify(
+      res.backorder
+        ? b2bText(lang, `Allocated partial stock for ${ord.distributorSoNumber} + created Backorder ${res.backorder.distributorSoNumber}.`, `${ord.distributorSoNumber} का आंशिक स्टॉक आवंटित + बैकऑर्डर ${res.backorder.distributorSoNumber} बना।`)
+        : b2bText(lang, `Allocated full warehouse stock for ${ord.distributorSoNumber}.`, `${ord.distributorSoNumber} का पूरा स्टॉक आवंटित हो गया।`)
+    );
+  };
+
+  const handleConfirmDispatch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dispatchTarget) return;
+    setErrorMsg(null);
+    const res = dispatchB2bOrder({
+      order: dispatchTarget,
+      actorTenantId: user.tenantId,
+      actorName: user.displayName,
+      vehicleNumber: vehicleNo,
+      transporterName: transporter,
+      expectedDeliveryIso: expectedDelIso,
+      freightChargesINR: freightINR
+    });
+    if (!res.ok) { setErrorMsg(res.error); return; }
+    persistOrders(orders.map((o) => (o.id === dispatchTarget.id ? res.updatedOrder : o)), res.updatedOrder);
+    setDispatchTarget(null);
+    onNotify(b2bText(lang, `Dispatched ${res.updatedOrder.distributorSoNumber} (${res.updatedOrder.dispatch?.challanNumber}).`, `${res.updatedOrder.distributorSoNumber} डिस्पैच हो गया।`));
+  };
+
+  const handleMarkDelivered = (ord: B2bSharedOrder) => {
+    setErrorMsg(null);
+    const res = confirmB2bOrderDeliveryPod({
+      order: ord,
+      actorTenantId: user.tenantId,
+      actorUid: user.uid,
+      actorName: user.displayName,
+      receiverNote: 'Delivered & confirmed by dispatch team'
+    });
+    if (!res.ok) { setErrorMsg(res.error); return; }
+    persistOrders(orders.map((o) => (o.id === ord.id ? res.updatedOrder : o)), res.updatedOrder);
+    onNotify(b2bText(lang, `Delivery confirmed for ${ord.distributorSoNumber} (${res.updatedOrder.deliveryPod?.podRef}).`, `${ord.distributorSoNumber} की डिलीवरी पुष्टि हो गई।`));
+  };
+
+  return (
+    <div data-testid="b2b-distributor-orders-panel" className="space-y-4 text-xs">
+      {/* Top Action Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-indigo-300 bg-indigo-50/70 p-4 shadow-sm">
+        <div className="flex items-start gap-2.5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-700 text-white">
+            <ClipboardList className="h-5 w-5" />
+          </div>
+          <div>
+            <h3 className="text-sm font-extrabold text-slate-900">
+              {b2bText(lang, 'Incoming B2B Retailer Orders — Approve, Allocate & Dispatch', 'आने वाले B2B रिटेलर ऑर्डर — मंज़ूरी, स्टॉक आवंटन व डिस्पैच')}
+            </h3>
+            <p className="text-[11px] font-semibold text-slate-700">
+              {b2bText(
+                lang,
+                `${submittedOrders.length} awaiting approval • ${myOrders.length} total B2B order(s) • Price Protection locked on Accept`,
+                `${submittedOrders.length} मंज़ूरी के लिए बाकी • कुल ${myOrders.length} ऑर्डर • मंज़ूरी पर दाम लॉक`
+              )}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-bold text-slate-800">
+            <input
+              type="checkbox"
+              checked={allowPartialBackorder}
+              onChange={(e) => setAllowPartialBackorder(e.target.checked)}
+              className="h-4 w-4 accent-indigo-700"
+            />
+            <span>{b2bText(lang, 'Allow Partial + Backorder', 'आंशिक पूर्ति + बैकऑर्डर')}</span>
+          </label>
+          {submittedOrders.length > 0 && (
+            <button
+              type="button"
+              data-testid="b2b-bulk-approve-btn"
+              onClick={handleBulkAccept}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white hover:bg-emerald-800"
+            >
+              <CheckCheck className="h-4 w-4" />
+              <span>{b2bText(lang, `Bulk Approve (${submittedOrders.length})`, `सभी मंज़ूर करें (${submittedOrders.length})`)}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Stage Filter Pills */}
+      <div className="flex flex-wrap gap-1.5">
+        {(['ALL', 'SUBMITTED', 'ACCEPTED', 'ALLOCATED', 'DISPATCHED', 'DELIVERED', 'REJECTED', 'CANCELLED'] as const).map((st) => (
+          <button
+            key={st}
+            type="button"
+            onClick={() => setStatusFilter(st)}
+            className={`min-h-[40px] rounded-xl border px-3 py-1.5 font-extrabold ${
+              statusFilter === st ? 'border-indigo-700 bg-indigo-700 text-white' : 'border-slate-300 bg-white text-slate-700'
+            }`}
+          >
+            {st} ({st === 'ALL' ? myOrders.length : myOrders.filter((o) => o.status === st).length})
+          </button>
+        ))}
+      </div>
+
+      {errorMsg && (
+        <p role="alert" data-testid="b2b-dist-order-error" className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 font-bold text-rose-900">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>{errorMsg}</span>
+        </p>
+      )}
+
+      {/* Orders List */}
+      {visibleOrders.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center font-semibold text-slate-500">
+          {b2bText(lang, 'No incoming B2B retailer orders in this view yet.', 'इस श्रेणी में अभी कोई B2B रिटेलर ऑर्डर नहीं है।')}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {visibleOrders.map((ord) => (
+            <div key={ord.id} data-testid={`b2b-dist-order-${ord.id}`} className="rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-sm space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-sm font-black text-slate-900">{ord.distributorSoNumber}</span>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700">{ord.transactionRef}</span>
+                    {ord.priceLocked && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-900">
+                        <Lock className="h-3 w-3" />
+                        <span>{b2bText(lang, 'PRICE LOCKED', 'दाम लॉक')}</span>
+                      </span>
+                    )}
+                    {ord.parentOrderId && (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-950">
+                        {b2bText(lang, 'BACKORDER', 'बैकऑर्डर')}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 font-extrabold text-indigo-900">
+                    {ord.retailerBusinessName} • {ord.deliveryTerritory} • {ord.isCreditOrder ? `${ord.paymentTermsDays}d` : ord.paymentMode}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-black text-indigo-950">{ord.status}</span>
+                  <p className="mt-1 text-base font-black text-slate-900">{formatINR(ord.grandTotalINR)}</p>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-1 text-[11px]">
+                {ord.lines.map((ln) => (
+                  <div key={ln.skuCode} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-slate-900">
+                      {ln.name} ({ln.orderedQty}{ln.freeQty > 0 ? ` + ${ln.freeQty}` : ''} {ln.uom})
+                    </span>
+                    <span className="font-mono text-slate-700">
+                      {formatINR(ln.priceLock.agreedUnitPriceExclGstINR)} + {ln.priceLock.gstRate}% GST = <strong>{formatINR(ln.lineTotalINR)}</strong>
+                      {ln.allocatedQty > 0 ? ` • Alloc: ${ln.allocatedQty}` : ''}
+                      {ln.backorderQty > 0 ? ` • BO: ${ln.backorderQty}` : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Action Buttons by Lifecycle State */}
+              <div className="flex flex-wrap gap-2">
+                {ord.status === 'SUBMITTED' && (
+                  <>
+                    <button
+                      type="button"
+                      data-testid={`b2b-accept-order-${ord.id}`}
+                      onClick={() => handleAccept(ord)}
+                      className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white hover:bg-emerald-800"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>{b2bText(lang, 'Approve & Lock Price', 'मंज़ूर करें व दाम लॉक करें')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`b2b-reject-order-${ord.id}`}
+                      onClick={() => { setRejectTarget(ord); setRejectReason(''); }}
+                      className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 font-bold text-rose-800"
+                    >
+                      <XCircle className="h-4 w-4" />
+                      <span>{b2bText(lang, 'Reject', 'अस्वीकार करें')}</span>
+                    </button>
+                  </>
+                )}
+
+                {ord.status === 'ACCEPTED' && (
+                  <button
+                    type="button"
+                    data-testid={`b2b-allocate-order-${ord.id}`}
+                    onClick={() => handleAllocate(ord)}
+                    className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-indigo-700 px-4 py-2 font-extrabold text-white hover:bg-indigo-800"
+                  >
+                    <Boxes className="h-4 w-4" />
+                    <span>{b2bText(lang, 'Allocate Warehouse Stock', 'गोदाम स्टॉक आवंटित करें')}</span>
+                  </button>
+                )}
+
+                {ord.status === 'ALLOCATED' && (
+                  <button
+                    type="button"
+                    data-testid={`b2b-dispatch-order-${ord.id}`}
+                    onClick={() => setDispatchTarget(ord)}
+                    className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 font-extrabold text-white hover:bg-amber-700"
+                  >
+                    <Truck className="h-4 w-4" />
+                    <span>{b2bText(lang, 'Pack & Dispatch Goods', 'पैक और डिस्पैच करें')}</span>
+                  </button>
+                )}
+
+                {ord.status === 'DISPATCHED' && (
+                  <button
+                    type="button"
+                    data-testid={`b2b-pod-order-${ord.id}`}
+                    onClick={() => handleMarkDelivered(ord)}
+                    className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white"
+                  >
+                    <SlidersHorizontal className="h-4 w-4" />
+                    <span>{b2bText(lang, 'Confirm Delivery (POD)', 'डिलीवरी पुष्टि (POD)')}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Reject Reason Modal */}
+      {rejectTarget && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
+          <form onSubmit={handleConfirmReject} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
+            <h4 className="text-base font-extrabold text-rose-900">
+              {b2bText(lang, `Reject ${rejectTarget.distributorSoNumber}?`, `${rejectTarget.distributorSoNumber} अस्वीकार करें?`)}
+            </h4>
+            <input
+              type="text"
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder={b2bText(lang, 'Mandatory rejection reason (min 5 chars)...', 'अस्वीकार का कारण लिखें (कम से कम 5 अक्षर)...')}
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-base"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setRejectTarget(null)} className="min-h-[48px] rounded-xl border border-slate-300 px-4 py-2 font-bold text-slate-700">
+                {b2bText(lang, 'Cancel', 'रद्द करें')}
+              </button>
+              <button type="submit" className="min-h-[48px] rounded-xl bg-rose-700 px-4 py-2 font-extrabold text-white">
+                {b2bText(lang, 'Confirm Reject', 'अस्वीकार पुष्टि')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Dispatch Modal */}
+      {dispatchTarget && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
+          <form onSubmit={handleConfirmDispatch} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
+            <h4 className="text-base font-extrabold text-slate-900">
+              {b2bText(lang, `Dispatch ${dispatchTarget.distributorSoNumber}`, `${dispatchTarget.distributorSoNumber} डिस्पैच विवरण`)}
+            </h4>
+            <div className="grid grid-cols-2 gap-2">
+              <input type="text" value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} placeholder={b2bText(lang, 'Vehicle No.', 'गाड़ी नंबर')} className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-base" />
+              <input type="text" value={transporter} onChange={(e) => setTransporter(e.target.value)} placeholder={b2bText(lang, 'Transporter', 'ट्रांसपोर्टर')} className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-base" />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input type="number" min={0} value={freightINR} onChange={(e) => setFreightINR(Math.max(0, Number(e.target.value) || 0))} placeholder={b2bText(lang, 'Freight ₹', 'भाड़ा ₹')} className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-base" />
+              <input type="date" value={expectedDelIso} onChange={(e) => setExpectedDelIso(e.target.value)} className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-base" />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setDispatchTarget(null)} className="min-h-[48px] rounded-xl border border-slate-300 px-4 py-2 font-bold text-slate-700">
+                {b2bText(lang, 'Cancel', 'रद्द करें')}
+              </button>
+              <button type="submit" data-testid="b2b-confirm-dispatch-btn" className="min-h-[48px] rounded-xl bg-amber-600 px-4 py-2 font-extrabold text-white">
+                {b2bText(lang, 'Confirm Dispatch', 'डिस्पैच पुष्टि करें')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+};

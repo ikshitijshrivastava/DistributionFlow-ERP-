@@ -1,4 +1,4 @@
-name: DistributionFlow-ERP v75 CI/CD (Backup, Reproducible QA, Dual-Site Deploy & Live Verification)
+name: DistributionFlow-ERP v76 CI/CD (Backup, Reproducible QA, Dual-Site Deploy & Live Verification)
 
 on:
   push:
@@ -93,11 +93,11 @@ jobs:
         id: typecheck
         run: npm run typecheck
 
-      - name: Run 79 Unit, UI, E2E, Financial, i18n, DevOps & A11y Test Suites (Excludes Emulator)
+      - name: Run 80 Unit, UI, E2E, Financial, i18n, DevOps & A11y Test Suites (Excludes Emulator)
         id: unit_tests
         run: npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json
 
-      - name: Run Real Firebase Firestore Emulator Security Rules Suite (131 Live Allow/Deny & Concurrency Tests)
+      - name: Run Real Firebase Firestore Emulator Security Rules Suite (135 Live Allow/Deny & Concurrency Tests)
         id: emulator_tests
         run: |
           set -euo pipefail
@@ -216,7 +216,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phase75-b2b-commerce-phase-c-qa-reports
+          name: phase76-b2b-commerce-phase-d-qa-reports
           path: |
             deployment-release-report.md
             deployment-release-report.json

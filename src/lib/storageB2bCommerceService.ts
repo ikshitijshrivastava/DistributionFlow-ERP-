@@ -17,6 +17,7 @@ import type {
   B2bBusinessInvitation,
   B2bCatalogItem,
   B2bPriceList,
+  B2bSharedOrder,
   B2bTradeScheme
 } from '../types/domain';
 
@@ -159,4 +160,36 @@ export async function saveB2bTradeSchemeInFirestore(
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : 'Failed to save B2B scheme.' };
   }
+}
+
+
+export async function saveB2bOrderInFirestore(
+  order: B2bSharedOrder
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db || order.dataMode !== 'LIVE') return { ok: true };
+  try {
+    await setDoc(doc(db, 'b2b_orders', order.id), stripUndefined(order));
+    recordFirestoreWrites(order.distributorTenantId, 1);
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to sync B2B order.' };
+  }
+}
+
+export function subscribeB2bOrdersForTenant(
+  tenantId: string,
+  role: 'DISTRIBUTOR' | 'RETAILER',
+  onData: (rows: B2bSharedOrder[]) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db || !tenantId) return () => {};
+  const field = role === 'DISTRIBUTOR' ? 'distributorTenantId' : 'retailerTenantId';
+  const q = query(collection(db, 'b2b_orders'), where(field, '==', tenantId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      recordFirestoreReads(tenantId, Math.max(1, snap.size));
+      onData(snap.docs.map((d) => ({ ...(d.data() as B2bSharedOrder), id: d.id })));
+    },
+    () => {}
+  );
 }

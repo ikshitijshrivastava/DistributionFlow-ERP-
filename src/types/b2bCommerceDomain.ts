@@ -285,3 +285,155 @@ export interface B2bRetailerOfferComparisonRow {
   profitability: B2bSchemeProfitabilityBreakdown;
   isBestPrice: boolean;
 }
+
+
+// ===== PHASE D: ORDERING, PRICE PROTECTION, MULTI-WAREHOUSE ALLOCATION, DISPATCH & DELIVERY POD =====
+
+export interface B2bPriceLockSnapshot {
+  agreedUnitPriceExclGstINR: number;
+  priceListId: string;
+  priceListName: string;
+  priceListVersion: number;
+  schemeId?: string;
+  schemeName?: string;
+  schemeVersion?: number;
+  freeQty: number;
+  schemeDiscountINR: number;
+  gstRate: number;
+  lockedAtIst: string;
+  lockedBy: string;
+}
+
+export interface B2bWarehouseAllocationLine {
+  warehouseId: string;
+  warehouseName: string;
+  batchId?: string;
+  allocatedQty: number;
+}
+
+export interface B2bOrderLineItem {
+  skuCode: string;
+  skuId: string;
+  barcode: string;
+  name: string;
+  brand: string;
+  hsnCode: string;
+  uom: string;
+  mrp: number;
+  orderedQty: number;
+  acceptedQty: number;
+  allocatedQty: number;
+  dispatchedQty: number;
+  deliveredQty: number;
+  shortQty: number;
+  damagedQty: number;
+  backorderQty: number;
+  freeQty: number;
+  priceLock: B2bPriceLockSnapshot;
+  allocations: B2bWarehouseAllocationLine[];
+  taxableAmountINR: number;
+  gstAmountINR: number;
+  lineTotalINR: number;
+}
+
+export interface B2bOrderModificationProposal {
+  id: string;
+  proposedAtIst: string;
+  proposedByTenantId: string;
+  proposedByName: string;
+  reason: string;
+  lineChanges: Array<{
+    skuCode: string;
+    proposedQty: number;
+    proposedUnitPriceExclGstINR: number;
+  }>;
+  status: 'PENDING_RETAILER' | 'APPROVED' | 'REJECTED';
+  decidedAtIst?: string;
+  decidedBy?: string;
+  decisionNote?: string;
+}
+
+export interface B2bDispatchRecord {
+  dispatchNumber: string;
+  challanNumber: string;
+  vehicleNumber?: string;
+  transporterName?: string;
+  dispatchedAtIst: string;
+  expectedDeliveryIso: string;
+  dispatchedBy: string;
+  freightChargesINR: number;
+  notes?: string;
+}
+
+export interface B2bDeliveryPodRecord {
+  deliveredAtIst: string;
+  confirmedByUid: string;
+  confirmedByName: string;
+  podRef: string;
+  receiverNote?: string;
+  hasShortageOrDamage: boolean;
+}
+
+export interface B2bOrderTimelineEntry {
+  id: string;
+  timestampIst: string;
+  state: B2bOrderLifecycleState;
+  actorTenantId: string;
+  actorName: string;
+  summary: string;
+  reason?: string;
+}
+
+export interface B2bSharedOrder {
+  id: string; // Same as idempotencyKey
+  idempotencyKey: string;
+  transactionRef: string; // Common reference across Retailer PO, Distributor SO, Dispatch, Invoice & Reconciliation
+  retailerPoNumber: string;
+  distributorSoNumber: string;
+  connectionId: string;
+  distributorTenantId: string;
+  distributorBusinessName: string;
+  retailerTenantId: string;
+  retailerBusinessName: string;
+  retailerCity?: string;
+  deliveryTerritory: string;
+  orderDateIso: string;
+  paymentMode: PaymentMode;
+  paymentTermsDays: number;
+  isCreditOrder: boolean;
+  status: B2bOrderLifecycleState;
+  priceLocked: boolean;
+  lines: B2bOrderLineItem[];
+  subtotalTaxableINR: number;
+  totalSchemeDiscountINR: number;
+  totalGstINR: number;
+  freightChargesINR: number;
+  grandTotalINR: number;
+  isPartialFulfilment: boolean;
+  parentOrderId?: string;
+  backorderIds: string[];
+  modificationProposal?: B2bOrderModificationProposal;
+  dispatch?: B2bDispatchRecord;
+  deliveryPod?: B2bDeliveryPodRecord;
+  linkedSalesInvoiceId?: string;
+  linkedPurchaseBillId?: string;
+  rejectionReason?: string;
+  cancellationReason?: string;
+  notes?: string;
+  timeline: B2bOrderTimelineEntry[];
+  createdAtIst: string;
+  updatedAtIst: string;
+  createdByUid: string;
+  createdByName: string;
+  dataMode: B2bDataMode;
+}
+
+export interface B2bRepeatOrderPriceAlert {
+  skuCode: string;
+  skuName: string;
+  previousUnitPriceINR: number;
+  currentUnitPriceINR: number;
+  deltaINR: number;
+  previousSchemeName?: string;
+  currentSchemeName?: string;
+}

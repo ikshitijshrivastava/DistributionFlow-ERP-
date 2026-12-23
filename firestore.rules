@@ -934,6 +934,48 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+
+    // Phase 76 (Phase D): Shared B2B Commerce — Orders, Price Protection, Allocation, Dispatch & Delivery POD
+    match /b2b_orders/{orderId} {
+      allow read: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          isTenantMember(resource.data.distributorTenantId)
+          || isTenantMember(resource.data.retailerTenantId)
+        ));
+      allow create: if isSignedIn()
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.id == orderId
+        && request.resource.data.idempotencyKey == orderId
+        && request.resource.data.distributorTenantId is string
+        && request.resource.data.retailerTenantId is string
+        && request.resource.data.distributorTenantId != request.resource.data.retailerTenantId
+        && request.resource.data.transactionRef is string
+        && exists(/databases/$(database)/documents/b2b_connections/$(request.resource.data.distributorTenantId + '__' + request.resource.data.retailerTenantId))
+        && get(/databases/$(database)/documents/b2b_connections/$(request.resource.data.distributorTenantId + '__' + request.resource.data.retailerTenantId)).data.status == 'ACTIVE'
+        && !exists(/databases/$(database)/documents/b2b_orders/$(orderId))
+        && (
+          (isTenantMember(request.resource.data.retailerTenantId)
+            && request.resource.data.status in ['DRAFT', 'SUBMITTED'])
+          || (isTenantMember(request.resource.data.distributorTenantId)
+            && request.resource.data.parentOrderId is string
+            && request.resource.data.status == 'ACCEPTED')
+        );
+      allow update: if isSignedIn()
+        && resource.data.dataMode == 'LIVE'
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.idempotencyKey == resource.data.idempotencyKey
+        && request.resource.data.transactionRef == resource.data.transactionRef
+        && request.resource.data.distributorTenantId == resource.data.distributorTenantId
+        && request.resource.data.retailerTenantId == resource.data.retailerTenantId
+        && (
+          isTenantMember(resource.data.distributorTenantId)
+          || (isTenantMember(resource.data.retailerTenantId)
+            && !(request.resource.data.status in ['ALLOCATED', 'DISPATCHED']))
+        );
+      allow delete: if false;
+    }
+
     match /saas_config/{docId} {
       allow read: if true;
       allow write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial'])

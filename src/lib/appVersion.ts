@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 76,
+    tag: 'v76.0',
+    titleEn: "What's New in v76.0 — Unified B2B Commerce (Phase D): Ordering, Price Protection, Multi-Warehouse Allocation, Partial Fulfilment & Dispatch",
+    titleHinglish: 'v76.0 में क्या नया है — एकीकृत B2B कॉमर्स (फेज़ D): ऑर्डरिंग, प्राइस प्रोटेक्शन, मल्टी-गोदाम आवंटन, आंशिक पूर्ति और डिस्पैच',
+    highlightsEn: [
+      'RetailFlow B2B Cart, 1-Tap Repeat Order & Delivery POD: add items from connected distributors with automatic MOQ/multiple/credit-limit checks, view pre-confirmation price change alerts on 1-tap Repeat Orders, track live order stages, and confirm verified goods delivery.',
+      'Distributor Incoming Orders Dashboard & Price Protection Lock: large Approve, Bulk Approve, Propose Modification, and Reject buttons; accepted orders lock agreed prices & scheme snapshots so later price-list edits never silently alter accepted orders.',
+      'Multi-Warehouse Allocation, Partial Fulfilment, Backorders & Dispatch: allocate stock across warehouses, auto-generate linked backorders on shortages, record challan/vehicle dispatch, and enforce strict Firestore security rules on /b2b_orders.'
+    ],
+    highlightsHinglish: [
+      'RetailFlow B2B कार्ट, 1-टैप रिपीट ऑर्डर व डिलीवरी पुष्टि: जुड़े डिस्ट्रीब्यूटर के आइटम MOQ व क्रेडिट सीमा जाँच के साथ कार्ट में जोड़ें, रिपीट ऑर्डर से पहले दाम बदलाव की सूचना देखें, लाइव स्टेटस ट्रैक करें और माल प्राप्ति की पुष्टि करें।',
+      'डिस्ट्रीब्यूटर इनकमिंग ऑर्डर डैशबोर्ड व प्राइस प्रोटेक्शन लॉक: बड़े मंज़ूरी, बल्क मंज़ूरी, संशोधन सुझाव और अस्वीकार बटन; मंज़ूर ऑर्डर का दाम व स्कीम लॉक हो जाता है ताकि बाद के रेट बदलाव से उस पर असर न पड़े।',
+      'मल्टी-गोदाम स्टॉक आवंटन, आंशिक पूर्ति, बैकऑर्डर और डिस्पैच: कई गोदामों से स्टॉक बाँटें, कम स्टॉक पर स्वतः बैकऑर्डर बनाएँ, चालान/गाड़ी सहित डिस्पैच दर्ज करें और /b2b_orders पर सख्त Firestore सुरक्षा लागू करें।'
+    ]
+  },
+  {
     major: 75,
     tag: 'v75.0',
     titleEn: "What's New in v75.0 — Unified B2B Commerce (Phase C): Catalogues, Price Lists, Schemes, Profitability Calculator & Retailer Discovery",

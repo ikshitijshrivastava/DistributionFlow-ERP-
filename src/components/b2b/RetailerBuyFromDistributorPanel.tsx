@@ -5,8 +5,10 @@ import {
   CheckCircle2,
   Package,
   Search,
+  ShoppingCart,
   Sparkles,
   Store,
+  Trash2,
   Truck
 } from 'lucide-react';
 import type {
@@ -16,7 +18,10 @@ import type {
   B2bDataMode,
   B2bPriceList,
   B2bRetailerOfferComparisonRow,
+  B2bRepeatOrderPriceAlert,
+  B2bSharedOrder,
   B2bTradeScheme,
+  PaymentMode,
   UserProfile
 } from '../../types/domain';
 import {
@@ -29,6 +34,14 @@ import {
   loadLocalB2bCatalogStore
 } from '../../lib/b2bCatalogPricingEngine';
 import { formatINR } from '../../lib/indianFormat';
+import {
+  createAndSubmitB2bOrder,
+  loadLocalB2bOrdersStore,
+  prepareRepeatB2bOrderWithPriceCheck,
+  saveLocalB2bOrdersStore,
+  type B2bOrderCartLineInput
+} from '../../lib/b2bOrdersFulfilmentEngine';
+import { RetailerB2bOrdersPanel } from './RetailerB2bOrdersPanel';
 
 interface Props {
   user: UserProfile;
@@ -40,6 +53,7 @@ interface Props {
   schemesOverride?: readonly B2bTradeScheme[];
   onOpenConnections?: () => void;
   onSelectOfferForOrder?: (offer: B2bRetailerOfferComparisonRow) => void;
+  onNotify?: (msg: string) => void;
 }
 
 export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
@@ -51,8 +65,19 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
   priceListsOverride,
   schemesOverride,
   onOpenConnections,
-  onSelectOfferForOrder
+  onSelectOfferForOrder,
+  onNotify
 }) => {
+  const [activeSubView, setActiveSubView] = useState<'BROWSE' | 'MY_ORDERS'>('BROWSE');
+  const [cartLines, setCartLines] = useState<B2bOrderCartLineInput[]>([]);
+  const [cartDistId, setCartDistId] = useState<string | null>(null);
+  const [cartPayMode, setCartPayMode] = useState<PaymentMode>('UPI');
+  const [cartIsCredit, setCartIsCredit] = useState<boolean>(true);
+  const [cartError, setCartError] = useState<string | null>(null);
+  const [repeatAlerts, setRepeatAlerts] = useState<B2bRepeatOrderPriceAlert[]>([]);
+  const [orders, setOrders] = useState<B2bSharedOrder[]>(() =>
+    loadLocalB2bOrdersStore(demoMode ? 'DEMO_SANDBOX' : 'LIVE').orders
+  );
   const dataMode: B2bDataMode = demoMode ? 'DEMO_SANDBOX' : 'LIVE';
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
@@ -105,6 +130,97 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
 
   const comparisonRows = compareBarcode ? (offersByBarcode.get(compareBarcode) ?? []) : [];
 
+
+  const myOrders = useMemo(
+    () => orders.filter((o) => o.retailerTenantId === user.tenantId),
+    [orders, user.tenantId]
+  );
+
+  const persistOrder = (nextOrder: B2bSharedOrder) => {
+    const nextList = [nextOrder, ...orders.filter((o) => o.id !== nextOrder.id)];
+    setOrders(nextList);
+    saveLocalB2bOrdersStore(dataMode, { orders: nextList });
+    if (dataMode === 'LIVE') {
+      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bOrderInFirestore(nextOrder));
+    }
+  };
+
+  const handleAddOfferToCart = (offer: B2bRetailerOfferComparisonRow) => {
+    setCartError(null);
+    if (cartDistId && cartDistId !== offer.distributorTenantId && cartLines.length > 0) {
+      setCartError(
+        b2bText(
+          lang,
+          'Cart holds items for one distributor at a time — place or clear your current cart first.',
+          'कार्ट में एक समय में एक ही डिस्ट्रीब्यूटर के आइटम जुड़ सकते हैं — पहले मौजूदा ऑर्डर भेजें।'
+        )
+      );
+      return;
+    }
+    const fullCatItem = catalogItems.find((i) => i.id === offer.catalogItem.id) ?? ({ ...offer.catalogItem } as B2bCatalogItem);
+    const addQty = Math.max(fullCatItem.moq || 1, Math.round(compareQty / (fullCatItem.orderMultiple || 1)) * (fullCatItem.orderMultiple || 1));
+    setCartDistId(offer.distributorTenantId);
+    setCartLines((prev) => {
+      const idx = prev.findIndex((c) => c.catalogItem.skuCode === fullCatItem.skuCode);
+      if (idx >= 0) {
+        return prev.map((c, i) => (i === idx ? { ...c, qty: c.qty + (fullCatItem.orderMultiple || 1) } : c));
+      }
+      return [...prev, { catalogItem: fullCatItem, qty: addQty, scheme: offer.appliedScheme ?? null }];
+    });
+    onSelectOfferForOrder?.(offer);
+    onNotify?.(b2bText(lang, `Added ${fullCatItem.name} (${addQty}) to B2B cart.`, `${fullCatItem.name} (${addQty}) B2B कार्ट में जुड़ा।`));
+  };
+
+  const handlePlaceB2bOrder = () => {
+    setCartError(null);
+    const conn = connections.find((c) => c.distributorTenantId === cartDistId);
+    if (!conn || cartLines.length === 0) return;
+    const res = createAndSubmitB2bOrder({
+      connection: conn,
+      items: cartLines,
+      priceLists,
+      paymentMode: cartPayMode,
+      isCreditOrder: cartIsCredit,
+      existingOrders: orders,
+      createdByUid: user.uid,
+      createdByName: user.displayName
+    });
+    if (!res.ok) {
+      setCartError(res.error);
+      return;
+    }
+    persistOrder(res.order);
+    setCartLines([]);
+    setCartDistId(null);
+    setRepeatAlerts([]);
+    setActiveSubView('MY_ORDERS');
+    onNotify?.(
+      b2bText(
+        lang,
+        `Submitted B2B Order ${res.order.retailerPoNumber} (${formatINR(res.order.grandTotalINR)}) to ${conn.distributorBusinessName}.`,
+        `B2B ऑर्डर ${res.order.retailerPoNumber} (${formatINR(res.order.grandTotalINR)}) ${conn.distributorBusinessName} को भेज दिया गया।`
+      )
+    );
+  };
+
+  const handleRepeatOrder = (prevOrd: B2bSharedOrder) => {
+    const prep = prepareRepeatB2bOrderWithPriceCheck({
+      previousOrder: prevOrd,
+      currentCatalogItems: catalogItems,
+      currentPriceLists: priceLists,
+      currentSchemes: schemes
+    });
+    setCartDistId(prevOrd.distributorTenantId);
+    setCartLines(prep.cartLines);
+    setRepeatAlerts(prep.priceAlerts);
+    setActiveSubView('BROWSE');
+    onNotify?.(
+      prep.priceAlerts.length > 0
+        ? b2bText(lang, `Loaded Repeat Order — ${prep.priceAlerts.length} price/scheme change(s) detected before confirmation.`, `रिपीट ऑर्डर लोड हुआ — पुष्टि से पहले ${prep.priceAlerts.length} दाम/स्कीम बदलाव देखें।`)
+        : b2bText(lang, 'Loaded 1-Tap Repeat Order into cart with unchanged prices.', '1-टैप रिपीट ऑर्डर बिना दाम बदलाव के कार्ट में लोड हुआ।')
+    );
+  };
+
   return (
     <div data-testid="b2b-retailer-buy-panel" className="space-y-4 text-xs">
       {/* Header Banner */}
@@ -126,17 +242,115 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
             </p>
           </div>
         </div>
-        {onOpenConnections && (
+        <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
-            data-testid="b2b-open-connections-btn"
-            onClick={onOpenConnections}
-            className="min-h-[44px] rounded-xl border border-indigo-300 bg-white px-3.5 py-2 font-extrabold text-indigo-900"
+            data-testid="b2b-ret-tab-BROWSE"
+            onClick={() => setActiveSubView('BROWSE')}
+            className={`min-h-[44px] rounded-xl border px-3.5 py-2 font-extrabold ${
+              activeSubView === 'BROWSE' ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-300 bg-white text-slate-800'
+            }`}
           >
-            {b2bText(lang, 'Manage Distributors', 'डिस्ट्रीब्यूटर जोड़ें')}
+            {b2bText(lang, `Browse & Cart (${cartLines.length})`, `खरीदारी व कार्ट (${cartLines.length})`)}
           </button>
-        )}
+          <button
+            type="button"
+            data-testid="b2b-ret-tab-MY_ORDERS"
+            onClick={() => setActiveSubView('MY_ORDERS')}
+            className={`min-h-[44px] rounded-xl border px-3.5 py-2 font-extrabold ${
+              activeSubView === 'MY_ORDERS' ? 'border-indigo-700 bg-indigo-700 text-white' : 'border-slate-300 bg-white text-slate-800'
+            }`}
+          >
+            {b2bText(lang, `My B2B Orders (${myOrders.length})`, `मेरे B2B ऑर्डर (${myOrders.length})`)}
+          </button>
+          {onOpenConnections && (
+            <button
+              type="button"
+              data-testid="b2b-open-connections-btn"
+              onClick={onOpenConnections}
+              className="min-h-[44px] rounded-xl border border-indigo-300 bg-white px-3.5 py-2 font-extrabold text-indigo-900"
+            >
+              {b2bText(lang, 'Manage Distributors', 'डिस्ट्रीब्यूटर जोड़ें')}
+            </button>
+          )}
+        </div>
       </div>
+
+      {activeSubView === 'MY_ORDERS' ? (
+        <RetailerB2bOrdersPanel
+          user={user}
+          lang={lang}
+          orders={myOrders}
+          onOrderUpdated={persistOrder}
+          onRepeatOrder={handleRepeatOrder}
+          onNotify={(m) => onNotify?.(m)}
+        />
+      ) : (
+        <>
+      {repeatAlerts.length > 0 && (
+        <div data-testid="b2b-repeat-price-alerts" className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-3.5 space-y-1 text-amber-950">
+          <p className="font-extrabold">
+            {b2bText(lang, 'Price Protection Alert — Rate Changed Since Last Order:', 'दाम बदलाव सूचना — पिछले ऑर्डर के बाद रेट बदला है:')}
+          </p>
+          {repeatAlerts.map((a) => (
+            <p key={a.skuCode} className="text-[11px] font-bold">
+              {a.skuName}: {formatINR(a.previousUnitPriceINR)} → {formatINR(a.currentUnitPriceINR)} ({a.deltaINR >= 0 ? '+' : ''}{a.deltaINR.toFixed(2)})
+            </p>
+          ))}
+        </div>
+      )}
+
+      {cartError && (
+        <p role="alert" data-testid="b2b-cart-error" className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 font-bold text-rose-900">
+          {cartError}
+        </p>
+      )}
+
+      {cartLines.length > 0 && (
+        <div data-testid="b2b-retailer-cart-card" className="rounded-2xl border-2 border-indigo-300 bg-white p-4 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-center gap-1.5 text-sm font-extrabold text-indigo-950">
+              <ShoppingCart className="h-4 w-4 text-indigo-700" />
+              <span>{b2bText(lang, `B2B Order Cart (${cartLines.length} item(s))`, `B2B ऑर्डर कार्ट (${cartLines.length} आइटम)`)}</span>
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-2.5 font-bold">
+                <input type="checkbox" checked={cartIsCredit} onChange={(e) => setCartIsCredit(e.target.checked)} className="h-4 w-4 accent-indigo-700" />
+                <span>{b2bText(lang, 'Use Credit Terms', 'क्रेडिट अवधि चुनें')}</span>
+              </label>
+              <select value={cartPayMode} onChange={(e) => setCartPayMode(e.target.value as PaymentMode)} className="min-h-[40px] rounded-xl border border-slate-300 px-2.5 text-base font-bold">
+                <option value="UPI">UPI</option>
+                <option value="BANK_TRANSFER">NEFT / IMPS</option>
+                <option value="CASH">Cash</option>
+                <option value="CHEQUE">Cheque</option>
+              </select>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            {cartLines.map((cl, idx) => (
+              <div key={cl.catalogItem.skuCode} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2">
+                <span className="font-bold text-slate-900">{cl.catalogItem.name} × {cl.qty}</span>
+                <button
+                  type="button"
+                  aria-label="Remove"
+                  onClick={() => setCartLines((p) => p.filter((_, i) => i !== idx))}
+                  className="flex h-10 w-10 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            data-testid="b2b-place-order-btn"
+            onClick={handlePlaceB2bOrder}
+            className="min-h-[48px] w-full rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-emerald-800"
+          >
+            {b2bText(lang, 'Place B2B Order Now', 'अभी B2B ऑर्डर भेजें')}
+          </button>
+        </div>
+      )}
 
       {/* Search, Quantity & Filter Bar */}
       <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm space-y-2.5">
@@ -310,17 +524,15 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
                       <span>{b2bText(lang, `Compare (${competitorCount})`, `तुलना (${competitorCount})`)}</span>
                     </button>
                   )}
-                  {onSelectOfferForOrder && (
-                    <button
-                      type="button"
-                      data-testid={`b2b-select-offer-btn-${offer.catalogItem.skuCode}`}
-                      onClick={() => onSelectOfferForOrder(offer)}
-                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-700 px-3 py-1.5 font-extrabold text-white"
-                    >
-                      <CheckCircle2 className="h-4 w-4" />
-                      <span>{b2bText(lang, 'Select', 'चुनें')}</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    data-testid={`b2b-add-cart-btn-${offer.catalogItem.skuCode}`}
+                    onClick={() => handleAddOfferToCart(offer)}
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-700 px-3 py-1.5 font-extrabold text-white"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span>{b2bText(lang, 'Add to Cart', 'कार्ट में जोड़ें')}</span>
+                  </button>
                 </div>
               </div>
             );
@@ -360,6 +572,8 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

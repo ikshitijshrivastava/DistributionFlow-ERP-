@@ -670,6 +670,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
           lang={lang}
           demoMode={fallbackUser.tenantId.includes('demo')}
           onOpenConnections={() => setViewMode('DIST_LINK')}
+          onNotify={(m) => onNotify?.(m)}
         />
       )}
 

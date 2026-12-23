@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (131 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (135 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -3888,5 +3888,101 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
 
     const retB = testEnv.authenticatedContext('owner-b').firestore();
     await assertFails(getDoc(doc(retB, 'b2b_catalog_items', `${TENANT_A}__OIL-1L`)));
+  });
+
+  it('132. B2B Commerce Phase D: Allows connected Retailer to create LIVE /b2b_orders; DENIES DEMO_SANDBOX, unconnected retailers & duplicate order overwrites', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'tenant-gamma', 'users', 'owner-c'), { uid: 'owner-c', role: 'retail_owner', active: true, tenantId: 'tenant-gamma' });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const retC = testEnv.authenticatedContext('owner-c').firestore();
+    const ordId = 'b2bord-7601';
+    const validOrder = {
+      id: ordId, idempotencyKey: ordId, transactionRef: 'B2B-TX-20261223-00001',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED',
+      grandTotalINR: 2400, dataMode: 'LIVE'
+    };
+
+    await assertSucceeds(setDoc(doc(retB, 'b2b_orders', ordId), validOrder));
+    // DEMO_SANDBOX blocked from live Firestore!
+    await assertFails(setDoc(doc(retB, 'b2b_orders', 'b2bord-demo-bad'), {
+      ...validOrder, id: 'b2bord-demo-bad', idempotencyKey: 'b2bord-demo-bad', dataMode: 'DEMO_SANDBOX'
+    }));
+    // Unconnected Retailer C strictly DENIED!
+    await assertFails(setDoc(doc(retC, 'b2b_orders', 'b2bord-unconn'), {
+      ...validOrder, id: 'b2bord-unconn', idempotencyKey: 'b2bord-unconn', retailerTenantId: 'tenant-gamma'
+    }));
+  });
+
+  it('133. B2B Commerce Phase D: Strictly isolates /b2b_orders reads to connected Distributor & Retailer (blocks unrelated third-party tenant)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'tenant-gamma', 'users', 'owner-c'), { uid: 'owner-c', role: 'retail_owner', active: true, tenantId: 'tenant-gamma' });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+      await setDoc(doc(db, 'b2b_orders', 'b2bord-7602'), {
+        id: 'b2bord-7602', idempotencyKey: 'b2bord-7602', transactionRef: 'B2B-TX-20261223-00002',
+        distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED', grandTotalINR: 3500, dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const otherC = testEnv.authenticatedContext('owner-c').firestore();
+
+    await assertSucceeds(getDoc(doc(distA, 'b2b_orders', 'b2bord-7602')));
+    await assertSucceeds(getDoc(doc(retB, 'b2b_orders', 'b2bord-7602')));
+    await assertFails(getDoc(doc(otherC, 'b2b_orders', 'b2bord-7602')));
+  });
+
+  it('134. B2B Commerce Phase D: Prevents Retailer from forging ALLOCATED/DISPATCHED status while allowing Distributor fulfilment & Retailer Delivery POD', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+      await setDoc(doc(db, 'b2b_orders', 'b2bord-7603'), {
+        id: 'b2bord-7603', idempotencyKey: 'b2bord-7603', transactionRef: 'B2B-TX-20261223-00003',
+        distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED', grandTotalINR: 4200, dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+
+    // Retailer CANNOT forge DISPATCHED status!
+    await assertFails(updateDoc(doc(retB, 'b2b_orders', 'b2bord-7603'), { status: 'DISPATCHED' }));
+    // Distributor accepts -> allocates -> dispatches
+    await assertSucceeds(updateDoc(doc(distA, 'b2b_orders', 'b2bord-7603'), { status: 'ACCEPTED', priceLocked: true }));
+    await assertSucceeds(updateDoc(doc(distA, 'b2b_orders', 'b2bord-7603'), { status: 'DISPATCHED' }));
+    // Retailer confirms DELIVERED (POD) -> ALLOWED!
+    await assertSucceeds(updateDoc(doc(retB, 'b2b_orders', 'b2bord-7603'), { status: 'DELIVERED' }));
+    // Neither party can delete B2B orders -> DENIED!
+    await assertFails(deleteDoc(doc(distA, 'b2b_orders', 'b2bord-7603')));
+  });
+
+  it('135. B2B Commerce Phase D: Allows Distributor to spawn linked Backorder with parentOrderId while blocking tampered transactionRef on updates', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const boId = 'b2bbo-7604';
+    await assertSucceeds(setDoc(doc(distA, 'b2b_orders', boId), {
+      id: boId, idempotencyKey: boId, transactionRef: 'B2B-TX-20261223-00004-BO1',
+      parentOrderId: 'b2bord-7604', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+      status: 'ACCEPTED', priceLocked: true, grandTotalINR: 1100, dataMode: 'LIVE'
+    }));
+    // Tampering immutable transactionRef on update is strictly DENIED!
+    await assertFails(updateDoc(doc(distA, 'b2b_orders', boId), { transactionRef: 'FORGED-REF' }));
   });
 });
