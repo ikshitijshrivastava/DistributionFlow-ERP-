@@ -80,6 +80,7 @@ import { RetailPosLooseModal } from './RetailPosLooseModal';
 import {
   countUnsyncedRetailRecords,
   loadRetailLocalState,
+  recordCounterCreditInLocalKhata,
   RetailLocalState,
   saveRetailLocalState,
   syncPendingRetailRecords
@@ -280,9 +281,10 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
     return calculateRetailBillTotals({
       items: cart,
       gstStatus: config.gstStatus,
-      priceTier
+      priceTier,
+      extraBillDiscountPercent: manualDiscountPct
     });
-  }, [cart, config.gstStatus, priceTier]);
+  }, [cart, config.gstStatus, priceTier, manualDiscountPct]);
 
   const unsynced = useMemo(() => countUnsyncedRetailRecords(localState), [localState]);
   const hashCheck = useMemo(
@@ -369,9 +371,23 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
     persistState({ ...localState, heldBills: [held, ...localState.heldBills] });
     clearRetailCartCrashDraft(user.tenantId);
     setCrashCartDraft(null);
+    if (isCreditSale) {
+      recordCounterCreditInLocalKhata({
+        tenantId: user.tenantId,
+        customerName: res.bill.customerName,
+        customerPhone: res.bill.customerPhone,
+        billId: res.bill.id,
+        billNumber: res.bill.billNumber,
+        billDate: res.bill.billDate,
+        amountINR: res.bill.grandTotal,
+        recordedBy: activeCashier?.displayName || user.displayName
+      });
+    }
     setCart([]);
     setCustomerName('');
     setSplitCashINR(0);
+    setManualDiscountPct(0);
+    setCounterPayChoice('CASH');
     setCustomerPhone('');
     onNotify(rText(effectiveLang, 'Bill put on Hold — ready for next customer.', 'बिल Hold पर रखा गया — अगले ग्राहक का बिल बनाएँ।'));
   };
@@ -432,18 +448,32 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
       return;
     }
 
+    const isCreditSale = counterPayChoice === 'CREDIT';
+    const isSplitSale = counterPayChoice === 'SPLIT';
+    if (isCreditSale && customerName.trim().length < 2) {
+      setPosError(rText(effectiveLang, 'Enter customer name (min 2 chars) for Credit / Account bill.', 'उधार बिल के लिए ग्राहक का नाम लिखें।'));
+      return;
+    }
+    const expectedGrand = liveCalc?.ok ? liveCalc.grandTotal : 0;
+    if (isSplitSale && (splitCashINR <= 0 || splitCashINR >= expectedGrand)) {
+      setPosError(rText(effectiveLang, 'For Split payment, enter Cash amount between ₹1 and bill total.', 'स्प्लिट पेमेंट के लिए ₹1 से बिल राशि के बीच कैश डालें।'));
+      return;
+    }
+    const effectiveBillPayMode: PaymentMode = isCreditSale ? 'CHEQUE' : isSplitSale ? 'UPI' : paymentMode;
+
     const res = createRetailPosBill({
       till: activeTill,
       shiftId: openShift?.id ?? 'shift-default',
       gstStatus: config.gstStatus,
       priceTier,
       items: cart,
-      paymentMode,
+      paymentMode: effectiveBillPayMode,
       customerName: customerName.trim() || 'Walk-In Customer',
       customerPhone: customerPhone.trim() || undefined,
       cashierUid: activeCashier?.uid || user.uid,
       cashierName: activeCashier?.displayName || user.displayName,
-      exchangeCreditNote: activeExchangeCredit
+      exchangeCreditNote: activeExchangeCredit,
+      extraBillDiscountPercent: manualDiscountPct
     });
 
     if (!res.ok) {
@@ -454,7 +484,7 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
     // 1. ALWAYS save locally on device FIRST — NEVER blocked by stock, network, printer or sync!
     const nextTills = localState.tills.map((t) => (t.id === res.updatedTill.id ? res.updatedTill : t));
     const nextShifts = localState.shifts.map((s) =>
-      openShift && s.id === openShift.id ? applyBillToShift(s, res.bill) : s
+      openShift && s.id === openShift.id ? applyBillToShift(s, res.bill, { splitCashINR: isSplitSale ? splitCashINR : undefined, isCreditSale }) : s
     );
     const nextCreditNotes = activeExchangeCredit
       ? localState.creditNotes.map((cn) =>
@@ -533,7 +563,8 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
       shopLabel: companySettings.legalName || outletId,
       bill: res.bill,
       pendingTxCount: countUnsyncedRetailRecords(savedState).totalUnsynced,
-      isOnline
+      isOnline,
+      paymentModeOverride: isSplitSale ? 'SPLIT' : isCreditSale ? 'CREDIT' : undefined
     });
 
     // 4. Best-effort background cloud sync when online (atomic & idempotent; failure never cancels the bill!)

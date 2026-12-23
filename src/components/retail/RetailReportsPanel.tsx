@@ -20,6 +20,7 @@ import { ReportChartRenderer } from '../reports/ReportCharts';
 import { getAllowedOutletsForUser } from '../../lib/retailMultiOutletEngine';
 import { rText } from '../../lib/retailFlowConfig';
 import { getIstDateIso } from '../../lib/istDate';
+import { loadRetailLocalState } from '../../lib/retailOfflineStore';
 
 interface Props {
   user: UserProfile;
@@ -73,15 +74,58 @@ export const RetailReportsPanel: React.FC<Props> = ({
   const [drillKey, setDrillKey] = useState<string | null>(null);
   const chartSvgRef = useRef<SVGSVGElement>(null);
 
+  const localPersisted = useMemo(() => {
+    const posLocal = loadRetailLocalState(user.tenantId, outlets[0]?.id || 'shop-main-01', user.displayName);
+    let savedKhata: RetailKhataCustomer[] = [];
+    let savedPurchases: RetailPurchaseBill[] = [];
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const khRaw = window.localStorage.getItem(`distflow_retail_khata_v53_${user.tenantId}`);
+        if (khRaw) {
+          const parsed = JSON.parse(khRaw);
+          if (Array.isArray(parsed.customers)) savedKhata = parsed.customers as RetailKhataCustomer[];
+        }
+        const purRaw = window.localStorage.getItem(`distflow_retail_purchases_v55_${user.tenantId}`);
+        if (purRaw) {
+          const parsed = JSON.parse(purRaw);
+          if (Array.isArray(parsed.bills)) savedPurchases = parsed.bills as RetailPurchaseBill[];
+        }
+      }
+    } catch { /* ignore */ }
+    return {
+      bills: posLocal.bills,
+      missedSales: posLocal.missedSales,
+      khataCustomers: savedKhata,
+      purchaseBills: savedPurchases
+    };
+  }, [user.tenantId, user.displayName, outlets]);
+
+  const effectiveBills = bills.length > 0 ? bills : localPersisted.bills;
+  const effectiveMissed = missedSales.length > 0 ? missedSales : localPersisted.missedSales;
+  const effectiveKhata = khataCustomers.length > 0 ? khataCustomers : localPersisted.khataCustomers;
+  const effectivePurchases = purchaseBills.length > 0 ? purchaseBills : localPersisted.purchaseBills;
+
   const computed = useMemo(
     () =>
       computeRetailReport(
         selectedId,
-        { user, outlets, products, batches, bills, payments, deliveries, khataCustomers, offers, missedSales, purchaseBills },
+        {
+          user,
+          outlets,
+          products,
+          batches,
+          bills: effectiveBills,
+          payments,
+          deliveries,
+          khataCustomers: effectiveKhata,
+          offers,
+          missedSales: effectiveMissed,
+          purchaseBills: effectivePurchases
+        },
         { fromDate, toDate, outletId },
         lang
       ),
-    [selectedId, user, outlets, products, batches, bills, payments, deliveries, khataCustomers, offers, missedSales, purchaseBills, fromDate, toDate, outletId, lang]
+    [selectedId, user, outlets, products, batches, effectiveBills, payments, deliveries, effectiveKhata, offers, effectiveMissed, effectivePurchases, fromDate, toDate, outletId, lang]
   );
 
   const visibleRows = drillKey ? computed.rows.filter((r) => r.drillKey === drillKey) : computed.rows;

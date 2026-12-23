@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 70,
+    tag: 'v70.0',
+    titleEn: "What's New in v70.0 — Final Commercial Launch Audit: Real Counter Split/Credit/Discount Wiring, Live Day Close & Report Sync",
+    titleHinglish: 'v70.0 में क्या नया है — कमर्शियल लॉन्च ऑडिट: असली काउंटर स्प्लिट/उधार/छूट, लाइव Day Close और रिपोर्ट मिलान',
+    highlightsEn: [
+      'Real Counter Split, Credit (Khata) & Bill Discount Execution: wired 2%/5% quick bill discounts into GST & journal math, enforced Split Cash+UPI validation & shift splits, and auto-posted Counter Credit bills straight into Customer Khata.',
+      'Zero Fake Figures in Live Day Close, POS Reports & Khata: Day Close and POS Reports now read actual persisted POS bills, purchases & Khata automatically, and live shop Khata starts clean with zero hardcoded sample customers.',
+      'Final Commercial Launch Audit & Lenovo Tab P12 Handbook: added 74th automated test suite, full PASS/FAIL/NOT TESTED commercial readiness report, free-tier verification, and tablet upload/rollback guide.'
+    ],
+    highlightsHinglish: [
+      'असली काउंटर स्प्लिट, उधार (खाता) और 2%/5% छूट: काउंटर की 2%/5% छूट अब GST व जर्नल में सटीक जुड़ती है, स्प्लिट पेमेंट कैश+UPI को अलग गिनता है और उधार बिल सीधे ग्राहक खाते में दर्ज होता है।',
+      'लाइव Day Close, POS रिपोर्ट्स और खाते में 0 सैंपल आँकड़े: Day Close व POS रिपोर्ट्स अब असली सेव हुए बिल व खरीद पढ़ती हैं और असली दुकानों के खाते में कोई सैंपल ग्राहक नहीं दिखता।',
+      'कमर्शियल लॉन्च ऑडिट और Lenovo Tab P12 गाइड: 74वाँ ऑटोमेटेड टेस्ट सूट, संपूर्ण PASS/FAIL/NOT TESTED रिपोर्ट, मुफ़्त-टियर जाँच और टैबलेट अपलोड व रोलबैक गाइड जोड़े गए।'
+    ]
+  },
+  {
     major: 69,
     tag: 'v69.0',
     titleEn: "What's New in v69.0 — Zero-Training RetailFlow POS, Direct Split/Credit Counter Billing, 3-Shop Demo Data Pack & 24 E2E Scenarios",

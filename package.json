@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "69.0.2-retailflow-zero-training-pos",
+  "version": "70.0.0-commercial-launch-audit",
   "type": "module",
   "scripts": {
     "dev": "vite",

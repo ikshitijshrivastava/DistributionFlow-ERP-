@@ -248,11 +248,12 @@ export async function emitPosBillOperationalEvents(input: {
   bill: RetailBill;
   pendingTxCount: number;
   isOnline: boolean;
+  paymentModeOverride?: PilotPaymentSummaryMode;
   dataMode?: PilotDataSourceMode;
   syncCloud?: boolean;
 }): Promise<PilotOperationalEvent[]> {
   const totalQty = round2(input.bill.lines.reduce((s, ln) => s + (ln.qty || 0), 0));
-  const payMode = mapPaymentModeToPilotSummary(input.bill.paymentMode);
+  const payMode = input.paymentModeOverride ?? mapPaymentModeToPilotSummary(input.bill.paymentMode);
   const deviceStatus: PilotDeviceHealthStatus = input.isOnline ? 'ONLINE' : 'OFFLINE';
 
   const billEv = createPilotOperationalEvent({

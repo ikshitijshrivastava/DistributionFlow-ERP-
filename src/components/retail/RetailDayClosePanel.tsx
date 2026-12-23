@@ -26,6 +26,7 @@ import { formatINR } from '../../lib/indianFormat';
 import { getIstDateIso, getIstDateTimeIso } from '../../lib/istDate';
 import { clearRetailDayCloseCrashDraft, loadRetailDayCloseCrashDraft, saveRetailDayCloseCrashDraft } from '../../lib/retailHardeningEngine';
 import { recordAndQueueRetailAudit } from '../../lib/retailAuditSyncEngine';
+import { loadRetailLocalState } from '../../lib/retailOfflineStore';
 
 interface Props {
   user: UserProfile;
@@ -70,19 +71,29 @@ export const RetailDayClosePanel: React.FC<Props> = ({
   onNotify
 }) => {
   const [state, setState] = useState<StoredDayCloseState>(() => loadDayCloseState(user.tenantId));
-  const [closeDate, setCloseDate] = useState(getIstDateIso());
-  const [openingFloat, setOpeningFloat] = useState(2000);
-  const [cashSales, setCashSales] = useState(8500);
-  const [cashCollections, setCashCollections] = useState(1200);
-  const [supplierCashPay, setSupplierCashPay] = useState(1500);
-  const [drawings, setDrawings] = useState(500);
-  const [deposits, setDeposits] = useState(4000);
-  const [deliveryCash, setDeliveryCash] = useState(300);
+  const computeTodayPosSums = (targetDate: string) => {
+    const posState = loadRetailLocalState(user.tenantId, outletId, user.displayName);
+    const activeBills = posState.bills.filter((b) => b.status !== 'VOIDED' && b.billDate === targetDate);
+    const cashSum = Math.round(activeBills.filter((b) => b.paymentMode === 'CASH').reduce((s, b) => s + b.grandTotal, 0) * 100) / 100;
+    const upiSum = Math.round(activeBills.filter((b) => b.paymentMode === 'UPI').reduce((s, b) => s + b.grandTotal, 0) * 100) / 100;
+    const cardSum = Math.round(activeBills.filter((b) => b.paymentMode === 'BANK_TRANSFER').reduce((s, b) => s + b.grandTotal, 0) * 100) / 100;
+    return { cashSum, upiSum, cardSum, billCount: activeBills.length };
+  };
 
-  const [posUpi, setPosUpi] = useState(6400);
-  const [soundboxUpi, setSoundboxUpi] = useState(6400);
-  const [posCard, setPosCard] = useState(2200);
-  const [edcCard, setEdcCard] = useState(2200);
+  const [closeDate, setCloseDate] = useState(getIstDateIso());
+  const initialPos = useMemo(() => computeTodayPosSums(getIstDateIso()), [user.tenantId, outletId, user.displayName]);
+  const [openingFloat, setOpeningFloat] = useState(2000);
+  const [cashSales, setCashSales] = useState(initialPos.cashSum);
+  const [cashCollections, setCashCollections] = useState(0);
+  const [supplierCashPay, setSupplierCashPay] = useState(0);
+  const [drawings, setDrawings] = useState(0);
+  const [deposits, setDeposits] = useState(0);
+  const [deliveryCash, setDeliveryCash] = useState(0);
+
+  const [posUpi, setPosUpi] = useState(initialPos.upiSum);
+  const [soundboxUpi, setSoundboxUpi] = useState(initialPos.upiSum);
+  const [posCard, setPosCard] = useState(initialPos.cardSum);
+  const [edcCard, setEdcCard] = useState(initialPos.cardSum);
 
   const [denoms, setDenoms] = useState<RetailCashDenomination[]>(() => buildEmptyDenominations());
   const [varianceReason, setVarianceReason] = useState('');

@@ -214,3 +214,100 @@ export async function syncPendingRetailRecords(input: {
     failedCount
   };
 }
+
+
+// ===== PHASE 70: SHARED COUNTER -> KHATA CREDIT & SPLIT RECORD PERSISTENCE =====
+
+const COUNTER_KHATA_PREFIX = 'distflow_retail_khata_v53_';
+
+export function recordCounterCreditInLocalKhata(input: {
+  tenantId: string;
+  customerName: string;
+  customerPhone?: string;
+  billId: string;
+  billNumber: string;
+  billDate: string;
+  amountINR: number;
+  recordedBy: string;
+}): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const key = `${COUNTER_KHATA_PREFIX}${input.tenantId}`;
+    const raw = window.localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const customers: Array<Record<string, unknown>> = Array.isArray(parsed.customers) ? parsed.customers : [];
+    const openBillsByCustomer: Record<string, Array<Record<string, unknown>>> =
+      parsed.openBillsByCustomer && typeof parsed.openBillsByCustomer === 'object' ? parsed.openBillsByCustomer : {};
+    const ledgerEntries: Array<Record<string, unknown>> = Array.isArray(parsed.ledgerEntries) ? parsed.ledgerEntries : [];
+    const payments: Array<Record<string, unknown>> = Array.isArray(parsed.payments) ? parsed.payments : [];
+
+    const cleanPhone = (input.customerPhone || '').replace(/\D/g, '').slice(-10);
+    const cleanName = input.customerName.trim();
+    const existingIdx = customers.findIndex(
+      (c) =>
+        (cleanPhone && String(c.mobile || '').replace(/\D/g, '').slice(-10) === cleanPhone) ||
+        String(c.name || '').toLowerCase() === cleanName.toLowerCase()
+    );
+
+    const nowIst = getIstDateTimeIso();
+    let custId: string;
+    if (existingIdx >= 0) {
+      const prev = customers[existingIdx];
+      custId = String(prev.id);
+      const prevBal = Number(prev.currentBalanceINR || 0);
+      customers[existingIdx] = {
+        ...prev,
+        currentBalanceINR: Math.round((prevBal + input.amountINR) * 100) / 100,
+        oldestUnpaidDueDate: prev.oldestUnpaidDueDate || input.billDate
+      };
+    } else {
+      custId = cleanPhone ? `kh-${cleanPhone}` : `kh-${Date.now()}`;
+      customers.unshift({
+        id: custId,
+        mobile: cleanPhone || '0000000000',
+        name: cleanName,
+        accountType: 'STANDARD',
+        creditLimitINR: 10000,
+        currentBalanceINR: Math.round(input.amountINR * 100) / 100,
+        unallocatedAdvanceINR: 0,
+        oldestUnpaidDueDate: input.billDate,
+        active: true,
+        createdAt: nowIst
+      });
+    }
+
+    const prevBills = openBillsByCustomer[custId] ?? [];
+    openBillsByCustomer[custId] = [
+      ...prevBills,
+      {
+        billId: input.billId,
+        billNumber: input.billNumber,
+        date: input.billDate,
+        dueDate: input.billDate,
+        originalAmountINR: input.amountINR,
+        paidAmountINR: 0,
+        balanceDueINR: input.amountINR,
+        status: 'UNPAID'
+      }
+    ];
+    ledgerEntries.unshift({
+      id: `kle-${Date.now()}`,
+      customerId: custId,
+      date: input.billDate,
+      type: 'CREDIT_BILL',
+      amountINR: input.amountINR,
+      balanceAfterINR: Number(customers.find((c) => String(c.id) === custId)?.currentBalanceINR || input.amountINR),
+      referenceBillNumber: input.billNumber,
+      note: `Counter Credit Bill ${input.billNumber}`,
+      recordedBy: input.recordedBy,
+      createdAt: nowIst
+    });
+
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({ customers, openBillsByCustomer, ledgerEntries, payments })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}

@@ -76,6 +76,10 @@ function loadKhataState(tenantId: string): StoredKhataState {
   } catch {
     // ignore storage errors
   }
+  const isDemoOrTestTenant = /demo|practice|test|^t-/i.test(tenantId || '');
+  if (!isDemoOrTestTenant) {
+    return { customers: [], openBillsByCustomer: {}, ledgerEntries: [], payments: [] };
+  }
   const today = getIstDateIso();
   const sampleCust: RetailKhataCustomer = {
     id: 'kh-9845099999',

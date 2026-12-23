@@ -153,6 +153,7 @@ export function calculateRetailBillTotals(input: {
   gstStatus: RetailGstStatus;
   priceTier: RetailPriceTier;
   isInterState?: boolean;
+  extraBillDiscountPercent?: number;
 }):
   | {
       ok: true;
@@ -203,8 +204,10 @@ export function calculateRetailBillTotals(input: {
     }
 
     const slabPct = resolveQuantitySlabDiscount(item.sku, item.qty);
+    const extraPct = Math.min(25, Math.max(0, Number.isFinite(input.extraBillDiscountPercent) ? Number(input.extraBillDiscountPercent) : 0));
+    const effectiveDiscPct = Math.min(50, slabPct + extraPct);
     const grossInclusive = mulMoney(baseUnitPrice, item.qty);
-    const lineDiscountINR = slabPct > 0 ? roundMoney((grossInclusive * slabPct) / 100) : 0;
+    const lineDiscountINR = effectiveDiscPct > 0 ? roundMoney((grossInclusive * effectiveDiscPct) / 100) : 0;
     const netInclusive = roundMoney(Math.max(0, subMoney(grossInclusive, lineDiscountINR)));
 
     let taxableValue = netInclusive;
@@ -358,6 +361,7 @@ export function createRetailPosBill(input: {
   cashierName: string;
   exchangeCreditNote?: RetailCreditNote | null;
   billDateIso?: string;
+  extraBillDiscountPercent?: number;
 }):
   | {
       ok: true;
@@ -370,7 +374,8 @@ export function createRetailPosBill(input: {
   const calc = calculateRetailBillTotals({
     items: input.items,
     gstStatus: input.gstStatus,
-    priceTier: input.priceTier
+    priceTier: input.priceTier,
+    extraBillDiscountPercent: input.extraBillDiscountPercent
   });
   if (!calc.ok) return { ok: false, error: calc.error };
 
@@ -692,13 +697,34 @@ export function processRetailReturnOrVoid(input: {
   return { ok: true, updatedBill, creditNote, returnMovements, reversingJournal };
 }
 
-export function applyBillToShift(shift: RetailShift, bill: RetailBill): RetailShift {
+export function applyBillToShift(
+  shift: RetailShift,
+  bill: RetailBill,
+  options?: { splitCashINR?: number; isCreditSale?: boolean }
+): RetailShift {
+  if (options?.isCreditSale || bill.paymentMode === 'CHEQUE') {
+    return {
+      ...shift,
+      billsCount: shift.billsCount + 1,
+      creditSalesINR: addMoney(shift.creditSalesINR, bill.grandTotal)
+    };
+  }
+  if (typeof options?.splitCashINR === 'number' && options.splitCashINR > 0 && options.splitCashINR < bill.grandTotal) {
+    const cashPart = roundMoney(options.splitCashINR);
+    const upiPart = roundMoney(subMoney(bill.grandTotal, cashPart));
+    return {
+      ...shift,
+      billsCount: shift.billsCount + 1,
+      cashSalesINR: addMoney(shift.cashSalesINR, cashPart),
+      upiSalesINR: addMoney(shift.upiSalesINR, upiPart)
+    };
+  }
   return {
     ...shift,
     billsCount: shift.billsCount + 1,
     cashSalesINR: bill.paymentMode === 'CASH' ? addMoney(shift.cashSalesINR, bill.grandTotal) : shift.cashSalesINR,
     upiSalesINR: bill.paymentMode === 'UPI' ? addMoney(shift.upiSalesINR, bill.grandTotal) : shift.upiSalesINR,
     cardSalesINR: bill.paymentMode === 'BANK_TRANSFER' ? addMoney(shift.cardSalesINR, bill.grandTotal) : shift.cardSalesINR,
-    creditSalesINR: bill.paymentMode === 'CHEQUE' ? addMoney(shift.creditSalesINR, bill.grandTotal) : shift.creditSalesINR
+    creditSalesINR: shift.creditSalesINR
   };
 }

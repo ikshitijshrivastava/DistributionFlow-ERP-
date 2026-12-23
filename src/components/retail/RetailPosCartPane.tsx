@@ -215,7 +215,6 @@ export const RetailPosCartPane: React.FC<Props> = ({
                   data-testid={`retail-quick-disc-${pct}`}
                   onClick={() => {
                     setManualDiscountPct(pct);
-                    setPriceTier(pct > 0 ? 'VIP_REGULAR' : 'RETAIL_STANDARD');
                   }}
                   className={`min-h-[38px] rounded-lg border px-2.5 py-1 font-bold ${
                     manualDiscountPct === pct ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-300 bg-white text-slate-800'
