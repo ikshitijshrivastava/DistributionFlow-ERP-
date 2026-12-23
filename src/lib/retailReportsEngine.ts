@@ -249,14 +249,23 @@ export function computeRetailReport(
   const outletNameMap = new Map(ds.outlets.map((o) => [o.id, o.name]));
 
   if (reportId === 'rf_daily_sales_tender') {
-    const byDate = new Map<string, { bills: number; total: number; cash: number; upi: number; card: number }>();
+    const byDate = new Map<string, { bills: number; total: number; cash: number; upi: number; card: number; credit: number }>();
     for (const b of activeBills) {
-      const cur = byDate.get(b.billDate) ?? { bills: 0, total: 0, cash: 0, upi: 0, card: 0 };
+      const cur = byDate.get(b.billDate) ?? { bills: 0, total: 0, cash: 0, upi: 0, card: 0, credit: 0 };
       cur.bills += 1;
       cur.total = addMoney(cur.total, b.grandTotal);
-      if (b.paymentMode === 'CASH') cur.cash = addMoney(cur.cash, b.grandTotal);
-      else if (b.paymentMode === 'UPI') cur.upi = addMoney(cur.upi, b.grandTotal);
-      else if (b.paymentMode === 'BANK_TRANSFER') cur.card = addMoney(cur.card, b.grandTotal);
+      if (b.isCreditSale || b.paymentMode === 'CHEQUE') {
+        cur.credit = addMoney(cur.credit, b.grandTotal);
+      } else if (typeof b.splitCashINR === 'number' && b.splitCashINR > 0 && typeof b.splitUpiINR === 'number') {
+        cur.cash = addMoney(cur.cash, b.splitCashINR);
+        cur.upi = addMoney(cur.upi, b.splitUpiINR);
+      } else if (b.paymentMode === 'CASH') {
+        cur.cash = addMoney(cur.cash, b.grandTotal);
+      } else if (b.paymentMode === 'UPI') {
+        cur.upi = addMoney(cur.upi, b.grandTotal);
+      } else if (b.paymentMode === 'BANK_TRANSFER') {
+        cur.card = addMoney(cur.card, b.grandTotal);
+      }
       byDate.set(b.billDate, cur);
     }
     const entries = Array.from(byDate.entries()).sort((a, b) => b[0].localeCompare(a[0]));
@@ -274,9 +283,10 @@ export function computeRetailReport(
       columns: [
         { key: 'date', label: 'Date (IST)' }, { key: 'bills', label: 'Bills', align: 'right' },
         { key: 'cash', label: 'Cash', align: 'right' }, { key: 'upi', label: 'UPI', align: 'right' },
-        { key: 'card', label: 'Card', align: 'right' }, { key: 'total', label: 'Net Sales', align: 'right' }
+        { key: 'card', label: 'Card', align: 'right' }, { key: 'credit', label: 'Credit', align: 'right' },
+        { key: 'total', label: 'Net Sales', align: 'right' }
       ],
-      rows: entries.map(([dt, v]) => makeRow(dt, { date: dt, bills: v.bills, cash: formatINR(v.cash), upi: formatINR(v.upi), card: formatINR(v.card), total: formatINR(v.total) }, v.total, dt)),
+      rows: entries.map(([dt, v]) => makeRow(dt, { date: dt, bills: v.bills, cash: formatINR(v.cash), upi: formatINR(v.upi), card: formatINR(v.card), credit: formatINR(v.credit), total: formatINR(v.total) }, v.total, dt)),
       mainChart: makeBarChart('c_daily', 'Daily Retail Sales (₹)', entries.slice(0, 14).reverse().map(([dt, v]) => ({ label: dt.slice(5), value: v.total }))),
       whatToDo: `Average bill value: ${formatINR(activeBills.length > 0 ? roundMoney(totalSales / activeBills.length) : 0)}.`
     });

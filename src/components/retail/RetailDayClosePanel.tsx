@@ -73,11 +73,38 @@ export const RetailDayClosePanel: React.FC<Props> = ({
   const [state, setState] = useState<StoredDayCloseState>(() => loadDayCloseState(user.tenantId));
   const computeTodayPosSums = (targetDate: string) => {
     const posState = loadRetailLocalState(user.tenantId, outletId, user.displayName);
-    const activeBills = posState.bills.filter((b) => b.status !== 'VOIDED' && b.billDate === targetDate);
-    const cashSum = Math.round(activeBills.filter((b) => b.paymentMode === 'CASH').reduce((s, b) => s + b.grandTotal, 0) * 100) / 100;
-    const upiSum = Math.round(activeBills.filter((b) => b.paymentMode === 'UPI').reduce((s, b) => s + b.grandTotal, 0) * 100) / 100;
-    const cardSum = Math.round(activeBills.filter((b) => b.paymentMode === 'BANK_TRANSFER').reduce((s, b) => s + b.grandTotal, 0) * 100) / 100;
-    return { cashSum, upiSum, cardSum, billCount: activeBills.length };
+    const activeBills = posState.bills.filter(
+      (b) => b.status !== 'VOIDED' && b.billDate === targetDate && b.outletId === outletId
+    );
+    let cashSum = 0;
+    let upiSum = 0;
+    let cardSum = 0;
+    for (const b of activeBills) {
+      if (b.isCreditSale || b.paymentMode === 'CHEQUE') continue;
+      if (typeof b.splitCashINR === 'number' && b.splitCashINR > 0 && typeof b.splitUpiINR === 'number') {
+        cashSum += b.splitCashINR;
+        upiSum += b.splitUpiINR;
+      } else if (b.paymentMode === 'CASH') {
+        cashSum += b.grandTotal;
+      } else if (b.paymentMode === 'UPI') {
+        upiSum += b.grandTotal;
+      } else if (b.paymentMode === 'BANK_TRANSFER') {
+        cardSum += b.grandTotal;
+      }
+    }
+    const billById = new Map(posState.bills.map((b) => [b.id, b]));
+    const cashRefunds = posState.creditNotes
+      .filter((cn) => cn.outletId === outletId && cn.date === targetDate && cn.kind === 'RETURN')
+      .reduce((s, cn) => {
+        const orig = billById.get(cn.originalBillId);
+        return !orig?.isCreditSale && orig?.paymentMode === 'CASH' ? s + cn.totalCreditINR : s;
+      }, 0);
+    return {
+      cashSum: Math.max(0, Math.round((cashSum - cashRefunds) * 100) / 100),
+      upiSum: Math.round(upiSum * 100) / 100,
+      cardSum: Math.round(cardSum * 100) / 100,
+      billCount: activeBills.length
+    };
   };
 
   const [closeDate, setCloseDate] = useState(getIstDateIso());

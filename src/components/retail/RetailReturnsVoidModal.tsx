@@ -37,6 +37,14 @@ export const RetailReturnsVoidModal: React.FC<Props> = ({
   onClose
 }) => {
   const [kind, setKind] = useState<'RETURN' | 'EXCHANGE' | 'VOID'>('RETURN');
+  const [returnQtyMap, setReturnQtyMap] = useState<Record<string, number>>(() => {
+    const init: Record<string, number> = {};
+    for (const ln of bill.lines) {
+      const prevRet = bill.returnedQtyBySkuId?.[ln.skuId] ?? 0;
+      init[ln.skuId] = Math.max(0, Math.round((ln.qty - prevRet) * 1000) / 1000);
+    }
+    return init;
+  });
   const [reason, setReason] = useState('');
   const [managerPin, setManagerPin] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +55,7 @@ export const RetailReturnsVoidModal: React.FC<Props> = ({
     const res = processRetailReturnOrVoid({
       originalBill: bill,
       kind,
+      returnLineQuantities: kind === 'VOID' ? undefined : returnQtyMap,
       reason,
       managerPin,
       credentials,
@@ -114,6 +123,47 @@ export const RetailReturnsVoidModal: React.FC<Props> = ({
             </button>
           ))}
         </div>
+
+        {kind !== 'VOID' && bill.lines.length > 0 && (
+          <div data-testid="retail-partial-return-items" className="max-h-36 space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs">
+            <p className="font-extrabold text-slate-700">
+              {rText(lang, 'Items & Return Qty (Partial or Full)', 'आइटम और वापसी मात्रा (आंशिक या पूर्ण)')}
+            </p>
+            {bill.lines.map((ln) => {
+              const prevRet = bill.returnedQtyBySkuId?.[ln.skuId] ?? 0;
+              const maxRem = Math.max(0, Math.round((ln.qty - prevRet) * 1000) / 1000);
+              const curVal = returnQtyMap[ln.skuId] ?? maxRem;
+              const step = ln.isLooseItem ? 0.25 : 1;
+              return (
+                <div key={ln.skuId} className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 border border-slate-200">
+                  <div className="min-w-0">
+                    <p className="truncate font-bold text-slate-900">{ln.skuName}</p>
+                    <p className="text-[10px] text-slate-500">{rText(lang, `Remaining: ${maxRem}`, `बाकी: ${maxRem}`)}</p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      data-testid={`ret-qty-minus-${ln.skuId}`}
+                      onClick={() => setReturnQtyMap((m) => ({ ...m, [ln.skuId]: Math.max(0, Math.round(((m[ln.skuId] ?? maxRem) - step) * 1000) / 1000) }))}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 font-black"
+                    >
+                      −
+                    </button>
+                    <span data-testid={`ret-qty-val-${ln.skuId}`} className="min-w-[30px] text-center font-mono font-extrabold">{curVal}</span>
+                    <button
+                      type="button"
+                      data-testid={`ret-qty-plus-${ln.skuId}`}
+                      onClick={() => setReturnQtyMap((m) => ({ ...m, [ln.skuId]: Math.min(maxRem, Math.round(((m[ln.skuId] ?? maxRem) + step) * 1000) / 1000) }))}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 font-black"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         <div>
           <label className="mb-1 block text-xs font-bold text-slate-700">

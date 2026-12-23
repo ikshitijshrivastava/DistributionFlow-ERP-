@@ -152,6 +152,10 @@ export interface RetailBill {
   roundOff: number;
   grandTotal: number;
   paymentMode: PaymentMode;
+  splitCashINR?: number;
+  splitUpiINR?: number;
+  isCreditSale?: boolean;
+  returnedQtyBySkuId?: Record<string, number>;
   amountTendered?: number;
   changeReturned?: number;
   previousBillHash: string;

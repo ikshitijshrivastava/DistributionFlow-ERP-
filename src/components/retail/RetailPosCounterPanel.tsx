@@ -461,7 +461,9 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
       cashierUid: activeCashier?.uid || user.uid,
       cashierName: activeCashier?.displayName || user.displayName,
       exchangeCreditNote: activeExchangeCredit,
-      extraBillDiscountPercent: manualDiscountPct
+      extraBillDiscountPercent: manualDiscountPct,
+      splitCashINR: isSplitSale ? splitCashINR : undefined,
+      isCreditSale
     });
 
     if (!res.ok) {
@@ -600,8 +602,28 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
   };
 
   const handleManualSyncNow = async () => {
+    if (!isOnline) {
+      void emitSyncStatusOperationalEvent({
+        tenantId: user.tenantId,
+        shopId: outletId,
+        shopLabel: companySettings.legalName || outletId,
+        tillId: activeTill?.seriesPrefix || activeTill?.id,
+        syncId: `sync_offline_${Date.now()}`,
+        ok: false,
+        isOnline: false,
+        pendingTxCount: countUnsyncedRetailRecords(localState).totalUnsynced,
+        errorMessage: 'Device is offline — bills stay queued locally until internet returns'
+      });
+      onNotify(
+        rText(
+          effectiveLang,
+          'Still offline — bills stay safely queued on this device until internet returns.',
+          'अभी इंटरनेट बंद है — सभी बिल इस डिवाइस पर सुरक्षित हैं और ऑनलाइन होते ही सिंक होंगे।'
+        )
+      );
+      return;
+    }
     if (!onSyncRetailDoc) {
-      // Demo/local fallback marks pending records cleanly for preview
       const nowIst = getIstDateTimeIso();
       persistState({
         ...localState,

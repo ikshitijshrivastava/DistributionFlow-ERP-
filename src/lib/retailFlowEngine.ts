@@ -362,6 +362,8 @@ export function createRetailPosBill(input: {
   exchangeCreditNote?: RetailCreditNote | null;
   billDateIso?: string;
   extraBillDiscountPercent?: number;
+  splitCashINR?: number;
+  isCreditSale?: boolean;
 }):
   | {
       ok: true;
@@ -447,6 +449,13 @@ export function createRetailPosBill(input: {
     roundOff: calc.roundOff,
     grandTotal: calc.grandTotal,
     paymentMode: input.paymentMode,
+    ...(typeof input.splitCashINR === 'number' && input.splitCashINR > 0 && input.splitCashINR < calc.grandTotal
+      ? {
+          splitCashINR: roundMoney(input.splitCashINR),
+          splitUpiINR: roundMoney(subMoney(calc.grandTotal, roundMoney(input.splitCashINR)))
+        }
+      : {}),
+    ...(input.isCreditSale ? { isCreditSale: true } : {}),
     amountTendered: tendered,
     changeReturned,
     previousBillHash,
@@ -482,19 +491,55 @@ export function createRetailPosBill(input: {
   }));
 
   // Balanced Double-Entry Accounting Journal for the shared core accounts
-  const cashOrBankCode = input.paymentMode === 'CASH' ? '1000' : '1010';
-  const cashOrBankName = input.paymentMode === 'CASH' ? 'Cash in Hand' : 'Bank & UPI Accounts';
   const totalGst = roundMoney(addMoney(addMoney(calc.totalCgst, calc.totalSgst), calc.totalIgst));
   const salesRevCredit = roundMoney(subMoney(calc.grandTotal, totalGst));
+  const isSplitTender =
+    !input.isCreditSale &&
+    typeof input.splitCashINR === 'number' &&
+    input.splitCashINR > 0 &&
+    input.splitCashINR < calc.grandTotal;
+  const splitCashAmt = isSplitTender ? roundMoney(input.splitCashINR!) : 0;
+  const splitUpiAmt = isSplitTender ? roundMoney(subMoney(calc.grandTotal, splitCashAmt)) : 0;
+
+  const debitLines: JournalEntry['lines'] = input.isCreditSale
+    ? [
+        {
+          accountCode: '1200',
+          accountName: 'Accounts Receivable (Customer Khata)',
+          accountType: 'ASSET',
+          debit: calc.grandTotal,
+          credit: 0
+        }
+      ]
+    : isSplitTender
+      ? [
+          {
+            accountCode: '1000',
+            accountName: 'Cash in Hand',
+            accountType: 'ASSET',
+            debit: splitCashAmt,
+            credit: 0
+          },
+          {
+            accountCode: '1010',
+            accountName: 'Bank & UPI Accounts',
+            accountType: 'ASSET',
+            debit: splitUpiAmt,
+            credit: 0
+          }
+        ]
+      : [
+          {
+            accountCode: input.paymentMode === 'CASH' ? '1000' : '1010',
+            accountName: input.paymentMode === 'CASH' ? 'Cash in Hand' : 'Bank & UPI Accounts',
+            accountType: 'ASSET',
+            debit: calc.grandTotal,
+            credit: 0
+          }
+        ];
 
   const journalLines: JournalEntry['lines'] = [
-    {
-      accountCode: cashOrBankCode,
-      accountName: cashOrBankName,
-      accountType: 'ASSET',
-      debit: calc.grandTotal,
-      credit: 0
-    },
+    ...debitLines,
     {
       accountCode: '4000',
       accountName: 'Sales Revenue (RetailFlow)',
@@ -559,6 +604,12 @@ export function processRetailReturnOrVoid(input: {
   if (input.originalBill.status === 'VOIDED') {
     return { ok: false, error: 'This bill is already voided.' };
   }
+  if (input.originalBill.status === 'RETURNED') {
+    return { ok: false, error: 'This bill is already fully returned — duplicate return blocked.' };
+  }
+  if (input.kind === 'VOID' && input.originalBill.status === 'PARTIAL_RETURN') {
+    return { ok: false, error: 'Cannot void a bill after a partial return — return the remaining items instead.' };
+  }
 
   const pinCheck = verifyManagerPinOverride({
     pin: input.managerPin,
@@ -569,13 +620,28 @@ export function processRetailReturnOrVoid(input: {
     return { ok: false, error: pinCheck.error };
   }
 
+  const prevReturnedMap: Record<string, number> = { ...(input.originalBill.returnedQtyBySkuId ?? {}) };
+  const nextReturnedMap: Record<string, number> = { ...prevReturnedMap };
   const returnedLines: RetailBillLine[] = [];
   for (const ln of input.originalBill.lines) {
-    const reqQty =
-      input.kind === 'VOID' || !input.returnLineQuantities
-        ? ln.qty
-        : Math.min(ln.qty, Math.max(0, input.returnLineQuantities[ln.skuId] ?? 0));
+    const alreadyReturned = Math.max(0, Number(prevReturnedMap[ln.skuId] ?? 0));
+    const remainingQty = Math.max(0, Math.round((ln.qty - alreadyReturned) * 1000) / 1000);
+    if (remainingQty <= 0) continue;
+    let reqQty: number;
+    if (input.kind === 'VOID' || !input.returnLineQuantities) {
+      reqQty = remainingQty;
+    } else {
+      const requestedRaw = Math.max(0, Number(input.returnLineQuantities[ln.skuId] ?? 0));
+      if (requestedRaw > remainingQty + 0.0005) {
+        return {
+          ok: false,
+          error: `Over-return blocked for "${ln.skuName}": requested ${requestedRaw}, remaining returnable quantity is ${remainingQty}.`
+        };
+      }
+      reqQty = Math.min(remainingQty, requestedRaw);
+    }
     if (reqQty <= 0) continue;
+    nextReturnedMap[ln.skuId] = Math.round((alreadyReturned + reqQty) * 1000) / 1000;
     const ratio = ln.qty > 0 ? reqQty / ln.qty : 0;
     returnedLines.push({
       ...ln,
@@ -622,8 +688,9 @@ export function processRetailReturnOrVoid(input: {
     syncStatus: 'LOCAL_ONLY'
   };
 
-  const isFullReturn = returnedLines.length === input.originalBill.lines.length &&
-    returnedLines.every((rl, i) => rl.qty >= input.originalBill.lines[i].qty);
+  const isFullReturn = input.originalBill.lines.every(
+    (ln) => (nextReturnedMap[ln.skuId] ?? 0) >= ln.qty - 0.0005
+  );
 
   const nextStatus: RetailBill['status'] =
     input.kind === 'VOID' ? 'VOIDED' : isFullReturn ? 'RETURNED' : 'PARTIAL_RETURN';
@@ -631,6 +698,7 @@ export function processRetailReturnOrVoid(input: {
   const updatedBill: RetailBill = {
     ...input.originalBill,
     status: nextStatus,
+    returnedQtyBySkuId: nextReturnedMap,
     linkedCreditNoteIds: [...(input.originalBill.linkedCreditNoteIds ?? []), creditNote.id],
     ...(input.kind === 'VOID'
       ? {
@@ -653,8 +721,12 @@ export function processRetailReturnOrVoid(input: {
     createdAt: nowIst
   }));
 
-  const revCreditCode = input.originalBill.paymentMode === 'CASH' ? '1000' : '1010';
-  const revCreditName = input.originalBill.paymentMode === 'CASH' ? 'Cash in Hand' : 'Bank & UPI Accounts';
+  const revCreditCode = input.originalBill.isCreditSale ? '1200' : input.originalBill.paymentMode === 'CASH' ? '1000' : '1010';
+  const revCreditName = input.originalBill.isCreditSale
+    ? 'Accounts Receivable (Customer Khata)'
+    : input.originalBill.paymentMode === 'CASH'
+      ? 'Cash in Hand'
+      : 'Bank & UPI Accounts';
   const revLines: JournalEntry['lines'] = [
     {
       accountCode: '4100',

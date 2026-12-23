@@ -19,8 +19,11 @@ export const DEFAULT_PRODUCTION_SITES = [
 ];
 
 function extractPrimaryModuleScriptPath(html) {
-  const m = String(html || '').match(/<script[^>]+type=["']module["'][^>]+src=["']([^"']+\.js)["']/i);
-  return m ? m[1] : null;
+  const s = String(html || '');
+  const m1 = s.match(/<script[^>]+type=["']module["'][^>]+src=["']([^"']+\.js)["']/i);
+  if (m1) return m1[1];
+  const m2 = s.match(/<script[^>]+src=["']([^"']+\.js)["'][^>]+type=["']module["']/i);
+  return m2 ? m2[1] : null;
 }
 
 export async function verifySingleSite(site, options = {}) {

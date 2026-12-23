@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "71.0.0-devops-pipeline-hardening",
+  "version": "72.0.0-three-shop-qa-audit",
   "type": "module",
   "scripts": {
     "dev": "vite",

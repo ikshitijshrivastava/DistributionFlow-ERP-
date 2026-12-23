@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 72,
+    tag: 'v72.0',
+    titleEn: "What's New in v72.0 — Independent 3-Shop QA Audit Fixes: Split/Credit Bill Persistence, Over-Return Guard, Outlet-Isolated Day Close & Offline Sync Safety",
+    titleHinglish: 'v72.0 में क्या नया है — स्वतंत्र 3-दुकान QA सुधार: स्प्लिट/उधार बिल मिलान, ओवर-रिटर्न रोक, दुकान-वार Day Close और ऑफ़लाइन Sync सुरक्षा',
+    highlightsEn: [
+      'Exact Split & Credit Bill Reconciliation: RetailBill now persists splitCashINR, splitUpiINR & isCreditSale with accurate multi-tender journal entries (Cash + UPI or Customer Receivable) reflected identically in Day Close and Daily Sales & Tender Reports.',
+      'Over-Return Protection & Partial Return UI: blocks duplicate returns on fully returned bills, tracks cumulative returnedQtyBySkuId across multiple partial returns, and adds touch-friendly per-item partial return quantity controls in the Return modal.',
+      'Strict Outlet-Scoped Day Close & Offline Sync Guard: Day Close now filters strictly by outletId and deducts same-day cash returns, while manual Sync Now refuses to mark bills SYNCED when offline.'
+    ],
+    highlightsHinglish: [
+      'सटीक स्प्लिट व उधार बिल मिलान: अब हर RetailBill में स्प्लिट कैश, UPI और उधार का सही जर्नल दर्ज होता है तथा Day Close व दैनिक बिक्री रिपोर्ट में बिल्कुल सही दिखता है।',
+      'ओवर-रिटर्न सुरक्षा और आंशिक वापसी UI: पूरी तरह वापस हुए बिल पर दोबारा वापसी रुकती है, प्रति-आइटम कुल वापस मात्रा ट्रैक होती है और वापसी मॉडल में आंशिक मात्रा चुनने के बटन जुड़े।',
+      'दुकान-वार Day Close और ऑफ़लाइन Sync सुरक्षा: Day Close अब केवल उसी दुकान के बिल व कैश वापसी जोड़ता है और ऑफ़लाइन रहते हुए Sync बटन किसी बिल को सिंक्ड नहीं दिखाता।'
+    ]
+  },
+  {
     major: 71,
     tag: 'v71.0',
     titleEn: "What's New in v71.0 — Hardened Zero-Tolerance Dual-Site CI/CD Pipeline, Independent Live Verification & Rollback Automation",
