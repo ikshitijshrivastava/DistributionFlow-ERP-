@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (135 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (139 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -3984,5 +3984,87 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
     }));
     // Tampering immutable transactionRef on update is strictly DENIED!
     await assertFails(updateDoc(doc(distA, 'b2b_orders', boId), { transactionRef: 'FORGED-REF' }));
+  });
+
+  it('136. B2B Commerce Phase E: Enforces distributor-only LIVE /b2b_invoices creation, blocks Retailer creation & DEMO_SANDBOX writes, and freezes grandTotalINR on updates', async () => {
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const invId = 'b2binv_ord7701';
+    const validInv = {
+      id: invId, idempotencyKey: invId, orderId: 'ord7701', transactionRef: 'B2B-TX-20261223-77001',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, grandTotalINR: 5400, balanceDueINR: 5400,
+      paymentStatus: 'UNPAID', grnVerified: false, dataMode: 'LIVE'
+    };
+
+    // Retailer CANNOT issue a Distributor Sales Invoice!
+    await assertFails(setDoc(doc(retB, 'b2b_invoices', invId), validInv));
+    // DEMO_SANDBOX blocked from live Firestore!
+    await assertFails(setDoc(doc(distA, 'b2b_invoices', 'b2binv_demo'), { ...validInv, id: 'b2binv_demo', idempotencyKey: 'b2binv_demo', dataMode: 'DEMO_SANDBOX' }));
+    // Distributor creates valid LIVE invoice
+    await assertSucceeds(setDoc(doc(distA, 'b2b_invoices', invId), validInv));
+    // Tampering grandTotalINR on update is strictly DENIED!
+    await assertFails(updateDoc(doc(retB, 'b2b_invoices', invId), { grandTotalINR: 100 }));
+    // Retailer verifying GRN without altering grandTotalINR -> ALLOWED!
+    await assertSucceeds(updateDoc(doc(retB, 'b2b_invoices', invId), { grnVerified: true }));
+    await assertFails(deleteDoc(doc(distA, 'b2b_invoices', invId)));
+  });
+
+  it('137. B2B Commerce Phase E: Strictly isolates /b2b_invoices & /b2b_reconciliation from unrelated third-party tenants', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'tenant-gamma', 'users', 'owner-c'), { uid: 'owner-c', role: 'retail_owner', active: true, tenantId: 'tenant-gamma' });
+      await setDoc(doc(db, 'b2b_invoices', 'b2binv_7702'), {
+        id: 'b2binv_7702', idempotencyKey: 'b2binv_7702', transactionRef: 'B2B-TX-20261223-77002',
+        distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, grandTotalINR: 3200, dataMode: 'LIVE'
+      });
+      await setDoc(doc(db, 'b2b_reconciliation', 'B2B-TX-20261223-77002'), {
+        transactionRef: 'B2B-TX-20261223-77002', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, reconciled: true, dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const otherC = testEnv.authenticatedContext('owner-c').firestore();
+
+    await assertSucceeds(getDoc(doc(distA, 'b2b_invoices', 'b2binv_7702')));
+    await assertSucceeds(getDoc(doc(retB, 'b2b_invoices', 'b2binv_7702')));
+    await assertFails(getDoc(doc(otherC, 'b2b_invoices', 'b2binv_7702')));
+    await assertSucceeds(getDoc(doc(retB, 'b2b_reconciliation', 'B2B-TX-20261223-77002')));
+    await assertFails(getDoc(doc(otherC, 'b2b_reconciliation', 'B2B-TX-20261223-77002')));
+  });
+
+  it('138. B2B Commerce Phase E: Enforces append-only immutability, idempotency & positive amounts on /b2b_payments', async () => {
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const payId = 'b2bpay_7703';
+    const validPay = {
+      id: payId, idempotencyKey: payId, invoiceId: 'b2binv_7703', orderId: 'ord7703',
+      transactionRef: 'B2B-TX-20261223-77003', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+      amountPaidINR: 2000, recordedByTenantId: TENANT_B, dataMode: 'LIVE'
+    };
+
+    // Zero or negative payment strictly DENIED!
+    await assertFails(setDoc(doc(retB, 'b2b_payments', 'b2bpay_zero'), { ...validPay, id: 'b2bpay_zero', idempotencyKey: 'b2bpay_zero', amountPaidINR: 0 }));
+    // Valid LIVE payment succeeds
+    await assertSucceeds(setDoc(doc(retB, 'b2b_payments', payId), validPay));
+    // Updating or deleting posted payment is strictly DENIED!
+    await assertFails(updateDoc(doc(retB, 'b2b_payments', payId), { amountPaidINR: 5000 }));
+    await assertFails(deleteDoc(doc(retB, 'b2b_payments', payId)));
+  });
+
+  it('139. B2B Commerce Phase E: Blocks third-party tenants from posting forged payments or deleting /b2b_reconciliation', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'tenants', 'tenant-gamma', 'users', 'owner-c'), { uid: 'owner-c', role: 'retail_owner', active: true, tenantId: 'tenant-gamma' });
+    });
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const otherC = testEnv.authenticatedContext('owner-c').firestore();
+
+    await assertFails(setDoc(doc(otherC, 'b2b_payments', 'b2bpay_forged'), {
+      id: 'b2bpay_forged', idempotencyKey: 'b2bpay_forged', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+      amountPaidINR: 500, recordedByTenantId: 'tenant-gamma', dataMode: 'LIVE'
+    }));
+    await assertSucceeds(setDoc(doc(distA, 'b2b_reconciliation', 'B2B-TX-20261223-77004'), {
+      transactionRef: 'B2B-TX-20261223-77004', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, reconciled: true, dataMode: 'LIVE'
+    }));
+    await assertFails(deleteDoc(doc(distA, 'b2b_reconciliation', 'B2B-TX-20261223-77004')));
   });
 });

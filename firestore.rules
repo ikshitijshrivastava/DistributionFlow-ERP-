@@ -976,6 +976,72 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+
+    // Phase 77 (Phase E): Shared B2B Commerce — Linked GST Invoices, Payments & Shared Reconciliation
+    match /b2b_invoices/{invoiceId} {
+      allow read: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          isTenantMember(resource.data.distributorTenantId)
+          || isTenantMember(resource.data.retailerTenantId)
+        ));
+      allow create: if isSignedIn()
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.id == invoiceId
+        && request.resource.data.idempotencyKey == invoiceId
+        && request.resource.data.distributorTenantId is string
+        && request.resource.data.retailerTenantId is string
+        && isTenantMember(request.resource.data.distributorTenantId)
+        && request.resource.data.transactionRef is string
+        && request.resource.data.grandTotalINR is number
+        && request.resource.data.grandTotalINR > 0
+        && !exists(/databases/$(database)/documents/b2b_invoices/$(invoiceId));
+      allow update: if isSignedIn()
+        && resource.data.dataMode == 'LIVE'
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.transactionRef == resource.data.transactionRef
+        && request.resource.data.distributorTenantId == resource.data.distributorTenantId
+        && request.resource.data.retailerTenantId == resource.data.retailerTenantId
+        && request.resource.data.grandTotalINR == resource.data.grandTotalINR
+        && (isTenantMember(resource.data.distributorTenantId)
+          || isTenantMember(resource.data.retailerTenantId));
+      allow delete: if false;
+    }
+
+    match /b2b_payments/{paymentId} {
+      allow read: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          isTenantMember(resource.data.distributorTenantId)
+          || isTenantMember(resource.data.retailerTenantId)
+        ));
+      allow create: if isSignedIn()
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.id == paymentId
+        && request.resource.data.idempotencyKey == paymentId
+        && request.resource.data.amountPaidINR is number
+        && request.resource.data.amountPaidINR > 0
+        && request.resource.data.recordedByTenantId is string
+        && isTenantMember(request.resource.data.recordedByTenantId)
+        && (request.resource.data.recordedByTenantId == request.resource.data.distributorTenantId
+          || request.resource.data.recordedByTenantId == request.resource.data.retailerTenantId)
+        && !exists(/databases/$(database)/documents/b2b_payments/$(paymentId));
+      allow update, delete: if false;
+    }
+
+    match /b2b_reconciliation/{transactionRef} {
+      allow read: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          isTenantMember(resource.data.distributorTenantId)
+          || isTenantMember(resource.data.retailerTenantId)
+        ));
+      allow create, update: if isSignedIn()
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.transactionRef == transactionRef
+        && (isTenantMember(request.resource.data.distributorTenantId)
+          || isTenantMember(request.resource.data.retailerTenantId));
+      allow delete: if false;
+    }
+
     match /saas_config/{docId} {
       allow read: if true;
       allow write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial'])

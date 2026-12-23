@@ -17,7 +17,10 @@ import type {
   B2bBusinessInvitation,
   B2bCatalogItem,
   B2bPriceList,
+  B2bLinkedInvoice,
+  B2bPaymentSettlement,
   B2bSharedOrder,
+  B2bSharedReconciliationRecord,
   B2bTradeScheme
 } from '../types/domain';
 
@@ -192,4 +195,45 @@ export function subscribeB2bOrdersForTenant(
     },
     () => {}
   );
+}
+
+
+export async function saveB2bLinkedInvoiceInFirestore(input: {
+  invoice: B2bLinkedInvoice;
+  updatedOrder: B2bSharedOrder;
+  reconciliation?: B2bSharedReconciliationRecord;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db || input.invoice.dataMode !== 'LIVE') return { ok: true };
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'b2b_invoices', input.invoice.id), stripUndefined(input.invoice));
+    batch.set(doc(db, 'b2b_orders', input.updatedOrder.id), stripUndefined(input.updatedOrder));
+    if (input.reconciliation) {
+      batch.set(doc(db, 'b2b_reconciliation', input.reconciliation.transactionRef), stripUndefined(input.reconciliation));
+    }
+    await batch.commit();
+    recordFirestoreWrites(input.invoice.distributorTenantId, input.reconciliation ? 3 : 2);
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to sync B2B linked invoice.' };
+  }
+}
+
+export async function saveB2bPaymentSettlementInFirestore(input: {
+  payment: B2bPaymentSettlement;
+  updatedInvoice: B2bLinkedInvoice;
+  updatedOrder: B2bSharedOrder;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db || input.payment.dataMode !== 'LIVE') return { ok: true };
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'b2b_payments', input.payment.id), stripUndefined(input.payment));
+    batch.set(doc(db, 'b2b_invoices', input.updatedInvoice.id), stripUndefined(input.updatedInvoice));
+    batch.set(doc(db, 'b2b_orders', input.updatedOrder.id), stripUndefined(input.updatedOrder));
+    await batch.commit();
+    recordFirestoreWrites(input.payment.recordedByTenantId, 3);
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to sync B2B payment settlement.' };
+  }
 }

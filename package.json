@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "76.0.0-b2b-commerce-phase-d",
+  "version": "77.0.0-b2b-commerce-phase-e",
   "type": "module",
   "scripts": {
     "dev": "vite",

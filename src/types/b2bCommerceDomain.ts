@@ -437,3 +437,166 @@ export interface B2bRepeatOrderPriceAlert {
   previousSchemeName?: string;
   currentSchemeName?: string;
 }
+
+
+// ===== PHASE E: LINKED GST INVOICING, VERIFIED GRN STOCK, DOUBLE-ENTRY ACCOUNTING & PAYMENTS =====
+
+export interface B2bConfigurableTaxRules {
+  tcsEnabled: boolean;
+  tcsRatePercent: number;
+  tcsThresholdINR: number;
+  tdsEnabled: boolean;
+  tdsRatePercent: number;
+  tdsThresholdINR: number;
+  ewayBillThresholdINR: number;
+  eInvoiceEnabled: boolean;
+}
+
+export interface B2bGstRateBreakupRow {
+  gstRate: number;
+  taxableAmountINR: number;
+  cgstAmountINR: number;
+  sgstAmountINR: number;
+  igstAmountINR: number;
+  totalTaxINR: number;
+}
+
+export interface B2bLinkedInvoiceLine {
+  skuCode: string;
+  skuId: string;
+  name: string;
+  hsnCode: string;
+  uom: string;
+  billedQty: number;
+  freeQty: number;
+  deliveredQty: number;
+  shortQty: number;
+  damagedQty: number;
+  agreedUnitPriceExclGstINR: number;
+  schemeDiscountINR: number;
+  taxableAmountINR: number;
+  gstRate: number;
+  cgstAmountINR: number;
+  sgstAmountINR: number;
+  igstAmountINR: number;
+  lineTotalINR: number;
+}
+
+export interface B2bLinkedInvoice {
+  id: string; // Deterministic `b2binv_${orderId}` for idempotency
+  idempotencyKey: string;
+  orderId: string;
+  transactionRef: string;
+  salesInvoiceNumber: string;
+  purchaseInvoiceNumber: string;
+  connectionId: string;
+  distributorTenantId: string;
+  distributorBusinessName: string;
+  distributorGstin?: string;
+  distributorStateCode: string;
+  retailerTenantId: string;
+  retailerBusinessName: string;
+  retailerGstin?: string;
+  retailerStateCode: string;
+  isInterState: boolean;
+  invoiceDateIso: string;
+  dueDateIso: string;
+  lines: B2bLinkedInvoiceLine[];
+  gstBreakup: B2bGstRateBreakupRow[];
+  subtotalTaxableINR: number;
+  totalSchemeDiscountINR: number;
+  freightChargesINR: number;
+  totalCgstINR: number;
+  totalSgstINR: number;
+  totalIgstINR: number;
+  totalGstINR: number;
+  tcsRatePercent: number;
+  tcsAmountINR: number;
+  roundOffINR: number;
+  grandTotalINR: number;
+  // Compliance & Readiness metadata (never hardcoded thresholds!)
+  eInvoiceReady: boolean;
+  eWayBillRequired: boolean;
+  eWayBillThresholdUsedINR: number;
+  // Verified GRN & Inventory Posting
+  grnVerified: boolean;
+  grnVerifiedAtIst?: string;
+  grnVerifiedBy?: string;
+  distributorStockPosted: boolean;
+  retailerStockPosted: boolean;
+  // Payment & Settlement
+  amountPaidINR: number;
+  tdsDeductedINR: number;
+  creditNotesAdjustedINR: number;
+  balanceDueINR: number;
+  paymentStatus: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'CLOSED';
+  // Balanced Double-Entry Journals (AccountCode validated!)
+  distributorJournalVoucher: string;
+  retailerJournalVoucher: string;
+  createdAtIst: string;
+  updatedAtIst: string;
+  createdBy: string;
+  dataMode: B2bDataMode;
+}
+
+export interface B2bPaymentSettlement {
+  id: string; // Same as idempotencyKey
+  idempotencyKey: string;
+  invoiceId: string;
+  orderId: string;
+  transactionRef: string;
+  distributorTenantId: string;
+  retailerTenantId: string;
+  paymentDateIso: string;
+  paymentMode: PaymentMode;
+  amountPaidINR: number;
+  tdsRatePercent: number;
+  tdsDeductedINR: number;
+  totalSettledINR: number; // amountPaidINR + tdsDeductedINR
+  referenceNo?: string;
+  note?: string;
+  recordedByTenantId: string;
+  recordedByName: string;
+  createdAtIst: string;
+  dataMode: B2bDataMode;
+}
+
+export interface B2bReconciliationMismatch {
+  code:
+    | 'ORDER_NOT_INVOICED'
+    | 'GRN_PENDING'
+    | 'QTY_SHORTAGE_OR_DAMAGE'
+    | 'INVOICE_TOTAL_MISMATCH'
+    | 'BALANCE_MATH_MISMATCH'
+    | 'OVERDUE_PAYMENT';
+  severity: 'WARNING' | 'CRITICAL';
+  messageEn: string;
+  messageHinglish: string;
+}
+
+export interface B2bSharedReconciliationRecord {
+  transactionRef: string;
+  orderId: string;
+  distributorTenantId: string;
+  distributorBusinessName: string;
+  retailerTenantId: string;
+  retailerBusinessName: string;
+  retailerPoNumber: string;
+  distributorSoNumber: string;
+  dispatchChallanNumber?: string;
+  deliveryPodRef?: string;
+  salesInvoiceNumber?: string;
+  purchaseInvoiceNumber?: string;
+  orderStatus: B2bOrderLifecycleState;
+  orderedTotalINR: number;
+  invoicedTotalINR: number;
+  totalPaidINR: number;
+  tdsDeductedINR: number;
+  creditNotesAdjustedINR: number;
+  outstandingBalanceINR: number;
+  grnVerified: boolean;
+  reconciled: boolean;
+  mismatches: B2bReconciliationMismatch[];
+  updatedAtIst: string;
+  dataMode: B2bDataMode;
+}

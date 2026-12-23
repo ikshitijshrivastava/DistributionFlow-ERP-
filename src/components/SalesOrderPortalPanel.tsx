@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useState } from 'react';
 const B2bConnectionsHub = lazy(() => import('./b2b/B2bConnectionsHub').then((m) => ({ default: m.B2bConnectionsHub })));
 const DistributorTradeCatalogPanel = lazy(() => import('./b2b/DistributorTradeCatalogPanel').then((m) => ({ default: m.DistributorTradeCatalogPanel })));
 const DistributorB2bOrdersPanel = lazy(() => import('./b2b/DistributorB2bOrdersPanel').then((m) => ({ default: m.DistributorB2bOrdersPanel })));
+const B2bInvoicingReconciliationPanel = lazy(() => import('./b2b/B2bInvoicingReconciliationPanel').then((m) => ({ default: m.B2bInvoicingReconciliationPanel })));
 import { generateDocumentId } from '../lib/idGenerator';
 import { ClipboardCheck, Plus, Trash2, CheckCircle2, XCircle, ArrowRight, Smartphone, FileText } from 'lucide-react';
 import {
@@ -74,6 +75,7 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
   const [showTradeNetwork, setShowTradeNetwork] = useState<boolean>(false);
   const [showTradeCatalog, setShowTradeCatalog] = useState<boolean>(false);
   const [showIncomingB2bOrders, setShowIncomingB2bOrders] = useState<boolean>(false);
+  const [showB2bFinanceRecon, setShowB2bFinanceRecon] = useState<boolean>(false);
   const [cart, setCart] = useState<OrderCartRow[]>([]);
   const [convertingId, setConvertingId] = useState<string | null>(null);
 
@@ -270,10 +272,18 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
           <button
             type="button"
             data-testid="df-toggle-b2b-orders-btn"
-            onClick={() => { setShowIncomingB2bOrders((v) => !v); setShowTradeNetwork(false); setShowTradeCatalog(false); }}
+            onClick={() => { setShowIncomingB2bOrders((v) => !v); setShowTradeNetwork(false); setShowTradeCatalog(false); setShowB2bFinanceRecon(false); }}
             className="min-h-[44px] rounded-xl bg-amber-600 px-4 py-2 font-extrabold text-white hover:bg-amber-700"
           >
             {showIncomingB2bOrders ? 'Hide Incoming B2B Orders' : 'Incoming B2B Orders & Dispatch'}
+          </button>
+          <button
+            type="button"
+            data-testid="df-toggle-b2b-finance-btn"
+            onClick={() => { setShowB2bFinanceRecon((v) => !v); setShowTradeNetwork(false); setShowTradeCatalog(false); setShowIncomingB2bOrders(false); }}
+            className="min-h-[44px] rounded-xl bg-slate-900 px-4 py-2 font-extrabold text-white hover:bg-slate-800"
+          >
+            {showB2bFinanceRecon ? 'Hide B2B Invoices & Recon' : 'B2B Invoices, Payments & Recon'}
           </button>
         </div>
       </div>
@@ -316,6 +326,21 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
             branches={[sellerBranch]}
             products={products}
             batches={batches}
+            demoMode={user.tenantId.includes('demo')}
+            onNotify={onNotify}
+          />
+        </Suspense>
+        </div>
+      )}
+      {showB2bFinanceRecon && (
+        <div className="lg:col-span-5">
+        <Suspense fallback={null}>
+          <B2bInvoicingReconciliationPanel
+            role="DISTRIBUTOR"
+            user={user}
+            lang="en"
+            businessGstin={companySettings.gstin}
+            stateCode={companySettings.stateCode}
             demoMode={user.tenantId.includes('demo')}
             onNotify={onNotify}
           />

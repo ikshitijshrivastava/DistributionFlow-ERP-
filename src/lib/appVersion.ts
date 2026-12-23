@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 77,
+    tag: 'v77.0',
+    titleEn: "What's New in v77.0 — Unified B2B Commerce (Phase E): Linked GST Invoicing, Verified GRN Stock, Double-Entry Accounting & Payment Reconciliation",
+    titleHinglish: 'v77.0 में क्या नया है — एकीकृत B2B कॉमर्स (फेज़ E): लिंक GST इनवॉइस, GRN स्टॉक, डबल-एंट्री अकाउंटिंग और भुगतान मिलान',
+    highlightsEn: [
+      'Automatic Linked GST Sales & Purchase Invoicing: generates idempotent Distributor Sales Invoices & Retailer Purchase Invoices sharing one transactionRef with multi-rate CGST/SGST or IGST breakup, GSTIN validation, configurable TCS/TDS rules, and E-Invoice / E-Way Bill readiness.',
+      'Verified GRN Stock & Balanced Double-Entry Accounting: blocks silent accounting on rejected or unconfirmed orders, posts Distributor outward & Retailer verified inward stock movements (preserving free goods & damage/shortage tracking), and balances both ledgers automatically.',
+      'Partial Payments, Dual-Party Ledgers & Shared Reconciliation: supports Cash/UPI/Bank/Cheque partial payments (Invoiced -> Partially Paid -> Paid -> Closed), highlights any quantity, tax or payment mismatch automatically, and adds 4 live Firestore security tests (#136-#139).'
+    ],
+    highlightsHinglish: [
+      'स्वचालित लिंक GST बिक्री व खरीद इनवॉइस: एक ही transactionRef से डिस्ट्रीब्यूटर बिक्री बिल और रिटेलर खरीद बिल बनते हैं — बहु-दर CGST/SGST या IGST, GSTIN जाँच, कॉन्फ़िगरेबल TCS/TDS और E-Invoice/E-Way तैयारी सहित।',
+      'सत्यापित GRN स्टॉक और संतुलित डबल-एंट्री अकाउंटिंग: रद्द या अपुष्ट ऑर्डर पर कोई अकाउंटिंग नहीं होती, माल प्राप्ति पर स्टॉक अपडेट होता है और दोनों पक्षों के बही-खाते स्वतः संतुलित रहते हैं।',
+      'आंशिक भुगतान और साझा मिलान: कैश/UPI/बैंक/चेक से आंशिक भुगतान (Invoiced -> Partially Paid -> Paid -> Closed), अंतर की स्वतः पहचान और 4 नए Firestore सुरक्षा टेस्ट (#136-#139)।'
+    ]
+  },
+  {
     major: 76,
     tag: 'v76.0',
     titleEn: "What's New in v76.0 — Unified B2B Commerce (Phase D): Ordering, Price Protection, Multi-Warehouse Allocation, Partial Fulfilment & Dispatch",

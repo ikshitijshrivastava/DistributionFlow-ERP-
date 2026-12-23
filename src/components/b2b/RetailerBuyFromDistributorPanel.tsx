@@ -42,6 +42,7 @@ import {
   type B2bOrderCartLineInput
 } from '../../lib/b2bOrdersFulfilmentEngine';
 import { RetailerB2bOrdersPanel } from './RetailerB2bOrdersPanel';
+import { B2bInvoicingReconciliationPanel } from './B2bInvoicingReconciliationPanel';
 
 interface Props {
   user: UserProfile;
@@ -68,7 +69,7 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
   onSelectOfferForOrder,
   onNotify
 }) => {
-  const [activeSubView, setActiveSubView] = useState<'BROWSE' | 'MY_ORDERS'>('BROWSE');
+  const [activeSubView, setActiveSubView] = useState<'BROWSE' | 'MY_ORDERS' | 'FINANCE'>('BROWSE');
   const [cartLines, setCartLines] = useState<B2bOrderCartLineInput[]>([]);
   const [cartDistId, setCartDistId] = useState<string | null>(null);
   const [cartPayMode, setCartPayMode] = useState<PaymentMode>('UPI');
@@ -263,6 +264,16 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
           >
             {b2bText(lang, `My B2B Orders (${myOrders.length})`, `मेरे B2B ऑर्डर (${myOrders.length})`)}
           </button>
+          <button
+            type="button"
+            data-testid="b2b-ret-tab-FINANCE"
+            onClick={() => setActiveSubView('FINANCE')}
+            className={`min-h-[44px] rounded-xl border px-3.5 py-2 font-extrabold ${
+              activeSubView === 'FINANCE' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-800'
+            }`}
+          >
+            {b2bText(lang, 'Invoices & Recon', 'इनवॉइस व मिलान')}
+          </button>
           {onOpenConnections && (
             <button
               type="button"
@@ -276,7 +287,17 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
         </div>
       </div>
 
-      {activeSubView === 'MY_ORDERS' ? (
+      {activeSubView === 'FINANCE' ? (
+        <B2bInvoicingReconciliationPanel
+          role="RETAILER"
+          user={user}
+          lang={lang}
+          demoMode={demoMode}
+          ordersOverride={myOrders}
+          onOrderUpdated={persistOrder}
+          onNotify={(m) => onNotify?.(m)}
+        />
+      ) : activeSubView === 'MY_ORDERS' ? (
         <RetailerB2bOrdersPanel
           user={user}
           lang={lang}
