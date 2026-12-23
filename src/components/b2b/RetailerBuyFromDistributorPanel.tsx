@@ -44,6 +44,7 @@ import {
 import { RetailerB2bOrdersPanel } from './RetailerB2bOrdersPanel';
 import { B2bInvoicingReconciliationPanel } from './B2bInvoicingReconciliationPanel';
 import { B2bClaimsAndBiPanel } from './B2bClaimsAndBiPanel';
+import { B2bDemoNetworkSandboxPanel } from './B2bDemoNetworkSandboxPanel';
 
 interface Props {
   user: UserProfile;
@@ -70,7 +71,7 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
   onSelectOfferForOrder,
   onNotify
 }) => {
-  const [activeSubView, setActiveSubView] = useState<'BROWSE' | 'MY_ORDERS' | 'FINANCE' | 'CLAIMS_BI'>('BROWSE');
+  const [activeSubView, setActiveSubView] = useState<'BROWSE' | 'MY_ORDERS' | 'FINANCE' | 'CLAIMS_BI' | 'DEMO_NET'>('BROWSE');
   const [cartLines, setCartLines] = useState<B2bOrderCartLineInput[]>([]);
   const [cartDistId, setCartDistId] = useState<string | null>(null);
   const [cartPayMode, setCartPayMode] = useState<PaymentMode>('UPI');
@@ -285,6 +286,16 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
           >
             {b2bText(lang, 'Claims & Alerts', 'क्लेम व अलर्ट')}
           </button>
+          <button
+            type="button"
+            data-testid="b2b-ret-tab-DEMO_NET"
+            onClick={() => setActiveSubView('DEMO_NET')}
+            className={`min-h-[44px] rounded-xl border px-3.5 py-2 font-extrabold ${
+              activeSubView === 'DEMO_NET' ? 'border-amber-500 bg-amber-500 text-slate-950' : 'border-amber-300 bg-amber-50 text-amber-950'
+            }`}
+          >
+            {b2bText(lang, 'B2B Demo (3D×5R)', 'B2B डेमो (3×5)')}
+          </button>
           {onOpenConnections && (
             <button
               type="button"
@@ -298,7 +309,9 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
         </div>
       </div>
 
-      {activeSubView === 'CLAIMS_BI' ? (
+      {activeSubView === 'DEMO_NET' ? (
+        <B2bDemoNetworkSandboxPanel lang={lang} onNotify={(m) => onNotify?.(m)} />
+      ) : activeSubView === 'CLAIMS_BI' ? (
         <B2bClaimsAndBiPanel
           role="RETAILER"
           user={user}

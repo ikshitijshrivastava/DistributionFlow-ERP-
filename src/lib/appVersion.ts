@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 79,
+    tag: 'v79.0',
+    titleEn: "What's New in v79.0 — Unified B2B Commerce (Phase G): Isolated 3-Distributor × 5-Retailer × 108-Product Demo Network & 16-Step Guided Demo",
+    titleHinglish: 'v79.0 में क्या नया है — एकीकृत B2B कॉमर्स (फेज़ G): 3-डिस्ट्रीब्यूटर × 5-रिटेलर × 108-प्रोडक्ट डेमो नेटवर्क और 16-चरणीय गाइडेड डेमो',
+    highlightsEn: [
+      'Complete Isolated B2B Demo Network: 3 fictional Indian distributors (6 warehouses), 5 fictional kirana/supermarket retailers, 108 realistic Indian retail products across 9 categories & 5 GST slabs (0%/5%/12%/18%/28%), separate distributor price lists, and retailer-specific schemes.',
+      'Real-Engine 16-Step Guided Commerce Demo & Live Transaction Generator: executes actual invitation, acceptance, catalogue, price list, scheme, comparison, ordering, approval, allocation, dispatch, delivery, GST invoicing, accounting, payments, claims & reconciliation workflows.',
+      'Full Demo Controls & Downloads: 1-tap Import Demo Data, CSV & JSON dataset downloads, Reset Demo Environment with 1-tap Undo, and downloadable Demo Test Reports — strictly isolated from LIVE business records with zero real money.'
+    ],
+    highlightsHinglish: [
+      'संपूर्ण पृथक B2B डेमो नेटवर्क: 3 काल्पनिक भारतीय डिस्ट्रीब्यूटर (6 गोदाम), 5 किराना/सुपरमार्केट रिटेलर, 9 श्रेणियों व 5 GST दरों (0%/5%/12%/18%/28%) के 108 असली जैसे प्रोडक्ट, अलग प्राइस लिस्ट व रिटेलर-वार स्कीम।',
+      'असली इंजन पर 16-चरणीय गाइडेड कॉमर्स डेमो: आमंत्रण, स्वीकृति, कैटलॉग, प्राइस लिस्ट, स्कीम, तुलना, ऑर्डर, मंज़ूरी, स्टॉक आवंटन, डिस्पैच, डिलीवरी, GST इनवॉइस, अकाउंटिंग, भुगतान, क्लेम और मिलान की वास्तविक जाँच।',
+      'संपूर्ण डेमो नियंत्रण व डाउनलोड: 1-टैप डेमो डेटा इम्पोर्ट, CSV व JSON डाउनलोड, 1-टैप Undo के साथ डेमो रीसेट और डाउनलोड योग्य डेमो टेस्ट रिपोर्ट — असली लाइव डेटा से पूरी तरह अलग।'
+    ]
+  },
+  {
     major: 78,
     tag: 'v78.0',
     titleEn: "What's New in v78.0 — Unified B2B Commerce (Phase F): Smart Order Consolidation, Digital Claims & Explainable B2B Intelligence",
