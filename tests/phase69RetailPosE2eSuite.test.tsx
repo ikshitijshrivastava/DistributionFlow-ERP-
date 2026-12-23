@@ -466,7 +466,8 @@ describe('Phase 69: RetailFlow Zero-Training Indian POS & 3-Shop Demo Pack — 2
           physicalQty: 28,
           varianceQty: -2,
           unitCostINR: 42,
-          varianceValueINR: -84
+          varianceValueINR: -84,
+          reason: 'DAMAGE'
         }
       ],
       countedByUid: 'u-own',
@@ -593,7 +594,7 @@ describe('Phase 69: RetailFlow Zero-Training Indian POS & 3-Shop Demo Pack — 2
     const slip58 = formatThermalReceiptText(billRes.bill, KIRANA_DEMO_COMPANY_SETTINGS, '58mm');
     const slip80 = formatThermalReceiptText(billRes.bill, KIRANA_DEMO_COMPANY_SETTINGS, '80mm');
     expect(slip58).toContain(billRes.bill.billNumber);
-    expect(slip80).toContain(KIRANA_DEMO_COMPANY_SETTINGS.legalName);
+    expect(slip80).toContain(KIRANA_DEMO_COMPANY_SETTINGS.legalName.toUpperCase());
 
     const wa = buildRetailWhatsAppReceiptLink({
       bill: billRes.bill,
