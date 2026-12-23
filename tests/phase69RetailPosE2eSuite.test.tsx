@@ -159,7 +159,7 @@ describe('Phase 69: RetailFlow Zero-Training Indian POS & 3-Shop Demo Pack — 2
     const kg = convertGramsToKg(750);
     expect(kg).toBe(0.75);
     const calc = calculateRetailBillTotals({
-      items: [{ sku: sugar, qty: kg, enteredWeightGrams: 750 }],
+      items: [{ sku: sugar, qty: kg, weightGrams: 750 }],
       gstStatus: 'REGULAR',
       priceTier: 'RETAIL_STANDARD'
     });
@@ -191,7 +191,7 @@ describe('Phase 69: RetailFlow Zero-Training Indian POS & 3-Shop Demo Pack — 2
     if (!billRes.ok) return;
     expect(billRes.bill.paymentMode).toBe('CASH');
     expect(billRes.stockMovements).toHaveLength(2);
-    expect(billRes.journalEntry.balanced).toBe(true);
+    expect(billRes.journalEntry.totalDebit).toBeCloseTo(billRes.journalEntry.totalCredit, 2);
   });
 
   it('E2E-08: UPI Payment generates dynamic Bill-Amount UPI URI & hosted pay link', () => {
@@ -225,7 +225,7 @@ describe('Phase 69: RetailFlow Zero-Training Indian POS & 3-Shop Demo Pack — 2
     });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.journalEntry.balanced).toBe(true);
+    expect(res.journalEntry.totalDebit).toBeCloseTo(res.journalEntry.totalCredit, 2);
     expect(res.cashChangeReturnedINR).toBe(0);
 
     act(() => {
@@ -270,7 +270,7 @@ describe('Phase 69: RetailFlow Zero-Training Indian POS & 3-Shop Demo Pack — 2
       outletId: 'SHOP-1',
       tillId: 'RF-S1-T1',
       totalBillAmountINR: 300,
-      tenders: [{ id: 'tc1', mode: 'CREDIT_KHATA', amountINR: 300 }],
+      tenders: [{ id: 'tc1', mode: 'KHATA', amountINR: 300 }],
       customerName: cust.name,
       customerMobile: cust.mobile,
       khataCustomer: cust,
@@ -287,7 +287,7 @@ describe('Phase 69: RetailFlow Zero-Training Indian POS & 3-Shop Demo Pack — 2
       outletId: 'SHOP-1',
       tillId: 'RF-S1-T1',
       totalBillAmountINR: 6000,
-      tenders: [{ id: 'tc2', mode: 'CREDIT_KHATA', amountINR: 6000 }],
+      tenders: [{ id: 'tc2', mode: 'KHATA', amountINR: 6000 }],
       customerName: cust.name,
       customerMobile: cust.mobile,
       khataCustomer: cust,
@@ -317,7 +317,7 @@ describe('Phase 69: RetailFlow Zero-Training Indian POS & 3-Shop Demo Pack — 2
     if (!alloc.ok) return;
     expect(alloc.allocatedBillIds).toEqual(['kb-1', 'kb-2']);
     expect(alloc.updatedCustomer.currentBalanceINR).toBe(90);
-    expect(alloc.journalEntry.balanced).toBe(true);
+    expect(alloc.journalEntry.totalDebit).toBeCloseTo(alloc.journalEntry.totalCredit, 2);
   });
 
   it('E2E-12: Discounts & Offers apply Quantity-Slab and Bill-Value schemes accurately', () => {
@@ -344,13 +344,13 @@ describe('Phase 69: RetailFlow Zero-Training Indian POS & 3-Shop Demo Pack — 2
       label: 'Walk-In #1 (2 items)',
       customerName: 'Walk-In Customer',
       priceTier: 'RETAIL_STANDARD',
-      lines: [
+      items: [
         { skuId: products[0].id, qty: 1 },
         { skuId: products[1].id, qty: 2 }
       ]
     };
-    expect(held.lines).toHaveLength(2);
-    const restoredTotal = held.lines.reduce((s, ln) => {
+    expect(held.items).toHaveLength(2);
+    const restoredTotal = held.items.reduce((s, ln) => {
       const p = products.find((x) => x.id === ln.skuId)!;
       return s + p.sellingPrice * ln.qty;
     }, 0);
@@ -398,7 +398,7 @@ describe('Phase 69: RetailFlow Zero-Training Indian POS & 3-Shop Demo Pack — 2
     expect(okRet.ok).toBe(true);
     if (!okRet.ok) return;
     expect(okRet.returnMovements[0].quantityDelta).toBe(1);
-    expect(okRet.reversingJournal.balanced).toBe(true);
+    expect(okRet.reversingJournal.totalDebit).toBeCloseTo(okRet.reversingJournal.totalCredit, 2);
   });
 
   it('E2E-15: Same-Day Cancellation / Void preserves immutable bill hash-chain integrity', () => {
@@ -450,7 +450,7 @@ describe('Phase 69: RetailFlow Zero-Training Indian POS & 3-Shop Demo Pack — 2
     if (!pRes.ok) return;
     expect(pRes.stockMovements).toHaveLength(2);
     expect(pRes.bill.cgstAmount + pRes.bill.sgstAmount).toBeGreaterThan(0);
-    expect(pRes.journalEntry.balanced).toBe(true);
+    expect(pRes.journalEntry.totalDebit).toBeCloseTo(pRes.journalEntry.totalCredit, 2);
   });
 
   it('E2E-17: Stock Management Mini-Count calculates variance & emits adjustment movements', () => {
@@ -510,7 +510,7 @@ describe('Phase 69: RetailFlow Zero-Training Indian POS & 3-Shop Demo Pack — 2
     if (!dc.ok) return;
     expect(dc.record.countedCashINR).toBe(2500);
     expect(dc.record.cashVarianceINR).toBe(0);
-    expect(dc.record.status).toBe('LOCKED');
+    expect(dc.record.locked).toBe(true);
   });
 
   it('E2E-19: Offline Billing queues locally when offline and syncs cleanly with zero duplicates on reconnect', async () => {
