@@ -267,14 +267,14 @@ describe('Phase 80 (B2B Commerce Phase H): 32 Executable End-to-End Scenarios, S
 
   it('B2B-E2E-05: Distributor Price Protection — accepted order preserves rate after price hike, Repeat Order alerts before confirmation & controlled renegotiation works', () => {
     const conn = makeActiveConnection(dist1, ret1);
-    const pl1 = createOrUpdateB2bPriceList({ distributorTenantId: dist1.tenantId, name: 'Rates', scope: 'GENERAL', pricesBySkuCode: { 'ATT-5K': 224 }, actorName: dist1.ownerName, changeReason: 'v1' });
+    const pl1 = createOrUpdateB2bPriceList({ distributorTenantId: dist1.tenantId, name: 'Rates', scope: 'GENERAL', pricesBySkuCode: { 'ATT-5K': 224 }, actorName: dist1.ownerName, changeReason: 'Initial Q4 price list' });
     if (!pl1.ok) throw new Error(pl1.error);
     const placed = createAndSubmitB2bOrder({ connection: conn, items: [{ catalogItem: baseCatalogDist1[0], qty: 10 }], priceLists: [pl1.priceList], paymentMode: 'UPI', isCreditOrder: true, createdByUid: 'u-r1', createdByName: ret1.ownerName, orderDateIso: '2026-12-23' });
     if (!placed.ok) throw new Error(placed.error);
     const acc = distributorReviewB2bOrder({ order: placed.order, actorTenantId: dist1.tenantId, actorName: dist1.ownerName, decision: 'ACCEPT' });
     if (!acc.ok) throw new Error(acc.error);
 
-    const pl2 = createOrUpdateB2bPriceList({ existing: pl1.priceList, distributorTenantId: dist1.tenantId, name: 'Rates', scope: 'GENERAL', pricesBySkuCode: { 'ATT-5K': 239 }, actorName: dist1.ownerName, changeReason: 'Hike' });
+    const pl2 = createOrUpdateB2bPriceList({ existing: pl1.priceList, distributorTenantId: dist1.tenantId, name: 'Rates', scope: 'GENERAL', pricesBySkuCode: { 'ATT-5K': 239 }, actorName: dist1.ownerName, changeReason: 'Raw wheat cost hike' });
     if (!pl2.ok) throw new Error(pl2.error);
     expect(acc.updatedOrder.priceLocked).toBe(true);
     expect(acc.updatedOrder.lines[0].priceLock.agreedUnitPriceExclGstINR).toBe(224);
@@ -579,7 +579,7 @@ describe('Phase 80 (B2B Commerce Phase H): 32 Executable End-to-End Scenarios, S
 
     const vip = createOrUpdateB2bPriceList({
       distributorTenantId: dist1.tenantId, name: 'VIP R1', scope: 'RETAILER_SPECIFIC',
-      targetRetailerTenantId: ret1.tenantId, pricesBySkuCode: { 'ATT-5K': 210 }, actorName: dist1.ownerName, changeReason: 'VIP'
+      targetRetailerTenantId: ret1.tenantId, pricesBySkuCode: { 'ATT-5K': 210 }, actorName: dist1.ownerName, changeReason: 'VIP retailer pricing'
     });
     if (!vip.ok) throw new Error(vip.error);
     expect(resolveEffectiveB2bPriceForRetailer({ catalogItem: baseCatalogDist1[0], retailerTenantId: ret1.tenantId, priceLists: [vip.priceList] }).unitPriceExclGstINR).toBe(210);
