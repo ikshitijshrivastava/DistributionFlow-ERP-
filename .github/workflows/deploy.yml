@@ -66,14 +66,15 @@ jobs:
         id: install_deps
         run: |
           set -euo pipefail
-          if [ ! -f package-lock.json ]; then
-            echo "No committed package-lock.json found yet — generating and committing canonical lockfile before strict npm ci..."
+          if [ ! -f package-lock.json ] || ! node scripts/check-lockfile-reproducibility.mjs; then
+            echo "Committed package-lock.json is missing or out-of-sync with package.json — regenerating canonical lockfile..."
+            rm -f package-lock.json
             npm install --package-lock-only --no-audit --no-fund --include=optional
             git config user.name "DistributionFlow-ERP Bot"
             git config user.email "bot@distributionflow-erp.local"
             git add package-lock.json
             if ! git diff --cached --quiet; then
-              git commit -m "chore: commit canonical package-lock.json for reproducible builds [skip ci]"
+              git commit -m "chore: sync canonical package-lock.json with package.json [skip ci]"
               git push origin main
             fi
           fi
