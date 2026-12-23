@@ -522,7 +522,7 @@ describe('Phase 72: Independent 3-Shop RetailFlow QA Audit — All 14 Workflow S
       'en'
     );
     expect(crossShopAttempt.hasData).toBe(false);
-    expect(crossShopAttempt.dataCovered.recordsUsed).toBe(0);
+    expect(crossShopAttempt.dataCovered?.recordsUsed).toBe(0);
 
     // Verify 3-shop Demo Pack reconciliation balances 100%
     expect(reconcileThreeShopDemoPack(demoPack).allChecksPassed).toBe(true);
