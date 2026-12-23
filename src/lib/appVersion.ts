@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 71,
+    tag: 'v71.0',
+    titleEn: "What's New in v71.0 — Hardened Zero-Tolerance Dual-Site CI/CD Pipeline, Independent Live Verification & Rollback Automation",
+    titleHinglish: 'v71.0 में क्या नया है — सख्त डुअल-साइट CI/CD डिप्लॉयमेंट, दोनों वेबसाइटों की लाइव जाँच और आसान रोलबैक',
+    highlightsEn: [
+      'Zero Failure Suppression on Production Deployments: removed silent warning fallbacks so a failure on either distributionflow-erp.pages.dev or retailflow-erp.pages.dev immediately fails the release.',
+      'Independent Dual-Site Live Verification: verifies HTTP 200 status, application root mount, primary JS bundle, valid PWA manifest JSON, and RetailFlow offline cashier manifest on BOTH live sites with retry/backoff.',
+      'Reproducible Locked Installs, Pre-Extract Auto-Backup & Downloadable Release Reports: strict npm ci lockfile enforcement, verified remote backup branch before ZIP extraction, unified deployment + QA report artifacts, and Lenovo Tab P12 rollback handbook.'
+    ],
+    highlightsHinglish: [
+      'डिप्लॉयमेंट एरर छिपाने पर पूर्ण रोक: किसी भी वेबसाइट (distributionflow-erp या retailflow-erp) का डिप्लॉयमेंट विफल होने पर पाइपलाइन तुरंत लाल होकर रुकती है।',
+      'दोनों लाइव वेबसाइटों की स्वतंत्र जाँच: हर डिप्लॉयमेंट के बाद दोनों साइटों का HTTP 200 स्टेटस, रूट ऐप, JS बंडल, PWA मेनिफ़ेस्ट और ऑफ़लाइन कैश मेनिफ़ेस्ट जाँचा जाता है।',
+      'लॉक्ड डिपेंडेंसी, ऑटो-बैकअप और डाउनलोड योग्य रिपोर्ट: सख्त npm ci इंस्टॉल, ZIP खोलने से पहले रिमोट बैकअप ब्रांच, समेकित डिप्लॉयमेंट व QA रिपोर्ट और टैबलेट रोलबैक गाइड।'
+    ]
+  },
+  {
     major: 70,
     tag: 'v70.0',
     titleEn: "What's New in v70.0 — Final Commercial Launch Audit: Real Counter Split/Credit/Discount Wiring, Live Day Close & Report Sync",

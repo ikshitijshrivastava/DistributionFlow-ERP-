@@ -1,13 +1,15 @@
 import { existsSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 
-function readSuiteFile(path) {
+function readJsonFile(path) {
   if (!existsSync(path)) return null;
   return JSON.parse(readFileSync(path, 'utf-8'));
 }
 
 try {
-  const unitData = readSuiteFile('test-report.json');
-  const emuData = readSuiteFile('emulator-test-report.json');
+  const pkg = readJsonFile('package.json') ?? { version: 'unknown' };
+  const pkgVersion = pkg.version || 'unknown';
+  const unitData = readJsonFile('test-report.json');
+  const emuData = readJsonFile('emulator-test-report.json');
 
   if (!unitData) {
     console.error('Missing test-report.json');
@@ -19,17 +21,18 @@ try {
   const failedTests = (unitData.numFailedTests ?? 0) + (emuData?.numFailedTests ?? 0);
   const pendingTests = (unitData.numPendingTests ?? 0) + (emuData?.numPendingTests ?? 0);
   const totalTests = (unitData.numTotalTests ?? 0) + (emuData?.numTotalTests ?? 0);
-  const overallPass = Boolean(unitData.success) && (emuData ? Boolean(emuData.success) : true);
+  // STRICT GATE: Overall QA passes ONLY when BOTH unit/UI suites AND Firestore Emulator rules suite ran & passed!
+  const overallPass = Boolean(unitData.success) && Boolean(emuData && emuData.success);
 
   const lines = [
-    '# DistributionFlow-ERP v${pkgVersion} — Automated QA & Security Emulator Report',
+    `# DistributionFlow-ERP v${pkgVersion} — Automated QA & Security Emulator Report`,
     '',
-    `- **Overall Gate Status:** **${overallPass ? 'PASS' : 'FAIL'}**`,
+    `- **Overall Gate Status:** **${overallPass ? 'PASS' : 'FAIL / INCOMPLETE'}**`,
     `- **Unit / UI / E2E / A11y Suites:** ${unitData.numPassedTestSuites ?? 0}/${unitData.numTotalTestSuites ?? 0} passed`,
     `- **Firebase Firestore Emulator Rules Suite:** ${
       emuData
         ? `${emuData.numPassedTestSuites ?? 0}/${emuData.numTotalTestSuites ?? 0} passed (${emuData.numPassedTests ?? 0} live allow/deny assertions)`
-        : 'NOT EXECUTED'
+        : 'NOT EXECUTED (REQUIRED FOR RELEASE)'
     }`,
     `- **Total Test Cases:** ${passedTests} passed / ${failedTests} failed / ${pendingTests} skipped / ${totalTests} total`,
     `- **Generated At:** ${new Date().toISOString()}`,
@@ -60,6 +63,14 @@ try {
         });
       }
     }
+  }
+
+  if (!emuData) {
+    defects.push({
+      suite: 'tests/firestoreRules.emulator.test.ts',
+      test: 'Firebase Firestore Emulator Suite',
+      reason: 'emulator-test-report.json was not generated — security rules verification is incomplete.'
+    });
   }
 
   if (defects.length > 0) {
