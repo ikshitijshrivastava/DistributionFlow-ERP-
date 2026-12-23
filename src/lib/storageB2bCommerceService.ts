@@ -17,6 +17,9 @@ import type {
   B2bBusinessInvitation,
   B2bCatalogItem,
   B2bPriceList,
+  B2bConsolidatedDispatchBatch,
+  B2bDigitalClaim,
+  B2bLinkedCreditNote,
   B2bLinkedInvoice,
   B2bPaymentSettlement,
   B2bSharedOrder,
@@ -235,5 +238,46 @@ export async function saveB2bPaymentSettlementInFirestore(input: {
     return { ok: true };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : 'Failed to sync B2B payment settlement.' };
+  }
+}
+
+
+export async function saveB2bClaimInFirestore(input: {
+  claim: B2bDigitalClaim;
+  creditNote?: B2bLinkedCreditNote;
+  updatedInvoice?: B2bLinkedInvoice;
+  replacementOrder?: B2bSharedOrder;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db || input.claim.dataMode !== 'LIVE') return { ok: true };
+  try {
+    const batch = writeBatch(db);
+    let writes = 1;
+    batch.set(doc(db, 'b2b_claims', input.claim.id), stripUndefined(input.claim));
+    if (input.updatedInvoice) {
+      batch.set(doc(db, 'b2b_invoices', input.updatedInvoice.id), stripUndefined(input.updatedInvoice));
+      writes += 1;
+    }
+    if (input.replacementOrder) {
+      batch.set(doc(db, 'b2b_orders', input.replacementOrder.id), stripUndefined(input.replacementOrder));
+      writes += 1;
+    }
+    await batch.commit();
+    recordFirestoreWrites(input.claim.distributorTenantId, writes);
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to sync B2B claim.' };
+  }
+}
+
+export async function saveB2bDispatchBatchInFirestore(
+  dispatchBatch: B2bConsolidatedDispatchBatch
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db || dispatchBatch.dataMode !== 'LIVE') return { ok: true };
+  try {
+    await setDoc(doc(db, 'b2b_dispatch_batches', dispatchBatch.id), stripUndefined(dispatchBatch));
+    recordFirestoreWrites(dispatchBatch.distributorTenantId, 1);
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to save dispatch batch.' };
   }
 }

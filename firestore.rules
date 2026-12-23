@@ -1042,6 +1042,53 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+
+    // Phase 78 (Phase F): Shared B2B Commerce — Digital Claims & Smart Order Consolidation Dispatch Batches
+    match /b2b_claims/{claimId} {
+      allow read: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          isTenantMember(resource.data.distributorTenantId)
+          || isTenantMember(resource.data.retailerTenantId)
+        ));
+      allow create: if isSignedIn()
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.id == claimId
+        && request.resource.data.idempotencyKey == claimId
+        && request.resource.data.retailerTenantId is string
+        && isTenantMember(request.resource.data.retailerTenantId)
+        && request.resource.data.distributorTenantId is string
+        && request.resource.data.distributorTenantId != request.resource.data.retailerTenantId
+        && request.resource.data.status == 'SUBMITTED'
+        && request.resource.data.claimedAmountINR is number
+        && request.resource.data.claimedAmountINR > 0
+        && !exists(/databases/$(database)/documents/b2b_claims/$(claimId));
+      allow update: if isSignedIn()
+        && resource.data.dataMode == 'LIVE'
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.transactionRef == resource.data.transactionRef
+        && request.resource.data.distributorTenantId == resource.data.distributorTenantId
+        && request.resource.data.retailerTenantId == resource.data.retailerTenantId
+        && (
+          isTenantMember(resource.data.distributorTenantId)
+          || (isTenantMember(resource.data.retailerTenantId)
+            && resource.data.status == 'CLARIFICATION_REQUESTED'
+            && request.resource.data.status == 'SUBMITTED')
+        );
+      allow delete: if false;
+    }
+
+    match /b2b_dispatch_batches/{batchId} {
+      allow read: if isSaasSuperAdmin()
+        || (isSignedIn() && isTenantMember(resource.data.distributorTenantId));
+      allow create, update: if isSignedIn()
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.id == batchId
+        && request.resource.data.distributorTenantId is string
+        && isTenantMember(request.resource.data.distributorTenantId);
+      allow delete: if false;
+    }
+
     match /saas_config/{docId} {
       allow read: if true;
       allow write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial'])

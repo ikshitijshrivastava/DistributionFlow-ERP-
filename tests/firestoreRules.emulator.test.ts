@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (139 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (143 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -4066,5 +4066,81 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
       transactionRef: 'B2B-TX-20261223-77004', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, reconciled: true, dataMode: 'LIVE'
     }));
     await assertFails(deleteDoc(doc(distA, 'b2b_reconciliation', 'B2B-TX-20261223-77004')));
+  });
+
+  it('140. B2B Commerce Phase F: Allows Retailer to create LIVE /b2b_claims; DENIES Distributor-forged claims, DEMO_SANDBOX & Retailer self-approval', async () => {
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const clmId = 'b2bclm_7801';
+    const validClaim = {
+      id: clmId, idempotencyKey: clmId, claimNumber: 'CLM-261223-0001', orderId: 'ord7801',
+      transactionRef: 'B2B-TX-20261223-78001', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+      category: 'DAMAGED', claimedAmountINR: 350, status: 'SUBMITTED', dataMode: 'LIVE'
+    };
+
+    // Distributor CANNOT forge a claim on behalf of Retailer!
+    await assertFails(setDoc(doc(distA, 'b2b_claims', clmId), validClaim));
+    // DEMO_SANDBOX blocked!
+    await assertFails(setDoc(doc(retB, 'b2b_claims', 'b2bclm_demo'), { ...validClaim, id: 'b2bclm_demo', idempotencyKey: 'b2bclm_demo', dataMode: 'DEMO_SANDBOX' }));
+    // Retailer creates valid claim
+    await assertSucceeds(setDoc(doc(retB, 'b2b_claims', clmId), validClaim));
+    // Retailer CANNOT self-approve/settle their own claim!
+    await assertFails(updateDoc(doc(retB, 'b2b_claims', clmId), { status: 'SETTLED' }));
+  });
+
+  it('141. B2B Commerce Phase F: Allows Distributor Clarification Request -> Retailer Reply -> Distributor Settlement on /b2b_claims while blocking deletes', async () => {
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const clmId = 'b2bclm_7802';
+    await assertSucceeds(setDoc(doc(retB, 'b2b_claims', clmId), {
+      id: clmId, idempotencyKey: clmId, claimNumber: 'CLM-261223-0002', orderId: 'ord7802',
+      transactionRef: 'B2B-TX-20261223-78002', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+      category: 'EXPIRED', claimedAmountINR: 500, status: 'SUBMITTED', dataMode: 'LIVE'
+    }));
+
+    // Distributor asks clarification
+    await assertSucceeds(updateDoc(doc(distA, 'b2b_claims', clmId), { status: 'CLARIFICATION_REQUESTED', clarificationPrompt: 'Send batch photo' }));
+    // Retailer replies -> back to SUBMITTED
+    await assertSucceeds(updateDoc(doc(retB, 'b2b_claims', clmId), { status: 'SUBMITTED', retailerClarificationReply: 'Batch photo attached' }));
+    // Distributor settles claim
+    await assertSucceeds(updateDoc(doc(distA, 'b2b_claims', clmId), { status: 'SETTLED', resolutionType: 'CREDIT_NOTE' }));
+    // Neither party can delete claim audit history!
+    await assertFails(deleteDoc(doc(distA, 'b2b_claims', clmId)));
+  });
+
+  it('142. B2B Commerce Phase F: Strictly isolates /b2b_claims reads from unrelated third-party tenants', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'tenant-gamma', 'users', 'owner-c'), { uid: 'owner-c', role: 'retail_owner', active: true, tenantId: 'tenant-gamma' });
+      await setDoc(doc(db, 'b2b_claims', 'b2bclm_7803'), {
+        id: 'b2bclm_7803', idempotencyKey: 'b2bclm_7803', transactionRef: 'B2B-TX-20261223-78003',
+        distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, claimedAmountINR: 200, status: 'SUBMITTED', dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const otherC = testEnv.authenticatedContext('owner-c').firestore();
+
+    await assertSucceeds(getDoc(doc(distA, 'b2b_claims', 'b2bclm_7803')));
+    await assertSucceeds(getDoc(doc(retB, 'b2b_claims', 'b2bclm_7803')));
+    await assertFails(getDoc(doc(otherC, 'b2b_claims', 'b2bclm_7803')));
+  });
+
+  it('143. B2B Commerce Phase F: Restricts /b2b_dispatch_batches strictly to owning Distributor tenant (no cross-tenant visibility or deletes)', async () => {
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const batId = 'b2bbat_7804';
+    const validBatch = {
+      id: batId, batchNumber: 'B2B-DSP-B001', distributorTenantId: TENANT_A,
+      deliveryTerritory: 'South Route', warehouseId: 'wh-1', status: 'SCHEDULED', dataMode: 'LIVE'
+    };
+
+    await assertSucceeds(setDoc(doc(distA, 'b2b_dispatch_batches', batId), validBatch));
+    await assertSucceeds(getDoc(doc(distA, 'b2b_dispatch_batches', batId)));
+    // Retailer or other distributor cannot inspect Distributor A's multi-retailer route manifest!
+    await assertFails(getDoc(doc(retB, 'b2b_dispatch_batches', batId)));
+    await assertFails(setDoc(doc(retB, 'b2b_dispatch_batches', 'b2bbat_bad'), { ...validBatch, id: 'b2bbat_bad' }));
+    await assertFails(deleteDoc(doc(distA, 'b2b_dispatch_batches', batId)));
   });
 });

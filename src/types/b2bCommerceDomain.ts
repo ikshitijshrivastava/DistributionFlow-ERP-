@@ -600,3 +600,156 @@ export interface B2bSharedReconciliationRecord {
   updatedAtIst: string;
   dataMode: B2bDataMode;
 }
+
+
+// ===== PHASE F: SMART ORDER CONSOLIDATION, DIGITAL CLAIMS & EXPLAINABLE B2B INTELLIGENCE =====
+
+export type B2bConsolidationBatchStatus = 'SUGGESTED' | 'SCHEDULED' | 'DISPATCHED' | 'COMPLETED';
+
+export interface B2bConsolidatedOrderSummary {
+  orderId: string;
+  transactionRef: string;
+  retailerTenantId: string;
+  retailerBusinessName: string;
+  retailerPoNumber: string;
+  distributorSoNumber: string;
+  totalUnits: number;
+  grandTotalINR: number;
+  individualInvoicePreserved: true;
+}
+
+export interface B2bConsolidatedDispatchBatch {
+  id: string;
+  batchNumber: string;
+  distributorTenantId: string;
+  deliveryTerritory: string;
+  warehouseId: string;
+  warehouseName: string;
+  scheduledDispatchIso: string;
+  vehicleNumber?: string;
+  transporterName?: string;
+  status: B2bConsolidationBatchStatus;
+  orders: B2bConsolidatedOrderSummary[];
+  totalRetailers: number;
+  totalOrders: number;
+  totalUnits: number;
+  totalBatchValueINR: number;
+  warehouseStockSufficient: boolean;
+  shortageSkus: string[];
+  createdAtIst: string;
+  updatedAtIst: string;
+  createdBy: string;
+  dataMode: B2bDataMode;
+}
+
+export type B2bClaimStatus =
+  | 'SUBMITTED'
+  | 'CLARIFICATION_REQUESTED'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'SETTLED';
+
+export type B2bClaimResolutionType = 'CREDIT_NOTE' | 'REPLACEMENT_ORDER' | 'RETURN_AND_REFUND';
+
+export interface B2bClaimEvidenceAttachment {
+  id: string;
+  label: string;
+  kind: 'PHOTO' | 'DOCUMENT';
+  dataUrlOrRef: string;
+  uploadedAtIst: string;
+}
+
+export interface B2bClaimTimelineEntry {
+  id: string;
+  timestampIst: string;
+  actorTenantId: string;
+  actorName: string;
+  status: B2bClaimStatus;
+  note: string;
+}
+
+export interface B2bLinkedCreditNote {
+  id: string;
+  creditNoteNumber: string;
+  claimId: string;
+  invoiceId: string;
+  orderId: string;
+  transactionRef: string;
+  distributorTenantId: string;
+  retailerTenantId: string;
+  issueDateIso: string;
+  taxableAdjustmentINR: number;
+  gstAdjustmentINR: number;
+  totalCreditINR: number;
+  reason: string;
+  distributorJournalVoucher: string;
+  retailerJournalVoucher: string;
+  createdAtIst: string;
+  createdBy: string;
+  dataMode: B2bDataMode;
+}
+
+export interface B2bDigitalClaim {
+  id: string; // Same as idempotencyKey
+  idempotencyKey: string;
+  claimNumber: string;
+  orderId: string;
+  invoiceId?: string;
+  transactionRef: string;
+  distributorTenantId: string;
+  distributorBusinessName: string;
+  retailerTenantId: string;
+  retailerBusinessName: string;
+  category: B2bClaimCategory;
+  skuCode?: string;
+  skuName?: string;
+  affectedQty: number;
+  claimedAmountINR: number;
+  approvedAmountINR?: number;
+  gstRate: number;
+  description: string;
+  attachments: B2bClaimEvidenceAttachment[];
+  status: B2bClaimStatus;
+  resolutionType?: B2bClaimResolutionType;
+  linkedCreditNoteId?: string;
+  linkedReplacementOrderId?: string;
+  clarificationPrompt?: string;
+  retailerClarificationReply?: string;
+  decisionNote?: string;
+  timeline: B2bClaimTimelineEntry[];
+  createdAtIst: string;
+  updatedAtIst: string;
+  raisedByUid: string;
+  raisedByName: string;
+  dataMode: B2bDataMode;
+}
+
+export type B2bIntelligenceAlertCategory =
+  | 'REORDER_SUGGESTION'
+  | 'REPEAT_ORDER'
+  | 'LOW_STOCK'
+  | 'SCHEME_EXPIRY'
+  | 'NEW_LAUNCH'
+  | 'PRICE_CHANGE'
+  | 'CONSOLIDATION_OPPORTUNITY'
+  | 'BEST_DISTRIBUTOR'
+  | 'OVERDUE_OR_CREDIT'
+  | 'RECON_MISMATCH'
+  | 'SYNC_FAILURE';
+
+export interface B2bIntelligenceRecommendation {
+  id: string;
+  category: B2bIntelligenceAlertCategory;
+  severity: 'INFO' | 'ACTION' | 'CRITICAL';
+  audience: 'RETAILER' | 'DISTRIBUTOR' | 'BOTH';
+  titleEn: string;
+  titleHinglish: string;
+  explanationEn: string;
+  explanationHinglish: string;
+  suggestedQty?: number;
+  recommendedDistributorName?: string;
+  relatedSkuCode?: string;
+  relatedOrderId?: string;
+  overridable: true;
+  dismissed?: boolean;
+}

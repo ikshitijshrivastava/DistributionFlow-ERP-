@@ -3,6 +3,7 @@ const B2bConnectionsHub = lazy(() => import('./b2b/B2bConnectionsHub').then((m) 
 const DistributorTradeCatalogPanel = lazy(() => import('./b2b/DistributorTradeCatalogPanel').then((m) => ({ default: m.DistributorTradeCatalogPanel })));
 const DistributorB2bOrdersPanel = lazy(() => import('./b2b/DistributorB2bOrdersPanel').then((m) => ({ default: m.DistributorB2bOrdersPanel })));
 const B2bInvoicingReconciliationPanel = lazy(() => import('./b2b/B2bInvoicingReconciliationPanel').then((m) => ({ default: m.B2bInvoicingReconciliationPanel })));
+const B2bClaimsAndBiPanel = lazy(() => import('./b2b/B2bClaimsAndBiPanel').then((m) => ({ default: m.B2bClaimsAndBiPanel })));
 import { generateDocumentId } from '../lib/idGenerator';
 import { ClipboardCheck, Plus, Trash2, CheckCircle2, XCircle, ArrowRight, Smartphone, FileText } from 'lucide-react';
 import {
@@ -76,6 +77,7 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
   const [showTradeCatalog, setShowTradeCatalog] = useState<boolean>(false);
   const [showIncomingB2bOrders, setShowIncomingB2bOrders] = useState<boolean>(false);
   const [showB2bFinanceRecon, setShowB2bFinanceRecon] = useState<boolean>(false);
+  const [showB2bClaimsBi, setShowB2bClaimsBi] = useState<boolean>(false);
   const [cart, setCart] = useState<OrderCartRow[]>([]);
   const [convertingId, setConvertingId] = useState<string | null>(null);
 
@@ -280,10 +282,18 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
           <button
             type="button"
             data-testid="df-toggle-b2b-finance-btn"
-            onClick={() => { setShowB2bFinanceRecon((v) => !v); setShowTradeNetwork(false); setShowTradeCatalog(false); setShowIncomingB2bOrders(false); }}
+            onClick={() => { setShowB2bFinanceRecon((v) => !v); setShowTradeNetwork(false); setShowTradeCatalog(false); setShowIncomingB2bOrders(false); setShowB2bClaimsBi(false); }}
             className="min-h-[44px] rounded-xl bg-slate-900 px-4 py-2 font-extrabold text-white hover:bg-slate-800"
           >
             {showB2bFinanceRecon ? 'Hide B2B Invoices & Recon' : 'B2B Invoices, Payments & Recon'}
+          </button>
+          <button
+            type="button"
+            data-testid="df-toggle-b2b-claims-btn"
+            onClick={() => { setShowB2bClaimsBi((v) => !v); setShowTradeNetwork(false); setShowTradeCatalog(false); setShowIncomingB2bOrders(false); setShowB2bFinanceRecon(false); }}
+            className="min-h-[44px] rounded-xl bg-rose-700 px-4 py-2 font-extrabold text-white hover:bg-rose-800"
+          >
+            {showB2bClaimsBi ? 'Hide Claims & Consolidation' : 'Claims, Consolidation & Alerts'}
           </button>
         </div>
       </div>
@@ -341,6 +351,19 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
             lang="en"
             businessGstin={companySettings.gstin}
             stateCode={companySettings.stateCode}
+            demoMode={user.tenantId.includes('demo')}
+            onNotify={onNotify}
+          />
+        </Suspense>
+        </div>
+      )}
+      {showB2bClaimsBi && (
+        <div className="lg:col-span-5">
+        <Suspense fallback={null}>
+          <B2bClaimsAndBiPanel
+            role="DISTRIBUTOR"
+            user={user}
+            lang="en"
             demoMode={user.tenantId.includes('demo')}
             onNotify={onNotify}
           />

@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 78,
+    tag: 'v78.0',
+    titleEn: "What's New in v78.0 — Unified B2B Commerce (Phase F): Smart Order Consolidation, Digital Claims & Explainable B2B Intelligence",
+    titleHinglish: 'v78.0 में क्या नया है — एकीकृत B2B कॉमर्स (फेज़ F): स्मार्ट ऑर्डर कंसोलिडेशन, डिजिटल क्लेम और B2B सुझाव व अलर्ट',
+    highlightsEn: [
+      'Smart Order Consolidation: groups retailer orders by delivery route & warehouse into optimized dispatch batches with split/combine controls while strictly preserving each retailer’s individual invoice & ledger.',
+      'Digital Claims & Dispute Management: retailers raise claims for Damaged, Expired, Short Delivery, Wrong Item, Missing Scheme, or Invoice Discrepancy with photos & supporting documents; distributor approval auto-generates Credit Notes (with balanced reversing journals) or Replacement orders.',
+      'Explainable & Overridable B2B Business Intelligence: reorder suggestions, low-stock alerts, scheme expiry & new-launch notifications, price-change alerts, best-distributor selector, overdue/credit-limit warnings & failed sync alerts, backed by 4 new live Firestore security tests (#140-#143).'
+    ],
+    highlightsHinglish: [
+      'स्मार्ट ऑर्डर कंसोलिडेशन: एक ही रूट और गोदाम के रिटेलर ऑर्डर को एक डिस्पैच बैच में जोड़ता है (बांटने/मिलाने की सुविधा सहित), जबकि हर रिटेलर का अलग इनवॉइस और बही-खाता सुरक्षित रहता है।',
+      'डिजिटल क्लेम व विवाद प्रबंधन: रिटेलर टूट-फूट, एक्सपायरी, कम माल, गलत आइटम, छूटी स्कीम या बिल अंतर का फ़ोटो सहित क्लेम डाल सकते हैं; डिस्ट्रीब्यूटर की मंज़ूरी पर स्वतः क्रेडिट नोट (संतुलित जर्नल सहित) या रिप्लेसमेंट बनता है।',
+      'स्पष्ट B2B बिज़नेस सुझाव व अलर्ट: रिऑर्डर मात्रा सुझाव, कम स्टॉक, स्कीम समाप्ति व नए लॉन्च अलर्ट, दाम बदलाव सूचना, श्रेष्ठ डिस्ट्रीब्यूटर चयन, ओवरड्यू/क्रेडिट सीमा चेतावनी और 4 नए Firestore सुरक्षा टेस्ट (#140-#143)।'
+    ]
+  },
+  {
     major: 77,
     tag: 'v77.0',
     titleEn: "What's New in v77.0 — Unified B2B Commerce (Phase E): Linked GST Invoicing, Verified GRN Stock, Double-Entry Accounting & Payment Reconciliation",

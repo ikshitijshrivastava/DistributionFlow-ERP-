@@ -43,6 +43,7 @@ import {
 } from '../../lib/b2bOrdersFulfilmentEngine';
 import { RetailerB2bOrdersPanel } from './RetailerB2bOrdersPanel';
 import { B2bInvoicingReconciliationPanel } from './B2bInvoicingReconciliationPanel';
+import { B2bClaimsAndBiPanel } from './B2bClaimsAndBiPanel';
 
 interface Props {
   user: UserProfile;
@@ -69,7 +70,7 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
   onSelectOfferForOrder,
   onNotify
 }) => {
-  const [activeSubView, setActiveSubView] = useState<'BROWSE' | 'MY_ORDERS' | 'FINANCE'>('BROWSE');
+  const [activeSubView, setActiveSubView] = useState<'BROWSE' | 'MY_ORDERS' | 'FINANCE' | 'CLAIMS_BI'>('BROWSE');
   const [cartLines, setCartLines] = useState<B2bOrderCartLineInput[]>([]);
   const [cartDistId, setCartDistId] = useState<string | null>(null);
   const [cartPayMode, setCartPayMode] = useState<PaymentMode>('UPI');
@@ -274,6 +275,16 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
           >
             {b2bText(lang, 'Invoices & Recon', 'इनवॉइस व मिलान')}
           </button>
+          <button
+            type="button"
+            data-testid="b2b-ret-tab-CLAIMS_BI"
+            onClick={() => setActiveSubView('CLAIMS_BI')}
+            className={`min-h-[44px] rounded-xl border px-3.5 py-2 font-extrabold ${
+              activeSubView === 'CLAIMS_BI' ? 'border-rose-700 bg-rose-700 text-white' : 'border-slate-300 bg-white text-slate-800'
+            }`}
+          >
+            {b2bText(lang, 'Claims & Alerts', 'क्लेम व अलर्ट')}
+          </button>
           {onOpenConnections && (
             <button
               type="button"
@@ -287,7 +298,16 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
         </div>
       </div>
 
-      {activeSubView === 'FINANCE' ? (
+      {activeSubView === 'CLAIMS_BI' ? (
+        <B2bClaimsAndBiPanel
+          role="RETAILER"
+          user={user}
+          lang={lang}
+          demoMode={demoMode}
+          ordersOverride={myOrders}
+          onNotify={(m) => onNotify?.(m)}
+        />
+      ) : activeSubView === 'FINANCE' ? (
         <B2bInvoicingReconciliationPanel
           role="RETAILER"
           user={user}
