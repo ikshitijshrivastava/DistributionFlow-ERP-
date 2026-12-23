@@ -14,7 +14,10 @@ import { recordFirestoreReads, recordFirestoreWrites } from './sparkQuotaEngine'
 import type {
   B2bAuditLogEntry,
   B2bBusinessConnection,
-  B2bBusinessInvitation
+  B2bBusinessInvitation,
+  B2bCatalogItem,
+  B2bPriceList,
+  B2bTradeScheme
 } from '../types/domain';
 
 function stripUndefined<T>(obj: T): T {
@@ -107,4 +110,53 @@ export function subscribeB2bConnectionsForTenant(
     },
     () => {}
   );
+}
+
+
+export async function saveB2bCatalogItemsBatchInFirestore(
+  items: B2bCatalogItem[]
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db || items.length === 0) return { ok: true };
+  const liveItems = items.filter((i) => i.dataMode === 'LIVE');
+  if (liveItems.length === 0) return { ok: true };
+  try {
+    const batch = writeBatch(db);
+    for (const item of liveItems) {
+      // Never write confidential distributorCostPrice into shared cross-party catalog docs!
+      const { distributorCostPrice: _cost, ...publicItem } = item;
+      void _cost;
+      batch.set(doc(db, 'b2b_catalog_items', item.id), stripUndefined(publicItem));
+    }
+    await batch.commit();
+    recordFirestoreWrites(liveItems[0].distributorTenantId, liveItems.length);
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to publish B2B catalog items.' };
+  }
+}
+
+export async function saveB2bPriceListInFirestore(
+  priceList: B2bPriceList
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db || priceList.dataMode !== 'LIVE') return { ok: true };
+  try {
+    await setDoc(doc(db, 'b2b_price_lists', priceList.id), stripUndefined(priceList));
+    recordFirestoreWrites(priceList.distributorTenantId, 1);
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to save B2B price list.' };
+  }
+}
+
+export async function saveB2bTradeSchemeInFirestore(
+  scheme: B2bTradeScheme
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isFirebaseConfigured || !db || scheme.dataMode !== 'LIVE') return { ok: true };
+  try {
+    await setDoc(doc(db, 'b2b_schemes', scheme.id), stripUndefined(scheme));
+    recordFirestoreWrites(scheme.distributorTenantId, 1);
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to save B2B scheme.' };
+  }
 }

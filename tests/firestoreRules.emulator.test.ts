@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (127 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (131 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -3777,5 +3777,116 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
     await assertFails(getDoc(doc(ownerC, 'b2b_audit_logs', audId)));
     await assertFails(updateDoc(doc(ownerA, 'b2b_audit_logs', audId), { summary: 'Tampered' }));
     await assertFails(deleteDoc(doc(ownerA, 'b2b_audit_logs', audId)));
+  });
+
+  it('128. B2B Commerce Phase C: Enforces distributor-only catalogue writes (blocks DEMO_SANDBOX & cost leakage) and restricts reads to ACTIVE connected retailers', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'tenant-gamma', 'users', 'owner-c'), { uid: 'owner-c', role: 'retail_owner', active: true, tenantId: 'tenant-gamma' });
+      await setDoc(doc(db, 'user_directory', 'owner-b'), { uid: 'owner-b', tenantId: TENANT_B, role: 'retail_owner' });
+      await setDoc(doc(db, 'user_directory', 'owner-c'), { uid: 'owner-c', tenantId: 'tenant-gamma', role: 'retail_owner' });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const retC = testEnv.authenticatedContext('owner-c').firestore();
+    const itemId = `${TENANT_A}__ATT-5K`;
+
+    // Confidential distributorCostPrice MUST NOT be written into shared catalog!
+    await assertFails(setDoc(doc(distA, 'b2b_catalog_items', itemId), {
+      id: itemId, distributorTenantId: TENANT_A, skuCode: 'ATT-5K', name: 'Atta 5kg', mrp: 265, baseSellingPrice: 228, distributorCostPrice: 205, dataMode: 'LIVE'
+    }));
+    // DEMO_SANDBOX cannot be written to live Firestore!
+    await assertFails(setDoc(doc(distA, 'b2b_catalog_items', itemId), {
+      id: itemId, distributorTenantId: TENANT_A, skuCode: 'ATT-5K', name: 'Atta 5kg', mrp: 265, baseSellingPrice: 228, dataMode: 'DEMO_SANDBOX'
+    }));
+    // Valid LIVE catalog item succeeds
+    await assertSucceeds(setDoc(doc(distA, 'b2b_catalog_items', itemId), {
+      id: itemId, distributorTenantId: TENANT_A, skuCode: 'ATT-5K', name: 'Atta 5kg', mrp: 265, baseSellingPrice: 228, dataMode: 'LIVE'
+    }));
+
+    // Connected Retailer B can read; Unconnected Retailer C is STRICTLY DENIED!
+    await assertSucceeds(getDoc(doc(retB, 'b2b_catalog_items', itemId)));
+    await assertFails(getDoc(doc(retC, 'b2b_catalog_items', itemId)));
+    // Retailer B cannot tamper with Distributor A's catalog!
+    await assertFails(updateDoc(doc(retB, 'b2b_catalog_items', itemId), { baseSellingPrice: 1 }));
+  });
+
+  it('129. B2B Commerce Phase C: Strictly isolates RETAILER_SPECIFIC /b2b_price_lists so another connected retailer cannot read confidential rates', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'tenant-gamma', 'users', 'owner-c'), { uid: 'owner-c', role: 'retail_owner', active: true, tenantId: 'tenant-gamma' });
+      await setDoc(doc(db, 'user_directory', 'owner-b'), { uid: 'owner-b', tenantId: TENANT_B, role: 'retail_owner' });
+      await setDoc(doc(db, 'user_directory', 'owner-c'), { uid: 'owner-c', tenantId: 'tenant-gamma', role: 'retail_owner' });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__tenant-gamma`), {
+        id: `${TENANT_A}__tenant-gamma`, distributorTenantId: TENANT_A, retailerTenantId: 'tenant-gamma', status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const retC = testEnv.authenticatedContext('owner-c').firestore();
+    const vipId = 'b2bpl-vip-b';
+
+    await assertSucceeds(setDoc(doc(distA, 'b2b_price_lists', vipId), {
+      id: vipId, distributorTenantId: TENANT_A, name: 'VIP Beta Rates', scope: 'RETAILER_SPECIFIC',
+      targetRetailerTenantId: TENANT_B, version: 1, pricesBySkuCode: { 'ATT-5K': 218 }, dataMode: 'LIVE'
+    }));
+
+    // Target Retailer B can read; OTHER connected Retailer C is STRICTLY DENIED!
+    await assertSucceeds(getDoc(doc(retB, 'b2b_price_lists', vipId)));
+    await assertFails(getDoc(doc(retC, 'b2b_price_lists', vipId)));
+    await assertFails(deleteDoc(doc(distA, 'b2b_price_lists', vipId)));
+  });
+
+  it('130. B2B Commerce Phase C: Protects /b2b_schemes with distributor-only writes, RETAILER_SPECIFIC read isolation & no deletes', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'tenant-gamma', 'users', 'owner-c'), { uid: 'owner-c', role: 'retail_owner', active: true, tenantId: 'tenant-gamma' });
+      await setDoc(doc(db, 'user_directory', 'owner-b'), { uid: 'owner-b', tenantId: TENANT_B, role: 'retail_owner' });
+      await setDoc(doc(db, 'user_directory', 'owner-c'), { uid: 'owner-c', tenantId: 'tenant-gamma', role: 'retail_owner' });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__tenant-gamma`), {
+        id: `${TENANT_A}__tenant-gamma`, distributorTenantId: TENANT_A, retailerTenantId: 'tenant-gamma', status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const retC = testEnv.authenticatedContext('owner-c').firestore();
+    const schId = 'b2bsch-bogo-b';
+
+    await assertSucceeds(setDoc(doc(distA, 'b2b_schemes', schId), {
+      id: schId, distributorTenantId: TENANT_A, name: 'Buy 10 Get 1 Free', type: 'BOGO_FREE_QTY',
+      scope: 'RETAILER_SPECIFIC', targetRetailerTenantId: TENANT_B, buyQty: 10, freeQty: 1, dataMode: 'LIVE'
+    }));
+
+    await assertSucceeds(getDoc(doc(retB, 'b2b_schemes', schId)));
+    await assertFails(getDoc(doc(retC, 'b2b_schemes', schId)));
+    await assertFails(deleteDoc(doc(distA, 'b2b_schemes', schId)));
+  });
+
+  it('131. B2B Commerce Phase C: Immediately revokes retailer access to distributor catalogues when B2B connection is SUSPENDED', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'user_directory', 'owner-b'), { uid: 'owner-b', tenantId: TENANT_B, role: 'retail_owner' });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUSPENDED', dataMode: 'LIVE'
+      });
+      await setDoc(doc(db, 'b2b_catalog_items', `${TENANT_A}__OIL-1L`), {
+        id: `${TENANT_A}__OIL-1L`, distributorTenantId: TENANT_A, skuCode: 'OIL-1L', name: 'Sunflower Oil 1L', mrp: 155, baseSellingPrice: 132, dataMode: 'LIVE'
+      });
+    });
+
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    await assertFails(getDoc(doc(retB, 'b2b_catalog_items', `${TENANT_A}__OIL-1L`)));
   });
 });

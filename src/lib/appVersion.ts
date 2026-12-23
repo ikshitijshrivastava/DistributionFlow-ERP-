@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 75,
+    tag: 'v75.0',
+    titleEn: "What's New in v75.0 — Unified B2B Commerce (Phase C): Catalogues, Price Lists, Schemes, Profitability Calculator & Retailer Discovery",
+    titleHinglish: 'v75.0 में क्या नया है — एकीकृत B2B कॉमर्स (फेज़ C): कैटलॉग, प्राइस लिस्ट, स्कीम कैलकुलेटर और रिटेलर प्रोडक्ट खोज',
+    highlightsEn: [
+      'Distributor Trade Portal Catalogue, Price Lists & Schemes: Excel/CSV catalogue upload, product photos, barcodes, MRP, HSN, GST, MOQ/pack sizes/order multiples, stock availability & replenishment dates, new launches, discontinued flags, versioned general & retailer-specific price lists, and BOGO / Free-Qty / Volume-Slab schemes.',
+      'Interactive Scheme Profitability Calculator: computes exact Buy-X-Get-Y-Free effective per-unit cost, CGST/SGST/IGST treatment without distorting free-goods accounting, retailer savings & margin at MRP, and distributor gross margin impact.',
+      'RetailFlow "Buy from Distributor" Discovery & Price Comparison: browse connected distributors, search by product/brand/category/barcode, compare effective prices across distributors with Best Price badges, and enforce strict Firestore security isolation on catalogues, retailer price lists & schemes.'
+    ],
+    highlightsHinglish: [
+      'डिस्ट्रीब्यूटर ट्रेड पोर्टल कैटलॉग, प्राइस लिस्ट व स्कीम: CSV कैटलॉग अपलोड, प्रोडक्ट फ़ोटो, बारकोड, MRP, HSN, GST, MOQ/पैक साइज़, स्टॉक व रिप्लेनिशमेंट तिथि, नए लॉन्च, वर्ज़न इतिहास वाली सामान्य व रिटेलर-वार प्राइस लिस्ट और BOGO/फ्री-मात्रा/स्लैब स्कीम।',
+      'स्कीम मुनाफ़ा कैलकुलेटर: Buy 10 Get 1 Free जैसी स्कीम में प्रति-यूनिट असली खरीद लागत, सही GST गणना, रिटेलर की बचत व मार्जिन और डिस्ट्रीब्यूटर के ग्रॉस मार्जिन का सटीक हिसाब।',
+      'RetailFlow में "डिस्ट्रीब्यूटर से खरीदें" खोज व तुलना: जुड़े हुए डिस्ट्रीब्यूटर के प्रोडक्ट खोजें, ब्रांड/श्रेणी से फ़िल्टर करें, कई डिस्ट्रीब्यूटर के दाम व स्कीम की तुलना करें और Firestore नियमों से गोपनीय प्राइस लिस्ट सुरक्षित रखें।'
+    ]
+  },
+  {
     major: 74,
     tag: 'v74.0',
     titleEn: "What's New in v74.0 — Unified B2B Commerce Ecosystem (Phase A & B): Architecture Assessment, Shared Commerce Layer & Two-Way Connections",

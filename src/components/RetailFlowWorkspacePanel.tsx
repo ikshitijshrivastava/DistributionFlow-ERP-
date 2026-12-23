@@ -40,6 +40,7 @@ const loadTillRegPanel = () => import('./retail/RetailTillRegistrationPanel');
 const loadHardeningPanel = () => import('./retail/RetailHardeningPanel');
 const loadUsabilityKitPanel = () => import('./retail/RetailUsabilityTestKitPanel');
 const loadDemoPackPanel = () => import('./retail/RetailDemoDataPackPanel');
+const loadBuyFromDistPanel = () => import('./b2b/RetailerBuyFromDistributorPanel');
 
 const RetailOffersLoyaltyPanel = lazy(() => loadOffersPanel().then((m) => ({ default: m.RetailOffersLoyaltyPanel })));
 const RetailPaymentsKhataPanel = lazy(() => loadPaymentsPanel().then((m) => ({ default: m.RetailPaymentsKhataPanel })));
@@ -57,6 +58,7 @@ const RetailTillRegistrationPanel = lazy(() => loadTillRegPanel().then((m) => ({
 const RetailHardeningPanel = lazy(() => loadHardeningPanel().then((m) => ({ default: m.RetailHardeningPanel })));
 const RetailUsabilityTestKitPanel = lazy(() => loadUsabilityKitPanel().then((m) => ({ default: m.RetailUsabilityTestKitPanel })));
 const RetailDemoDataPackPanel = lazy(() => loadDemoPackPanel().then((m) => ({ default: m.RetailDemoDataPackPanel })));
+const RetailerBuyFromDistributorPanel = lazy(() => loadBuyFromDistPanel().then((m) => ({ default: m.RetailerBuyFromDistributorPanel })));
 import { createDeliveryFromOrderAndBill } from '../lib/retailHomeDeliveryEngine';
 import { LockedModuleGate } from './LockedModuleGate';
 import { ShowMeHowClipButton } from './ShowMeHowClipButton';
@@ -118,7 +120,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
     const c2 = scheduleIdlePreload('rf-dayclose', loadDayClosePanel, 4000);
     return () => { c1(); c2(); };
   }, []);
-  type RfViewMode = 'COUNTER' | 'TODAY' | 'TILLS_SYNC' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'PURCHASES' | 'SCAN_BILL' | 'STOCK_CONTROL' | 'DAY_CLOSE' | 'BANK_RECON' | 'REPORTS' | 'MULTI_OUTLET' | 'DIST_LINK' | 'SAFETY_BACKUP' | 'USABILITY_KIT' | 'DEMO_PACK' | 'MODULES';
+  type RfViewMode = 'COUNTER' | 'TODAY' | 'TILLS_SYNC' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'PURCHASES' | 'SCAN_BILL' | 'STOCK_CONTROL' | 'DAY_CLOSE' | 'BANK_RECON' | 'REPORTS' | 'MULTI_OUTLET' | 'BUY_B2B' | 'DIST_LINK' | 'SAFETY_BACKUP' | 'USABILITY_KIT' | 'DEMO_PACK' | 'MODULES';
   const [viewMode, setViewMode] = useState<RfViewMode>('COUNTER');
   const [counterSubReq, setCounterSubReq] = useState<'POS' | 'BILLS' | 'MISSED' | 'TILLS' | undefined>(undefined);
   const [extraImportedProducts, setExtraImportedProducts] = useState<ProductSKU[]>([]);
@@ -309,6 +311,18 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               <button type="button" data-testid="retailflow-tab-MULTI_OUTLET" onMouseEnter={() => preloadModuleOnce("rf-MULTI_OUTLET", loadMultiOutletPanel)} onFocus={() => preloadModuleOnce("rf-MULTI_OUTLET", loadMultiOutletPanel)} onClick={() => setViewMode('MULTI_OUTLET')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'MULTI_OUTLET' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
                 <span>{isHi ? 'Multi-Outlet' : 'Multi-Outlet'}</span>
                 {!multiOutletEnabled && <Lock className="h-3.5 w-3.5 text-amber-600" />}
+              </button>
+              <button
+                type="button"
+                data-testid="retailflow-tab-BUY_B2B"
+                onMouseEnter={() => preloadModuleOnce('rf-BUY_B2B', loadBuyFromDistPanel)}
+                onFocus={() => preloadModuleOnce('rf-BUY_B2B', loadBuyFromDistPanel)}
+                onClick={() => setViewMode('BUY_B2B')}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold ${
+                  viewMode === 'BUY_B2B' ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-300 bg-emerald-50 text-emerald-950'
+                }`}
+              >
+                <span>{isHi ? 'डिस्ट्रीब्यूटर से खरीदें' : 'Buy from Distributor'}</span>
               </button>
               <button type="button" data-testid="retailflow-tab-DIST_LINK" onMouseEnter={() => preloadModuleOnce("rf-DIST_LINK", loadDistLinkPanel)} onFocus={() => preloadModuleOnce("rf-DIST_LINK", loadDistLinkPanel)} onClick={() => setViewMode('DIST_LINK')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'DIST_LINK' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
                 <span>{isHi ? 'डिस्ट्रीब्यूटर लिंक' : 'Distributor Link'}</span>
@@ -648,6 +662,15 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         ) : (
           <LockedModuleGate feature="RETAIL_MULTI_OUTLET" moduleTitle={isHi ? 'Multi-Outlet कंट्रोल' : 'RetailFlow Multi-Outlet'} lang={lang} onAskVendorToEnable={onAskVendorToEnable} onExportExistingData={onExportData} onGoBack={() => setViewMode('COUNTER')} />
         )
+      )}
+
+      {coreBillingEnabled && viewMode === 'BUY_B2B' && (
+        <RetailerBuyFromDistributorPanel
+          user={fallbackUser}
+          lang={lang}
+          demoMode={fallbackUser.tenantId.includes('demo')}
+          onOpenConnections={() => setViewMode('DIST_LINK')}
+        />
       )}
 
       {viewMode === 'DIST_LINK' && (

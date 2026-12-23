@@ -142,3 +142,146 @@ export interface B2bAuditLogEntry {
   reason?: string;
   dataMode: B2bDataMode;
 }
+
+
+// ===== PHASE C: CATALOGUES, VERSIONED PRICE LISTS, SCHEMES & PROFITABILITY =====
+
+export type B2bStockAvailabilityStatus = 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK';
+
+export interface B2bCatalogItem {
+  id: string; // Deterministic `${distributorTenantId}__${skuCode}`
+  distributorTenantId: string;
+  distributorBusinessName: string;
+  skuId: string;
+  skuCode: string;
+  barcode: string;
+  name: string;
+  brand: string;
+  category: string;
+  description?: string;
+  photoUrl?: string;
+  hsnCode: string;
+  gstRate: number;
+  uom: string;
+  mrp: number;
+  baseSellingPrice: number; // Trade rate excl. GST (standard Indian B2B PTR)
+  priceIncludesGst?: boolean;
+  distributorCostPrice?: number; // Confidential — stripped before exposing to retailers
+  moq: number;
+  packSize: number;
+  orderMultiple: number;
+  stockStatus: B2bStockAvailabilityStatus;
+  availableQty: number;
+  expectedReplenishmentIso?: string;
+  isNewLaunch: boolean;
+  isDiscontinued: boolean;
+  published: boolean;
+  updatedAtIst: string;
+  updatedBy: string;
+  dataMode: B2bDataMode;
+}
+
+export interface B2bPriceChangeDiff {
+  skuCode: string;
+  oldPriceINR: number;
+  newPriceINR: number;
+}
+
+export interface B2bPriceListVersionEntry {
+  version: number;
+  changedAtIst: string;
+  changedBy: string;
+  reason: string;
+  changes: B2bPriceChangeDiff[];
+}
+
+export interface B2bPriceList {
+  id: string;
+  distributorTenantId: string;
+  name: string;
+  scope: 'GENERAL' | 'RETAILER_SPECIFIC';
+  targetRetailerTenantId?: string;
+  targetRetailerName?: string;
+  version: number;
+  active: boolean;
+  effectiveFromIso: string;
+  effectiveToIso?: string;
+  pricesBySkuCode: Record<string, number>;
+  versionHistory: B2bPriceListVersionEntry[];
+  updatedAtIst: string;
+  updatedBy: string;
+  dataMode: B2bDataMode;
+}
+
+export type B2bSchemeType = 'PERCENT_DISCOUNT' | 'FLAT_DISCOUNT' | 'BOGO_FREE_QTY' | 'VOLUME_SLAB';
+
+export interface B2bVolumeSlabTier {
+  minQty: number;
+  discountPercent?: number;
+  freeQty?: number;
+}
+
+export interface B2bTradeScheme {
+  id: string;
+  distributorTenantId: string;
+  name: string;
+  type: B2bSchemeType;
+  scope: 'ALL_RETAILERS' | 'RETAILER_SPECIFIC';
+  targetRetailerTenantId?: string;
+  skuCodes: string[]; // Empty array means applies to all catalog items of distributor
+  minQty: number;
+  discountPercent?: number;
+  flatDiscountINR?: number;
+  buyQty?: number;
+  freeQty?: number;
+  slabTiers?: B2bVolumeSlabTier[];
+  startDateIso: string;
+  endDateIso: string;
+  active: boolean;
+  version: number;
+  createdAtIst: string;
+  createdBy: string;
+  dataMode: B2bDataMode;
+}
+
+export interface B2bSchemeProfitabilityBreakdown {
+  skuCode: string;
+  skuName: string;
+  orderQty: number;
+  freeQty: number;
+  totalSaleableUnits: number;
+  mrpPerUnitINR: number;
+  distributorSellingPriceINR: number;
+  retailerBasePurchasePriceINR: number;
+  schemeId?: string;
+  schemeName?: string;
+  schemeDiscountINR: number;
+  taxableAmountINR: number;
+  gstRate: number;
+  gstAmountINR: number;
+  totalInvoicePayableINR: number;
+  effectiveUnitCostExclGstINR: number;
+  effectiveUnitCostInclGstINR: number;
+  retailerSavingsINR: number;
+  retailerMarginAtMrpPercent: number;
+  distributorCostPerUnitINR?: number;
+  distributorGrossMarginINR?: number;
+  distributorGrossMarginPercent?: number;
+  distributorMarginImpactINR?: number;
+  gstTreatmentNote: string;
+}
+
+export interface B2bRetailerOfferComparisonRow {
+  catalogItem: Omit<B2bCatalogItem, 'distributorCostPrice'>;
+  connectionId: string;
+  distributorTenantId: string;
+  distributorBusinessName: string;
+  deliveryTerritory: string;
+  paymentTermsDays: number;
+  creditLimitINR: number;
+  appliedPriceListName: string;
+  appliedPriceListVersion: number;
+  appliedScheme?: B2bTradeScheme;
+  profitability: B2bSchemeProfitabilityBreakdown;
+  isBestPrice: boolean;
+}

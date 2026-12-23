@@ -44,6 +44,8 @@ const RETAILFLOW_PRECACHE_IGNORE_SUBSTRINGS = [
   'RetailMultiOutletPanel',
   'RetailDistributorLinkPanel',
   'B2bConnectionsHub',
+  'DistributorTradeCatalogPanel',
+  'RetailerBuyFromDistributorPanel',
   'storageB2bCommerceService',
   'RetailReportsPanel',
   'RetailHardeningPanel',

@@ -864,6 +864,76 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+
+    // Phase 75 (Phase C): Shared B2B Commerce — Catalogues, Versioned Price Lists & Trade Schemes
+    function callerDirectoryTenantId() {
+      return isSignedIn() && exists(/databases/$(database)/documents/user_directory/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/user_directory/$(request.auth.uid)).data.tenantId
+        : '';
+    }
+
+    function isActiveConnectedRetailerOf(distributorTenantId) {
+      let retId = callerDirectoryTenantId();
+      return retId != ''
+        && retId != distributorTenantId
+        && exists(/databases/$(database)/documents/b2b_connections/$(distributorTenantId + '__' + retId))
+        && get(/databases/$(database)/documents/b2b_connections/$(distributorTenantId + '__' + retId)).data.status == 'ACTIVE'
+        && isTenantMember(retId);
+    }
+
+    match /b2b_catalog_items/{itemId} {
+      allow read: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          isTenantMember(resource.data.distributorTenantId)
+          || isActiveConnectedRetailerOf(resource.data.distributorTenantId)
+        ));
+      allow create, update: if isSignedIn()
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.id == itemId
+        && request.resource.data.distributorTenantId is string
+        && isTenantMember(request.resource.data.distributorTenantId)
+        && !('distributorCostPrice' in request.resource.data);
+      allow delete: if false;
+    }
+
+    match /b2b_price_lists/{priceListId} {
+      allow read: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          isTenantMember(resource.data.distributorTenantId)
+          || (resource.data.scope == 'GENERAL' && isActiveConnectedRetailerOf(resource.data.distributorTenantId))
+          || (resource.data.scope == 'RETAILER_SPECIFIC'
+            && resource.data.targetRetailerTenantId is string
+            && isTenantMember(resource.data.targetRetailerTenantId)
+            && isActiveConnectedRetailerOf(resource.data.distributorTenantId))
+        ));
+      allow create, update: if isSignedIn()
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.id == priceListId
+        && request.resource.data.distributorTenantId is string
+        && isTenantMember(request.resource.data.distributorTenantId)
+        && request.resource.data.scope in ['GENERAL', 'RETAILER_SPECIFIC'];
+      allow delete: if false;
+    }
+
+    match /b2b_schemes/{schemeId} {
+      allow read: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          isTenantMember(resource.data.distributorTenantId)
+          || (resource.data.scope == 'ALL_RETAILERS' && isActiveConnectedRetailerOf(resource.data.distributorTenantId))
+          || (resource.data.scope == 'RETAILER_SPECIFIC'
+            && resource.data.targetRetailerTenantId is string
+            && isTenantMember(resource.data.targetRetailerTenantId)
+            && isActiveConnectedRetailerOf(resource.data.distributorTenantId))
+        ));
+      allow create, update: if isSignedIn()
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.id == schemeId
+        && request.resource.data.distributorTenantId is string
+        && isTenantMember(request.resource.data.distributorTenantId)
+        && request.resource.data.scope in ['ALL_RETAILERS', 'RETAILER_SPECIFIC'];
+      allow delete: if false;
+    }
+
     match /saas_config/{docId} {
       allow read: if true;
       allow write: if hasVendorRole(['vendor_super_admin', 'vendor_commercial'])

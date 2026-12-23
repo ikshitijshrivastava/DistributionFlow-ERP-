@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useState } from 'react';
 const B2bConnectionsHub = lazy(() => import('./b2b/B2bConnectionsHub').then((m) => ({ default: m.B2bConnectionsHub })));
+const DistributorTradeCatalogPanel = lazy(() => import('./b2b/DistributorTradeCatalogPanel').then((m) => ({ default: m.DistributorTradeCatalogPanel })));
 import { generateDocumentId } from '../lib/idGenerator';
 import { ClipboardCheck, Plus, Trash2, CheckCircle2, XCircle, ArrowRight, Smartphone, FileText } from 'lucide-react';
 import {
@@ -70,6 +71,7 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
   const [pickQty, setPickQty] = useState<number>(10);
   const [notes, setNotes] = useState<string>('');
   const [showTradeNetwork, setShowTradeNetwork] = useState<boolean>(false);
+  const [showTradeCatalog, setShowTradeCatalog] = useState<boolean>(false);
   const [cart, setCart] = useState<OrderCartRow[]>([]);
   const [convertingId, setConvertingId] = useState<string | null>(null);
 
@@ -246,14 +248,24 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
           <p className="font-extrabold text-slate-900">Distributor Trade Portal — B2B Retailer Network</p>
           <p className="text-[11px] text-slate-600">Invite RetailFlow shops via QR/WhatsApp, approve two-way connections &amp; set retailer-specific credit/price terms.</p>
         </div>
-        <button
-          type="button"
-          data-testid="df-toggle-b2b-network-btn"
-          onClick={() => setShowTradeNetwork((v) => !v)}
-          className="min-h-[44px] rounded-xl bg-indigo-700 px-4 py-2 font-extrabold text-white hover:bg-indigo-800"
-        >
-          {showTradeNetwork ? 'Hide Retailer Network' : 'Manage Connected Retailers'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            data-testid="df-toggle-b2b-network-btn"
+            onClick={() => { setShowTradeNetwork((v) => !v); setShowTradeCatalog(false); }}
+            className="min-h-[44px] rounded-xl bg-indigo-700 px-4 py-2 font-extrabold text-white hover:bg-indigo-800"
+          >
+            {showTradeNetwork ? 'Hide Retailer Network' : 'Manage Connected Retailers'}
+          </button>
+          <button
+            type="button"
+            data-testid="df-toggle-b2b-catalog-btn"
+            onClick={() => { setShowTradeCatalog((v) => !v); setShowTradeNetwork(false); }}
+            className="min-h-[44px] rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white hover:bg-emerald-800"
+          >
+            {showTradeCatalog ? 'Hide Catalogue & Schemes' : 'Catalogue, Price Lists & Schemes'}
+          </button>
+        </div>
       </div>
       {showTradeNetwork && (
         <div className="lg:col-span-5">
@@ -265,6 +277,19 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
             businessGstin={companySettings.gstin}
             businessCity={companySettings.city}
             businessPhone={companySettings.phone}
+            lang="en"
+            demoMode={user.tenantId.includes('demo')}
+            onNotify={onNotify}
+          />
+        </Suspense>
+        </div>
+      )}
+      {showTradeCatalog && (
+        <div className="lg:col-span-5">
+        <Suspense fallback={null}>
+          <DistributorTradeCatalogPanel
+            user={user}
+            businessName={companySettings.legalName}
             lang="en"
             demoMode={user.tenantId.includes('demo')}
             onNotify={onNotify}
