@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (143 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (147 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -4142,5 +4142,95 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
     await assertFails(getDoc(doc(retB, 'b2b_dispatch_batches', batId)));
     await assertFails(setDoc(doc(retB, 'b2b_dispatch_batches', 'b2bbat_bad'), { ...validBatch, id: 'b2bbat_bad' }));
     await assertFails(deleteDoc(doc(distA, 'b2b_dispatch_batches', batId)));
+  });
+
+  it('144. B2B Commerce Phase H: Enforces strict cross-tenant impersonation denial across B2B invitations, connections, orders, invoices, payments & claims', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'tenant-gamma', 'users', 'owner-c'), { uid: 'owner-c', role: 'retail_owner', active: true, tenantId: 'tenant-gamma' });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+    const intruderC = testEnv.authenticatedContext('owner-c').firestore();
+
+    await assertFails(setDoc(doc(intruderC, 'b2b_orders', 'ord-impersonate-80'), {
+      id: 'ord-impersonate-80', idempotencyKey: 'ord-impersonate-80', transactionRef: 'B2B-TX-IMP',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED', grandTotalINR: 1500, dataMode: 'LIVE'
+    }));
+    await assertFails(setDoc(doc(intruderC, 'b2b_invoices', 'inv-impersonate-80'), {
+      id: 'inv-impersonate-80', idempotencyKey: 'inv-impersonate-80', transactionRef: 'B2B-TX-IMP',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, grandTotalINR: 1500, dataMode: 'LIVE'
+    }));
+    await assertFails(setDoc(doc(intruderC, 'b2b_claims', 'clm-impersonate-80'), {
+      id: 'clm-impersonate-80', idempotencyKey: 'clm-impersonate-80', transactionRef: 'B2B-TX-IMP',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, claimedAmountINR: 500, status: 'SUBMITTED', dataMode: 'LIVE'
+    }));
+  });
+
+  it('145. B2B Commerce Phase H: Enforces idempotent create (!exists) so duplicate setDoc overwrites on /b2b_orders & /b2b_invoices cannot tamper existing records', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+
+    await assertSucceeds(setDoc(doc(retB, 'b2b_orders', 'ord-idemp-80'), {
+      id: 'ord-idemp-80', idempotencyKey: 'ord-idemp-80', transactionRef: 'B2B-TX-8001',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED', grandTotalINR: 2000, dataMode: 'LIVE'
+    }));
+    // Trying to overwrite with a different transactionRef via setDoc -> DENIED by immutable update rule!
+    await assertFails(setDoc(doc(retB, 'b2b_orders', 'ord-idemp-80'), {
+      id: 'ord-idemp-80', idempotencyKey: 'ord-idemp-80', transactionRef: 'B2B-TX-FORGED',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED', grandTotalINR: 100, dataMode: 'LIVE'
+    }));
+
+    await assertSucceeds(setDoc(doc(distA, 'b2b_invoices', 'inv-idemp-80'), {
+      id: 'inv-idemp-80', idempotencyKey: 'inv-idemp-80', transactionRef: 'B2B-TX-8001',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, grandTotalINR: 2000, dataMode: 'LIVE'
+    }));
+    // Overwriting invoice grandTotalINR -> DENIED!
+    await assertFails(setDoc(doc(distA, 'b2b_invoices', 'inv-idemp-80'), {
+      id: 'inv-idemp-80', idempotencyKey: 'inv-idemp-80', transactionRef: 'B2B-TX-8001',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, grandTotalINR: 9999, dataMode: 'LIVE'
+    }));
+  });
+
+  it('146. B2B Commerce Phase H: Strictly blocks DEMO_SANDBOX writes across /b2b_payments, /b2b_dispatch_batches & /b2b_reconciliation', async () => {
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+
+    await assertFails(setDoc(doc(retB, 'b2b_payments', 'pay-demo-80'), {
+      id: 'pay-demo-80', idempotencyKey: 'pay-demo-80', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+      amountPaidINR: 500, recordedByTenantId: TENANT_B, dataMode: 'DEMO_SANDBOX'
+    }));
+    await assertFails(setDoc(doc(distA, 'b2b_dispatch_batches', 'bat-demo-80'), {
+      id: 'bat-demo-80', batchNumber: 'B-DEMO', distributorTenantId: TENANT_A, status: 'SCHEDULED', dataMode: 'DEMO_SANDBOX'
+    }));
+    await assertFails(setDoc(doc(distA, 'b2b_reconciliation', 'TX-DEMO-80'), {
+      transactionRef: 'TX-DEMO-80', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, reconciled: true, dataMode: 'DEMO_SANDBOX'
+    }));
+  });
+
+  it('147. B2B Commerce Phase H: Suspended B2B connection immediately blocks both new /b2b_orders creation and /b2b_price_lists reads', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'user_directory', 'owner-b'), { uid: 'owner-b', tenantId: TENANT_B, role: 'retail_owner' });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUSPENDED', dataMode: 'LIVE'
+      });
+      await setDoc(doc(db, 'b2b_price_lists', 'pl-gen-80'), {
+        id: 'pl-gen-80', distributorTenantId: TENANT_A, name: 'General Q4', scope: 'GENERAL', version: 1, pricesBySkuCode: { 'OIL-001': 130 }, dataMode: 'LIVE'
+      });
+    });
+
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    await assertFails(setDoc(doc(retB, 'b2b_orders', 'ord-susp-80'), {
+      id: 'ord-susp-80', idempotencyKey: 'ord-susp-80', transactionRef: 'B2B-TX-SUSP',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED', grandTotalINR: 1500, dataMode: 'LIVE'
+    }));
+    await assertFails(getDoc(doc(retB, 'b2b_price_lists', 'pl-gen-80')));
   });
 });

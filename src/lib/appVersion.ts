@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 80,
+    tag: 'v80.0',
+    titleEn: "What's New in v80.0 — Unified B2B Commerce Ecosystem Final Release (Phase H): 32 E2E Scenarios, 147 Live Security Tests & Final Acceptance Pack",
+    titleHinglish: 'v80.0 में क्या नया है — एकीकृत B2B कॉमर्स अंतिम रिलीज़ (फेज़ H): 32 E2E टेस्ट, 147 लाइव सुरक्षा टेस्ट और फाइनल स्वीकृति पैक',
+    highlightsEn: [
+      'Complete 32-Scenario Executable B2B End-to-End Test Suite: verifies invitations, multi-distributor connections, catalogues, price lists, schemes, Price Protection, partial fulfilment/backorders, GST invoicing, balanced double-entry accounting, partial payments, digital claims, smart consolidation, reconciliation, offline safety, concurrency & backup/restore.',
+      'Expanded 147 Live Firebase Firestore Emulator Security Tests: enforces strict cross-tenant isolation, idempotency (!exists), dataMode == LIVE, and instant access revocation on suspended connections across all B2B collections.',
+      'Final Unified Documentation & Acceptance Reports: updated README.md, LENOVO_TAB_P12_HANDBOOK.md, B2B_COMMERCE_FINAL_ACCEPTANCE_REPORT_V80.md & downloadable Excel acceptance workbook with honest PASS / FAIL / NOT TESTED classification and 100% free-tier verification.'
+    ],
+    highlightsHinglish: [
+      'संपूर्ण 32-चरणीय B2B एंड-टू-एंड टेस्ट सूट: आमंत्रण, मल्टी-डिस्ट्रीब्यूटर कनेक्शन, कैटलॉग, प्राइस लिस्ट, स्कीम, प्राइस प्रोटेक्शन, आंशिक पूर्ति व बैकऑर्डर, GST इनवॉइस, संतुलित डबल-एंट्री अकाउंटिंग, आंशिक भुगतान, डिजिटल क्लेम, कंसोलिडेशन, मिलान, ऑफ़लाइन सुरक्षा और बैकअप/रिस्टोर की संपूर्ण जाँच।',
+      '147 लाइव Firebase Firestore सुरक्षा टेस्ट: सभी B2B कलेक्शन पर सख्त टेनेंट अलगाव, डुप्लिकेट रोक, केवल LIVE डेटा अनुमति और निलंबित कनेक्शन पर तत्काल रोक।',
+      'अंतिम डॉक्यूमेंटेशन और स्वीकृति रिपोर्ट: अपडेटेड README.md, LENOVO_TAB_P12_HANDBOOK.md, फाइनल स्वीकृति रिपोर्ट (Markdown व Excel) और 100% मुफ़्त-टियर सत्यापन।'
+    ]
+  },
+  {
     major: 79,
     tag: 'v79.0',
     titleEn: "What's New in v79.0 — Unified B2B Commerce (Phase G): Isolated 3-Distributor × 5-Retailer × 108-Product Demo Network & 16-Step Guided Demo",
