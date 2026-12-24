@@ -65,6 +65,7 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
   const [store, setStore] = useState<B2bLocalCatalogStore>(() => loadLocalB2bCatalogStore(dataMode));
   const [csvText, setCsvText] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [retryCloudAction, setRetryCloudAction] = useState<(() => void) | null>(null);
   const [cloudBanner, setCloudBanner] = useState<B2bCloudBannerState>(() => ({ status: demoMode ? 'DEMO_SANDBOX' : 'IDLE', messageEn: demoMode ? 'Practice catalogue isolated from LIVE.' : 'Live catalogue cloud sync active.', messageHinglish: demoMode ? 'अभ्यास कैटलॉग लाइव डेटा से अलग है।' : 'लाइव कैटलॉग क्लाउड सिंक चालू है।' }));
 
   // Price list form state
@@ -156,16 +157,25 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
     );
   };
 
-  const toggleItemFlag = (item: B2bCatalogItem, field: 'isNewLaunch' | 'isDiscontinued') => {
+  const toggleItemFlag = async (item: B2bCatalogItem, field: 'isNewLaunch' | 'isDiscontinued') => {
+    setErrorMsg(null);
     const updated: B2bCatalogItem = { ...item, [field]: !item[field] };
-    const nextItems = store.catalogItems.map((i) => (i.id === item.id ? updated : i));
-    persistStore({ ...store, catalogItems: nextItems });
     if (dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bCatalogItemsBatchInFirestore([updated]));
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Update ${item.skuCode}`,
+        actionLabelHinglish: `${item.skuCode} अपडेट`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void toggleItemFlag(item, field); },
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bCatalogItemsBatchInFirestore([updated])
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
     }
+    persistStore({ ...store, catalogItems: store.catalogItems.map((i) => (i.id === item.id ? updated : i)) });
   };
 
-  const handleSavePriceList = (e: React.FormEvent) => {
+  const handleSavePriceList = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     const targetSku = (plSkuCode || myItems[0]?.skuCode || '').trim().toUpperCase();
@@ -200,11 +210,18 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
       setErrorMsg(res.error);
       return;
     }
-    const nextLists = [res.priceList, ...store.priceLists.filter((p) => p.id !== res.priceList.id)];
-    persistStore({ ...store, priceLists: nextLists });
     if (dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bPriceListInFirestore(res.priceList));
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Price List ${res.priceList.name} (v${res.priceList.version})`,
+        actionLabelHinglish: `प्राइस लिस्ट ${res.priceList.name} (v${res.priceList.version})`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bPriceListInFirestore(res.priceList)
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
     }
+    persistStore({ ...store, priceLists: [res.priceList, ...store.priceLists.filter((p) => p.id !== res.priceList.id)] });
     onNotify(
       b2bText(
         lang,
@@ -214,7 +231,7 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
     );
   };
 
-  const handleSaveScheme = (e: React.FormEvent) => {
+  const handleSaveScheme = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     const targetSku = (schSkuCode || myItems[0]?.skuCode || '').trim().toUpperCase();
@@ -237,11 +254,19 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
       setErrorMsg(res.error);
       return;
     }
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Scheme ${res.scheme.name}`,
+        actionLabelHinglish: `स्कीम ${res.scheme.name}`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bTradeSchemeInFirestore(res.scheme)
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
     persistStore({ ...store, schemes: [res.scheme, ...store.schemes] });
     setCalcSchemeId(res.scheme.id);
-    if (dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bTradeSchemeInFirestore(res.scheme));
-    }
     onNotify(b2bText(lang, `Published B2B scheme "${res.scheme.name}".`, `B2B स्कीम "${res.scheme.name}" प्रकाशित हो गई।`));
   };
 
@@ -295,7 +320,7 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
         </div>
       </div>
 
-      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} />
+      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} onRetry={retryCloudAction ?? undefined} />
 
       {errorMsg && (
         <p role="alert" data-testid="b2b-dist-catalog-error" className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 font-bold text-rose-900">
@@ -373,7 +398,7 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => toggleItemFlag(item, 'isNewLaunch')}
+                    onClick={() => void toggleItemFlag(item, 'isNewLaunch')}
                     className={`min-h-[40px] rounded-xl border px-3 py-1 font-bold ${
                       item.isNewLaunch ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-slate-300 bg-slate-50 text-slate-700'
                     }`}
@@ -383,7 +408,7 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => toggleItemFlag(item, 'isDiscontinued')}
+                    onClick={() => void toggleItemFlag(item, 'isDiscontinued')}
                     className={`min-h-[40px] rounded-xl border px-3 py-1 font-bold ${
                       item.isDiscontinued ? 'border-rose-600 bg-rose-50 text-rose-900' : 'border-slate-300 bg-slate-50 text-slate-700'
                     }`}
@@ -400,7 +425,7 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
       {/* TAB 2: VERSIONED GENERAL & RETAILER-SPECIFIC PRICE LISTS */}
       {subTab === 'PRICE_LISTS' && (
         <div className="space-y-4">
-          <form onSubmit={handleSavePriceList} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+          <form onSubmit={(e) => void handleSavePriceList(e)} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
             <h4 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
               <Layers className="h-4 w-4 text-indigo-700" />
               <span>{b2bText(lang, 'Create / Update Versioned Price List (Price Protection History)', 'वर्ज़न इतिहास वाली प्राइस लिस्ट बनाएँ/अपडेट करें')}</span>
@@ -465,7 +490,7 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
       {/* TAB 3: SCHEMES & INTERACTIVE PROFITABILITY CALCULATOR */}
       {subTab === 'SCHEMES_CALC' && (
         <div className="grid gap-4 lg:grid-cols-2">
-          <form onSubmit={handleSaveScheme} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+          <form onSubmit={(e) => void handleSaveScheme(e)} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
             <h4 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
               <Percent className="h-4 w-4 text-emerald-700" />
               <span>{b2bText(lang, 'Publish Trade Scheme (BOGO / Free Qty / Slab / Discount)', 'ट्रेड स्कीम प्रकाशित करें (BOGO / फ्री मात्रा / छूट)')}</span>

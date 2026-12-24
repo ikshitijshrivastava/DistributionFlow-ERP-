@@ -12,6 +12,7 @@ import {
   MessageCircle,
   QrCode,
   ShieldCheck,
+  Upload,
   SlidersHorizontal,
   UserPlus,
   XCircle
@@ -95,6 +96,8 @@ export const B2bConnectionsHub: React.FC<Props> = ({
 
   // History expand
   const [historyConnId, setHistoryConnId] = useState<string | null>(null);
+  const [migratingLegacy, setMigratingLegacy] = useState<boolean>(false);
+  const [retryCloudAction, setRetryCloudAction] = useState<(() => void) | null>(null);
   const [cloudBanner, setCloudBanner] = useState<B2bCloudBannerState>(() => ({ status: demoMode ? 'DEMO_SANDBOX' : 'IDLE', messageEn: demoMode ? 'Practice network isolated from LIVE database.' : 'Shared live B2B cloud sync active.', messageHinglish: demoMode ? 'अभ्यास नेटवर्क असली लाइव डेटा से अलग है।' : 'लाइव B2B क्लाउड सिंक चालू है।' }));
 
   // Lazy Firestore subscription ONLY in LIVE mode (zero static firestore import!)
@@ -187,6 +190,8 @@ export const B2bConnectionsHub: React.FC<Props> = ({
       const cloudRes = await executeStrictB2bCloudWrite({
         dataMode, actionLabelEn: `Invite ${res.invitation.inviteCode}`, actionLabelHinglish: `आमंत्रण ${res.invitation.inviteCode}`,
         onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void handleCreateInvite(); },
         runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bInvitationInFirestore(res.invitation)
       });
       if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
@@ -292,9 +297,9 @@ export const B2bConnectionsHub: React.FC<Props> = ({
     );
   };
 
-  const handleSaveTerms = (e: React.FormEvent) => {
-    e.preventDefault();
+  const commitTermsUpdate = async () => {
     if (!editingTermsConn) return;
+    setErrorMsg(null);
     const res = updateB2bConnectionCommercialTerms({
       connection: editingTermsConn,
       actorTenantId: user.tenantId,
@@ -308,26 +313,34 @@ export const B2bConnectionsHub: React.FC<Props> = ({
         minOrderValueINR: termsMinOrder
       }
     });
-    if (!res.ok) {
-      setErrorMsg(res.error);
-      return;
+    if (!res.ok) { setErrorMsg(res.error); return; }
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: 'Commercial Terms Update',
+        actionLabelHinglish: 'व्यापारिक शर्तें अपडेट',
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void commitTermsUpdate(); },
+        runCloudWrite: async () =>
+          (await import('../../lib/storageB2bCommerceService')).saveB2bConnectionUpdateInFirestore({
+            connection: res.updatedConnection,
+            auditLog: res.auditLog
+          })
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
     }
     persistStore({
       ...store,
       connections: store.connections.map((c) => (c.id === res.updatedConnection.id ? res.updatedConnection : c)),
       auditLogs: [res.auditLog, ...store.auditLogs]
     });
-    if (dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) =>
-        m.saveB2bConnectionUpdateInFirestore({ connection: res.updatedConnection, auditLog: res.auditLog })
-      );
-    }
     setEditingTermsConn(null);
     onNotify(b2bText(lang, 'Updated commercial terms & recorded in relationship history.', 'व्यापारिक शर्तें अपडेट होकर इतिहास में दर्ज हुईं।'));
   };
+  const handleSaveTerms = (e: React.FormEvent) => { e.preventDefault(); void commitTermsUpdate(); };
 
-  const handleConfirmStatusChange = (e: React.FormEvent) => {
-    e.preventDefault();
+  const commitStatusChange = async () => {
     if (!statusTarget) return;
     setErrorMsg(null);
     const res = transitionB2bConnectionStatus({
@@ -338,23 +351,64 @@ export const B2bConnectionsHub: React.FC<Props> = ({
       nextStatus: statusTarget.nextStatus,
       reason: statusReason
     });
-    if (!res.ok) {
-      setErrorMsg(res.error);
-      return;
+    if (!res.ok) { setErrorMsg(res.error); return; }
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Connection Status (${res.updatedConnection.status})`,
+        actionLabelHinglish: `कनेक्शन स्थिति (${res.updatedConnection.status})`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void commitStatusChange(); },
+        runCloudWrite: async () =>
+          (await import('../../lib/storageB2bCommerceService')).saveB2bConnectionUpdateInFirestore({
+            connection: res.updatedConnection,
+            auditLog: res.auditLog
+          })
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
     }
     persistStore({
       ...store,
       connections: store.connections.map((c) => (c.id === res.updatedConnection.id ? res.updatedConnection : c)),
       auditLogs: [res.auditLog, ...store.auditLogs]
     });
-    if (dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) =>
-        m.saveB2bConnectionUpdateInFirestore({ connection: res.updatedConnection, auditLog: res.auditLog })
-      );
-    }
     setStatusTarget(null);
     setStatusReason('');
     onNotify(b2bText(lang, `Connection updated to ${res.updatedConnection.status}.`, `कनेक्शन स्थिति ${res.updatedConnection.status} हुई।`));
+  };
+  const handleConfirmStatusChange = (e: React.FormEvent) => { e.preventDefault(); void commitStatusChange(); };
+
+  const handleMigrateLegacyLocalLive = async () => {
+    setErrorMsg(null);
+    setMigratingLegacy(true);
+    try {
+      const mod = await import('../../lib/storageB2bCommerceService');
+      if (!mod.isB2bCloudLiveAvailable()) {
+        setErrorMsg(b2bText(lang, 'Firebase Cloud is not connected right now — connect to internet first.', 'Firebase क्लाउड अभी जुड़ा नहीं है — पहले इंटरनेट जाँचें।'));
+        return;
+      }
+      const { loadLocalB2bOrdersStore } = await import('../../lib/b2bOrdersFulfilmentEngine');
+      const { loadLocalB2bFinanceStore } = await import('../../lib/b2bInvoicingAccountingEngine');
+      const res = await mod.migrateLegacyLocalLiveB2bRecordsToCloud({
+        connections: store.connections.filter((c) => c.dataMode === 'LIVE'),
+        orders: loadLocalB2bOrdersStore('LIVE').orders.filter((o) => o.dataMode === 'LIVE'),
+        invoices: loadLocalB2bFinanceStore('LIVE').invoices.filter((i) => i.dataMode === 'LIVE')
+      });
+      if (res.failedCount > 0) {
+        setCloudBanner({ status: 'SYNC_FAILED', messageEn: `Migrated ${res.migratedCount}, failed ${res.failedCount}.`, messageHinglish: `${res.migratedCount} माइग्रेट हुए, ${res.failedCount} विफल।` });
+        setErrorMsg(res.errors.join(' | '));
+      } else {
+        setCloudBanner({
+          status: 'CLOUD_SYNCHRONISED',
+          messageEn: res.migratedCount > 0 ? `Migrated ${res.migratedCount} legacy record(s) (${res.alreadyPresentCount} already synced).` : 'All local LIVE records are already present in cloud.',
+          messageHinglish: res.migratedCount > 0 ? `${res.migratedCount} पुराने LIVE रिकॉर्ड क्लाउड में सुरक्षित भेजे गए।` : 'सभी स्थानीय LIVE रिकॉर्ड पहले से क्लाउड में मौजूद हैं।'
+        });
+        onNotify(b2bText(lang, `Migration complete (${res.migratedCount} uploaded, ${res.alreadyPresentCount} already synced).`, `माइग्रेशन पूरा (${res.migratedCount} भेजे गए)।`));
+      }
+    } finally {
+      setMigratingLegacy(false);
+    }
   };
 
   const partnerLabel =
@@ -406,7 +460,24 @@ export const B2bConnectionsHub: React.FC<Props> = ({
         </div>
       </div>
 
-      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} />
+      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} onRetry={retryCloudAction ?? undefined} />
+      {dataMode === 'LIVE' && (
+        <div data-testid="b2b-legacy-migration-strip" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3.5 py-2 text-[11px]">
+          <span className="font-semibold text-indigo-950">
+            {b2bText(lang, 'Have pre-v81 local LIVE records? Upload them safely to Firebase Cloud (skips duplicates).', 'पुराने स्थानीय LIVE रिकॉर्ड हैं? बिना डुप्लिकेट के उन्हें सुरक्षित क्लाउड में भेजें।')}
+          </span>
+          <button
+            type="button"
+            data-testid="b2b-migrate-legacy-cloud-btn"
+            disabled={migratingLegacy}
+            onClick={() => void handleMigrateLegacyLocalLive()}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-indigo-700 px-3 py-1 font-extrabold text-white disabled:opacity-50"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>{migratingLegacy ? b2bText(lang, 'Syncing...', 'भेज रहे हैं...') : b2bText(lang, 'Migrate Local → Cloud', 'स्थानीय → क्लाउड सिंक')}</span>
+          </button>
+        </div>
+      )}
 
       {errorMsg && (
         <p role="alert" data-testid="b2b-conn-error" className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 font-bold text-rose-900">

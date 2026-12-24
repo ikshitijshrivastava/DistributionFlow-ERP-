@@ -855,8 +855,11 @@ service cloud.firestore {
         && request.resource.data.distributorTenantId == resource.data.distributorTenantId
         && request.resource.data.retailerTenantId == resource.data.retailerTenantId
         && request.resource.data.status in ['ACTIVE', 'SUSPENDED', 'TERMINATED']
+        && !(resource.data.status == 'TERMINATED' && request.resource.data.status != 'TERMINATED')
         && (
-          isTenantMember(resource.data.distributorTenantId)
+          (isTenantMember(resource.data.distributorTenantId)
+            && (request.resource.data.terms == resource.data.terms
+              || hasRole(resource.data.distributorTenantId, ['distributor_owner', 'sales_manager', 'accountant'])))
           || (isTenantMember(resource.data.retailerTenantId)
             && request.resource.data.terms == resource.data.terms)
         );
@@ -985,6 +988,10 @@ service cloud.firestore {
         && request.resource.data.retailerTenantId == resource.data.retailerTenantId
         && validB2bOptimisticVersion()
         && hasNoCardCredentials(request.resource.data)
+        && !(resource.data.status in ['DISPATCHED', 'DELIVERED', 'INVOICED', 'PARTIALLY_PAID', 'PAID', 'CLOSED']
+          && request.resource.data.status == 'CANCELLED')
+        && !(resource.data.status in ['CANCELLED', 'REJECTED']
+          && request.resource.data.status in ['ACCEPTED', 'ALLOCATED', 'DISPATCHED', 'DELIVERED', 'INVOICED'])
         && (
           isTenantMember(resource.data.distributorTenantId)
           || (isTenantMember(resource.data.retailerTenantId)
@@ -1089,6 +1096,9 @@ service cloud.firestore {
         && request.resource.data.transactionRef == resource.data.transactionRef
         && request.resource.data.distributorTenantId == resource.data.distributorTenantId
         && request.resource.data.retailerTenantId == resource.data.retailerTenantId
+        && validB2bOptimisticVersion()
+        && hasNoCardCredentials(request.resource.data)
+        && !(resource.data.status in ['SETTLED', 'REJECTED'] && request.resource.data.status != resource.data.status)
         && (
           isTenantMember(resource.data.distributorTenantId)
           || (isTenantMember(resource.data.retailerTenantId)

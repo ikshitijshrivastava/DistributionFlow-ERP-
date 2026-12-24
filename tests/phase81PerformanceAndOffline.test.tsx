@@ -105,8 +105,8 @@ describe('Phase 81 (Performance & Offline Reliability): 10,500+ SKU Search Speed
 
     const wf = readFileSync(resolve(rootDir, 'scripts/deploy.workflow.yml'), 'utf-8');
     expect(wf).toContain('npm run perf:benchmark');
-    expect(wf).toContain('Run 87 Unit');
-    expect(wf).toContain('155 Live Allow/Deny');
+    expect(wf).toContain('npx vitest run --config vitest.config.ts');
+    expect(wf).toContain('vitest.emulator.config.ts');
     expect(wf).toContain('deploy --only firestore:rules');
     expect(wf).toContain('FIREBASE_SERVICE_ACCOUNT');
 

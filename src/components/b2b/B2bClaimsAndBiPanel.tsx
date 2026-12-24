@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
+  FileText,
+  MessageCircle,
   CheckCircle2,
   HelpCircle,
   Layers,
@@ -51,6 +53,7 @@ import {
   type B2bLocalPhaseFStore
 } from '../../lib/b2bConsolidationClaimsBiEngine';
 import { formatINR } from '../../lib/indianFormat';
+import { buildB2bClaimWhatsappUrl, downloadB2bCreditNotePdf } from '../../lib/b2bDocumentsAndWhatsappEngine';
 import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
 import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
 import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
@@ -86,6 +89,7 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
   const [phaseFStore, setPhaseFStore] = useState<B2bLocalPhaseFStore>(() => loadLocalB2bPhaseFStore(dataMode));
   const [dismissedIds, setDismissedIds] = useState<Record<string, boolean>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [retryCloudAction, setRetryCloudAction] = useState<(() => void) | null>(null);
   const [cloudBanner, setCloudBanner] = useState<B2bCloudBannerState>(() => ({ status: demoMode ? 'DEMO_SANDBOX' : 'IDLE', messageEn: demoMode ? 'Demo claims isolated from LIVE.' : 'Live claims & consolidation sync active.', messageHinglish: demoMode ? 'डेमो क्लेम असली लाइव डेटा से अलग हैं।' : 'लाइव क्लेम क्लाउड सिंक चालू है।' }));
   useEffect(() => {
     if (dataMode !== 'LIVE') return;
@@ -93,7 +97,12 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
     let unsub: (() => void) | null = null;
     void import('../../lib/storageB2bCommerceService').then((mod) => {
       if (!active) return;
-      unsub = mod.subscribeB2bClaimsForTenant(user.tenantId, role, (rows) => setPhaseFStore((p) => ({ ...p, claims: rows })));
+      const uClm = mod.subscribeB2bClaimsForTenant(user.tenantId, role, (rows) => setPhaseFStore((p) => ({ ...p, claims: rows })));
+      const uCn = mod.subscribeB2bCreditNotesForTenant(user.tenantId, role, (rows) => setPhaseFStore((p) => ({ ...p, creditNotes: rows })));
+      const uBat = role === 'DISTRIBUTOR'
+        ? mod.subscribeB2bDispatchBatchesForDistributor(user.tenantId, (rows) => setPhaseFStore((p) => ({ ...p, dispatchBatches: rows })))
+        : () => {};
+      unsub = () => { uClm(); uCn(); uBat(); };
     });
     return () => { active = false; unsub?.(); };
   }, [dataMode, user.tenantId, role]);
@@ -210,7 +219,7 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
     onNotify(b2bText(lang, `Raised Digital Claim ${res.claim.claimNumber} (${res.claim.category}).`, `डिजिटल क्लेम ${res.claim.claimNumber} दर्ज हो गया।`));
   };
 
-  const handleDistributorDecision = (decision: 'APPROVE' | 'REJECT' | 'REQUEST_CLARIFICATION') => {
+  const handleDistributorDecision = async (decision: 'APPROVE' | 'REJECT' | 'REQUEST_CLARIFICATION') => {
     if (!reviewClaim) return;
     setErrorMsg(null);
     const ord = myOrders.find((o) => o.id === reviewClaim.orderId) ?? allOrders.find((o) => o.id === reviewClaim.orderId);
@@ -220,16 +229,34 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
     }
     const inv = finStore.invoices.find((i) => i.orderId === ord.id) ?? null;
     const res = distributorReviewB2bClaim({
-      claim: reviewClaim,
-      order: ord,
-      invoice: inv,
-      decision,
-      resolutionType: reviewResType,
-      note: reviewNote,
-      actorTenantId: user.tenantId,
-      actorName: user.displayName
+      claim: reviewClaim, order: ord, invoice: inv, decision, resolutionType: reviewResType,
+      note: reviewNote, actorTenantId: user.tenantId, actorName: user.displayName
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
+
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Claim Decision (${res.updatedClaim.claimNumber})`,
+        actionLabelHinglish: `क्लेम निर्णय (${res.updatedClaim.claimNumber})`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void handleDistributorDecision(decision); },
+        runCloudWrite: async () =>
+          (await import('../../lib/storageB2bCommerceService')).saveB2bClaimInFirestore({
+            claim: res.updatedClaim,
+            creditNote: res.creditNote,
+            updatedInvoice: res.updatedInvoice,
+            replacementOrder: res.replacementOrder
+          })
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+      if (cloudRes.duplicateAlreadyProcessed) {
+        onNotify(b2bText(lang, 'Claim settlement was already processed in cloud.', 'इस क्लेम का निपटारा पहले ही क्लाउड में हो चुका है।'));
+        setReviewClaim(null);
+        return;
+      }
+    }
 
     persistPhaseF({
       ...phaseFStore,
@@ -242,7 +269,6 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
       ],
       stockMovements: [...res.returnStockMovements, ...phaseFStore.stockMovements]
     });
-
     if (res.updatedInvoice) {
       saveLocalB2bFinanceStore(dataMode, {
         ...finStore,
@@ -253,31 +279,29 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
       const ordStore = loadLocalB2bOrdersStore(dataMode);
       saveLocalB2bOrdersStore(dataMode, { orders: [res.replacementOrder, ...ordStore.orders] });
     }
-    if (dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) =>
-        m.saveB2bClaimInFirestore({
-          claim: res.updatedClaim,
-          creditNote: res.creditNote,
-          updatedInvoice: res.updatedInvoice,
-          replacementOrder: res.replacementOrder
-        })
-      );
-    }
     setReviewClaim(null);
     onNotify(b2bText(lang, `Claim ${res.updatedClaim.claimNumber} updated to ${res.updatedClaim.status}.`, `क्लेम ${res.updatedClaim.claimNumber} की स्थिति ${res.updatedClaim.status} हुई।`));
   };
 
-  const handleRetailerClarify = (e: React.FormEvent) => {
+  const handleRetailerClarify = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clarifyClaim) return;
     setErrorMsg(null);
     const res = retailerReplyToB2bClaimClarification({
-      claim: clarifyClaim,
-      actorTenantId: user.tenantId,
-      actorName: user.displayName,
-      replyText: clarifyReply
+      claim: clarifyClaim, actorTenantId: user.tenantId, actorName: user.displayName, replyText: clarifyReply
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Claim Reply (${res.updatedClaim.claimNumber})`,
+        actionLabelHinglish: `क्लेम उत्तर (${res.updatedClaim.claimNumber})`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bClaimInFirestore({ claim: res.updatedClaim })
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
     persistPhaseF({
       ...phaseFStore,
       claims: phaseFStore.claims.map((c) => (c.id === clarifyClaim.id ? res.updatedClaim : c))
@@ -287,39 +311,59 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
     onNotify(b2bText(lang, `Submitted clarification for ${res.updatedClaim.claimNumber}.`, `${res.updatedClaim.claimNumber} का स्पष्टीकरण भेजा गया।`));
   };
 
-  const handleSplitBatch = (batch: B2bConsolidatedDispatchBatch) => {
+  const handleSplitBatch = async (batch: B2bConsolidatedDispatchBatch) => {
     if (batch.orders.length < 2) return;
     const res = splitConsolidatedDispatchBatch({
-      batch,
-      moveOrderIds: [batch.orders[batch.orders.length - 1].orderId],
-      actorName: user.displayName
+      batch, moveOrderIds: [batch.orders[batch.orders.length - 1].orderId], actorName: user.displayName
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Split Batch (${batch.batchNumber})`,
+        actionLabelHinglish: `बैच विभाजन (${batch.batchNumber})`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void handleSplitBatch(batch); },
+        runCloudWrite: async () => {
+          const svc = await import('../../lib/storageB2bCommerceService');
+          const r1 = await svc.saveB2bDispatchBatchInFirestore(res.primaryBatch);
+          if (!r1.ok) return r1;
+          return svc.saveB2bDispatchBatchInFirestore(res.splitBatch);
+        }
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
     const others = suggestedBatches.filter((b) => b.id !== batch.id);
-    const nextBatches = [res.primaryBatch, res.splitBatch, ...others];
-    persistPhaseF({ ...phaseFStore, dispatchBatches: nextBatches });
+    persistPhaseF({ ...phaseFStore, dispatchBatches: [res.primaryBatch, res.splitBatch, ...others] });
     onNotify(b2bText(lang, `Split ${batch.batchNumber} into 2 dispatch runs — individual retailer invoices preserved.`, `${batch.batchNumber} को 2 बैच में बाँटा गया — सभी रिटेलर इनवॉइस अलग सुरक्षित हैं।`));
   };
 
-  const handleCombineFirstTwo = () => {
+  const handleCombineFirstTwo = async () => {
     if (suggestedBatches.length < 2) return;
     const res = combineConsolidatedDispatchBatches({
-      batchA: suggestedBatches[0],
-      batchB: suggestedBatches[1],
-      actorName: user.displayName
+      batchA: suggestedBatches[0], batchB: suggestedBatches[1], actorName: user.displayName
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
-    const nextBatches = [res.combinedBatch, ...suggestedBatches.slice(2)];
-    persistPhaseF({ ...phaseFStore, dispatchBatches: nextBatches });
     if (dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bDispatchBatchInFirestore(res.combinedBatch));
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Combine Batches (${res.combinedBatch.batchNumber})`,
+        actionLabelHinglish: `बैच मिलान (${res.combinedBatch.batchNumber})`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void handleCombineFirstTwo(); },
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bDispatchBatchInFirestore(res.combinedBatch)
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
     }
+    persistPhaseF({ ...phaseFStore, dispatchBatches: [res.combinedBatch, ...suggestedBatches.slice(2)] });
     onNotify(b2bText(lang, `Combined into ${res.combinedBatch.batchNumber} (${res.combinedBatch.totalOrders} orders).`, `${res.combinedBatch.batchNumber} में ${res.combinedBatch.totalOrders} ऑर्डर जोड़े गए।`));
   };
 
   return (
     <div data-testid="b2b-claims-bi-panel" className="space-y-4 text-xs">
-      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} />
+      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} onRetry={retryCloudAction ?? undefined} />
 
       {errorMsg && (
         <p role="alert" data-testid="b2b-phasef-error" className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 font-bold text-rose-900">
@@ -391,7 +435,7 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
               <button
                 type="button"
                 data-testid="b2b-combine-batches-btn"
-                onClick={handleCombineFirstTwo}
+                onClick={() => void handleCombineFirstTwo()}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-indigo-700 px-3.5 py-1.5 font-extrabold text-white"
               >
                 <Layers className="h-4 w-4" />
@@ -420,7 +464,7 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
                       <button
                         type="button"
                         data-testid={`b2b-split-batch-${batch.batchNumber}`}
-                        onClick={() => handleSplitBatch(batch)}
+                        onClick={() => void handleSplitBatch(batch)}
                         className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-indigo-300 bg-white px-3 py-1.5 font-bold text-indigo-900"
                       >
                         <Split className="h-3.5 w-3.5" />
@@ -509,6 +553,32 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
                     <span>{b2bText(lang, 'Reply to Clarification Request', 'स्पष्टीकरण का उत्तर दें')}</span>
                   </button>
                 )}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {clm.linkedCreditNoteId && phaseFStore.creditNotes.find((cn) => cn.id === clm.linkedCreditNoteId) && (
+                    <button
+                      type="button"
+                      data-testid={`b2b-cn-pdf-btn-${clm.id}`}
+                      onClick={() => {
+                        const cn = phaseFStore.creditNotes.find((x) => x.id === clm.linkedCreditNoteId)!;
+                        void downloadB2bCreditNotePdf(cn, clm).then((r) => onNotify(r.ok ? b2bText(lang, `Downloaded ${r.filename}`, `${r.filename} डाउनलोड हुआ`) : (r.error || 'PDF error')));
+                      }}
+                      className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1 font-bold text-slate-800"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      <span>{b2bText(lang, 'Credit Note PDF', 'क्रेडिट नोट PDF')}</span>
+                    </button>
+                  )}
+                  <a
+                    href={buildB2bClaimWhatsappUrl(clm, lang)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid={`b2b-claim-wa-link-${clm.id}`}
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1 font-bold text-emerald-900"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>{b2bText(lang, 'WhatsApp Claim', 'WhatsApp क्लेम')}</span>
+                  </a>
+                </div>
               </div>
             ))}
           </div>
@@ -532,14 +602,14 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
               <button type="button" onClick={() => setReviewClaim(null)} className="min-h-[44px] rounded-xl border border-slate-300 px-3.5 py-2 font-bold text-slate-700">
                 {b2bText(lang, 'Cancel', 'रद्द करें')}
               </button>
-              <button type="button" onClick={() => handleDistributorDecision('REQUEST_CLARIFICATION')} className="min-h-[44px] rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 font-bold text-amber-950">
+              <button type="button" onClick={() => void handleDistributorDecision('REQUEST_CLARIFICATION')} className="min-h-[44px] rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 font-bold text-amber-950">
                 {b2bText(lang, 'Ask Clarification', 'स्पष्टीकरण पूछें')}
               </button>
-              <button type="button" onClick={() => handleDistributorDecision('REJECT')} className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 font-bold text-rose-800">
+              <button type="button" onClick={() => void handleDistributorDecision('REJECT')} className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 font-bold text-rose-800">
                 <XCircle className="h-4 w-4" />
                 <span>{b2bText(lang, 'Reject', 'अस्वीकार')}</span>
               </button>
-              <button type="button" data-testid="b2b-claim-approve-btn" onClick={() => handleDistributorDecision('APPROVE')} className="min-h-[44px] rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white">
+              <button type="button" data-testid="b2b-claim-approve-btn" onClick={() => void handleDistributorDecision('APPROVE')} className="min-h-[44px] rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white">
                 {b2bText(lang, 'Approve & Settle', 'मंज़ूर करें')}
               </button>
             </div>
@@ -550,7 +620,7 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
       {/* Retailer Clarification Modal */}
       {clarifyClaim && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
-          <form onSubmit={handleRetailerClarify} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
+          <form onSubmit={(e) => void handleRetailerClarify(e)} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
             <h4 className="text-base font-extrabold text-slate-900">
               {b2bText(lang, `Clarification for ${clarifyClaim.claimNumber}`, `${clarifyClaim.claimNumber} स्पष्टीकरण`)}
             </h4>

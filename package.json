@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "81.0.6-commercial-launch-hardening",
+  "version": "82.0.0-final-verification",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -24,7 +24,8 @@
     "verify:live": "node scripts/verify-live-deployments.mjs",
     "verify:lockfile": "node scripts/check-lockfile-reproducibility.mjs",
     "report:deploy": "node scripts/generate-deployment-report.mjs",
-    "perf:benchmark": "node scripts/benchmark-performance.mjs"
+    "perf:benchmark": "node scripts/benchmark-performance.mjs",
+    "audit:b2b-writes": "node scripts/audit-b2b-cloud-writes.mjs"
   },
   "dependencies": {
     "firebase": "^13.5.1",

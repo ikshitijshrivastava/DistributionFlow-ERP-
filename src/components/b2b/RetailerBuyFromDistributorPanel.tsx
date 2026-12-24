@@ -88,6 +88,7 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
   const [cloudCatalog, setCloudCatalog] = useState<B2bCatalogItem[]>([]);
   const [cloudPriceLists, setCloudPriceLists] = useState<B2bPriceList[]>([]);
   const [cloudSchemes, setCloudSchemes] = useState<B2bTradeScheme[]>([]);
+  const [retryCloudAction, setRetryCloudAction] = useState<(() => void) | null>(null);
   const [cloudBanner, setCloudBanner] = useState<B2bCloudBannerState>(() => ({ status: demoMode ? 'DEMO_SANDBOX' : 'IDLE', messageEn: demoMode ? 'Practice catalog isolated from LIVE.' : 'Connected to live B2B cloud.', messageHinglish: demoMode ? 'अभ्यास कैटलॉग असली लाइव डेटा से अलग है।' : 'लाइव B2B क्लाउड से जुड़ा है।' }));
   const dataMode: B2bDataMode = demoMode ? 'DEMO_SANDBOX' : 'LIVE';
   const [searchQuery, setSearchQuery] = useState('');
@@ -179,13 +180,30 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
     [orders, user.tenantId]
   );
 
-  const persistOrder = (nextOrder: B2bSharedOrder) => {
+  const persistOrder = async (nextOrder: B2bSharedOrder, alreadyCloudSynced = false) => {
+    if (dataMode === 'LIVE' && !alreadyCloudSynced) {
+      const prevOrd = orders.find((o) => o.id === nextOrder.id);
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Order Update (${nextOrder.retailerPoNumber})`,
+        actionLabelHinglish: `ऑर्डर अपडेट (${nextOrder.retailerPoNumber})`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void persistOrder(nextOrder, false); },
+        runCloudWrite: async () =>
+          (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(nextOrder, {
+            expectedVersion: prevOrd?.version
+          })
+      });
+      if (!cloudRes.ok) {
+        onNotify?.(cloudRes.error);
+        return false;
+      }
+    }
     const nextList = [nextOrder, ...orders.filter((o) => o.id !== nextOrder.id)];
     setOrders(nextList);
     saveLocalB2bOrdersStore(dataMode, { orders: nextList });
-    if (dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bOrderInFirestore(nextOrder));
-    }
+    return true;
   };
 
   const handleAddOfferToCart = (offer: B2bRetailerOfferComparisonRow) => {
@@ -227,7 +245,9 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
       const cloudRes = await executeStrictB2bCloudWrite({
         dataMode, actionLabelEn: `B2B Order ${res.order.retailerPoNumber}`, actionLabelHinglish: `B2B ऑर्डर ${res.order.retailerPoNumber}`,
         onBannerChange: setCloudBanner,
-        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.order)
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void handlePlaceB2bOrder(); },
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.order, { isCreate: true })
       });
       if (!cloudRes.ok) { setCartError(cloudRes.error); return; }
     } else {
@@ -352,7 +372,7 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
         </div>
       </div>
 
-      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} />
+      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} onRetry={retryCloudAction ?? undefined} />
 
       {activeSubView === 'DEMO_NET' ? (
         <B2bDemoNetworkSandboxPanel lang={lang} onNotify={(m) => onNotify?.(m)} />
@@ -372,7 +392,7 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
           lang={lang}
           demoMode={demoMode}
           ordersOverride={myOrders}
-          onOrderUpdated={persistOrder}
+          onOrderUpdated={(u, alreadySynced) => persistOrder(u, alreadySynced)}
           onNotify={(m) => onNotify?.(m)}
         />
       ) : activeSubView === 'MY_ORDERS' ? (
@@ -380,7 +400,7 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
           user={user}
           lang={lang}
           orders={myOrders}
-          onOrderUpdated={persistOrder}
+          onOrderUpdated={(u, alreadySynced) => persistOrder(u, alreadySynced)}
           onRepeatOrder={handleRepeatOrder}
           onNotify={(m) => onNotify?.(m)}
         />

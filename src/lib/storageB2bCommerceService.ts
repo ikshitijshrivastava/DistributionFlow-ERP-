@@ -13,6 +13,8 @@ import {
 import { db, isFirebaseConfigured } from './firebase';
 import { recordFirestoreReads, recordFirestoreWrites } from './sparkQuotaEngine';
 import { verifyOptimisticRecordVersion } from './b2bConcurrencyControlEngine';
+import type { B2bCloudCommitOutcome } from './b2bLiveCommitGuard';
+import { getIstDateTimeIso } from './istDate';
 import type {
   B2bAuditLogEntry,
   B2bBusinessConnection,
@@ -36,15 +38,43 @@ function stripUndefined<T>(obj: T): T {
 export interface B2bCloudCommitResult {
   ok: boolean;
   cloudConfirmed: boolean;
+  duplicateAlreadyProcessed?: boolean;
+  outcome?: B2bCloudCommitOutcome;
   skippedDemoOrUnconfigured?: boolean;
   conflict?: boolean;
   nextVersion?: number;
   error?: string;
 }
 
+function buildFinancialAuditDoc(input: {
+  id: string;
+  action: B2bAuditLogEntry['action'];
+  actorTenantId: string;
+  actorName: string;
+  distributorTenantId: string;
+  retailerTenantId: string;
+  summary: string;
+}): B2bAuditLogEntry {
+  return {
+    id: input.id,
+    timestampIst: getIstDateTimeIso(),
+    actorTenantId: input.actorTenantId,
+    actorUid: input.actorTenantId,
+    actorName: input.actorName,
+    action: input.action,
+    distributorTenantId: input.distributorTenantId,
+    retailerTenantId: input.retailerTenantId,
+    summary: input.summary,
+    dataMode: 'LIVE'
+  };
+}
+
 function ensureLiveCloudReady(dataMode: string): { ready: true } | { ready: false; result: B2bCloudCommitResult } {
   if (dataMode !== 'LIVE') {
-    return { ready: false, result: { ok: true, cloudConfirmed: false, skippedDemoOrUnconfigured: true } };
+    return {
+      ready: false,
+      result: { ok: true, cloudConfirmed: false, outcome: 'DEMO_LOCAL', skippedDemoOrUnconfigured: true }
+    };
   }
   if (!isFirebaseConfigured || !db) {
     return {
@@ -52,6 +82,7 @@ function ensureLiveCloudReady(dataMode: string): { ready: true } | { ready: fals
       result: {
         ok: false,
         cloudConfirmed: false,
+        outcome: 'FAILED',
         error: 'Cloud database is not configured or offline — LIVE B2B changes cannot be confirmed until connected to Firebase.'
       }
     };
@@ -63,16 +94,31 @@ export function isB2bCloudLiveAvailable(): boolean {
   return Boolean(isFirebaseConfigured && db);
 }
 
+// ===== 1. INVITATIONS & CONNECTIONS =====
+
 export async function saveB2bInvitationInFirestore(invitation: B2bBusinessInvitation): Promise<B2bCloudCommitResult> {
   const gate = ensureLiveCloudReady(invitation.dataMode);
   if (!gate.ready) return gate.result;
   try {
-    const payload = stripUndefined({ ...invitation, version: invitation.version ?? 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' });
-    await setDoc(doc(db!, 'b2b_invitations', invitation.inviteCode), payload);
-    recordFirestoreWrites(invitation.initiatorTenantId, 1);
-    return { ok: true, cloudConfirmed: true, nextVersion: payload.version };
+    let outcome: B2bCloudCommitOutcome = 'CREATED';
+    await runTransaction(db!, async (tx) => {
+      const ref = doc(db!, 'b2b_invitations', invitation.inviteCode);
+      if ((await tx.get(ref)).exists()) {
+        outcome = 'DUPLICATE_ALREADY_PROCESSED';
+        return;
+      }
+      tx.set(ref, stripUndefined({ ...invitation, version: 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' }));
+    });
+    recordFirestoreWrites(invitation.initiatorTenantId, outcome === 'CREATED' ? 1 : 0);
+    return {
+      ok: true,
+      cloudConfirmed: true,
+      duplicateAlreadyProcessed: outcome === 'DUPLICATE_ALREADY_PROCESSED',
+      outcome,
+      nextVersion: 1
+    };
   } catch (err: unknown) {
-    return { ok: false, cloudConfirmed: false, error: err instanceof Error ? err.message : 'Failed to save B2B invitation in cloud.' };
+    return { ok: false, cloudConfirmed: false, outcome: 'FAILED', error: err instanceof Error ? err.message : 'Failed to save B2B invitation in cloud.' };
   }
 }
 
@@ -82,20 +128,32 @@ export async function acceptB2bInvitationAtomicTx(updatedInvitation: B2bBusiness
   try {
     const invRef = doc(db!, 'b2b_invitations', updatedInvitation.inviteCode);
     let finalVer = 2;
+    let outcome: B2bCloudCommitOutcome = 'UPDATED';
     await runTransaction(db!, async (tx) => {
       const snap = await tx.get(invRef);
       if (!snap.exists()) throw new Error(`Invitation ${updatedInvitation.inviteCode} does not exist in cloud.`);
       const cur = snap.data() as B2bBusinessInvitation;
+      if (cur.status === 'AWAITING_INITIATOR_APPROVAL' && cur.responderTenantId === updatedInvitation.responderTenantId) {
+        outcome = 'DUPLICATE_ALREADY_PROCESSED';
+        finalVer = cur.version ?? 2;
+        return;
+      }
       if (cur.status !== 'PENDING_INVITEE') throw new Error(`Invitation ${updatedInvitation.inviteCode} was already used (${cur.status}).`);
       if (Date.now() > cur.expiresAtMs) throw new Error(`Invitation ${updatedInvitation.inviteCode} expired on ${cur.expiresAtIso}.`);
       finalVer = (cur.version ?? 1) + 1;
       tx.set(invRef, stripUndefined({ ...updatedInvitation, version: finalVer, cloudSyncStatus: 'CLOUD_SYNCHRONISED' }));
     });
     recordFirestoreReads(updatedInvitation.responderTenantId || 'b2b', 1);
-    recordFirestoreWrites(updatedInvitation.responderTenantId || 'b2b', 1);
-    return { ok: true, cloudConfirmed: true, nextVersion: finalVer };
+    if (outcome !== 'DUPLICATE_ALREADY_PROCESSED') recordFirestoreWrites(updatedInvitation.responderTenantId || 'b2b', 1);
+    return {
+      ok: true,
+      cloudConfirmed: true,
+      duplicateAlreadyProcessed: outcome === 'DUPLICATE_ALREADY_PROCESSED',
+      outcome,
+      nextVersion: finalVer
+    };
   } catch (err: unknown) {
-    return { ok: false, cloudConfirmed: false, error: err instanceof Error ? err.message : 'Failed to accept invitation atomically.' };
+    return { ok: false, cloudConfirmed: false, outcome: 'FAILED', error: err instanceof Error ? err.message : 'Failed to accept invitation atomically.' };
   }
 }
 
@@ -120,9 +178,17 @@ export async function commitB2bConnectionApprovalInFirestore(input: {
   const gate = ensureLiveCloudReady(input.invitation.dataMode);
   if (!gate.ready) return gate.result;
   try {
+    let outcome: B2bCloudCommitOutcome = 'UPDATED';
     await runTransaction(db!, async (tx) => {
       const invRef = doc(db!, 'b2b_invitations', input.invitation.inviteCode);
       const invSnap = await tx.get(invRef);
+      if (invSnap.exists()) {
+        const curInv = invSnap.data() as B2bBusinessInvitation;
+        if (curInv.status === input.invitation.status && curInv.status === 'APPROVED') {
+          outcome = 'DUPLICATE_ALREADY_PROCESSED';
+          return;
+        }
+      }
       const curInvVer = invSnap.exists() ? ((invSnap.data() as B2bBusinessInvitation).version ?? 1) : 1;
       tx.set(invRef, stripUndefined({ ...input.invitation, version: curInvVer + 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' }));
       if (input.connection) {
@@ -133,10 +199,17 @@ export async function commitB2bConnectionApprovalInFirestore(input: {
       }
       tx.set(doc(db!, 'b2b_audit_logs', input.auditLog.id), stripUndefined(input.auditLog));
     });
-    recordFirestoreWrites(input.auditLog.actorTenantId, input.connection ? 3 : 2);
-    return { ok: true, cloudConfirmed: true };
+    if (outcome !== 'DUPLICATE_ALREADY_PROCESSED') {
+      recordFirestoreWrites(input.auditLog.actorTenantId, input.connection ? 3 : 2);
+    }
+    return {
+      ok: true,
+      cloudConfirmed: true,
+      duplicateAlreadyProcessed: outcome === 'DUPLICATE_ALREADY_PROCESSED',
+      outcome
+    };
   } catch (err: unknown) {
-    return { ok: false, cloudConfirmed: false, error: err instanceof Error ? err.message : 'Failed to finalize B2B connection in cloud.' };
+    return { ok: false, cloudConfirmed: false, outcome: 'FAILED', error: err instanceof Error ? err.message : 'Failed to finalize B2B connection in cloud.' };
   }
 }
 
@@ -152,7 +225,11 @@ export async function saveB2bConnectionUpdateInFirestore(input: {
       const connRef = doc(db!, 'b2b_connections', input.connection.id);
       const snap = await tx.get(connRef);
       if (snap.exists()) {
-        const curVer = (snap.data() as B2bBusinessConnection).version ?? 1;
+        const cur = snap.data() as B2bBusinessConnection;
+        if (cur.status === 'TERMINATED' && input.connection.status !== 'TERMINATED') {
+          throw new Error('Terminated connections cannot be reactivated — send a fresh invitation.');
+        }
+        const curVer = cur.version ?? 1;
         const check = verifyOptimisticRecordVersion({
           currentServerVersion: curVer,
           expectedClientVersion: input.connection.version ?? curVer,
@@ -165,19 +242,21 @@ export async function saveB2bConnectionUpdateInFirestore(input: {
       tx.set(doc(db!, 'b2b_audit_logs', input.auditLog.id), stripUndefined(input.auditLog));
     });
     recordFirestoreWrites(input.auditLog.actorTenantId, 2);
-    return { ok: true, cloudConfirmed: true, nextVersion: nextVer };
+    return { ok: true, cloudConfirmed: true, outcome: 'UPDATED', nextVersion: nextVer };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Failed to update B2B connection.';
-    return { ok: false, cloudConfirmed: false, conflict: msg.includes('Conflict'), error: msg };
+    return { ok: false, cloudConfirmed: false, outcome: 'FAILED', conflict: msg.includes('Conflict'), error: msg };
   }
 }
 
+// ===== 2. CATALOGUES, VERSIONED PRICE LISTS & SCHEMES =====
+
 export async function saveB2bCatalogItemsBatchInFirestore(items: B2bCatalogItem[]): Promise<B2bCloudCommitResult> {
-  if (items.length === 0) return { ok: true, cloudConfirmed: true };
+  if (items.length === 0) return { ok: true, cloudConfirmed: true, outcome: 'UPDATED' };
   const gate = ensureLiveCloudReady(items[0].dataMode);
   if (!gate.ready) return gate.result;
   const liveItems = items.filter((i) => i.dataMode === 'LIVE');
-  if (liveItems.length === 0) return { ok: true, cloudConfirmed: false, skippedDemoOrUnconfigured: true };
+  if (liveItems.length === 0) return { ok: true, cloudConfirmed: false, outcome: 'DEMO_LOCAL', skippedDemoOrUnconfigured: true };
   try {
     const batch = writeBatch(db!);
     for (const item of liveItems) {
@@ -187,9 +266,9 @@ export async function saveB2bCatalogItemsBatchInFirestore(items: B2bCatalogItem[
     }
     await batch.commit();
     recordFirestoreWrites(liveItems[0].distributorTenantId, liveItems.length);
-    return { ok: true, cloudConfirmed: true };
+    return { ok: true, cloudConfirmed: true, outcome: 'UPDATED' };
   } catch (err: unknown) {
-    return { ok: false, cloudConfirmed: false, error: err instanceof Error ? err.message : 'Failed to publish B2B catalog items.' };
+    return { ok: false, cloudConfirmed: false, outcome: 'FAILED', error: err instanceof Error ? err.message : 'Failed to publish B2B catalog items.' };
   }
 }
 
@@ -199,9 +278,9 @@ export async function saveB2bPriceListInFirestore(priceList: B2bPriceList): Prom
   try {
     await setDoc(doc(db!, 'b2b_price_lists', priceList.id), stripUndefined(priceList));
     recordFirestoreWrites(priceList.distributorTenantId, 1);
-    return { ok: true, cloudConfirmed: true, nextVersion: priceList.version };
+    return { ok: true, cloudConfirmed: true, outcome: 'UPDATED', nextVersion: priceList.version };
   } catch (err: unknown) {
-    return { ok: false, cloudConfirmed: false, error: err instanceof Error ? err.message : 'Failed to save B2B price list.' };
+    return { ok: false, cloudConfirmed: false, outcome: 'FAILED', error: err instanceof Error ? err.message : 'Failed to save B2B price list.' };
   }
 }
 
@@ -211,25 +290,40 @@ export async function saveB2bTradeSchemeInFirestore(scheme: B2bTradeScheme): Pro
   try {
     await setDoc(doc(db!, 'b2b_schemes', scheme.id), stripUndefined(scheme));
     recordFirestoreWrites(scheme.distributorTenantId, 1);
-    return { ok: true, cloudConfirmed: true };
+    return { ok: true, cloudConfirmed: true, outcome: 'UPDATED' };
   } catch (err: unknown) {
-    return { ok: false, cloudConfirmed: false, error: err instanceof Error ? err.message : 'Failed to save B2B scheme.' };
+    return { ok: false, cloudConfirmed: false, outcome: 'FAILED', error: err instanceof Error ? err.message : 'Failed to save B2B scheme.' };
   }
 }
 
+// ===== 3. ATOMIC ORDERS, STOCK ALLOCATION, INVOICES, PAYMENTS, GRN & CLAIMS =====
+
 export async function saveB2bOrderInFirestore(
   order: B2bSharedOrder,
-  options?: { expectedVersion?: number; backorder?: B2bSharedOrder; decrementCatalogStock?: boolean }
+  options?: { expectedVersion?: number; isCreate?: boolean; backorder?: B2bSharedOrder; decrementCatalogStock?: boolean }
 ): Promise<B2bCloudCommitResult> {
   const gate = ensureLiveCloudReady(order.dataMode);
   if (!gate.ready) return gate.result;
   try {
     let nextVer = (order.version ?? 0) + 1;
+    let outcome: B2bCloudCommitOutcome = 'UPDATED';
     await runTransaction(db!, async (tx) => {
       const ordRef = doc(db!, 'b2b_orders', order.id);
       const snap = await tx.get(ordRef);
       if (snap.exists()) {
         const cur = snap.data() as B2bSharedOrder;
+        if (options?.isCreate) {
+          outcome = 'DUPLICATE_ALREADY_PROCESSED';
+          nextVer = cur.version ?? 1;
+          return;
+        }
+        // Block conflicting post-dispatch cancel or post-cancel dispatch atomically
+        if (['DISPATCHED', 'DELIVERED', 'INVOICED', 'PARTIALLY_PAID', 'PAID', 'CLOSED'].includes(cur.status) && order.status === 'CANCELLED') {
+          throw new Error(`Conflict detected: order ${cur.transactionRef} is already ${cur.status} and cannot be cancelled.`);
+        }
+        if (['CANCELLED', 'REJECTED'].includes(cur.status) && ['ACCEPTED', 'ALLOCATED', 'DISPATCHED'].includes(order.status)) {
+          throw new Error(`Conflict detected: order ${cur.transactionRef} was already ${cur.status}.`);
+        }
         const check = verifyOptimisticRecordVersion({
           currentServerVersion: cur.version ?? 1,
           expectedClientVersion: options?.expectedVersion ?? order.version ?? cur.version ?? 1,
@@ -237,8 +331,10 @@ export async function saveB2bOrderInFirestore(
         });
         if (!check.ok) throw new Error(check.conflictErrorEn || 'Order concurrency conflict');
         nextVer = check.nextVersion;
+        outcome = 'UPDATED';
       } else {
         nextVer = 1;
+        outcome = 'CREATED';
       }
       if (options?.decrementCatalogStock) {
         for (const ln of order.lines) {
@@ -263,15 +359,68 @@ export async function saveB2bOrderInFirestore(
       }
       tx.set(ordRef, stripUndefined({ ...order, version: nextVer, cloudSyncStatus: 'CLOUD_SYNCHRONISED' }));
       if (options?.backorder) {
-        tx.set(doc(db!, 'b2b_orders', options.backorder.id), stripUndefined({ ...options.backorder, version: 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' }));
+        const boRef = doc(db!, 'b2b_orders', options.backorder.id);
+        if (!(await tx.get(boRef)).exists()) {
+          tx.set(boRef, stripUndefined({ ...options.backorder, version: 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' }));
+        }
       }
     });
-    recordFirestoreWrites(order.distributorTenantId, options?.backorder ? 2 : 1);
-    return { ok: true, cloudConfirmed: true, nextVersion: nextVer };
+    if (outcome !== 'DUPLICATE_ALREADY_PROCESSED') {
+      recordFirestoreWrites(order.distributorTenantId, options?.backorder ? 2 : 1);
+    }
+    return {
+      ok: true,
+      cloudConfirmed: true,
+      duplicateAlreadyProcessed: outcome === 'DUPLICATE_ALREADY_PROCESSED',
+      outcome,
+      nextVersion: nextVer
+    };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Failed to sync B2B order in cloud.';
-    return { ok: false, cloudConfirmed: false, conflict: msg.includes('Conflict'), error: msg };
+    return { ok: false, cloudConfirmed: false, outcome: 'FAILED', conflict: msg.includes('Conflict'), error: msg };
   }
+}
+
+export async function saveB2bOrdersBulkInFirestore(
+  ordersToCommit: readonly B2bSharedOrder[],
+  expectedVersionsById: Record<string, number | undefined>
+): Promise<{
+  ok: boolean;
+  cloudConfirmed: boolean;
+  outcome: B2bCloudCommitOutcome;
+  committedIds: string[];
+  failedErrors: string[];
+  error?: string;
+}> {
+  if (ordersToCommit.length === 0) {
+    return { ok: true, cloudConfirmed: true, outcome: 'UPDATED', committedIds: [], failedErrors: [] };
+  }
+  const gate = ensureLiveCloudReady(ordersToCommit[0].dataMode);
+  if (!gate.ready) {
+    return {
+      ok: gate.result.ok,
+      cloudConfirmed: gate.result.cloudConfirmed,
+      outcome: gate.result.outcome ?? 'FAILED',
+      committedIds: [],
+      failedErrors: gate.result.error ? [gate.result.error] : [],
+      error: gate.result.error
+    };
+  }
+  const committedIds: string[] = [];
+  const failedErrors: string[] = [];
+  for (const ord of ordersToCommit) {
+    const res = await saveB2bOrderInFirestore(ord, { expectedVersion: expectedVersionsById[ord.id] });
+    if (res.ok) committedIds.push(ord.id);
+    else failedErrors.push(`${ord.distributorSoNumber}: ${res.error || 'failed'}`);
+  }
+  return {
+    ok: failedErrors.length === 0,
+    cloudConfirmed: committedIds.length > 0 && failedErrors.length === 0,
+    outcome: failedErrors.length === 0 ? 'UPDATED' : 'FAILED',
+    committedIds,
+    failedErrors,
+    error: failedErrors.length > 0 ? failedErrors.join(' | ') : undefined
+  };
 }
 
 export async function saveB2bLinkedInvoiceInFirestore(input: {
@@ -282,9 +431,13 @@ export async function saveB2bLinkedInvoiceInFirestore(input: {
   const gate = ensureLiveCloudReady(input.invoice.dataMode);
   if (!gate.ready) return gate.result;
   try {
+    let outcome: B2bCloudCommitOutcome = 'CREATED';
     await runTransaction(db!, async (tx) => {
       const invRef = doc(db!, 'b2b_invoices', input.invoice.id);
-      if ((await tx.get(invRef)).exists()) return;
+      if ((await tx.get(invRef)).exists()) {
+        outcome = 'DUPLICATE_ALREADY_PROCESSED';
+        return;
+      }
       const ordRef = doc(db!, 'b2b_orders', input.updatedOrder.id);
       const ordSnap = await tx.get(ordRef);
       const nextOrdVer = ordSnap.exists() ? ((ordSnap.data() as B2bSharedOrder).version ?? 1) + 1 : 1;
@@ -293,11 +446,81 @@ export async function saveB2bLinkedInvoiceInFirestore(input: {
       if (input.reconciliation) {
         tx.set(doc(db!, 'b2b_reconciliation', input.reconciliation.transactionRef), stripUndefined(input.reconciliation));
       }
+      const auditId = `b2baud_inv_${input.invoice.id}`;
+      tx.set(
+        doc(db!, 'b2b_audit_logs', auditId),
+        stripUndefined(
+          buildFinancialAuditDoc({
+            id: auditId,
+            action: 'INVOICE_POSTED',
+            actorTenantId: input.invoice.distributorTenantId,
+            actorName: input.invoice.createdBy,
+            distributorTenantId: input.invoice.distributorTenantId,
+            retailerTenantId: input.invoice.retailerTenantId,
+            summary: `Posted linked GST invoice ${input.invoice.salesInvoiceNumber} (${input.invoice.transactionRef}, ₹${input.invoice.grandTotalINR.toFixed(2)})`
+          })
+        )
+      );
     });
-    recordFirestoreWrites(input.invoice.distributorTenantId, input.reconciliation ? 3 : 2);
-    return { ok: true, cloudConfirmed: true, nextVersion: 1 };
+    if (outcome !== 'DUPLICATE_ALREADY_PROCESSED') {
+      recordFirestoreWrites(input.invoice.distributorTenantId, input.reconciliation ? 4 : 3);
+    }
+    return {
+      ok: true,
+      cloudConfirmed: true,
+      duplicateAlreadyProcessed: outcome === 'DUPLICATE_ALREADY_PROCESSED',
+      outcome,
+      nextVersion: 1
+    };
   } catch (err: unknown) {
-    return { ok: false, cloudConfirmed: false, error: err instanceof Error ? err.message : 'Failed to sync B2B linked invoice.' };
+    return { ok: false, cloudConfirmed: false, outcome: 'FAILED', error: err instanceof Error ? err.message : 'Failed to sync B2B linked invoice.' };
+  }
+}
+
+export async function saveB2bGrnVerificationInFirestore(updatedInvoice: B2bLinkedInvoice): Promise<B2bCloudCommitResult> {
+  const gate = ensureLiveCloudReady(updatedInvoice.dataMode);
+  if (!gate.ready) return gate.result;
+  try {
+    let nextVer = (updatedInvoice.version ?? 1) + 1;
+    let outcome: B2bCloudCommitOutcome = 'UPDATED';
+    await runTransaction(db!, async (tx) => {
+      const invRef = doc(db!, 'b2b_invoices', updatedInvoice.id);
+      const snap = await tx.get(invRef);
+      if (!snap.exists()) throw new Error(`Invoice ${updatedInvoice.salesInvoiceNumber} not found in cloud.`);
+      const cur = snap.data() as B2bLinkedInvoice;
+      if (cur.grnVerified && cur.retailerStockPosted) {
+        outcome = 'DUPLICATE_ALREADY_PROCESSED';
+        nextVer = cur.version ?? 1;
+        return;
+      }
+      nextVer = (cur.version ?? 1) + 1;
+      tx.set(
+        invRef,
+        stripUndefined({
+          ...cur,
+          grnVerified: true,
+          grnVerifiedAtIst: updatedInvoice.grnVerifiedAtIst,
+          grnVerifiedBy: updatedInvoice.grnVerifiedBy,
+          retailerStockPosted: true,
+          paymentStatus: updatedInvoice.paymentStatus,
+          updatedAtIst: updatedInvoice.updatedAtIst,
+          version: nextVer,
+          cloudSyncStatus: 'CLOUD_SYNCHRONISED'
+        })
+      );
+    });
+    if (outcome !== 'DUPLICATE_ALREADY_PROCESSED') {
+      recordFirestoreWrites(updatedInvoice.retailerTenantId, 1);
+    }
+    return {
+      ok: true,
+      cloudConfirmed: true,
+      duplicateAlreadyProcessed: outcome === 'DUPLICATE_ALREADY_PROCESSED',
+      outcome,
+      nextVersion: nextVer
+    };
+  } catch (err: unknown) {
+    return { ok: false, cloudConfirmed: false, outcome: 'FAILED', error: err instanceof Error ? err.message : 'Failed to confirm GRN in cloud.' };
   }
 }
 
@@ -309,9 +532,13 @@ export async function saveB2bPaymentSettlementInFirestore(input: {
   const gate = ensureLiveCloudReady(input.payment.dataMode);
   if (!gate.ready) return gate.result;
   try {
+    let outcome: B2bCloudCommitOutcome = 'CREATED';
     await runTransaction(db!, async (tx) => {
       const payRef = doc(db!, 'b2b_payments', input.payment.id);
-      if ((await tx.get(payRef)).exists()) return;
+      if ((await tx.get(payRef)).exists()) {
+        outcome = 'DUPLICATE_ALREADY_PROCESSED';
+        return;
+      }
       const invRef = doc(db!, 'b2b_invoices', input.updatedInvoice.id);
       const invSnap = await tx.get(invRef);
       if (invSnap.exists()) {
@@ -319,7 +546,24 @@ export async function saveB2bPaymentSettlementInFirestore(input: {
         if (input.payment.totalSettledINR > curInv.balanceDueINR + 0.05) {
           throw new Error(`Payment ₹${input.payment.totalSettledINR.toFixed(2)} exceeds current cloud balance due ₹${curInv.balanceDueINR.toFixed(2)}.`);
         }
-        tx.set(invRef, stripUndefined({ ...input.updatedInvoice, version: (curInv.version ?? 1) + 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' }));
+        const nextPaid = Math.round((curInv.amountPaidINR + input.payment.amountPaidINR) * 100) / 100;
+        const nextTds = Math.round((curInv.tdsDeductedINR + input.payment.tdsDeductedINR) * 100) / 100;
+        const nextBal = Math.round(Math.max(0, curInv.grandTotalINR - nextPaid - nextTds - curInv.creditNotesAdjustedINR) * 100) / 100;
+        const nextPayStatus: B2bLinkedInvoice['paymentStatus'] =
+          nextBal <= 0.01 ? (curInv.grnVerified ? 'CLOSED' : 'PAID') : 'PARTIALLY_PAID';
+        tx.set(
+          invRef,
+          stripUndefined({
+            ...curInv,
+            amountPaidINR: nextPaid,
+            tdsDeductedINR: nextTds,
+            balanceDueINR: nextBal,
+            paymentStatus: nextPayStatus,
+            updatedAtIst: input.updatedInvoice.updatedAtIst,
+            version: (curInv.version ?? 1) + 1,
+            cloudSyncStatus: 'CLOUD_SYNCHRONISED'
+          })
+        );
       } else {
         tx.set(invRef, stripUndefined({ ...input.updatedInvoice, version: 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' }));
       }
@@ -328,16 +572,39 @@ export async function saveB2bPaymentSettlementInFirestore(input: {
       const nextOrdVer = ordSnap.exists() ? ((ordSnap.data() as B2bSharedOrder).version ?? 1) + 1 : 1;
       tx.set(payRef, stripUndefined(input.payment));
       tx.set(ordRef, stripUndefined({ ...input.updatedOrder, version: nextOrdVer, cloudSyncStatus: 'CLOUD_SYNCHRONISED' }));
+      const auditId = `b2baud_pay_${input.payment.id}`;
+      tx.set(
+        doc(db!, 'b2b_audit_logs', auditId),
+        stripUndefined(
+          buildFinancialAuditDoc({
+            id: auditId,
+            action: 'PAYMENT_POSTED',
+            actorTenantId: input.payment.recordedByTenantId,
+            actorName: input.payment.recordedByName,
+            distributorTenantId: input.payment.distributorTenantId,
+            retailerTenantId: input.payment.retailerTenantId,
+            summary: `Posted ${input.payment.paymentMode} payment ₹${input.payment.amountPaidINR.toFixed(2)} on ${input.payment.transactionRef}`
+          })
+        )
+      );
     });
-    recordFirestoreWrites(input.payment.recordedByTenantId, 3);
-    return { ok: true, cloudConfirmed: true };
+    if (outcome !== 'DUPLICATE_ALREADY_PROCESSED') {
+      recordFirestoreWrites(input.payment.recordedByTenantId, 4);
+    }
+    return {
+      ok: true,
+      cloudConfirmed: true,
+      duplicateAlreadyProcessed: outcome === 'DUPLICATE_ALREADY_PROCESSED',
+      outcome
+    };
   } catch (err: unknown) {
-    return { ok: false, cloudConfirmed: false, error: err instanceof Error ? err.message : 'Failed to sync B2B payment settlement.' };
+    return { ok: false, cloudConfirmed: false, outcome: 'FAILED', error: err instanceof Error ? err.message : 'Failed to sync B2B payment settlement.' };
   }
 }
 
 export async function saveB2bClaimInFirestore(input: {
   claim: B2bDigitalClaim;
+  isCreate?: boolean;
   creditNote?: B2bLinkedCreditNote;
   updatedInvoice?: B2bLinkedInvoice;
   replacementOrder?: B2bSharedOrder;
@@ -346,14 +613,56 @@ export async function saveB2bClaimInFirestore(input: {
   if (!gate.ready) return gate.result;
   try {
     let writes = 1;
+    let outcome: B2bCloudCommitOutcome = 'UPDATED';
     await runTransaction(db!, async (tx) => {
       const clmRef = doc(db!, 'b2b_claims', input.claim.id);
       const clmSnap = await tx.get(clmRef);
-      const nextClmVer = clmSnap.exists() ? ((clmSnap.data() as B2bDigitalClaim).version ?? 1) + 1 : 1;
-      tx.set(clmRef, stripUndefined({ ...input.claim, version: nextClmVer, cloudSyncStatus: 'CLOUD_SYNCHRONISED' }));
+      if (clmSnap.exists()) {
+        const curClm = clmSnap.data() as B2bDigitalClaim;
+        if (input.isCreate) {
+          outcome = 'DUPLICATE_ALREADY_PROCESSED';
+          return;
+        }
+        if (curClm.status === 'SETTLED' && input.claim.status === 'SETTLED') {
+          outcome = 'DUPLICATE_ALREADY_PROCESSED';
+          return;
+        }
+        const check = verifyOptimisticRecordVersion({
+          currentServerVersion: curClm.version ?? 1,
+          expectedClientVersion: input.claim.version ?? curClm.version ?? 1,
+          recordLabel: `Claim ${curClm.claimNumber}`
+        });
+        if (!check.ok) throw new Error(check.conflictErrorEn || 'Claim concurrency conflict');
+        tx.set(clmRef, stripUndefined({ ...input.claim, version: check.nextVersion, cloudSyncStatus: 'CLOUD_SYNCHRONISED' }));
+      } else {
+        outcome = 'CREATED';
+        tx.set(clmRef, stripUndefined({ ...input.claim, version: 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' }));
+      }
+
       if (input.creditNote) {
         const cnRef = doc(db!, 'b2b_credit_notes', input.creditNote.id);
-        if (!(await tx.get(cnRef)).exists()) { tx.set(cnRef, stripUndefined(input.creditNote)); writes += 1; }
+        if ((await tx.get(cnRef)).exists()) {
+          outcome = 'DUPLICATE_ALREADY_PROCESSED';
+          return;
+        }
+        tx.set(cnRef, stripUndefined(input.creditNote));
+        writes += 1;
+        const auditId = `b2baud_cn_${input.creditNote.id}`;
+        tx.set(
+          doc(db!, 'b2b_audit_logs', auditId),
+          stripUndefined(
+            buildFinancialAuditDoc({
+              id: auditId,
+              action: 'CREDIT_NOTE_POSTED',
+              actorTenantId: input.creditNote.distributorTenantId,
+              actorName: input.creditNote.createdBy,
+              distributorTenantId: input.creditNote.distributorTenantId,
+              retailerTenantId: input.creditNote.retailerTenantId,
+              summary: `Posted Credit Note ${input.creditNote.creditNoteNumber} (₹${input.creditNote.totalCreditINR.toFixed(2)}) for ${input.claim.claimNumber}`
+            })
+          )
+        );
+        writes += 1;
       }
       if (input.updatedInvoice) {
         const invRef = doc(db!, 'b2b_invoices', input.updatedInvoice.id);
@@ -363,14 +672,25 @@ export async function saveB2bClaimInFirestore(input: {
         writes += 1;
       }
       if (input.replacementOrder) {
-        tx.set(doc(db!, 'b2b_orders', input.replacementOrder.id), stripUndefined({ ...input.replacementOrder, version: 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' }));
-        writes += 1;
+        const repRef = doc(db!, 'b2b_orders', input.replacementOrder.id);
+        if (!(await tx.get(repRef)).exists()) {
+          tx.set(repRef, stripUndefined({ ...input.replacementOrder, version: 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' }));
+          writes += 1;
+        }
       }
     });
-    recordFirestoreWrites(input.claim.distributorTenantId, writes);
-    return { ok: true, cloudConfirmed: true };
+    if (outcome !== 'DUPLICATE_ALREADY_PROCESSED') {
+      recordFirestoreWrites(input.claim.distributorTenantId, writes);
+    }
+    return {
+      ok: true,
+      cloudConfirmed: true,
+      duplicateAlreadyProcessed: outcome === 'DUPLICATE_ALREADY_PROCESSED',
+      outcome
+    };
   } catch (err: unknown) {
-    return { ok: false, cloudConfirmed: false, error: err instanceof Error ? err.message : 'Failed to sync B2B claim.' };
+    const msg = err instanceof Error ? err.message : 'Failed to sync B2B claim.';
+    return { ok: false, cloudConfirmed: false, outcome: 'FAILED', conflict: msg.includes('Conflict'), error: msg };
   }
 }
 
@@ -380,11 +700,13 @@ export async function saveB2bDispatchBatchInFirestore(dispatchBatch: B2bConsolid
   try {
     await setDoc(doc(db!, 'b2b_dispatch_batches', dispatchBatch.id), stripUndefined(dispatchBatch));
     recordFirestoreWrites(dispatchBatch.distributorTenantId, 1);
-    return { ok: true, cloudConfirmed: true };
+    return { ok: true, cloudConfirmed: true, outcome: 'UPDATED' };
   } catch (err: unknown) {
-    return { ok: false, cloudConfirmed: false, error: err instanceof Error ? err.message : 'Failed to save dispatch batch.' };
+    return { ok: false, cloudConfirmed: false, outcome: 'FAILED', error: err instanceof Error ? err.message : 'Failed to save dispatch batch.' };
   }
 }
+
+// ===== 4. REAL-TIME CROSS-DEVICE TENANT-ISOLATED FIRESTORE SUBSCRIPTIONS =====
 
 export function subscribeB2bInvitationsForTenant(tenantId: string, onData: (rows: B2bBusinessInvitation[]) => void): Unsubscribe {
   if (!isFirebaseConfigured || !db || !tenantId) return () => {};
@@ -478,32 +800,53 @@ export function subscribeB2bClaimsForTenant(tenantId: string, role: 'DISTRIBUTOR
   }, () => {});
 }
 
+export function subscribeB2bCreditNotesForTenant(tenantId: string, role: 'DISTRIBUTOR' | 'RETAILER', onData: (rows: B2bLinkedCreditNote[]) => void): Unsubscribe {
+  if (!isFirebaseConfigured || !db || !tenantId) return () => {};
+  const field = role === 'DISTRIBUTOR' ? 'distributorTenantId' : 'retailerTenantId';
+  return onSnapshot(query(collection(db, 'b2b_credit_notes'), where(field, '==', tenantId)), (snap) => {
+    recordFirestoreReads(tenantId, Math.max(1, snap.size));
+    onData(snap.docs.map((d) => ({ ...(d.data() as B2bLinkedCreditNote), id: d.id })));
+  }, () => {});
+}
+
+export function subscribeB2bDispatchBatchesForDistributor(distributorTenantId: string, onData: (rows: B2bConsolidatedDispatchBatch[]) => void): Unsubscribe {
+  if (!isFirebaseConfigured || !db || !distributorTenantId) return () => {};
+  return onSnapshot(query(collection(db, 'b2b_dispatch_batches'), where('distributorTenantId', '==', distributorTenantId)), (snap) => {
+    recordFirestoreReads(distributorTenantId, Math.max(1, snap.size));
+    onData(snap.docs.map((d) => ({ ...(d.data() as B2bConsolidatedDispatchBatch), id: d.id })));
+  }, () => {});
+}
+
 export async function migrateLegacyLocalLiveB2bRecordsToCloud(input: {
   connections: readonly B2bBusinessConnection[];
   orders: readonly B2bSharedOrder[];
   invoices: readonly B2bLinkedInvoice[];
-}): Promise<{ migratedCount: number; failedCount: number; errors: string[] }> {
-  if (!isFirebaseConfigured || !db) return { migratedCount: 0, failedCount: 0, errors: ['Firebase is not configured.'] };
+}): Promise<{ migratedCount: number; alreadyPresentCount: number; failedCount: number; errors: string[] }> {
+  if (!isFirebaseConfigured || !db) return { migratedCount: 0, alreadyPresentCount: 0, failedCount: 0, errors: ['Firebase is not configured.'] };
   let migratedCount = 0;
+  let alreadyPresentCount = 0;
   let failedCount = 0;
   const errors: string[] = [];
   for (const conn of input.connections.filter((c) => c.dataMode === 'LIVE')) {
     try {
       const ref = doc(db, 'b2b_connections', conn.id);
-      if (!(await getDoc(ref)).exists()) { await setDoc(ref, stripUndefined({ ...conn, version: conn.version ?? 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' })); migratedCount += 1; }
+      if ((await getDoc(ref)).exists()) { alreadyPresentCount += 1; }
+      else { await setDoc(ref, stripUndefined({ ...conn, version: conn.version ?? 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' })); migratedCount += 1; }
     } catch (e) { failedCount += 1; errors.push(`Connection ${conn.id}: ${e instanceof Error ? e.message : 'failed'}`); }
   }
   for (const ord of input.orders.filter((o) => o.dataMode === 'LIVE')) {
     try {
       const ref = doc(db, 'b2b_orders', ord.id);
-      if (!(await getDoc(ref)).exists()) { await setDoc(ref, stripUndefined({ ...ord, version: ord.version ?? 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' })); migratedCount += 1; }
+      if ((await getDoc(ref)).exists()) { alreadyPresentCount += 1; }
+      else { await setDoc(ref, stripUndefined({ ...ord, version: ord.version ?? 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' })); migratedCount += 1; }
     } catch (e) { failedCount += 1; errors.push(`Order ${ord.transactionRef}: ${e instanceof Error ? e.message : 'failed'}`); }
   }
   for (const inv of input.invoices.filter((i) => i.dataMode === 'LIVE')) {
     try {
       const ref = doc(db, 'b2b_invoices', inv.id);
-      if (!(await getDoc(ref)).exists()) { await setDoc(ref, stripUndefined({ ...inv, version: inv.version ?? 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' })); migratedCount += 1; }
+      if ((await getDoc(ref)).exists()) { alreadyPresentCount += 1; }
+      else { await setDoc(ref, stripUndefined({ ...inv, version: inv.version ?? 1, cloudSyncStatus: 'CLOUD_SYNCHRONISED' })); migratedCount += 1; }
     } catch (e) { failedCount += 1; errors.push(`Invoice ${inv.salesInvoiceNumber}: ${e instanceof Error ? e.message : 'failed'}`); }
   }
-  return { migratedCount, failedCount, errors };
+  return { migratedCount, alreadyPresentCount, failedCount, errors };
 }

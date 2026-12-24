@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 82,
+    tag: 'v82.0',
+    titleEn: "What's New in v82.0 — Final Reliability, Transaction Integrity & Commercial Pilot Verification",
+    titleHinglish: 'v82.0 में क्या नया है — अंतिम विश्वसनीयता, लेन-देन सुरक्षा और कमर्शियल पायलट सत्यापन',
+    highlightsEn: [
+      'One Centralised Cloud-Write Mechanism & CI Static Guard: removed every remaining fire-and-forget LIVE write across all 6 B2B panels; every LIVE mutation now awaits Firebase confirmation, preserves unsaved inputs on failure, supports safe idempotent retry, and is enforced by an automated CI gate (scripts/audit-b2b-cloud-writes.mjs).',
+      'Explicit DUPLICATE_ALREADY_PROCESSED & Atomic Financial Audit Logs: atomic Firestore transactions now post append-only b2b_audit_logs for invoices, payments, and credit notes, never silently overwrite posted financial records, and distinguish duplicates from fresh postings.',
+      '10 New Simultaneous-User Emulator Concurrency Tests (165 Total), Real App Performance Suite & Fixed Demo Video Publishing: true Promise.allSettled multi-user Firestore tests, actual engine 10,500+ SKU benchmarks, fixed demo-videos.yml publishing to public/demo-videos/, and explicit Firestore rules status in deployment reports.'
+    ],
+    highlightsHinglish: [
+      'एक केंद्रीय क्लाउड-राइट व्यवस्था और CI जाँच: सभी 6 B2B पैनलों से बचे हुए बैकग्राउंड राइट हटाए गए; हर लाइव कार्य अब Firebase पुष्टि के बाद ही सफल दिखता है, त्रुटि पर आपका भरा डेटा सुरक्षित रहता है और सुरक्षित रीट्राई मिलता है।',
+      'स्पष्ट डुप्लिकेट पहचान और एटॉमिक ऑडिट लॉग: इनवॉइस, भुगतान और क्रेडिट नोट अब एक ही एटॉमिक ट्रांज़ैक्शन में ऑडिट लॉग दर्ज करते हैं और पुराने वित्तीय रिकॉर्ड को कभी ओवरराइट नहीं करते।',
+      '10 नए एकसाथ-यूज़र एमुलेटर कंकरेंसी टेस्ट (कुल 165), असली इंजन पर 10,500+ आइटम स्पीड टेस्ट और सुधारा गया डेमो-वीडियो पब्लिशिंग पाइपलाइन।'
+    ]
+  },
+  {
     major: 81,
     tag: 'v81.0',
     titleEn: "What's New in v81.0 — Commercial Launch Hardening: True Shared B2B Cloud Persistence, Concurrency Locks, 6-Role Home Screens & Clean Hindi",

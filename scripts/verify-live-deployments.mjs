@@ -52,7 +52,9 @@ export async function verifySingleSite(site, options = {}) {
       offlineManifestStatus: 0,
       offlineAssetCount: 0,
       demoPlayerOk: false,
-      demoPlayerStatus: 0
+      demoPlayerStatus: 0,
+      demoVideoPlaybackMode: 'STORYBOARD_FALLBACK',
+      demoPublishedMp4Count: 0
     };
     const errors = [];
 
@@ -126,6 +128,23 @@ export async function verifySingleSite(site, options = {}) {
       checks.demoPlayerOk = dpResp.status === 200 && dpText.includes('demoVideo');
       if (!checks.demoPlayerOk) {
         errors.push(`Demo player /demo-player.html returned HTTP ${dpResp.status} (expected 200 with player markup).`);
+      }
+      // Probe /demo-videos/manifest.json honestly: report MP4_PUBLISHED only if manifest + first MP4 return HTTP 200 with video/* content-type!
+      try {
+        const manResp = await fetchFn(`${cleanBase}/demo-videos/manifest.json`, { redirect: 'follow' });
+        if (manResp.status === 200) {
+          const mJson = JSON.parse(await manResp.text());
+          const mp4Count = Number(mJson?.mp4Count ?? 0);
+          if (mp4Count > 0 && Array.isArray(mJson?.clips) && mJson.clips[0]?.file) {
+            const firstMp4 = await fetchFn(`${cleanBase}/demo-videos/${mJson.clips[0].file}`, { method: 'HEAD', redirect: 'follow' });
+            if (firstMp4.status === 200) {
+              checks.demoPublishedMp4Count = mp4Count;
+              checks.demoVideoPlaybackMode = 'MP4_PUBLISHED';
+            }
+          }
+        }
+      } catch {
+        checks.demoVideoPlaybackMode = 'STORYBOARD_FALLBACK';
       }
 
       // 4. RetailFlow Offline Cashier Manifest Availability (mandatory on retailflow-erp.pages.dev)

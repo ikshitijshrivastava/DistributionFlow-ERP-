@@ -29,6 +29,9 @@ export function buildDeploymentReleaseReport(input) {
     firestoreEmulator: normOutcome(input.outcomes?.firestoreEmulator),
     retailflowOfflineE2e: normOutcome(input.outcomes?.retailflowOfflineE2e),
     productionBuilds: normOutcome(input.outcomes?.productionBuilds),
+    ...(input.outcomes?.b2bCloudWriteAudit !== undefined ? { b2bCloudWriteAudit: normOutcome(input.outcomes.b2bCloudWriteAudit) } : {}),
+    ...(input.outcomes?.perfBenchmark !== undefined ? { perfBenchmark: normOutcome(input.outcomes.perfBenchmark) } : {}),
+    ...(input.outcomes?.deployFirestoreRules !== undefined ? { deployFirestoreRules: normOutcome(input.outcomes.deployFirestoreRules) } : {}),
     deployDistributionFlow: normOutcome(input.outcomes?.deployDistributionFlow),
     deployRetailFlow: normOutcome(input.outcomes?.deployRetailFlow),
     verifyBothLiveSites: normOutcome(input.outcomes?.verifyBothLiveSites)
@@ -144,6 +147,9 @@ function runCli() {
       firestoreEmulator: process.env.OUTCOME_EMULATOR,
       retailflowOfflineE2e: process.env.OUTCOME_OFFLINE_E2E,
       productionBuilds: process.env.OUTCOME_BUILDS,
+      b2bCloudWriteAudit: process.env.OUTCOME_B2B_AUDIT,
+      perfBenchmark: process.env.OUTCOME_PERF,
+      deployFirestoreRules: process.env.OUTCOME_DEPLOY_RULES,
       deployDistributionFlow: process.env.OUTCOME_DEPLOY_DF,
       deployRetailFlow: process.env.OUTCOME_DEPLOY_RF,
       verifyBothLiveSites: process.env.OUTCOME_VERIFY_LIVE

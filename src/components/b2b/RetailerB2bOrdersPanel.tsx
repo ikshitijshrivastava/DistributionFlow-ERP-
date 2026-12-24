@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  FileText,
+  MessageCircle,
   PackageCheck,
   Repeat,
   Truck,
@@ -19,12 +21,13 @@ import {
   retailerRespondToOrderModification
 } from '../../lib/b2bOrdersFulfilmentEngine';
 import { formatINR } from '../../lib/indianFormat';
+import { buildB2bOrderWhatsappUrl, downloadB2bDeliveryChallanPdf } from '../../lib/b2bDocumentsAndWhatsappEngine';
 
 interface Props {
   user: UserProfile;
   lang: AppLanguage;
   orders: readonly B2bSharedOrder[];
-  onOrderUpdated: (updated: B2bSharedOrder) => void;
+  onOrderUpdated: (updated: B2bSharedOrder) => boolean | void | Promise<boolean | void>;
   onRepeatOrder: (order: B2bSharedOrder) => void;
   onNotify: (msg: string) => void;
 }
@@ -41,7 +44,7 @@ export const RetailerB2bOrdersPanel: React.FC<Props> = ({
   const [cancelTarget, setCancelTarget] = useState<B2bSharedOrder | null>(null);
   const [cancelReason, setCancelReason] = useState('');
 
-  const handleConfirmDelivery = (ord: B2bSharedOrder) => {
+  const handleConfirmDelivery = async (ord: B2bSharedOrder) => {
     setErrorMsg(null);
     const res = confirmB2bOrderDeliveryPod({
       order: ord,
@@ -51,11 +54,12 @@ export const RetailerB2bOrdersPanel: React.FC<Props> = ({
       receiverNote: 'Goods verified & received at shop counter'
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
-    onOrderUpdated(res.updatedOrder);
+    const ok = await onOrderUpdated(res.updatedOrder);
+    if (ok === false) return;
     onNotify(b2bText(lang, `Confirmed delivery for ${ord.retailerPoNumber} (${res.updatedOrder.deliveryPod?.podRef}).`, `${ord.retailerPoNumber} की माल प्राप्ति पुष्टि हो गई।`));
   };
 
-  const handleRespondMod = (ord: B2bSharedOrder, decision: 'APPROVE' | 'REJECT') => {
+  const handleRespondMod = async (ord: B2bSharedOrder, decision: 'APPROVE' | 'REJECT') => {
     setErrorMsg(null);
     const res = retailerRespondToOrderModification({
       order: ord,
@@ -64,7 +68,8 @@ export const RetailerB2bOrdersPanel: React.FC<Props> = ({
       decision
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
-    onOrderUpdated(res.updatedOrder);
+    const ok = await onOrderUpdated(res.updatedOrder);
+    if (ok === false) return;
     onNotify(
       decision === 'APPROVE'
         ? b2bText(lang, `Approved updated terms on ${ord.retailerPoNumber}.`, `${ord.retailerPoNumber} के नए बदलाव मंज़ूर हुए।`)
@@ -72,7 +77,7 @@ export const RetailerB2bOrdersPanel: React.FC<Props> = ({
     );
   };
 
-  const handleConfirmCancel = (e: React.FormEvent) => {
+  const handleConfirmCancel = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cancelTarget) return;
     setErrorMsg(null);
@@ -83,7 +88,8 @@ export const RetailerB2bOrdersPanel: React.FC<Props> = ({
       reason: cancelReason
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
-    onOrderUpdated(res.updatedOrder);
+    const ok = await onOrderUpdated(res.updatedOrder);
+    if (ok === false) return;
     setCancelTarget(null);
     setCancelReason('');
     onNotify(b2bText(lang, `Cancelled order ${res.updatedOrder.retailerPoNumber}.`, `ऑर्डर ${res.updatedOrder.retailerPoNumber} रद्द हो गया।`));
@@ -129,7 +135,7 @@ export const RetailerB2bOrdersPanel: React.FC<Props> = ({
                   <button
                     type="button"
                     data-testid={`b2b-mod-approve-${ord.id}`}
-                    onClick={() => handleRespondMod(ord, 'APPROVE')}
+                    onClick={() => void handleRespondMod(ord, 'APPROVE')}
                     className="min-h-[44px] rounded-xl bg-emerald-700 px-4 py-1.5 font-extrabold text-white"
                   >
                     {b2bText(lang, 'Approve Updated Terms', 'नए बदलाव मंज़ूर करें')}
@@ -137,7 +143,7 @@ export const RetailerB2bOrdersPanel: React.FC<Props> = ({
                   <button
                     type="button"
                     data-testid={`b2b-mod-reject-${ord.id}`}
-                    onClick={() => handleRespondMod(ord, 'REJECT')}
+                    onClick={() => void handleRespondMod(ord, 'REJECT')}
                     className="min-h-[44px] rounded-xl border border-rose-300 bg-white px-4 py-1.5 font-bold text-rose-800"
                   >
                     {b2bText(lang, 'Decline', 'अस्वीकार')}
@@ -165,11 +171,32 @@ export const RetailerB2bOrdersPanel: React.FC<Props> = ({
                 <Repeat className="h-4 w-4" />
                 <span>{b2bText(lang, '1-Tap Repeat Order', '1-टैप रिपीट ऑर्डर')}</span>
               </button>
+              <a
+                href={buildB2bOrderWhatsappUrl(ord, lang)}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid={`b2b-po-wa-link-${ord.id}`}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 font-bold text-emerald-900"
+              >
+                <MessageCircle className="h-4 w-4" />
+                <span>{b2bText(lang, 'WhatsApp PO', 'WhatsApp ऑर्डर')}</span>
+              </a>
+              {['ALLOCATED', 'DISPATCHED', 'DELIVERED', 'INVOICED', 'PARTIALLY_PAID', 'PAID', 'CLOSED'].includes(ord.status) && (
+                <button
+                  type="button"
+                  data-testid={`b2b-ret-challan-pdf-btn-${ord.id}`}
+                  onClick={() => void downloadB2bDeliveryChallanPdf(ord).then((r) => onNotify(r.ok ? b2bText(lang, `Downloaded ${r.filename}`, `${r.filename} डाउनलोड हुआ`) : (r.error || 'PDF error')))}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-bold text-slate-800"
+                >
+                  <FileText className="h-4 w-4" />
+                  <span>{b2bText(lang, 'Challan PDF', 'चालान PDF')}</span>
+                </button>
+              )}
               {ord.status === 'DISPATCHED' && (
                 <button
                   type="button"
                   data-testid={`b2b-ret-confirm-delivery-${ord.id}`}
-                  onClick={() => handleConfirmDelivery(ord)}
+                  onClick={() => void handleConfirmDelivery(ord)}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white"
                 >
                   <PackageCheck className="h-4 w-4" />
@@ -200,7 +227,7 @@ export const RetailerB2bOrdersPanel: React.FC<Props> = ({
 
       {cancelTarget && (
         <div role="dialog" aria-modal="true" data-testid="b2b-cancel-order-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
-          <form onSubmit={handleConfirmCancel} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
+          <form onSubmit={(e) => void handleConfirmCancel(e)} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
             <h4 className="text-base font-extrabold text-rose-900">
               {b2bText(lang, `Cancel ${cancelTarget.retailerPoNumber}?`, `${cancelTarget.retailerPoNumber} रद्द करें?`)}
             </h4>

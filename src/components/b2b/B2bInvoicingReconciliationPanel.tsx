@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   FileText,
   IndianRupee,
+  MessageCircle,
   PackageCheck,
   Scale,
   ShieldCheck
@@ -33,6 +34,7 @@ import {
   type B2bLocalFinanceStore
 } from '../../lib/b2bInvoicingAccountingEngine';
 import { formatINR } from '../../lib/indianFormat';
+import { buildB2bInvoiceWhatsappUrl, downloadB2bPaymentReceiptPdf, downloadB2bTaxInvoicePdf } from '../../lib/b2bDocumentsAndWhatsappEngine';
 import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
 import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
 import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
@@ -45,7 +47,7 @@ interface Props {
   stateCode?: string;
   demoMode?: boolean;
   ordersOverride?: readonly B2bSharedOrder[];
-  onOrderUpdated?: (updated: B2bSharedOrder) => void;
+  onOrderUpdated?: (updated: B2bSharedOrder, alreadyCloudSynced?: boolean) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -73,6 +75,7 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
   const [payMode, setPayMode] = useState<PaymentMode>('UPI');
   const [payTdsPct, setPayTdsPct] = useState<number>(0);
   const [payRefNo, setPayRefNo] = useState('');
+  const [retryCloudAction, setRetryCloudAction] = useState<(() => void) | null>(null);
   const [cloudBanner, setCloudBanner] = useState<B2bCloudBannerState>(() => ({ status: demoMode ? 'DEMO_SANDBOX' : 'IDLE', messageEn: demoMode ? 'Demo invoices isolated from LIVE.' : 'Live dual-party ledger sync active.', messageHinglish: demoMode ? 'डेमो इनवॉइस असली लाइव डेटा से अलग हैं।' : 'लाइव बही-खाता क्लाउड सिंक चालू है।' }));
   useEffect(() => {
     if (dataMode !== 'LIVE') return;
@@ -147,7 +150,7 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
     const nextList = [updated, ...localOrders.filter((o) => o.id !== updated.id)];
     setLocalOrders(nextList);
     saveLocalB2bOrdersStore(dataMode, { orders: nextList });
-    onOrderUpdated?.(updated);
+    onOrderUpdated?.(updated, true);
   };
 
   const handleGenerateInvoice = async (ord: B2bSharedOrder) => {
@@ -185,7 +188,8 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
     );
   };
 
-  const handleVerifyGrn = (inv: B2bLinkedInvoice) => {
+  const handleVerifyGrn = async (inv: B2bLinkedInvoice) => {
+    setErrorMsg(null);
     const ord = myOrders.find((o) => o.id === inv.orderId);
     if (!ord) return;
     const res = verifyB2bGrnAndPostRetailerInventory({
@@ -194,9 +198,18 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
       retailerOutletId: user.branchIds[0] || 'shop-main-01',
       actorName: user.displayName
     });
-    if (!res.ok) {
-      setErrorMsg(res.error);
-      return;
+    if (!res.ok) { setErrorMsg(res.error); return; }
+    if (dataMode === 'LIVE' && !res.alreadyPosted) {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Verify GRN (${inv.purchaseInvoiceNumber})`,
+        actionLabelHinglish: `GRN पुष्टि (${inv.purchaseInvoiceNumber})`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void handleVerifyGrn(inv); },
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bGrnVerificationInFirestore(res.updatedInvoice)
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
     }
     persistFin({
       ...finStore,
@@ -206,7 +219,7 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
     onNotify(b2bText(lang, `Verified GRN & updated shop stock for ${inv.purchaseInvoiceNumber}.`, `${inv.purchaseInvoiceNumber} का GRN सत्यापित हुआ और दुकान का स्टॉक अपडेट हो गया।`));
   };
 
-  const handleRecordPayment = (e: React.FormEvent) => {
+  const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!payTarget) return;
     setErrorMsg(null);
@@ -221,9 +234,27 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
       actorName: user.displayName,
       existingPayments: finStore.payments
     });
-    if (!res.ok) {
-      setErrorMsg(res.error);
-      return;
+    if (!res.ok) { setErrorMsg(res.error); return; }
+    if (dataMode === 'LIVE' && !res.duplicateSkipped) {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Payment ${formatINR(res.payment.amountPaidINR)} (${res.payment.paymentMode})`,
+        actionLabelHinglish: `भुगतान ${formatINR(res.payment.amountPaidINR)} (${res.payment.paymentMode})`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        runCloudWrite: async () =>
+          (await import('../../lib/storageB2bCommerceService')).saveB2bPaymentSettlementInFirestore({
+            payment: res.payment,
+            updatedInvoice: res.updatedInvoice,
+            updatedOrder: res.updatedOrder
+          })
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+      if (cloudRes.duplicateAlreadyProcessed) {
+        onNotify(b2bText(lang, 'Payment was already processed in cloud (duplicate safely skipped).', 'यह भुगतान पहले ही क्लाउड में दर्ज है (डुप्लिकेट रोका गया)।'));
+        setPayTarget(null);
+        return;
+      }
     }
     persistFin({
       ...finStore,
@@ -234,15 +265,6 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
         : [res.distributorReceiptJournal, res.retailerPaymentJournal, ...finStore.journals]
     });
     persistOrderUpdate(res.updatedOrder);
-    if (dataMode === 'LIVE' && !res.duplicateSkipped) {
-      void import('../../lib/storageB2bCommerceService').then((m) =>
-        m.saveB2bPaymentSettlementInFirestore({
-          payment: res.payment,
-          updatedInvoice: res.updatedInvoice,
-          updatedOrder: res.updatedOrder
-        })
-      );
-    }
     setPayTarget(null);
     setPayRefNo('');
     onNotify(
@@ -256,7 +278,7 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
 
   return (
     <div data-testid="b2b-invoicing-recon-panel" className="space-y-4 text-xs">
-      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} />
+      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} onRetry={retryCloudAction ?? undefined} />
 
       {/* Dual-Party Ledger Summary Strip */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -390,13 +412,46 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
                       <button
                         type="button"
                         data-testid={`b2b-verify-grn-btn-${inv.id}`}
-                        onClick={() => handleVerifyGrn(inv)}
+                        onClick={() => void handleVerifyGrn(inv)}
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white"
                       >
                         <PackageCheck className="h-4 w-4" />
                         <span>{b2bText(lang, 'Verify GRN & Post Stock', 'GRN सत्यापित करें व स्टॉक जोड़ें')}</span>
                       </button>
                     )}
+                    <button
+                      type="button"
+                      data-testid={`b2b-inv-pdf-btn-${inv.id}`}
+                      onClick={() => void downloadB2bTaxInvoicePdf(inv, linkedOrd).then((r) => onNotify(r.ok ? b2bText(lang, `Downloaded ${r.filename}`, `${r.filename} डाउनलोड हुआ`) : (r.error || 'PDF error')))}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-bold text-slate-800"
+                    >
+                      <FileText className="h-4 w-4" />
+                      <span>{b2bText(lang, 'Invoice PDF', 'बिल PDF')}</span>
+                    </button>
+                    {finStore.payments.find((p) => p.invoiceId === inv.id) && (
+                      <button
+                        type="button"
+                        data-testid={`b2b-receipt-pdf-btn-${inv.id}`}
+                        onClick={() => {
+                          const latestPay = finStore.payments.find((p) => p.invoiceId === inv.id)!;
+                          void downloadB2bPaymentReceiptPdf(latestPay, inv).then((r) => onNotify(r.ok ? b2bText(lang, `Downloaded ${r.filename}`, `${r.filename} डाउनलोड हुआ`) : (r.error || 'PDF error')));
+                        }}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 font-bold text-indigo-900"
+                      >
+                        <IndianRupee className="h-4 w-4" />
+                        <span>{b2bText(lang, 'Receipt PDF', 'रसीद PDF')}</span>
+                      </button>
+                    )}
+                    <a
+                      href={buildB2bInvoiceWhatsappUrl(inv, lang)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid={`b2b-inv-wa-link-${inv.id}`}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-bold text-emerald-900"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      <span>{b2bText(lang, 'WhatsApp Bill', 'WhatsApp बिल')}</span>
+                    </a>
                   </div>
                 </div>
               );
@@ -449,7 +504,7 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
       {/* Record Payment Modal */}
       {payTarget && (
         <div role="dialog" aria-modal="true" data-testid="b2b-payment-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
-          <form onSubmit={handleRecordPayment} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
+          <form onSubmit={(e) => void handleRecordPayment(e)} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
             <h4 className="text-base font-extrabold text-slate-900">
               {b2bText(lang, `Record Payment — ${payTarget.inv.transactionRef}`, `भुगतान दर्ज करें — ${payTarget.inv.transactionRef}`)}
             </h4>

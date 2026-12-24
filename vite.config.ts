@@ -54,6 +54,7 @@ const RETAILFLOW_PRECACHE_IGNORE_SUBSTRINGS = [
   'B2bCloudSyncStatusBanner',
   'b2bConcurrencyControlEngine',
   'b2bLiveCommitGuard',
+  'b2bDocumentsAndWhatsappEngine',
   'b2bDemoNetworkEngine',
   'b2bDemoProductCatalogData',
   'storageB2bCommerceService',

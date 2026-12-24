@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (155 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (165 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -4353,5 +4353,333 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
     });
     const distA = testEnv.authenticatedContext('owner-a').firestore();
     await assertFails(updateDoc(doc(distA, 'b2b_invitations', 'B2B-DIST-USED81'), { status: 'PENDING_INVITEE' }));
+  });
+
+  it('156. Phase 82 Concurrency (Emulator): 2, 5 and 10 simultaneous independent authenticated retailers submitting overlapping /b2b_orders', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      for (let i = 1; i <= 10; i++) {
+        const retTenant = `ret-sim-${i}`;
+        await setDoc(doc(db, 'tenants', retTenant, 'users', `ret-user-${i}`), {
+          uid: `ret-user-${i}`, role: 'retail_owner', active: true, tenantId: retTenant
+        });
+        await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${retTenant}`), {
+          id: `${TENANT_A}__${retTenant}`, distributorTenantId: TENANT_A, retailerTenantId: retTenant, status: 'ACTIVE', dataMode: 'LIVE'
+        });
+      }
+    });
+
+    for (const batchSize of [2, 5, 10]) {
+      const results = await Promise.allSettled(
+        Array.from({ length: batchSize }, (_, idx) => {
+          const i = idx + 1;
+          const retTenant = `ret-sim-${i}`;
+          const retDb = testEnv.authenticatedContext(`ret-user-${i}`).firestore();
+          const ordId = `ord-sim-${batchSize}-${i}`;
+          return setDoc(doc(retDb, 'b2b_orders', ordId), {
+            id: ordId, idempotencyKey: ordId, transactionRef: `B2B-TX-SIM-${batchSize}-${i}`,
+            distributorTenantId: TENANT_A, retailerTenantId: retTenant, status: 'SUBMITTED',
+            version: 1, grandTotalINR: 1500 + i * 100, dataMode: 'LIVE'
+          });
+        })
+      );
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(batchSize);
+    }
+
+    const distDb = testEnv.authenticatedContext('owner-a').firestore();
+    const checkSnap = await getDoc(doc(distDb, 'b2b_orders', 'ord-sim-10-10'));
+    expect(checkSnap.exists()).toBe(true);
+  });
+
+  it('157. Phase 82 Concurrency (Emulator): Two simultaneous distributor users approving the same order — strictly 1 succeeds, 0 double approvals', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'staff-a2'), {
+        uid: 'staff-a2', role: 'sales_manager', active: true, tenantId: TENANT_A
+      });
+      await setDoc(doc(db, 'b2b_orders', 'ord-approve-race'), {
+        id: 'ord-approve-race', idempotencyKey: 'ord-approve-race', transactionRef: 'B2B-TX-APP-RACE',
+        distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED',
+        version: 1, grandTotalINR: 2500, dataMode: 'LIVE'
+      });
+    });
+
+    const db1 = testEnv.authenticatedContext('owner-a').firestore();
+    const db2 = testEnv.authenticatedContext('staff-a2').firestore();
+    const attemptApprove = (dbInst: ReturnType<typeof testEnv.authenticatedContext>['firestore'], actor: string) =>
+      runTransaction(dbInst(), async (tx) => {
+        const ref = doc(dbInst(), 'b2b_orders', 'ord-approve-race');
+        const snap = await tx.get(ref);
+        const cur = snap.data() as { status: string; version: number };
+        if (cur.status !== 'SUBMITTED') throw new Error('ALREADY_APPROVED');
+        tx.update(ref, { status: 'ACCEPTED', priceLocked: true, version: cur.version + 1, approvedBy: actor });
+      });
+
+    const outcomes = await Promise.allSettled([
+      attemptApprove(() => db1, 'owner-a'),
+      attemptApprove(() => db2, 'staff-a2')
+    ]);
+    expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
+    expect(outcomes.filter((o) => o.status === 'rejected')).toHaveLength(1);
+    const finalDoc = (await getDoc(doc(db1, 'b2b_orders', 'ord-approve-race'))).data() as { status: string; version: number };
+    expect(finalDoc.status).toBe('ACCEPTED');
+    expect(finalDoc.version).toBe(2);
+  });
+
+  it('158. Phase 82 Concurrency (Emulator): Two simultaneous users editing the same order with stale optimistic version — strictly 1 wins', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'staff-a2'), {
+        uid: 'staff-a2', role: 'sales_manager', active: true, tenantId: TENANT_A
+      });
+      await setDoc(doc(db, 'b2b_orders', 'ord-edit-race'), {
+        id: 'ord-edit-race', idempotencyKey: 'ord-edit-race', transactionRef: 'B2B-TX-EDIT-RACE',
+        distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED',
+        notes: 'Initial', version: 1, grandTotalINR: 1800, dataMode: 'LIVE'
+      });
+    });
+
+    const db1 = testEnv.authenticatedContext('owner-a').firestore();
+    const db2 = testEnv.authenticatedContext('staff-a2').firestore();
+    // Both users read version 1 and attempt direct updateDoc with version: 2 simultaneously
+    const outcomes = await Promise.allSettled([
+      updateDoc(doc(db1, 'b2b_orders', 'ord-edit-race'), { notes: 'Edit by owner-a', version: 2 }),
+      updateDoc(doc(db2, 'b2b_orders', 'ord-edit-race'), { notes: 'Edit by staff-a2', version: 2 })
+    ]);
+    expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
+    expect(outcomes.filter((o) => o.status === 'rejected')).toHaveLength(1);
+  });
+
+  it('159. Phase 82 Concurrency (Emulator): Two simultaneous warehouse users allocating the last 15 units (each needs 10) — strictly 1 succeeds, 5 left, 0 negative', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'wh-user-2'), {
+        uid: 'wh-user-2', role: 'warehouse_manager', active: true, tenantId: TENANT_A
+      });
+      await setDoc(doc(db, 'b2b_catalog_items', `${TENANT_A}__LAST-STOCK`), {
+        id: `${TENANT_A}__LAST-STOCK`, distributorTenantId: TENANT_A, skuCode: 'LAST-STOCK',
+        name: 'Last Stock Oil 1L', mrp: 155, baseSellingPrice: 130, availableQty: 15, version: 1, dataMode: 'LIVE'
+      });
+    });
+
+    const db1 = testEnv.authenticatedContext('owner-a').firestore();
+    const db2 = testEnv.authenticatedContext('wh-user-2').firestore();
+    const allocate10 = (dbInst: typeof db1) =>
+      runTransaction(dbInst, async (tx) => {
+        const ref = doc(dbInst, 'b2b_catalog_items', `${TENANT_A}__LAST-STOCK`);
+        const snap = await tx.get(ref);
+        const cur = snap.data() as { availableQty: number; version: number };
+        if (cur.availableQty < 10) throw new Error('INSUFFICIENT_STOCK');
+        tx.update(ref, { availableQty: cur.availableQty - 10, version: cur.version + 1 });
+      });
+
+    const outcomes = await Promise.allSettled([allocate10(db1), allocate10(db2)]);
+    expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
+    expect(outcomes.filter((o) => o.status === 'rejected')).toHaveLength(1);
+    const finalQty = ((await getDoc(doc(db1, 'b2b_catalog_items', `${TENANT_A}__LAST-STOCK`))).data() as { availableQty: number }).availableQty;
+    expect(finalQty).toBe(5);
+  });
+
+  it('160. Phase 82 Concurrency (Emulator): Two simultaneous invoice-generation attempts for the same order — strictly 1 creates, 2nd detects DUPLICATE_ALREADY_PROCESSED', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'tenants', TENANT_A, 'users', 'acct-a2'), {
+        uid: 'acct-a2', role: 'accountant', active: true, tenantId: TENANT_A
+      });
+    });
+
+    const db1 = testEnv.authenticatedContext('owner-a').firestore();
+    const db2 = testEnv.authenticatedContext('acct-a2').firestore();
+    const invId = 'b2binv_race_8201';
+    const tryCreateInvoice = (dbInst: typeof db1, total: number) =>
+      runTransaction(dbInst, async (tx) => {
+        const ref = doc(dbInst, 'b2b_invoices', invId);
+        if ((await tx.get(ref)).exists()) return 'DUPLICATE_ALREADY_PROCESSED';
+        tx.set(ref, {
+          id: invId, idempotencyKey: invId, orderId: 'ord_8201', transactionRef: 'B2B-TX-INV-RACE',
+          distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, grandTotalINR: total, balanceDueINR: total,
+          version: 1, dataMode: 'LIVE'
+        });
+        return 'CREATED';
+      });
+
+    const results = await Promise.all([tryCreateInvoice(db1, 4000), tryCreateInvoice(db2, 4000)]);
+    expect(results.filter((r) => r === 'CREATED')).toHaveLength(1);
+    expect(results.filter((r) => r === 'DUPLICATE_ALREADY_PROCESSED')).toHaveLength(1);
+  });
+
+  it('161. Phase 82 Concurrency (Emulator): Two simultaneous ₹800 payments against a ₹1,000 invoice — strictly 1 posts (balance ₹200), 2nd rejects cleanly', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_B, 'users', 'ret-cashier-b2'), {
+        uid: 'ret-cashier-b2', role: 'retail_manager', active: true, tenantId: TENANT_B
+      });
+      await setDoc(doc(db, 'b2b_invoices', 'b2binv_pay_race'), {
+        id: 'b2binv_pay_race', idempotencyKey: 'b2binv_pay_race', transactionRef: 'B2B-TX-PAY-RACE',
+        distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, grandTotalINR: 1000,
+        amountPaidINR: 0, balanceDueINR: 1000, version: 1, dataMode: 'LIVE'
+      });
+    });
+
+    const db1 = testEnv.authenticatedContext('owner-b').firestore();
+    const db2 = testEnv.authenticatedContext('ret-cashier-b2').firestore();
+    const postPay800 = (dbInst: typeof db1, payId: string) =>
+      runTransaction(dbInst, async (tx) => {
+        const invRef = doc(dbInst, 'b2b_invoices', 'b2binv_pay_race');
+        const snap = await tx.get(invRef);
+        const cur = snap.data() as { amountPaidINR: number; balanceDueINR: number; version: number };
+        if (800 > cur.balanceDueINR + 0.05) throw new Error('EXCEEDS_BALANCE_DUE');
+        tx.set(doc(dbInst, 'b2b_payments', payId), {
+          id: payId, idempotencyKey: payId, invoiceId: 'b2binv_pay_race', transactionRef: 'B2B-TX-PAY-RACE',
+          distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, amountPaidINR: 800,
+          recordedByTenantId: TENANT_B, dataMode: 'LIVE'
+        });
+        tx.update(invRef, {
+          amountPaidINR: cur.amountPaidINR + 800,
+          balanceDueINR: cur.balanceDueINR - 800,
+          version: cur.version + 1
+        });
+      });
+
+    const outcomes = await Promise.allSettled([postPay800(db1, 'pay-race-1'), postPay800(db2, 'pay-race-2')]);
+    expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
+    expect(outcomes.filter((o) => o.status === 'rejected')).toHaveLength(1);
+    const finalInv = (await getDoc(doc(db1, 'b2b_invoices', 'b2binv_pay_race'))).data() as { amountPaidINR: number; balanceDueINR: number };
+    expect(finalInv.amountPaidINR).toBe(800);
+    expect(finalInv.balanceDueINR).toBe(200);
+  });
+
+  it('162. Phase 82 Concurrency (Emulator): Simultaneous Retailer cancellation vs Distributor dispatch — strictly 1 wins & server rule blocks post-dispatch cancel', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'b2b_orders', 'ord-cancel-vs-dispatch'), {
+        id: 'ord-cancel-vs-dispatch', idempotencyKey: 'ord-cancel-vs-dispatch', transactionRef: 'B2B-TX-CD-RACE',
+        distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ALLOCATED',
+        version: 2, grandTotalINR: 3100, dataMode: 'LIVE'
+      });
+    });
+
+    const distDb = testEnv.authenticatedContext('owner-a').firestore();
+    const retDb = testEnv.authenticatedContext('owner-b').firestore();
+    const outcomes = await Promise.allSettled([
+      updateDoc(doc(distDb, 'b2b_orders', 'ord-cancel-vs-dispatch'), { status: 'DISPATCHED', version: 3 }),
+      updateDoc(doc(retDb, 'b2b_orders', 'ord-cancel-vs-dispatch'), { status: 'CANCELLED', version: 3 })
+    ]);
+    expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
+    expect(outcomes.filter((o) => o.status === 'rejected')).toHaveLength(1);
+
+    // Whatever won (DISPATCHED or CANCELLED), the opposite state transition MUST be rejected by server rules!
+    const current = (await getDoc(doc(distDb, 'b2b_orders', 'ord-cancel-vs-dispatch'))).data() as { status: string; version: number };
+    if (current.status === 'DISPATCHED') {
+      await assertFails(updateDoc(doc(retDb, 'b2b_orders', 'ord-cancel-vs-dispatch'), { status: 'CANCELLED', version: current.version + 1 }));
+    } else {
+      await assertFails(updateDoc(doc(distDb, 'b2b_orders', 'ord-cancel-vs-dispatch'), { status: 'DISPATCHED', version: current.version + 1 }));
+    }
+  });
+
+  it('163. Phase 82 Concurrency (Emulator): Simultaneous claim approval & credit-note creation by 2 distributor admins — strictly 1 credit note created', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'acct-a2'), {
+        uid: 'acct-a2', role: 'accountant', active: true, tenantId: TENANT_A
+      });
+      await setDoc(doc(db, 'b2b_claims', 'clm-race-82'), {
+        id: 'clm-race-82', idempotencyKey: 'clm-race-82', transactionRef: 'B2B-TX-CLM-RACE',
+        distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, claimedAmountINR: 300,
+        status: 'SUBMITTED', version: 1, dataMode: 'LIVE'
+      });
+    });
+
+    const db1 = testEnv.authenticatedContext('owner-a').firestore();
+    const db2 = testEnv.authenticatedContext('acct-a2').firestore();
+    const settleClaim = (dbInst: typeof db1) =>
+      runTransaction(dbInst, async (tx) => {
+        const clmRef = doc(dbInst, 'b2b_claims', 'clm-race-82');
+        const cnRef = doc(dbInst, 'b2b_credit_notes', 'b2bcn_clm-race-82');
+        const clmSnap = await tx.get(clmRef);
+        const cnSnap = await tx.get(cnRef);
+        const cur = clmSnap.data() as { status: string; version: number };
+        if (cur.status === 'SETTLED' || cnSnap.exists()) return 'DUPLICATE_ALREADY_PROCESSED';
+        tx.update(clmRef, { status: 'SETTLED', version: cur.version + 1 });
+        tx.set(cnRef, {
+          id: 'b2bcn_clm-race-82', creditNoteNumber: 'B2B-CN-82', claimId: 'clm-race-82',
+          distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, totalCreditINR: 300, dataMode: 'LIVE'
+        });
+        return 'CREATED';
+      });
+
+    const results = await Promise.all([settleClaim(db1), settleClaim(db2)]);
+    expect(results.filter((r) => r === 'CREATED')).toHaveLength(1);
+    expect(results.filter((r) => r === 'DUPLICATE_ALREADY_PROCESSED')).toHaveLength(1);
+  });
+
+  it('164. Phase 82 Concurrency (Emulator): Repeated submission after network timeout & multi-device reconnect replay with identical idempotencyKey', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', TENANT_B, 'users', 'ret-dev-2'), {
+        uid: 'ret-dev-2', role: 'retail_manager', active: true, tenantId: TENANT_B
+      });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const dev1 = testEnv.authenticatedContext('owner-b').firestore();
+    const dev2 = testEnv.authenticatedContext('ret-dev-2').firestore();
+    const sharedPayId = 'pay-reconnect-idemp-82';
+    const replayPayment = (dbInst: typeof dev1) =>
+      runTransaction(dbInst, async (tx) => {
+        const ref = doc(dbInst, 'b2b_payments', sharedPayId);
+        if ((await tx.get(ref)).exists()) return 'DUPLICATE_ALREADY_PROCESSED';
+        tx.set(ref, {
+          id: sharedPayId, idempotencyKey: sharedPayId, invoiceId: 'inv-reconn-82',
+          transactionRef: 'B2B-TX-RECONN', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+          amountPaidINR: 600, recordedByTenantId: TENANT_B, dataMode: 'LIVE'
+        });
+        return 'CREATED';
+      });
+
+    const outcomes = await Promise.all([replayPayment(dev1), replayPayment(dev2)]);
+    expect(outcomes.filter((o) => o === 'CREATED')).toHaveLength(1);
+    expect(outcomes.filter((o) => o === 'DUPLICATE_ALREADY_PROCESSED')).toHaveLength(1);
+  });
+
+  it('165. Phase 82 Security Matrix (Emulator): Blocks unauthorized enumeration of orders/invoices/payments, blocks staff from altering B2B credit terms & locks terminated connections', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'tenant-gamma', 'users', 'intruder-c'), {
+        uid: 'intruder-c', role: 'retail_owner', active: true, tenantId: 'tenant-gamma'
+      });
+      await setDoc(doc(db, 'tenants', TENANT_A, 'users', 'rep-a1'), {
+        uid: 'rep-a1', role: 'sales_rep', active: true, tenantId: TENANT_A
+      });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+        status: 'ACTIVE', terms: { creditLimitINR: 50000, paymentTermsDays: 14 }, dataMode: 'LIVE'
+      });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__term-ret`), {
+        id: `${TENANT_A}__term-ret`, distributorTenantId: TENANT_A, retailerTenantId: 'term-ret',
+        status: 'TERMINATED', terms: { creditLimitINR: 10000 }, dataMode: 'LIVE'
+      });
+    });
+
+    const intruder = testEnv.authenticatedContext('intruder-c').firestore();
+    const salesRep = testEnv.authenticatedContext('rep-a1').firestore();
+    const ownerA = testEnv.authenticatedContext('owner-a').firestore();
+
+    // Unfiltered enumeration of orders, invoices, payments & invitations strictly DENIED!
+    await assertFails(getDocs(collection(intruder, 'b2b_invitations')));
+    await assertFails(getDocs(collection(intruder, 'b2b_orders')));
+    await assertFails(getDocs(collection(intruder, 'b2b_invoices')));
+    await assertFails(getDocs(collection(intruder, 'b2b_payments')));
+
+    // Sales rep CANNOT alter B2B credit limit/terms!
+    await assertFails(updateDoc(doc(salesRep, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+      terms: { creditLimitINR: 999999, paymentTermsDays: 90 }
+    }));
+    // Distributor owner CAN update terms!
+    await assertSucceeds(updateDoc(doc(ownerA, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+      terms: { creditLimitINR: 75000, paymentTermsDays: 21 }
+    }));
+    // Terminated connection CANNOT be reactivated even by owner!
+    await assertFails(updateDoc(doc(ownerA, 'b2b_connections', `${TENANT_A}__term-ret`), { status: 'ACTIVE' }));
   });
 });

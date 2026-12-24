@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Boxes,
+  FileText,
+  MessageCircle,
   CheckCheck,
   CheckCircle2,
   ClipboardList,
@@ -31,6 +33,7 @@ import {
   type B2bWarehouseStockPool
 } from '../../lib/b2bOrdersFulfilmentEngine';
 import { formatINR } from '../../lib/indianFormat';
+import { buildB2bDispatchWhatsappUrl, downloadB2bDeliveryChallanPdf } from '../../lib/b2bDocumentsAndWhatsappEngine';
 import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
 import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
 import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
@@ -64,6 +67,7 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [allowPartialBackorder, setAllowPartialBackorder] = useState<boolean>(true);
+  const [retryCloudAction, setRetryCloudAction] = useState<(() => void) | null>(null);
   const [cloudBanner, setCloudBanner] = useState<B2bCloudBannerState>(() => ({ status: demoMode ? 'DEMO_SANDBOX' : 'IDLE', messageEn: demoMode ? 'Practice orders isolated from LIVE.' : 'Connected to live B2B order cloud.', messageHinglish: demoMode ? 'अभ्यास ऑर्डर असली लाइव डेटा से अलग हैं।' : 'लाइव B2B ऑर्डर क्लाउड से जुड़ा है।' }));
 
   // Reject / Modify / Dispatch modal state
@@ -102,12 +106,9 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
     };
   }, [dataMode, user.tenantId, ordersOverride]);
 
-  const persistOrders = (next: B2bSharedOrder[], syncedOrder?: B2bSharedOrder) => {
+  const persistOrders = (next: B2bSharedOrder[]) => {
     setOrders(next);
     saveLocalB2bOrdersStore(dataMode, { orders: next });
-    if (syncedOrder && dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bOrderInFirestore(syncedOrder));
-    }
   };
 
   const myOrders = useMemo(
@@ -152,7 +153,7 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
     onNotify(b2bText(lang, `Accepted ${ord.distributorSoNumber} — Price Protection locked.`, `${ord.distributorSoNumber} मंज़ूर — प्राइस प्रोटेक्शन लॉक हो गया।`));
   };
 
-  const handleBulkAccept = () => {
+  const handleBulkAccept = async () => {
     if (submittedOrders.length === 0) return;
     setErrorMsg(null);
     const res = bulkAcceptB2bOrders({
@@ -161,18 +162,37 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
       actorTenantId: user.tenantId,
       actorName: user.displayName
     });
-    persistOrders(res.updatedOrders);
     if (dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) => {
-        for (const o of res.updatedOrders.filter((x) => submittedOrders.some((s) => s.id === x.id))) {
-          void m.saveB2bOrderInFirestore(o);
+      const toCommit = res.updatedOrders.filter((x) => submittedOrders.some((s) => s.id === x.id));
+      const expectedVersions = Object.fromEntries(submittedOrders.map((s) => [s.id, s.version]));
+      let committedIds: string[] = [];
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Bulk Approve (${toCommit.length} orders)`,
+        actionLabelHinglish: `${toCommit.length} ऑर्डर एक साथ मंज़ूरी`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void handleBulkAccept(); },
+        runCloudWrite: async () => {
+          const out = await (await import('../../lib/storageB2bCommerceService')).saveB2bOrdersBulkInFirestore(toCommit, expectedVersions);
+          committedIds = out.committedIds;
+          return out;
         }
       });
+      if (!cloudRes.ok) {
+        if (committedIds.length > 0) {
+          const okSet = new Set(committedIds);
+          persistOrders(orders.map((o) => (okSet.has(o.id) ? res.updatedOrders.find((u) => u.id === o.id)! : o)));
+        }
+        setErrorMsg(cloudRes.error);
+        return;
+      }
     }
+    persistOrders(res.updatedOrders);
     onNotify(b2bText(lang, `Bulk approved ${res.acceptedCount} incoming order(s).`, `${res.acceptedCount} ऑर्डर एक साथ मंज़ूर हो गए।`));
   };
 
-  const handleConfirmReject = (e: React.FormEvent) => {
+  const handleConfirmReject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rejectTarget) return;
     setErrorMsg(null);
@@ -184,13 +204,24 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
       reason: rejectReason
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
-    persistOrders(orders.map((o) => (o.id === rejectTarget.id ? res.updatedOrder : o)), res.updatedOrder);
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Reject ${rejectTarget.distributorSoNumber}`,
+        actionLabelHinglish: `ऑर्डर अस्वीकार ${rejectTarget.distributorSoNumber}`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.updatedOrder, { expectedVersion: rejectTarget.version })
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
+    persistOrders(orders.map((o) => (o.id === rejectTarget.id ? res.updatedOrder : o)));
     setRejectTarget(null);
     setRejectReason('');
     onNotify(b2bText(lang, `Rejected order ${res.updatedOrder.distributorSoNumber}.`, `ऑर्डर ${res.updatedOrder.distributorSoNumber} अस्वीकार किया गया।`));
   };
 
-  const handleAllocate = (ord: B2bSharedOrder) => {
+  const handleAllocate = async (ord: B2bSharedOrder) => {
     setErrorMsg(null);
     // If warehouse batches don't match custom demo SKUs yet, fall back to full catalog stock pool for demo UX
     const poolsToUse: B2bWarehouseStockPool[] =
@@ -213,14 +244,27 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
       actorName: user.displayName
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
-    const nextList = [
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Allocate Stock (${ord.distributorSoNumber})`,
+        actionLabelHinglish: `स्टॉक आवंटन (${ord.distributorSoNumber})`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void handleAllocate(ord); },
+        runCloudWrite: async () =>
+          (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.updatedOrder, {
+            expectedVersion: ord.version,
+            backorder: res.backorder,
+            decrementCatalogStock: true
+          })
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
+    persistOrders([
       ...(res.backorder ? [res.backorder] : []),
       ...orders.map((o) => (o.id === ord.id ? res.updatedOrder : o))
-    ];
-    persistOrders(nextList, res.updatedOrder);
-    if (res.backorder && dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bOrderInFirestore(res.backorder!));
-    }
+    ]);
     onNotify(
       res.backorder
         ? b2bText(lang, `Allocated partial stock for ${ord.distributorSoNumber} + created Backorder ${res.backorder.distributorSoNumber}.`, `${ord.distributorSoNumber} का आंशिक स्टॉक आवंटित + बैकऑर्डर ${res.backorder.distributorSoNumber} बना।`)
@@ -228,7 +272,7 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
     );
   };
 
-  const handleConfirmDispatch = (e: React.FormEvent) => {
+  const handleConfirmDispatch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!dispatchTarget) return;
     setErrorMsg(null);
@@ -242,12 +286,23 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
       freightChargesINR: freightINR
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
-    persistOrders(orders.map((o) => (o.id === dispatchTarget.id ? res.updatedOrder : o)), res.updatedOrder);
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Dispatch ${dispatchTarget.distributorSoNumber}`,
+        actionLabelHinglish: `डिस्पैच ${dispatchTarget.distributorSoNumber}`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.updatedOrder, { expectedVersion: dispatchTarget.version })
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
+    persistOrders(orders.map((o) => (o.id === dispatchTarget.id ? res.updatedOrder : o)));
     setDispatchTarget(null);
     onNotify(b2bText(lang, `Dispatched ${res.updatedOrder.distributorSoNumber} (${res.updatedOrder.dispatch?.challanNumber}).`, `${res.updatedOrder.distributorSoNumber} डिस्पैच हो गया।`));
   };
 
-  const handleMarkDelivered = (ord: B2bSharedOrder) => {
+  const handleMarkDelivered = async (ord: B2bSharedOrder) => {
     setErrorMsg(null);
     const res = confirmB2bOrderDeliveryPod({
       order: ord,
@@ -257,7 +312,19 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
       receiverNote: 'Delivered & confirmed by dispatch team'
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
-    persistOrders(orders.map((o) => (o.id === ord.id ? res.updatedOrder : o)), res.updatedOrder);
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Delivery POD (${ord.distributorSoNumber})`,
+        actionLabelHinglish: `डिलीवरी पुष्टि (${ord.distributorSoNumber})`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void handleMarkDelivered(ord); },
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.updatedOrder, { expectedVersion: ord.version })
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
+    persistOrders(orders.map((o) => (o.id === ord.id ? res.updatedOrder : o)));
     onNotify(b2bText(lang, `Delivery confirmed for ${ord.distributorSoNumber} (${res.updatedOrder.deliveryPod?.podRef}).`, `${ord.distributorSoNumber} की डिलीवरी पुष्टि हो गई।`));
   };
 
@@ -296,7 +363,7 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
             <button
               type="button"
               data-testid="b2b-bulk-approve-btn"
-              onClick={handleBulkAccept}
+              onClick={() => void handleBulkAccept()}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white hover:bg-emerald-800"
             >
               <CheckCheck className="h-4 w-4" />
@@ -306,7 +373,7 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
         </div>
       </div>
 
-      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} />
+      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} onRetry={retryCloudAction ?? undefined} />
 
       {/* Stage Filter Pills */}
       <div className="flex flex-wrap gap-1.5">
@@ -411,7 +478,7 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
                   <button
                     type="button"
                     data-testid={`b2b-allocate-order-${ord.id}`}
-                    onClick={() => handleAllocate(ord)}
+                    onClick={() => void handleAllocate(ord)}
                     className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-indigo-700 px-4 py-2 font-extrabold text-white hover:bg-indigo-800"
                   >
                     <Boxes className="h-4 w-4" />
@@ -435,12 +502,35 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
                   <button
                     type="button"
                     data-testid={`b2b-pod-order-${ord.id}`}
-                    onClick={() => handleMarkDelivered(ord)}
+                    onClick={() => void handleMarkDelivered(ord)}
                     className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white"
                   >
                     <SlidersHorizontal className="h-4 w-4" />
                     <span>{b2bText(lang, 'Confirm Delivery (POD)', 'डिलीवरी पुष्टि (POD)')}</span>
                   </button>
+                )}
+                {['ALLOCATED', 'DISPATCHED', 'DELIVERED', 'INVOICED', 'PARTIALLY_PAID', 'PAID', 'CLOSED'].includes(ord.status) && (
+                  <>
+                    <button
+                      type="button"
+                      data-testid={`b2b-challan-pdf-btn-${ord.id}`}
+                      onClick={() => void downloadB2bDeliveryChallanPdf(ord).then((r) => onNotify(r.ok ? b2bText(lang, `Downloaded ${r.filename}`, `${r.filename} डाउनलोड हुआ`) : (r.error || 'PDF error')))}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-bold text-slate-800"
+                    >
+                      <FileText className="h-4 w-4" />
+                      <span>{b2bText(lang, 'Challan PDF', 'चालान PDF')}</span>
+                    </button>
+                    <a
+                      href={buildB2bDispatchWhatsappUrl(ord, lang)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid={`b2b-dispatch-wa-link-${ord.id}`}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-bold text-emerald-900"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      <span>{b2bText(lang, 'WhatsApp Dispatch', 'WhatsApp डिस्पैच')}</span>
+                    </a>
+                  </>
                 )}
               </div>
             </div>
@@ -451,7 +541,7 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
       {/* Reject Reason Modal */}
       {rejectTarget && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
-          <form onSubmit={handleConfirmReject} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
+          <form onSubmit={(e) => void handleConfirmReject(e)} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
             <h4 className="text-base font-extrabold text-rose-900">
               {b2bText(lang, `Reject ${rejectTarget.distributorSoNumber}?`, `${rejectTarget.distributorSoNumber} अस्वीकार करें?`)}
             </h4>
@@ -477,7 +567,7 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
       {/* Dispatch Modal */}
       {dispatchTarget && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
-          <form onSubmit={handleConfirmDispatch} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
+          <form onSubmit={(e) => void handleConfirmDispatch(e)} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
             <h4 className="text-base font-extrabold text-slate-900">
               {b2bText(lang, `Dispatch ${dispatchTarget.distributorSoNumber}`, `${dispatchTarget.distributorSoNumber} डिस्पैच विवरण`)}
             </h4>

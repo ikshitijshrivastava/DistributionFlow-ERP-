@@ -69,7 +69,8 @@ function runBenchmarks() {
   const memUsageMb = +(process.memoryUsage().heapUsed / (1024 * 1024)).toFixed(2);
 
   const report = {
-    schema: 'PHASE81_MEASURED_PERFORMANCE_BENCHMARK',
+    schema: 'PHASE82_SYNTHETIC_NODE_MICROBENCHMARK',
+    honestScopeNote: 'Measures Node V8 array/Map throughput only — does NOT prove Lenovo Tab P12 Android browser memory or render speed. See tests/phase82AppPerformance.test.tsx for real engine code timings.',
     measuredAtIso: new Date().toISOString(),
     nodeVersion: process.version,
     skuCount,
@@ -95,7 +96,7 @@ function runBenchmarks() {
 
   writeFileSync('performance-benchmark-report.json', JSON.stringify(report, null, 2) + '\n', 'utf-8');
   const md = [
-    '## Phase 81 Measured Performance Benchmark (10,500+ SKUs & 1,000 B2B Orders)',
+    '## Phase 82 Synthetic Node Microbenchmark (10,500+ SKUs & 1,000 B2B Orders — Does NOT Replace Real Android Browser Testing)',
     '',
     `- **Status:** **${report.passed ? 'PASS' : 'FAIL'}** (Node ${report.nodeVersion}, measured at ${report.measuredAtIso})`,
     `- **Build 10,500-SKU Search Index:** ${indexBuildMs} ms`,
