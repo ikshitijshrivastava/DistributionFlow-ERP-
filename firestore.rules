@@ -808,6 +808,7 @@ service cloud.firestore {
             && isTenantMember(resource.data.targetTenantIdHint))
           || ('targetEmailHint' in resource.data
             && resource.data.targetEmailHint is string
+            && ('email' in request.auth.token)
             && request.auth.token.email is string
             && resource.data.targetEmailHint == request.auth.token.email.lower())
         ));

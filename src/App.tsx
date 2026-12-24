@@ -66,6 +66,7 @@ import { createAdminAndGovernanceHandlers } from './features/adminAndGovernanceH
 import type { AppHandlerContext } from './features/appHandlerContext';
 import { getIstMonthIso } from './lib/istDate';
 import { loadBootShellSnapshot, saveBootShellSnapshot } from './lib/bootCacheEngine';
+import { captureB2bInviteFromWindowLocation } from './lib/b2bInviteDeepLink';
 import { IS_RETAILFLOW_ONLY_BUILD } from './lib/productBuildMode';
 
 export default function App() {

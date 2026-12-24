@@ -232,7 +232,7 @@ export function buildRetailerMasterFromB2bConnection(
     city: srcKyc?.city || connection.retailerCity || 'India',
     stateCode,
     territory: connection.terms.deliveryTerritory || 'General Territory',
-    segment: 'B',
+    segment: 'B_REGULAR',
     creditLimit: Math.max(0, connection.terms.creditLimitINR || 50000),
     outstandingBalance: 0,
     active: true,

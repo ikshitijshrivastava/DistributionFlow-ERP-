@@ -23,6 +23,7 @@ import { AppTabId } from '../lib/helpIndex';
 import { DEFAULT_DEMO_COMPANY_SETTINGS } from '../lib/teamCompanyEngine';
 import { buildKiranaDemoBatches, buildKiranaDemoProducts, KIRANA_DEMO_COMPANY_SETTINGS } from '../lib/retailKiranaDemoData';
 import { RetailPosCounterPanel } from './retail/RetailPosCounterPanel';
+import { captureB2bInviteFromWindowLocation } from '../lib/b2bInviteDeepLink';
 
 const loadOffersPanel = () => import('./retail/RetailOffersLoyaltyPanel');
 const loadPaymentsPanel = () => import('./retail/RetailPaymentsKhataPanel');

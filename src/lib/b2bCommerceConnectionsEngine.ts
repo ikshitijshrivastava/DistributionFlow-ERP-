@@ -6,12 +6,16 @@ import type {
   B2bConnectionCommercialTerms,
   B2bConnectionStatus,
   B2bDataMode,
+  B2bCommercialKycProfile,
   B2bInviteDirection,
+  B2bKycRequirementConfig,
+  B2bPartyRole,
   PaymentMode
 } from '../types/domain';
 import { addDaysIst, getIstDateIso, getIstDateTimeIso, parseIstDateEndMs } from './istDate';
 import { generateCryptoRandomToken } from './secureCodeGenerator';
 import { generateDocumentId } from './idGenerator';
+import { validateB2bCommercialKycProfile } from './b2bKycOnboardingEngine';
 
 const LIVE_B2B_CONN_STORAGE_KEY = 'distflow_b2b_connections_live_v74';
 const DEMO_B2B_CONN_STORAGE_KEY = 'distflow_b2b_connections_demo_v74';
@@ -306,8 +310,8 @@ export function finalizeB2bConnectionApproval(input: {
     retailerCity: retCity,
     retailerPhone: retPhone,
     inviteCode: invitation.inviteCode,
-    retailerKyc: isDistInitiator ? invitation.responderKyc : undefined,
-    distributorKyc: !isDistInitiator ? invitation.responderKyc : undefined,
+    retailerKyc: isDistInit ? invitation.responderKyc : undefined,
+    distributorKyc: !isDistInit ? invitation.responderKyc : undefined,
     status: 'ACTIVE',
     terms,
     connectedAtIst: nowIst,
