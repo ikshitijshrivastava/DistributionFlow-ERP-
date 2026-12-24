@@ -304,7 +304,6 @@ export interface B2bTradeScheme {
   name: string;
   type: B2bSchemeType;
   scope: 'ALL_RETAILERS' | 'RETAILER_SPECIFIC';
-  audienceKey: string;
   targetRetailerTenantId?: string;
   skuCodes: string[]; // Empty array means applies to all catalog items of distributor
   minQty: number;
@@ -855,6 +854,7 @@ export interface B2bMarketplaceDocument {
   sizeBytes: number;
   dataUrl: string;
   scope: 'ALL_RETAILERS' | 'RETAILER_SPECIFIC';
+  audienceKey: string;
   targetRetailerTenantId?: string;
   targetRetailerName?: string;
   publishedAtIst: string;
