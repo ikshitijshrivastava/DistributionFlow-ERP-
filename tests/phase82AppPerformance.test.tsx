@@ -71,7 +71,9 @@ describe('Phase 82 (Real Application Performance Suite): 10,500+ Product LocalIt
         deliveryTerritory: 'South',
         minOrderValueINR: 500,
         allowPartialFulfilment: true,
-        allowedPaymentModes: ['UPI', 'BANK_TRANSFER', 'CASH']
+        allowedPaymentModes: ['UPI', 'BANK_TRANSFER', 'CASH'],
+        updatedAtIst: '2026-12-01T10:00:00+05:30',
+        updatedBy: 'Perf Owner'
       },
       connectedAtIst: '2026-12-01T10:00:00+05:30',
       updatedAtIst: '2026-12-01T10:00:00+05:30',
@@ -171,7 +173,6 @@ describe('Phase 82 (Real Application Performance Suite): 10,500+ Product LocalIt
     const prods = buildThreeShopDemoProducts();
     const state = buildDefaultRetailLocalState('SHOP-PERF', 'Cashier Perf');
     let curTill = state.tills[0];
-    let prevHash = '';
     const bills: RetailBill[] = [];
 
     const t0 = performance.now();
@@ -184,13 +185,11 @@ describe('Phase 82 (Real Application Performance Suite): 10,500+ Product LocalIt
         items: [{ sku: prods[(i % (prods.length - 1)) + 1], qty: 1 }],
         paymentMode: i % 2 === 0 ? 'CASH' : 'UPI',
         cashierUid: 'c-perf',
-        cashierName: 'Cashier Perf',
-        previousBillHash: prevHash
+        cashierName: 'Cashier Perf'
       });
       expect(res.ok).toBe(true);
       if (!res.ok) return;
       curTill = res.updatedTill;
-      prevHash = res.bill.billHash;
       bills.push(res.bill);
     }
     const billMs = performance.now() - t0;
