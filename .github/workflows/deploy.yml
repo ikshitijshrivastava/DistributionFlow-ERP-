@@ -1,4 +1,4 @@
-name: DistributionFlow-ERP v81 CI/CD (Backup, Reproducible QA, Dual-Site Deploy & Live Verification)
+name: DistributionFlow-ERP v82 CI/CD (Backup, Reproducible QA, Dual-Site Deploy & Live Verification)
 
 on:
   push:
@@ -118,7 +118,11 @@ jobs:
         id: typecheck
         run: npm run typecheck
 
-      - name: Run 87 Unit, UI, E2E, Financial, i18n, DevOps & A11y Test Suites (Excludes Emulator)
+      - name: Static Audit — Zero Fire-and-Forget or Bypassed LIVE B2B Cloud Writes
+        id: b2b_write_audit
+        run: npm run audit:b2b-writes
+
+      - name: Run 89 Unit, UI, E2E, Financial, i18n, DevOps & A11y Test Suites (Excludes Emulator)
         id: unit_tests
         run: npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json
 
@@ -126,7 +130,7 @@ jobs:
         id: perf_bench
         run: npm run perf:benchmark
 
-      - name: Run Real Firebase Firestore Emulator Security Rules Suite (155 Live Allow/Deny & Concurrency Tests)
+      - name: Run Real Firebase Firestore Emulator Security Rules Suite (165 Live Allow/Deny & Concurrency Tests)
         id: emulator_tests
         run: |
           set -euo pipefail
@@ -176,11 +180,12 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
-            echo "::notice::FIREBASE_SERVICE_ACCOUNT secret is not set yet — skipping automatic Firestore rules deploy. Add FIREBASE_SERVICE_ACCOUNT in GitHub Secrets to publish firestore.rules automatically."
-            exit 0
+            echo "::error::FIREBASE_SERVICE_ACCOUNT secret is missing — refusing to report a false successful Firestore rules deployment. Add FIREBASE_SERVICE_ACCOUNT in GitHub Secrets."
+            exit 1
           fi
           SA_FILE=$(mktemp)
-          trap 'rm -f "$SA_FILE"' EXIT
+          LOG_FILE=$(mktemp)
+          trap 'rm -f "$SA_FILE" "$LOG_FILE"' EXIT
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$SA_FILE"
           chmod 600 "$SA_FILE"
           PROJECT_ID=$(node -e '
@@ -189,12 +194,23 @@ jobs:
             try { sa = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); }
             catch (e) { console.error("::error::FIREBASE_SERVICE_ACCOUNT secret is not valid JSON. Re-copy the full downloaded Firebase service account JSON file."); process.exit(1); }
             if (!sa.client_email || !sa.private_key) { console.error("::error::FIREBASE_SERVICE_ACCOUNT JSON is missing client_email or private_key."); process.exit(1); }
-            const pid = (process.env.VITE_FIREBASE_PROJECT_ID || sa.project_id || "").trim();
+            const saPid = (sa.project_id || "").trim();
+            const envPid = (process.env.VITE_FIREBASE_PROJECT_ID || "").trim();
+            if (saPid && envPid && saPid !== envPid) {
+              console.error("::error::Project ID mismatch: FIREBASE_SERVICE_ACCOUNT belongs to a different Firebase project than VITE_FIREBASE_PROJECT_ID. Generate the Service Account key inside the same Firebase project.");
+              process.exit(1);
+            }
+            const pid = (saPid || envPid).trim();
             if (!pid) { console.error("::error::Could not determine Firebase project ID."); process.exit(1); }
             process.stdout.write(pid);
           ' "$SA_FILE")
           echo "Deploying firestore.rules to Firebase project: $PROJECT_ID"
-          GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE" npx --yes firebase-tools@13.29.1 deploy --only firestore:rules --project "$PROJECT_ID" --non-interactive
+          if ! GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE" npx --yes firebase-tools@13.29.1 deploy --only firestore:rules --project "$PROJECT_ID" --non-interactive 2>&1 | tee "$LOG_FILE"; then
+            if grep -q "403" "$LOG_FILE" || grep -qi "permission" "$LOG_FILE"; then
+              echo "::error::Firebase returned HTTP 403 Permission Denied. Grant the 'Firebase Rules Admin' role to your firebase-adminsdk service account in Google Cloud Console -> IAM & Admin -> IAM, then re-run this job."
+            fi
+            exit 1
+          fi
 
       - name: Deploy Site 1 — DistributionFlow Suite (distributionflow-erp.pages.dev)
         id: deploy_df
@@ -259,7 +275,10 @@ jobs:
           OUTCOME_UNIT: ${{ steps.unit_tests.outcome }}
           OUTCOME_EMULATOR: ${{ steps.emulator_tests.outcome }}
           OUTCOME_OFFLINE_E2E: ${{ steps.offline_e2e.outcome }}
+          OUTCOME_B2B_AUDIT: ${{ steps.b2b_write_audit.outcome }}
+          OUTCOME_PERF: ${{ steps.perf_bench.outcome }}
           OUTCOME_BUILDS: ${{ steps.prod_builds.outcome }}
+          OUTCOME_DEPLOY_RULES: ${{ steps.deploy_firestore_rules.outcome }}
           OUTCOME_DEPLOY_DF: ${{ steps.deploy_df.outcome }}
           OUTCOME_DEPLOY_RF: ${{ steps.deploy_rf.outcome }}
           OUTCOME_VERIFY_LIVE: ${{ steps.verify_live.outcome }}
@@ -273,7 +292,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phase81-commercial-hardening-qa-and-perf-reports
+          name: phase82-final-verification-qa-security-perf-reports
           path: |
             deployment-release-report.md
             deployment-release-report.json
@@ -290,4 +309,5 @@ jobs:
             offline-e2e-report.json
             performance-benchmark-report.json
             performance-benchmark-report.md
+            b2b-cloud-write-audit.json
           if-no-files-found: ignore
