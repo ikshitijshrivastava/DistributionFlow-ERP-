@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 83,
+    tag: 'v83.0',
+    titleEn: "What's New in v83.0 — Zero-Masters B2B Invites, Commercial KYC & Document Onboarding, Two-Way Invite Inbox & Deep-Link Auto-Prefill",
+    titleHinglish: 'v83.0 में क्या नया है — बिना मास्टर बनाए B2B आमंत्रण, कमर्शियल KYC व दस्तावेज़ अपलोड, दो-तरफ़ा इनवाइट इनबॉक्स और ऑटो-फ़िल लिंक',
+    highlightsEn: [
+      'Invite Retailers Without Creating Masters First: the Distributor Trade Portal — B2B Retailer Network bar is now always accessible inside B2B Orders even when a new distributor has 0 Retailers or 0 Product SKUs, and approving a retailer connection automatically registers them in Masters.',
+      'Complete Commercial KYC & Document Registration: invited retailers (and distributors) submit verified Firm Name, Constitution, Owner Name, Mobile, Email, 10-char PAN + PAN Card photo, GSTIN + GST Certificate, Billing/Delivery Address, Bank Account + IFSC + Cancelled Cheque, Shop/FSSAI/Drug Licence & any additional custom documents — compressed automatically for 100% free Firebase Spark storage.',
+      'Two-Way Incoming Invites Inbox & ?b2bInvite Deep-Link Auto-Prefill: Distributors see invites sent by any Retailer (and Retailers see invites sent by any Distributor) with 1-tap Accept (KYC) or Decline; clicking a shared WhatsApp invite link auto-opens and pre-fills the Invite Code & Security Token, and the Copy button now includes the full URL.'
+    ],
+    highlightsHinglish: [
+      'बिना रिटेलर बनाए तुरंत आमंत्रण भेजें: अब नए डिस्ट्रीब्यूटर को पहले मास्टर्स में रिटेलर या आइटम जोड़ने की ज़रूरत नहीं — B2B ऑर्डर स्क्रीन पर सीधे रिटेलर नेटवर्क खुलता है और कनेक्शन मंज़ूर करते ही रिटेलर अपने-आप मास्टर्स में पंजीकृत हो जाता है।',
+      'संपूर्ण कमर्शियल KYC व दस्तावेज़ अपलोड: आमंत्रित रिटेलर (या डिस्ट्रीब्यूटर) फ़र्म का नाम, मालिक का नाम, मोबाइल, ईमेल, PAN नंबर व फोटो, GSTIN व सर्टिफ़िकेट, पूरा पता, बैंक खाता, IFSC, कैंसल्ड चेक और अन्य दस्तावेज़ सीधे ऐप से अपलोड कर सकते हैं।',
+      'दो-तरफ़ा इनवाइट इनबॉक्स और ऑटो-फ़िल लिंक: डिस्ट्रीब्यूटर किसी भी रिटेलर से आए आमंत्रण सीधे देखकर स्वीकार या अस्वीकार कर सकते हैं (और रिटेलर डिस्ट्रीब्यूटर से आए आमंत्रण)। WhatsApp लिंक खोलते ही कोड व टोकन अपने-आप भर जाते हैं।'
+    ]
+  },
+  {
     major: 82,
     tag: 'v82.0',
     titleEn: "What's New in v82.0 — Final Reliability, Transaction Integrity & Commercial Pilot Verification",

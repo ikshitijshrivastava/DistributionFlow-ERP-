@@ -94,6 +94,7 @@ export default function App() {
   const urlDemoCfg = parseDemoUrlParams();
   const [activeTab, setActiveTab] = useState<AppTabId>(() => {
     if (IS_RETAILFLOW_ONLY_BUILD || urlDemoCfg.product === 'retailflow' || (typeof window !== 'undefined' && window.sessionStorage?.getItem('distflow_demo_open_retail') === '1')) return 'retail';
+    if (captureB2bInviteFromWindowLocation()) return 'orders';
     return loadBootShellSnapshot()?.lastTab ?? 'dashboard';
   });
   const tenantData = useTenantData(user, demoMode, companyName, isSuperAdmin, practiceMode, urlDemoMode, activeTab);

@@ -55,6 +55,8 @@ const RETAILFLOW_PRECACHE_IGNORE_SUBSTRINGS = [
   'b2bConcurrencyControlEngine',
   'b2bLiveCommitGuard',
   'b2bDocumentsAndWhatsappEngine',
+  'b2bKycOnboardingEngine',
+  'B2bKycOnboardingModal',
   'b2bDemoNetworkEngine',
   'b2bDemoProductCatalogData',
   'storageB2bCommerceService',

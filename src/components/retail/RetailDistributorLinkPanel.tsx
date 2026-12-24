@@ -145,7 +145,11 @@ export const RetailDistributorLinkPanel: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <details className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
+        <summary className="cursor-pointer font-bold text-slate-700">
+          {rText(lang, 'Own-Warehouse Direct Transfer & Legacy Quick Reorder (Optional)', 'स्वयं गोदाम ट्रांसफर व पुराना क्विक रीऑर्डर (वैकल्पिक)')}
+        </summary>
+        <div className="mt-3 grid gap-4 lg:grid-cols-2">
         <form onSubmit={handleLinkWithInvite} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
           <h4 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
             <Link2 className="h-4 w-4 text-emerald-700" />
@@ -213,6 +217,7 @@ export const RetailDistributorLinkPanel: React.FC<Props> = ({
           )}
         </div>
       </div>
+      </details>
     </div>
   );
 };

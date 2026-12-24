@@ -23,6 +23,7 @@ import { calculateGSTInvoice } from '../lib/gstEngine';
 import { allocateStockFEFO } from '../lib/fefoEngine';
 import { checkRetailerCreditLimit } from '../lib/orderToCashEngine';
 import { formatINR } from '../lib/indianFormat';
+import { captureB2bInviteFromWindowLocation } from '../lib/b2bInviteDeepLink';
 import { hasPermission } from '../lib/rbac';
 import { filterRetailersForUser, filterSalesOrdersForUser } from '../lib/stakeholderIsolationEngine';
 import { NumericInput } from './NumericInput';
@@ -52,6 +53,7 @@ interface Props {
     updatedBatches: InventoryBatch[],
     retailerId: string
   ) => Promise<GSTInvoice | null> | boolean | void;
+  onQuickCreateRetailer?: (retailer: Retailer) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -68,13 +70,14 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
   onSaveOrder,
   onAllocateInvoiceNumber,
   onConvertToInvoice,
+  onQuickCreateRetailer,
   onNotify
 }) => {
   const [retailerId, setRetailerId] = useState<string>(retailers[0]?.id ?? '');
   const [pickSkuId, setPickSkuId] = useState<string>(products[0]?.id ?? '');
   const [pickQty, setPickQty] = useState<number>(10);
   const [notes, setNotes] = useState<string>('');
-  const [showTradeNetwork, setShowTradeNetwork] = useState<boolean>(false);
+  const [showTradeNetwork, setShowTradeNetwork] = useState<boolean>(() => retailers.length === 0 || Boolean(captureB2bInviteFromWindowLocation()));
   const [showTradeCatalog, setShowTradeCatalog] = useState<boolean>(false);
   const [showIncomingB2bOrders, setShowIncomingB2bOrders] = useState<boolean>(false);
   const [showB2bFinanceRecon, setShowB2bFinanceRecon] = useState<boolean>(false);
@@ -241,13 +244,7 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
     }
   };
 
-  if (!selectedRetailer || products.length === 0) {
-    return (
-      <div className="rounded-2xl bg-white p-6 text-sm text-slate-600 shadow-sm">
-        Add at least one Retailer and Product SKU in <strong>Masters</strong> to use the B2B Sales Order Portal.
-      </div>
-    );
-  }
+
 
   return (
     <div className="grid gap-6 lg:grid-cols-5">
@@ -319,6 +316,10 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
             businessPhone={companySettings.phone}
             lang="en"
             demoMode={user.tenantId.includes('demo')}
+            onRegisterApprovedRetailer={onQuickCreateRetailer ? (newRet) => {
+              const dup = retailers.some((r) => r.id === newRet.id || (r.gstin && newRet.gstin && r.gstin === newRet.gstin));
+              if (!dup) onQuickCreateRetailer(newRet);
+            } : undefined}
             onNotify={onNotify}
           />
         </Suspense>
@@ -387,6 +388,12 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
         </Suspense>
         </div>
       )}
+      {!selectedRetailer || products.length === 0 ? (
+        <div data-testid="sop-no-masters-notice" className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 text-xs text-slate-600 shadow-sm">
+          You can invite &amp; approve RetailFlow shops above immediately without creating Masters first. To book a manual direct order below, add at least one Retailer (or approve a B2B retailer above) and one Product SKU in <strong>Masters</strong>.
+        </div>
+      ) : (
+      <>
       {/* Left 2 cols: Place B2B / Field Order */}
       <div className="rounded-2xl bg-white p-5 shadow-sm space-y-4 lg:col-span-2">
         <div className="flex items-center gap-2">
@@ -627,6 +634,8 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
           </div>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 };

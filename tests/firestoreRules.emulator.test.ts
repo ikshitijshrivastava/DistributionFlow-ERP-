@@ -7,7 +7,7 @@ import {
   initializeTestEnvironment,
   RulesTestEnvironment
 } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { buildAtomicBillSyncBundle, bundleToAtomicWrites, orderSyncQueueDeterministic, runRetailAtomicSyncCycle } from '../src/lib/retailAtomicSyncEngine';
 import { registerNewTabletTill } from '../src/lib/retailTillRegistryEngine';
 import { createRetailPosBill } from '../src/lib/retailFlowEngine';
@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (165 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (170 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -4687,5 +4687,124 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
     }));
     // Terminated connection CANNOT be reactivated even by owner!
     await assertFails(updateDoc(doc(ownerA, 'b2b_connections', `${TENANT_A}__term-ret`), { status: 'ACTIVE' }));
+  });
+
+  it('166. Phase 83 Two-Way Inbox (Emulator): Retailer can query incoming /b2b_invitations sent to their email while an unrelated user is strictly DENIED', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'tenant-gamma', 'users', 'intruder-83'), {
+        uid: 'intruder-83', role: 'retail_owner', active: true, tenantId: 'tenant-gamma'
+      });
+      await setDoc(doc(db, 'b2b_invitations', 'B2B-DIST-INBOX83'), {
+        id: 'B2B-DIST-INBOX83', inviteCode: 'B2B-DIST-INBOX83', secureToken: 'SEC83INBX',
+        direction: 'DISTRIBUTOR_TO_RETAILER', initiatorTenantId: TENANT_A,
+        targetEmailHint: 'shop-b@kirana.in', status: 'PENDING_INVITEE',
+        expiresAtMs: Date.now() + 86400000, dataMode: 'LIVE'
+      });
+    });
+
+    const retB = testEnv.authenticatedContext('owner-b', { email: 'Shop-B@Kirana.in' }).firestore();
+    const intruder = testEnv.authenticatedContext('intruder-83', { email: 'other@shop.in' }).firestore();
+    const snap = await assertSucceeds(getDocs(query(collection(retB, 'b2b_invitations'), where('targetEmailHint', '==', 'shop-b@kirana.in'))));
+    expect(snap.size).toBe(1);
+    await assertFails(getDocs(query(collection(intruder, 'b2b_invitations'), where('targetEmailHint', '==', 'shop-b@kirana.in'))));
+  });
+
+  it('167. Phase 83 Two-Way Inbox (Emulator): Distributor sees incoming invites sent by a Retailer to their email/tenant and can Accept', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'b2b_invitations', 'B2B-RET-TO-DIST83'), {
+        id: 'B2B-RET-TO-DIST83', inviteCode: 'B2B-RET-TO-DIST83', secureToken: 'SEC83R2D1',
+        direction: 'RETAILER_TO_DISTRIBUTOR', initiatorTenantId: TENANT_B,
+        targetEmailHint: 'dist-a@fmcg.in', targetTenantIdHint: TENANT_A,
+        status: 'PENDING_INVITEE', expiresAtMs: Date.now() + 86400000, dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a', { email: 'dist-a@fmcg.in' }).firestore();
+    const inbox = await assertSucceeds(getDocs(query(collection(distA, 'b2b_invitations'), where('targetEmailHint', '==', 'dist-a@fmcg.in'))));
+    expect(inbox.size).toBe(1);
+    await assertSucceeds(updateDoc(doc(distA, 'b2b_invitations', 'B2B-RET-TO-DIST83'), {
+      responderTenantId: TENANT_A, responderBusinessName: 'Alpha Distributors',
+      status: 'AWAITING_INITIATOR_APPROVAL'
+    }));
+  });
+
+  it('168. Phase 83 Commercial KYC (Emulator): Retailer submits PAN, GSTIN, Bank Account & compressed document attachments inside responderKyc on acceptance', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'b2b_invitations', 'B2B-DIST-KYC83'), {
+        id: 'B2B-DIST-KYC83', inviteCode: 'B2B-DIST-KYC83', secureToken: 'SEC83KYC1',
+        direction: 'DISTRIBUTOR_TO_RETAILER', initiatorTenantId: TENANT_A,
+        targetEmailHint: 'kyc-b@shop.in', status: 'PENDING_INVITEE',
+        expiresAtMs: Date.now() + 86400000, dataMode: 'LIVE'
+      });
+    });
+
+    const retB = testEnv.authenticatedContext('owner-b', { email: 'kyc-b@shop.in' }).firestore();
+    await assertSucceeds(updateDoc(doc(retB, 'b2b_invitations', 'B2B-DIST-KYC83'), {
+      responderTenantId: TENANT_B,
+      responderBusinessName: 'Annapurna Kirana Mart',
+      status: 'AWAITING_INITIATOR_APPROVAL',
+      responderKyc: {
+        firmLegalName: 'Annapurna Kirana Mart',
+        entityConstitution: 'PROPRIETORSHIP',
+        ownerContactName: 'Ramesh Gupta',
+        mobile: '9845012345',
+        email: 'kyc-b@shop.in',
+        incomeTaxPan: 'ABCDE1234F',
+        gstRegistered: true,
+        gstin: '29AABCR4101H1Z1',
+        billingAddress: '12 Main Road, HSR Layout',
+        city: 'Bengaluru',
+        stateCode: '29',
+        pincode: '560102',
+        bankAccountHolderName: 'Annapurna Kirana Mart',
+        bankName: 'State Bank of India',
+        bankAccountNumber: '123456789012',
+        bankIfscCode: 'SBIN0001234',
+        documents: [
+          { id: 'd1', docType: 'PAN_CARD', label: 'PAN Card Photo', fileName: 'pan.jpg', mimeType: 'image/jpeg', sizeBytes: 120, dataUrl: 'data:image/jpeg;base64,/9j/4AAQ', uploadedAtIst: '2026-12-24T22:00:00+05:30' }
+        ],
+        submittedAtIst: '2026-12-24T22:00:00+05:30',
+        submittedBy: 'Ramesh Gupta'
+      }
+    }));
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const snap = await assertSucceeds(getDoc(doc(distA, 'b2b_invitations', 'B2B-DIST-KYC83')));
+    expect((snap.data() as { responderKyc?: { incomeTaxPan?: string } }).responderKyc?.incomeTaxPan).toBe('ABCDE1234F');
+  });
+
+  it('169. Phase 83 Two-Way Decline (Emulator): Invited party can directly Decline a PENDING_INVITEE invitation with a reason', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'b2b_invitations', 'B2B-DIST-DEC83'), {
+        id: 'B2B-DIST-DEC83', inviteCode: 'B2B-DIST-DEC83', secureToken: 'SEC83DEC1',
+        direction: 'DISTRIBUTOR_TO_RETAILER', initiatorTenantId: TENANT_A,
+        targetEmailHint: 'shop-b@kirana.in', status: 'PENDING_INVITEE',
+        expiresAtMs: Date.now() + 86400000, dataMode: 'LIVE'
+      });
+    });
+
+    const retB = testEnv.authenticatedContext('owner-b', { email: 'shop-b@kirana.in' }).firestore();
+    await assertSucceeds(updateDoc(doc(retB, 'b2b_invitations', 'B2B-DIST-DEC83'), {
+      responderTenantId: TENANT_B,
+      status: 'REJECTED',
+      rejectionReason: 'Already stocked with another distributor'
+    }));
+  });
+
+  it('170. Phase 83 Privacy Guard (Emulator): Rejects card credentials on /b2b_invitations updates & blocks unfiltered listing even with email token', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'b2b_invitations', 'B2B-DIST-CARD83'), {
+        id: 'B2B-DIST-CARD83', inviteCode: 'B2B-DIST-CARD83', secureToken: 'SEC83CRD1',
+        direction: 'DISTRIBUTOR_TO_RETAILER', initiatorTenantId: TENANT_A,
+        status: 'PENDING_INVITEE', expiresAtMs: Date.now() + 86400000, dataMode: 'LIVE'
+      });
+    });
+
+    const retB = testEnv.authenticatedContext('owner-b', { email: 'shop-b@kirana.in' }).firestore();
+    await assertFails(updateDoc(doc(retB, 'b2b_invitations', 'B2B-DIST-CARD83'), {
+      responderTenantId: TENANT_B, status: 'AWAITING_INITIATOR_APPROVAL', cardNumber: '4111-1111-1111-1111'
+    }));
+    await assertFails(getDocs(collection(retB, 'b2b_invitations')));
   });
 });

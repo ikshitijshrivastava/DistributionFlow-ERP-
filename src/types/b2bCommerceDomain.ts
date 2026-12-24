@@ -16,6 +16,69 @@ export type B2bInviteStatus =
   | 'EXPIRED'
   | 'CANCELLED';
 
+
+export type B2bEntityConstitution =
+  | 'PROPRIETORSHIP'
+  | 'PARTNERSHIP'
+  | 'PRIVATE_LIMITED'
+  | 'LLP'
+  | 'HUF'
+  | 'OTHER';
+
+export type B2bKycDocumentType =
+  | 'PAN_CARD'
+  | 'GST_CERTIFICATE'
+  | 'BANK_PROOF_CHEQUE'
+  | 'SHOP_TRADE_LICENCE'
+  | 'FSSAI_OR_DRUG_LICENCE'
+  | 'OTHER_DOCUMENT';
+
+export interface B2bKycDocumentAttachment {
+  id: string;
+  docType: B2bKycDocumentType;
+  label: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  dataUrl: string;
+  uploadedAtIst: string;
+}
+
+export interface B2bKycRequirementConfig {
+  requirePanDetails: boolean;
+  requireGstDetailsIfRegistered: boolean;
+  requireBankDetails: boolean;
+  requireTradeLicence: boolean;
+  additionalDocsNote?: string;
+}
+
+export interface B2bCommercialKycProfile {
+  firmLegalName: string;
+  tradeShopName?: string;
+  entityConstitution: B2bEntityConstitution;
+  ownerContactName: string;
+  mobile: string;
+  email: string;
+  incomeTaxPan: string;
+  gstRegistered: boolean;
+  gstin?: string;
+  tradeLicenceNumber?: string;
+  billingAddress: string;
+  deliveryAddress?: string;
+  city: string;
+  stateCode: string;
+  pincode: string;
+  bankAccountHolderName: string;
+  bankName: string;
+  bankAccountNumber: string;
+  bankIfscCode: string;
+  upiId?: string;
+  documents: B2bKycDocumentAttachment[];
+  notes?: string;
+  submittedAtIst: string;
+  submittedBy: string;
+}
+
 export interface B2bBusinessInvitation {
   id: string; // Same as inviteCode (e.g. B2B-DF01-9X4K2P)
   inviteCode: string;
@@ -29,6 +92,9 @@ export interface B2bBusinessInvitation {
   initiatorRole: B2bPartyRole;
   targetBusinessNameHint?: string;
   targetPhoneHint?: string;
+  targetEmailHint?: string;
+  targetTenantIdHint?: string;
+  requestedKycFields?: B2bKycRequirementConfig;
   // Populated once the invited party responds & accepts
   responderTenantId?: string;
   responderBusinessName?: string;
@@ -37,6 +103,7 @@ export interface B2bBusinessInvitation {
   responderPhone?: string;
   responderAcceptedAtIst?: string;
   responderAcceptedBy?: string;
+  responderKyc?: B2bCommercialKycProfile;
   // Initiator final approval (strict two-party approval!)
   initiatorApprovedAtIst?: string;
   initiatorApprovedBy?: string;
@@ -100,6 +167,8 @@ export interface B2bBusinessConnection {
   retailerCity?: string;
   retailerPhone?: string;
   inviteCode: string;
+  retailerKyc?: B2bCommercialKycProfile;
+  distributorKyc?: B2bCommercialKycProfile;
   status: B2bConnectionStatus;
   statusReason?: string;
   terms: B2bConnectionCommercialTerms;

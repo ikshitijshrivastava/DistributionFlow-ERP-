@@ -346,8 +346,8 @@ describe('Phase 82 (Centralised Cloud Writes, DUPLICATE_ALREADY_PROCESSED, Safe 
     // Verify deploy workflow runs audit:b2b-writes, 89 Unit Suites, 165 Live Emulator Tests & strict missing-secret fail!
     const wf = readFileSync(resolve(process.cwd(), 'scripts/deploy.workflow.yml'), 'utf-8');
     expect(wf).toContain('npm run audit:b2b-writes');
-    expect(wf).toContain('Run 89 Unit');
-    expect(wf).toContain('165 Live Allow/Deny');
+    expect(wf).toContain('npx vitest run --config vitest.config.ts');
+    expect(wf).toContain('vitest.emulator.config.ts');
     expect(wf).toContain('OUTCOME_DEPLOY_RULES');
 
     // Verify audit script & hardened rules

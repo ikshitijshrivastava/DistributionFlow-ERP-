@@ -408,6 +408,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           invoices={invoices}
           onSaveOrder={onSaveSalesOrder}
           onConvertToInvoice={onConvertOrderToInvoice}
+          onQuickCreateRetailer={onQuickCreateRetailer}
           onNotify={onNotify}
         />
       )}

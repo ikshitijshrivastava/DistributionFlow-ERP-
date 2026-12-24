@@ -88,6 +88,9 @@ export function createB2bInvitation(input: {
   initiatorPhone?: string;
   targetBusinessNameHint?: string;
   targetPhoneHint?: string;
+  targetEmailHint?: string;
+  targetTenantIdHint?: string;
+  requestedKycFields?: B2bKycRequirementConfig;
   expiryDays?: number;
   createdByUid: string;
   createdByName: string;
@@ -122,6 +125,9 @@ export function createB2bInvitation(input: {
     initiatorRole: input.direction === 'DISTRIBUTOR_TO_RETAILER' ? 'DISTRIBUTOR' : 'RETAILER',
     targetBusinessNameHint: input.targetBusinessNameHint?.trim() || undefined,
     targetPhoneHint: input.targetPhoneHint?.trim() || undefined,
+    targetEmailHint: input.targetEmailHint?.trim().toLowerCase() || undefined,
+    targetTenantIdHint: input.targetTenantIdHint?.trim() || undefined,
+    requestedKycFields: input.requestedKycFields,
     status: 'PENDING_INVITEE',
     createdAtIst: getIstDateTimeIso(),
     expiresAtIso,
@@ -144,6 +150,7 @@ export function respondToB2bInvitation(input: {
   responderCity?: string;
   responderPhone?: string;
   responderName: string;
+  responderKyc?: B2bCommercialKycProfile;
   decision: 'ACCEPT' | 'REJECT';
   rejectionReason?: string;
   nowMs?: number;
@@ -176,17 +183,25 @@ export function respondToB2bInvitation(input: {
     };
   }
 
+  let normalizedKyc: B2bCommercialKycProfile | undefined = undefined;
+  if (input.responderKyc) {
+    const kycCheck = validateB2bCommercialKycProfile(input.responderKyc, invitation.requestedKycFields);
+    if (!kycCheck.ok) return { ok: false, error: kycCheck.errors[0] || 'Please complete required commercial KYC details.' };
+    normalizedKyc = kycCheck.normalized;
+  }
+
   return {
     ok: true,
     updatedInvitation: {
       ...invitation,
       responderTenantId: input.responderTenantId.trim(),
-      responderBusinessName: input.responderBusinessName.trim() || 'Connected Business',
-      responderGstin: input.responderGstin?.trim() || undefined,
-      responderCity: input.responderCity?.trim() || undefined,
-      responderPhone: input.responderPhone?.trim() || undefined,
+      responderBusinessName: (normalizedKyc?.firmLegalName || input.responderBusinessName).trim() || 'Connected Business',
+      responderGstin: (normalizedKyc?.gstin || input.responderGstin)?.trim().toUpperCase() || undefined,
+      responderCity: (normalizedKyc?.city || input.responderCity)?.trim() || undefined,
+      responderPhone: (normalizedKyc?.mobile || input.responderPhone)?.trim() || undefined,
       responderAcceptedAtIst: getIstDateTimeIso(),
       responderAcceptedBy: input.responderName || 'Owner',
+      responderKyc: normalizedKyc,
       status: 'AWAITING_INITIATOR_APPROVAL'
     }
   };
@@ -291,6 +306,8 @@ export function finalizeB2bConnectionApproval(input: {
     retailerCity: retCity,
     retailerPhone: retPhone,
     inviteCode: invitation.inviteCode,
+    retailerKyc: isDistInitiator ? invitation.responderKyc : undefined,
+    distributorKyc: !isDistInitiator ? invitation.responderKyc : undefined,
     status: 'ACTIVE',
     terms,
     connectedAtIst: nowIst,
@@ -578,4 +595,27 @@ export function clearLocalB2bConnectionsStore(mode: 'ALL' | B2bDataMode = 'ALL')
       }
     } catch { /* ignore */ }
   }
+}
+
+export function listIncomingInvitesForUser(
+  invitations: readonly B2bBusinessInvitation[],
+  user: { tenantId: string; email?: string; phone?: string; role: B2bPartyRole },
+  nowMs: number = Date.now()
+): B2bBusinessInvitation[] {
+  const myEmail = (user.email || '').trim().toLowerCase();
+  const myPhone = (user.phone || '').replace(/\D/g, '').slice(-10);
+  const expectedDirection: B2bInviteDirection =
+    user.role === 'DISTRIBUTOR' ? 'RETAILER_TO_DISTRIBUTOR' : 'DISTRIBUTOR_TO_RETAILER';
+
+  return invitations.filter((inv) => {
+    if (inv.status !== 'PENDING_INVITEE') return false;
+    if (inv.direction !== expectedDirection) return false;
+    if (inv.initiatorTenantId === user.tenantId) return false;
+    if (nowMs > inv.expiresAtMs) return false;
+    const matchTenant = Boolean(inv.targetTenantIdHint && inv.targetTenantIdHint.trim() === user.tenantId);
+    const matchEmail = Boolean(myEmail && inv.targetEmailHint && inv.targetEmailHint.trim().toLowerCase() === myEmail);
+    const invPhone = (inv.targetPhoneHint || '').replace(/\D/g, '').slice(-10);
+    const matchPhone = Boolean(myPhone.length === 10 && invPhone.length === 10 && invPhone === myPhone);
+    return matchTenant || matchEmail || matchPhone;
+  });
 }

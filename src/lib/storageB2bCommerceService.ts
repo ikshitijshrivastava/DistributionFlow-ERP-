@@ -130,7 +130,11 @@ export async function acceptB2bInvitationAtomicTx(updatedInvitation: B2bBusiness
       const snap = await tx.get(invRef);
       if (!snap.exists()) throw new Error(`Invitation ${updatedInvitation.inviteCode} does not exist in cloud.`);
       const cur = snap.data() as B2bBusinessInvitation;
-      if (cur.status === 'AWAITING_INITIATOR_APPROVAL' && cur.responderTenantId === updatedInvitation.responderTenantId) {
+      if (
+        (cur.status === 'AWAITING_INITIATOR_APPROVAL' || cur.status === 'REJECTED') &&
+        cur.status === updatedInvitation.status &&
+        cur.responderTenantId === updatedInvitation.responderTenantId
+      ) {
         return { outcome: 'DUPLICATE_ALREADY_PROCESSED', finalVer: cur.version ?? 2 };
       }
       if (cur.status !== 'PENDING_INVITEE') throw new Error(`Invitation ${updatedInvitation.inviteCode} was already used (${cur.status}).`);
@@ -692,21 +696,36 @@ export async function saveB2bDispatchBatchInFirestore(dispatchBatch: B2bConsolid
 
 // ===== 4. REAL-TIME CROSS-DEVICE TENANT-ISOLATED FIRESTORE SUBSCRIPTIONS =====
 
-export function subscribeB2bInvitationsForTenant(tenantId: string, onData: (rows: B2bBusinessInvitation[]) => void): Unsubscribe {
+export function subscribeB2bInvitationsForTenant(
+  tenantId: string,
+  onData: (rows: B2bBusinessInvitation[]) => void,
+  userEmail?: string
+): Unsubscribe {
   if (!isFirebaseConfigured || !db || !tenantId) return () => {};
   const map = new Map<string, B2bBusinessInvitation>();
   const emit = () => onData(Array.from(map.values()).sort((a, b) => b.createdAtIst.localeCompare(a.createdAtIst)));
-  const u1 = onSnapshot(query(collection(db, 'b2b_invitations'), where('initiatorTenantId', '==', tenantId)), (snap) => {
-    recordFirestoreReads(tenantId, Math.max(1, snap.size));
-    snap.docs.forEach((d) => map.set(d.id, { ...(d.data() as B2bBusinessInvitation), id: d.id }));
-    emit();
-  }, () => {});
-  const u2 = onSnapshot(query(collection(db, 'b2b_invitations'), where('responderTenantId', '==', tenantId)), (snap) => {
-    recordFirestoreReads(tenantId, Math.max(1, snap.size));
-    snap.docs.forEach((d) => map.set(d.id, { ...(d.data() as B2bBusinessInvitation), id: d.id }));
-    emit();
-  }, () => {});
-  return () => { u1(); u2(); };
+  const unsubs: Unsubscribe[] = [];
+  const attach = (q: ReturnType<typeof query>) => {
+    unsubs.push(
+      onSnapshot(
+        q,
+        (snap) => {
+          recordFirestoreReads(tenantId, Math.max(1, snap.size));
+          snap.docs.forEach((d) => map.set(d.id, { ...(d.data() as B2bBusinessInvitation), id: d.id }));
+          emit();
+        },
+        () => {}
+      )
+    );
+  };
+  attach(query(collection(db, 'b2b_invitations'), where('initiatorTenantId', '==', tenantId)));
+  attach(query(collection(db, 'b2b_invitations'), where('responderTenantId', '==', tenantId)));
+  attach(query(collection(db, 'b2b_invitations'), where('targetTenantIdHint', '==', tenantId)));
+  const cleanEmail = (userEmail || '').trim().toLowerCase();
+  if (cleanEmail) {
+    attach(query(collection(db, 'b2b_invitations'), where('targetEmailHint', '==', cleanEmail)));
+  }
+  return () => { unsubs.forEach((u) => u()); };
 }
 
 export function subscribeB2bConnectionsForTenant(tenantId: string, role: 'DISTRIBUTOR' | 'RETAILER', onData: (rows: B2bBusinessConnection[]) => void): Unsubscribe {

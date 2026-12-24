@@ -14,6 +14,8 @@ import {
   ShieldCheck,
   Upload,
   SlidersHorizontal,
+  FileText,
+  Inbox,
   UserPlus,
   XCircle
 } from 'lucide-react';
@@ -21,9 +23,11 @@ import type {
   AppLanguage,
   B2bBusinessConnection,
   B2bBusinessInvitation,
+  B2bCommercialKycProfile,
   B2bConnectionStatus,
   B2bDataMode,
   B2bPartyRole,
+  Retailer,
   UserProfile
 } from '../../types/domain';
 import {
@@ -32,6 +36,7 @@ import {
   createB2bInvitation,
   finalizeB2bConnectionApproval,
   listConnectionsForTenant,
+  listIncomingInvitesForUser,
   loadLocalB2bConnectionsStore,
   respondToB2bInvitation,
   saveLocalB2bConnectionsStore,
@@ -43,6 +48,9 @@ import { formatINR } from '../../lib/indianFormat';
 import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
 import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
 import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
+import { B2bKycOnboardingModal } from './B2bKycOnboardingModal';
+import { captureB2bInviteFromWindowLocation, clearPendingB2bDeepLink } from '../../lib/b2bInviteDeepLink';
+import { buildRetailerMasterFromB2bConnection, DEFAULT_B2B_KYC_REQUIREMENTS } from '../../lib/b2bKycOnboardingEngine';
 
 interface Props {
   role: B2bPartyRole;
@@ -53,6 +61,7 @@ interface Props {
   businessPhone?: string;
   lang: AppLanguage;
   demoMode?: boolean;
+  onRegisterApprovedRetailer?: (retailer: Retailer) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -65,17 +74,30 @@ export const B2bConnectionsHub: React.FC<Props> = ({
   businessPhone,
   lang,
   demoMode = false,
+  onRegisterApprovedRetailer,
   onNotify
 }) => {
   const dataMode: B2bDataMode = demoMode ? 'DEMO_SANDBOX' : 'LIVE';
   const [store, setStore] = useState<B2bLocalConnectionsStore>(() => loadLocalB2bConnectionsStore(dataMode));
   const [targetHint, setTargetHint] = useState('');
   const [targetPhone, setTargetPhone] = useState('');
+  const [targetEmail, setTargetEmail] = useState('');
+  const [reqPan, setReqPan] = useState<boolean>(DEFAULT_B2B_KYC_REQUIREMENTS.requirePanDetails);
+  const [reqGst, setReqGst] = useState<boolean>(DEFAULT_B2B_KYC_REQUIREMENTS.requireGstDetailsIfRegistered);
+  const [reqBank, setReqBank] = useState<boolean>(DEFAULT_B2B_KYC_REQUIREMENTS.requireBankDetails);
+  const [reqLicence, setReqLicence] = useState<boolean>(DEFAULT_B2B_KYC_REQUIREMENTS.requireTradeLicence);
+  const [extraDocsNote, setExtraDocsNote] = useState('');
   const [expiryDays, setExpiryDays] = useState(7);
 
-  // Accept incoming invite form
+  // Accept incoming invite form + Deep-link + KYC Modals
   const [acceptCode, setAcceptCode] = useState('');
   const [acceptToken, setAcceptToken] = useState('');
+  const [deepLinkLoaded, setDeepLinkLoaded] = useState<boolean>(false);
+  const [kycSubmitTarget, setKycSubmitTarget] = useState<B2bBusinessInvitation | null>(null);
+  const [kycSubmitting, setKycSubmitting] = useState<boolean>(false);
+  const [kycReviewTarget, setKycReviewTarget] = useState<{ title: string; kyc: B2bCommercialKycProfile; pendingInv?: B2bBusinessInvitation } | null>(null);
+  const [declineInviteTarget, setDeclineInviteTarget] = useState<B2bBusinessInvitation | null>(null);
+  const [declineInviteReason, setDeclineInviteReason] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // QR preview for latest invite
@@ -124,7 +146,7 @@ export const B2bConnectionsHub: React.FC<Props> = ({
           saveLocalB2bConnectionsStore(dataMode, next);
           return next;
         });
-      });
+      }, user.email);
       unsub = () => { uConn(); uInv(); };
     });
     return () => {
@@ -132,6 +154,15 @@ export const B2bConnectionsHub: React.FC<Props> = ({
       unsub?.();
     };
   }, [dataMode, user.tenantId, role]);
+
+  useEffect(() => {
+    const dl = captureB2bInviteFromWindowLocation();
+    if (dl) {
+      setAcceptCode(dl.inviteCode);
+      if (dl.secureToken) setAcceptToken(dl.secureToken);
+      setDeepLinkLoaded(true);
+    }
+  }, []);
 
   const persistStore = (next: B2bLocalConnectionsStore) => {
     setStore(next);
@@ -151,6 +182,17 @@ export const B2bConnectionsHub: React.FC<Props> = ({
   const awaitingMyFinalApproval = useMemo(
     () => mySentInvites.filter((inv) => inv.status === 'AWAITING_INITIATOR_APPROVAL'),
     [mySentInvites]
+  );
+
+  const incomingInvitesForMe = useMemo(
+    () =>
+      listIncomingInvitesForUser(store.invitations, {
+        tenantId: user.tenantId,
+        email: user.email,
+        phone: businessPhone,
+        role
+      }),
+    [store.invitations, user.tenantId, user.email, businessPhone, role]
   );
 
   const handleGenerateQr = async (inv: B2bBusinessInvitation) => {
@@ -183,6 +225,8 @@ export const B2bConnectionsHub: React.FC<Props> = ({
     persistStore({ ...store, invitations: [invitation, ...store.invitations.filter((i) => i.inviteCode !== invitation.inviteCode)] });
     setTargetHint('');
     setTargetPhone('');
+    setTargetEmail('');
+    setExtraDocsNote('');
     void handleGenerateQr(invitation);
     onNotify(
       b2bText(
@@ -206,6 +250,14 @@ export const B2bConnectionsHub: React.FC<Props> = ({
       initiatorPhone: businessPhone,
       targetBusinessNameHint: targetHint,
       targetPhoneHint: targetPhone,
+      targetEmailHint: targetEmail || undefined,
+      requestedKycFields: {
+        requirePanDetails: reqPan,
+        requireGstDetailsIfRegistered: reqGst,
+        requireBankDetails: reqBank,
+        requireTradeLicence: reqLicence,
+        additionalDocsNote: extraDocsNote.trim() || undefined
+      },
       expiryDays,
       createdByUid: user.uid,
       createdByName: user.displayName,
@@ -216,6 +268,68 @@ export const B2bConnectionsHub: React.FC<Props> = ({
       return;
     }
     await commitCreatedInvitation(res.invitation);
+  };
+
+  const commitInvitationResponse = async (
+    targetInv: B2bBusinessInvitation,
+    providedToken: string,
+    decision: 'ACCEPT' | 'REJECT',
+    responderKyc?: B2bCommercialKycProfile,
+    rejectionReason?: string
+  ) => {
+    setErrorMsg(null);
+    const res = respondToB2bInvitation({
+      invitation: targetInv,
+      providedToken,
+      responderTenantId: user.tenantId,
+      responderBusinessName: responderKyc?.firmLegalName || businessName,
+      responderGstin: responderKyc?.gstin || businessGstin,
+      responderCity: responderKyc?.city || businessCity,
+      responderPhone: responderKyc?.mobile || businessPhone,
+      responderName: user.displayName,
+      responderKyc,
+      decision,
+      rejectionReason
+    });
+    if (!res.ok) {
+      setErrorMsg(res.error);
+      return false;
+    }
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: decision === 'ACCEPT' ? `Acceptance & KYC (${res.updatedInvitation.inviteCode})` : `Decline (${res.updatedInvitation.inviteCode})`,
+        actionLabelHinglish: decision === 'ACCEPT' ? `स्वीकृति व KYC (${res.updatedInvitation.inviteCode})` : `अस्वीकृति (${res.updatedInvitation.inviteCode})`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void commitInvitationResponse(targetInv, providedToken, decision, responderKyc, rejectionReason); },
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).acceptB2bInvitationAtomicTx(res.updatedInvitation)
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return false; }
+    }
+    const existsLocally = store.invitations.some((i) => i.inviteCode === res.updatedInvitation.inviteCode);
+    const nextInvites = existsLocally
+      ? store.invitations.map((i) => (i.inviteCode === res.updatedInvitation.inviteCode ? res.updatedInvitation : i))
+      : [res.updatedInvitation, ...store.invitations];
+    persistStore({ ...store, invitations: nextInvites });
+    clearPendingB2bDeepLink();
+    setDeepLinkLoaded(false);
+    setAcceptCode('');
+    setAcceptToken('');
+    onNotify(
+      decision === 'ACCEPT'
+        ? b2bText(
+            lang,
+            `Submitted commercial KYC & accepted invite ${res.updatedInvitation.inviteCode}! Awaiting final approval from ${res.updatedInvitation.initiatorBusinessName}.`,
+            `${res.updatedInvitation.initiatorBusinessName} के लिए KYC जमा कर आमंत्रण ${res.updatedInvitation.inviteCode} स्वीकार किया — अब उनकी अंतिम मंज़ूरी बाकी है।`
+          )
+        : b2bText(
+            lang,
+            `Declined invitation from ${res.updatedInvitation.initiatorBusinessName}.`,
+            `${res.updatedInvitation.initiatorBusinessName} का आमंत्रण अस्वीकार किया गया।`
+          )
+    );
+    return true;
   };
 
   const handleAcceptInvite = async (e: React.FormEvent) => {
@@ -237,43 +351,33 @@ export const B2bConnectionsHub: React.FC<Props> = ({
       );
       return;
     }
-    const res = respondToB2bInvitation({
-      invitation: targetInv,
-      providedToken: acceptToken,
-      responderTenantId: user.tenantId,
-      responderBusinessName: businessName,
-      responderGstin: businessGstin,
-      responderCity: businessCity,
-      responderPhone: businessPhone,
-      responderName: user.displayName,
-      decision: 'ACCEPT'
-    });
-    if (!res.ok) {
-      setErrorMsg(res.error);
+    if (acceptToken.trim().toUpperCase() !== targetInv.secureToken.toUpperCase()) {
+      setErrorMsg(b2bText(lang, 'Security token does not match this invitation code.', 'सुरक्षा टोकन इस आमंत्रण कोड से मेल नहीं खाता।'));
       return;
     }
-    if (dataMode === 'LIVE') {
-      const cloudRes = await executeStrictB2bCloudWrite({
-        dataMode, actionLabelEn: `Acceptance ${res.updatedInvitation.inviteCode}`, actionLabelHinglish: `स्वीकृति ${res.updatedInvitation.inviteCode}`,
-        onBannerChange: setCloudBanner,
-        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).acceptB2bInvitationAtomicTx(res.updatedInvitation)
-      });
-      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    if (targetInv.status !== 'PENDING_INVITEE') {
+      setErrorMsg(b2bText(lang, `Invitation ${targetInv.inviteCode} is already ${targetInv.status}.`, `आमंत्रण ${targetInv.inviteCode} पहले ही ${targetInv.status} है।`));
+      return;
     }
-    const existsLocally = store.invitations.some((i) => i.inviteCode === res.updatedInvitation.inviteCode);
-    const nextInvites = existsLocally
-      ? store.invitations.map((i) => (i.inviteCode === res.updatedInvitation.inviteCode ? res.updatedInvitation : i))
-      : [res.updatedInvitation, ...store.invitations];
-    persistStore({ ...store, invitations: nextInvites });
-    setAcceptCode('');
-    setAcceptToken('');
-    onNotify(
-      b2bText(
-        lang,
-        `Accepted invite ${res.updatedInvitation.inviteCode}! Awaiting final approval from ${res.updatedInvitation.initiatorBusinessName}.`,
-        `आमंत्रण ${res.updatedInvitation.inviteCode} स्वीकार किया गया! ${res.updatedInvitation.initiatorBusinessName} की अंतिम मंज़ूरी बाकी है।`
-      )
-    );
+    setKycSubmitTarget(targetInv);
+  };
+
+  const handleKycModalSubmit = async (kyc: B2bCommercialKycProfile) => {
+    if (!kycSubmitTarget) return;
+    setKycSubmitting(true);
+    try {
+      const ok = await commitInvitationResponse(kycSubmitTarget, kycSubmitTarget.secureToken, 'ACCEPT', kyc);
+      if (ok) setKycSubmitTarget(null);
+    } finally {
+      setKycSubmitting(false);
+    }
+  };
+
+  const handleConfirmDeclineIncoming = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!declineInviteTarget) return;
+    const ok = await commitInvitationResponse(declineInviteTarget, declineInviteTarget.secureToken, 'REJECT', undefined, declineInviteReason);
+    if (ok) { setDeclineInviteTarget(null); setDeclineInviteReason(''); }
   };
 
   const handleFinalApproval = async (inv: B2bBusinessInvitation, decision: 'APPROVE' | 'REJECT') => {
@@ -297,9 +401,21 @@ export const B2bConnectionsHub: React.FC<Props> = ({
     const nextInvites = store.invitations.map((i) => (i.inviteCode === inv.inviteCode ? res.updatedInvitation : i));
     const nextConnections = res.connection ? [res.connection, ...store.connections.filter((c) => c.id !== res.connection!.id)] : store.connections;
     persistStore({ invitations: nextInvites, connections: nextConnections, auditLogs: [res.auditLog, ...store.auditLogs] });
+    if (decision === 'APPROVE' && res.connection && role === 'DISTRIBUTOR' && onRegisterApprovedRetailer) {
+      onRegisterApprovedRetailer(buildRetailerMasterFromB2bConnection(res.connection, inv.responderKyc));
+    }
+    setKycReviewTarget(null);
     onNotify(
       decision === 'APPROVE'
-        ? b2bText(lang, 'Two-party business connection is now ACTIVE!', 'दोनों पक्षों की मंज़ूरी पूरी — बिज़नेस कनेक्शन सक्रिय हो गया!')
+        ? b2bText(
+            lang,
+            role === 'DISTRIBUTOR' && onRegisterApprovedRetailer
+              ? 'Connection is now ACTIVE & retailer has been auto-registered in Masters!'
+              : 'Two-party business connection is now ACTIVE!',
+            role === 'DISTRIBUTOR' && onRegisterApprovedRetailer
+              ? 'कनेक्शन सक्रिय हो गया और रिटेलर अपने-आप मास्टर्स में पंजीकृत हो गया!'
+              : 'दोनों पक्षों की मंज़ूरी पूरी — बिज़नेस कनेक्शन सक्रिय हो गया!'
+          )
         : b2bText(lang, 'Connection request declined.', 'कनेक्शन अनुरोध अस्वीकार किया गया।')
     );
   };
@@ -493,6 +609,48 @@ export const B2bConnectionsHub: React.FC<Props> = ({
         </p>
       )}
 
+      {/* Two-Way Incoming Invites Inbox */}
+      {incomingInvitesForMe.length > 0 && (
+        <div data-testid="b2b-incoming-invites-inbox" className="rounded-2xl border-2 border-indigo-400 bg-indigo-50 p-4 shadow-sm space-y-2.5">
+          <p className="flex items-center gap-1.5 text-sm font-extrabold text-indigo-950">
+            <Inbox className="h-4 w-4 text-indigo-700" />
+            <span>
+              {b2bText(lang, `Incoming Invitations from ${partnerLabel} (${incomingInvitesForMe.length})`, `${partnerLabel} से आए नए आमंत्रण (${incomingInvitesForMe.length})`)}
+            </span>
+          </p>
+          {incomingInvitesForMe.map((inv) => (
+            <div key={inv.inviteCode} data-testid={`b2b-incoming-invite-${inv.inviteCode}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-white p-3">
+              <div>
+                <p className="font-extrabold text-slate-900">{inv.initiatorBusinessName}</p>
+                <p className="text-[11px] text-slate-600">
+                  {inv.inviteCode} • {inv.initiatorCity || 'India'} {inv.initiatorGstin ? `• GSTIN ${inv.initiatorGstin}` : ''} • {b2bText(lang, 'Expires:', 'वैधता:')} {inv.expiresAtIso}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  data-testid={`b2b-inbox-accept-${inv.inviteCode}`}
+                  onClick={() => setKycSubmitTarget(inv)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>{b2bText(lang, 'Fill KYC & Accept', 'KYC भरें व स्वीकार करें')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid={`b2b-inbox-decline-${inv.inviteCode}`}
+                  onClick={() => setDeclineInviteTarget(inv)}
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 font-bold text-rose-800"
+                >
+                  <XCircle className="h-4 w-4" />
+                  <span>{b2bText(lang, 'Decline', 'अस्वीकार')}</span>
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Pending Two-Party Final Approvals */}
       {awaitingMyFinalApproval.length > 0 && (
         <div data-testid="b2b-pending-approvals-card" className="rounded-2xl border-2 border-emerald-400 bg-emerald-50 p-4 shadow-sm space-y-2.5">
@@ -515,6 +673,17 @@ export const B2bConnectionsHub: React.FC<Props> = ({
                 </p>
               </div>
               <div className="flex gap-2">
+                {inv.responderKyc && (
+                  <button
+                    type="button"
+                    data-testid={`b2b-review-kyc-invite-${inv.inviteCode}`}
+                    onClick={() => setKycReviewTarget({ title: `${inv.responderBusinessName} — ${inv.inviteCode}`, kyc: inv.responderKyc!, pendingInv: inv })}
+                    className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 font-extrabold text-indigo-900"
+                  >
+                    <FileText className="h-4 w-4" />
+                    <span>{b2bText(lang, `Review KYC (${inv.responderKyc.documents.length} Docs)`, `KYC देखें (${inv.responderKyc.documents.length} दस्तावेज़)`)}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   data-testid={`b2b-approve-invite-${inv.inviteCode}`}
@@ -563,6 +732,32 @@ export const B2bConnectionsHub: React.FC<Props> = ({
               placeholder={b2bText(lang, 'WhatsApp mobile (optional)', 'WhatsApp नंबर (वैकल्पिक)')}
               className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-base"
             />
+            <input
+              type="email"
+              data-testid="b2b-invite-target-email"
+              value={targetEmail}
+              onChange={(e) => setTargetEmail(e.target.value)}
+              placeholder={b2bText(lang, `${partnerLabel} login email (shows directly in their Inbox)`, `${partnerLabel} ईमेल (उनके इनबॉक्स में सीधे दिखेगा)`)}
+              className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-base sm:col-span-2"
+            />
+            <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5 space-y-1.5">
+              <p className="text-[11px] font-extrabold text-slate-800">
+                {b2bText(lang, 'Ask Invitee for Commercial Registration & KYC Documents:', 'पंजीकरण हेतु आवश्यक कमर्शियल जानकारी व दस्तावेज़:')}
+              </p>
+              <div className="flex flex-wrap gap-3 text-[11px] font-semibold text-slate-700">
+                <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={reqPan} onChange={(e) => setReqPan(e.target.checked)} /><span>{b2bText(lang, 'PAN No. & Photo', 'PAN नंबर व फोटो')}</span></label>
+                <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={reqGst} onChange={(e) => setReqGst(e.target.checked)} /><span>{b2bText(lang, 'GSTIN & Certificate', 'GSTIN व सर्टिफ़िकेट')}</span></label>
+                <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={reqBank} onChange={(e) => setReqBank(e.target.checked)} /><span>{b2bText(lang, 'Bank A/C & Cheque', 'बैंक खाता व चेक')}</span></label>
+                <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={reqLicence} onChange={(e) => setReqLicence(e.target.checked)} /><span>{b2bText(lang, 'Shop / FSSAI Licence', 'दुकान / FSSAI लाइसेंस')}</span></label>
+              </div>
+              <input
+                type="text"
+                value={extraDocsNote}
+                onChange={(e) => setExtraDocsNote(e.target.value)}
+                placeholder={b2bText(lang, 'Any other document note (optional, e.g. Drug Licence / Cancelled Cheque)', 'अन्य दस्तावेज़ निर्देश (वैकल्पिक)')}
+                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-[11px]"
+              />
+            </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="flex items-center gap-2 font-bold text-slate-700">
@@ -606,7 +801,7 @@ export const B2bConnectionsHub: React.FC<Props> = ({
                     type="button"
                     onClick={() => {
                       if (typeof navigator !== 'undefined' && navigator.clipboard) {
-                        void navigator.clipboard.writeText(`Code: ${inv.inviteCode} | Token: ${inv.secureToken}`);
+                        void navigator.clipboard.writeText(`Code: ${inv.inviteCode} | Token: ${inv.secureToken} | Link: ${links.inviteUrl}`);
                         onNotify(b2bText(lang, 'Copied invite code & security token.', 'आमंत्रण कोड व टोकन कॉपी हो गया।'));
                       }
                     }}
@@ -658,6 +853,11 @@ export const B2bConnectionsHub: React.FC<Props> = ({
               'WhatsApp या QR से मिला आमंत्रण कोड और सुरक्षा टोकन डालें। दोनों पक्षों की मंज़ूरी के बाद व्यापार शुरू होगा।'
             )}
           </p>
+          {deepLinkLoaded && (
+            <p data-testid="b2b-deeplink-prefilled-banner" className="rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-[11px] font-extrabold text-emerald-900">
+              {b2bText(lang, 'Invite link detected & auto-filled! Tap below to complete KYC & submit.', 'आमंत्रण लिंक अपने-आप भर गया है! KYC पूरा करने के लिए नीचे दबाएँ।')}
+            </p>
+          )}
           <div className="grid gap-2 sm:grid-cols-2">
             <input
               type="text"
@@ -755,7 +955,18 @@ export const B2bConnectionsHub: React.FC<Props> = ({
                   </div>
 
                   <div className="flex flex-wrap gap-1.5">
-                    {role === 'DISTRIBUTOR' && conn.status !== 'TERMINATED' && (
+                    {(conn.retailerKyc || conn.distributorKyc) && (
+                    <button
+                      type="button"
+                      data-testid={`b2b-conn-view-kyc-${conn.id}`}
+                      onClick={() => setKycReviewTarget({ title: role === 'DISTRIBUTOR' ? conn.retailerBusinessName : conn.distributorBusinessName, kyc: (conn.retailerKyc || conn.distributorKyc)! })}
+                      className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1 font-bold text-indigo-900"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      <span>{b2bText(lang, 'View KYC', 'KYC देखें')}</span>
+                    </button>
+                  )}
+                  {role === 'DISTRIBUTOR' && conn.status !== 'TERMINATED' && (
                       <button
                         type="button"
                         data-testid={`b2b-edit-terms-${conn.id}`}
@@ -909,6 +1120,60 @@ export const B2bConnectionsHub: React.FC<Props> = ({
               </button>
               <button type="submit" data-testid="b2b-status-confirm-btn" className="min-h-[48px] rounded-xl bg-rose-700 px-4 py-2 font-extrabold text-white">
                 {b2bText(lang, 'Confirm Change', 'बदलाव की पुष्टि करें')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {kycSubmitTarget && (
+        <B2bKycOnboardingModal
+          mode="SUBMIT"
+          invitation={kycSubmitTarget}
+          user={user}
+          defaultFirmName={businessName}
+          defaultGstin={businessGstin}
+          defaultCity={businessCity}
+          defaultPhone={businessPhone}
+          lang={lang}
+          submitting={kycSubmitting}
+          onSubmitKyc={handleKycModalSubmit}
+          onClose={() => setKycSubmitTarget(null)}
+        />
+      )}
+
+      {kycReviewTarget && (
+        <B2bKycOnboardingModal
+          mode="REVIEW"
+          title={kycReviewTarget.title}
+          kyc={kycReviewTarget.kyc}
+          lang={lang}
+          canApprove={Boolean(kycReviewTarget.pendingInv)}
+          onApprove={kycReviewTarget.pendingInv ? () => { void handleFinalApproval(kycReviewTarget.pendingInv!, 'APPROVE'); } : undefined}
+          onDecline={kycReviewTarget.pendingInv ? () => { void handleFinalApproval(kycReviewTarget.pendingInv!, 'REJECT'); } : undefined}
+          onClose={() => setKycReviewTarget(null)}
+        />
+      )}
+
+      {declineInviteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <form onSubmit={(e) => void handleConfirmDeclineIncoming(e)} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
+            <h3 className="text-sm font-extrabold text-slate-900">
+              {b2bText(lang, `Decline Invitation from ${declineInviteTarget.initiatorBusinessName}`, `${declineInviteTarget.initiatorBusinessName} का आमंत्रण अस्वीकार करें`)}
+            </h3>
+            <input
+              type="text"
+              data-testid="b2b-decline-reason-input"
+              value={declineInviteReason}
+              onChange={(e) => setDeclineInviteReason(e.target.value)}
+              placeholder={b2bText(lang, 'Optional reason for declining', 'अस्वीकार करने का कारण (वैकल्पिक)')}
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setDeclineInviteTarget(null)} className="min-h-[44px] rounded-xl border border-slate-300 px-4 font-bold">
+                {b2bText(lang, 'Cancel', 'रद्द करें')}
+              </button>
+              <button type="submit" data-testid="b2b-confirm-decline-btn" className="min-h-[44px] rounded-xl bg-rose-700 px-4 font-extrabold text-white">
+                {b2bText(lang, 'Confirm Decline', 'अस्वीकार पक्का करें')}
               </button>
             </div>
           </form>

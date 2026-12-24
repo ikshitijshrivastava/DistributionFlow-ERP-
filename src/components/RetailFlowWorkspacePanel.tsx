@@ -121,7 +121,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
     return () => { c1(); c2(); };
   }, []);
   type RfViewMode = 'COUNTER' | 'TODAY' | 'TILLS_SYNC' | 'OFFERS' | 'PAYMENTS' | 'ORDER_DESK' | 'HOME_DELIVERY' | 'PURCHASES' | 'SCAN_BILL' | 'STOCK_CONTROL' | 'DAY_CLOSE' | 'BANK_RECON' | 'REPORTS' | 'MULTI_OUTLET' | 'BUY_B2B' | 'DIST_LINK' | 'SAFETY_BACKUP' | 'USABILITY_KIT' | 'DEMO_PACK' | 'MODULES';
-  const [viewMode, setViewMode] = useState<RfViewMode>('COUNTER');
+  const [viewMode, setViewMode] = useState<RfViewMode>(() => (captureB2bInviteFromWindowLocation() ? 'DIST_LINK' : 'COUNTER'));
   const [counterSubReq, setCounterSubReq] = useState<'POS' | 'BILLS' | 'MISSED' | 'TILLS' | undefined>(undefined);
   const [extraImportedProducts, setExtraImportedProducts] = useState<ProductSKU[]>([]);
   const [extraDemoBatches, setExtraDemoBatches] = useState<InventoryBatch[]>([]);

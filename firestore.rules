@@ -803,6 +803,13 @@ service cloud.firestore {
           || ('responderTenantId' in resource.data
             && resource.data.responderTenantId is string
             && isTenantMember(resource.data.responderTenantId))
+          || ('targetTenantIdHint' in resource.data
+            && resource.data.targetTenantIdHint is string
+            && isTenantMember(resource.data.targetTenantIdHint))
+          || ('targetEmailHint' in resource.data
+            && resource.data.targetEmailHint is string
+            && request.auth.token.email is string
+            && resource.data.targetEmailHint == request.auth.token.email.lower())
         ));
       allow create: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
@@ -821,6 +828,7 @@ service cloud.firestore {
         && request.resource.data.inviteCode == resource.data.inviteCode
         && request.resource.data.initiatorTenantId == resource.data.initiatorTenantId
         && request.resource.data.secureToken == resource.data.secureToken
+        && hasNoCardCredentials(request.resource.data)
         && (
           (resource.data.status == 'PENDING_INVITEE'
             && request.time.toMillis() <= resource.data.expiresAtMs
