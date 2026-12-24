@@ -11,6 +11,10 @@ on:
         description: 'Languages: EN,HI (default both)'
         required: false
         default: 'EN,HI'
+      publish_to_site:
+        description: 'Commit compressed MP4 + SRT clips into public/demo-videos/ so Cloudflare Pages serves live video'
+        required: false
+        default: 'true'
       formats:
         description: 'Formats: 9x16,16x9 or 9x16,16x9,1x1 (default 9x16,16x9)'
         required: false
@@ -21,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   record-demo-shard:
@@ -113,6 +117,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Checkout Repository (Required for Real Cloudflare Pages Publishing)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Download All Shards
         uses: actions/download-artifact@v4
         with:
@@ -160,3 +169,46 @@ jobs:
           name: distributionflow-erp-demo-videos
           path: final-demo-videos
           retention-days: 30
+
+      - name: Publish Verified MP4 & SRT Clips to public/demo-videos/ and Deploy to Main
+        if: ${{ github.event.inputs.publish_to_site != 'false' }}
+        run: |
+          set -euo pipefail
+          mkdir -p public/demo-videos
+          find final-demo-videos -maxdepth 1 -type f \( -name '*.mp4' -o -name '*.srt' \) -size -24M -exec cp -f {} public/demo-videos/ \;
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const dir = "public/demo-videos";
+            const mp4s = fs.readdirSync(dir).filter((f) => f.endsWith(".mp4")).sort();
+            const srts = fs.readdirSync(dir).filter((f) => f.endsWith(".srt")).sort();
+            const clips = mp4s.map((f) => ({
+              file: f,
+              bytes: fs.statSync(path.join(dir, f)).size,
+              hasSrt: srts.includes(f.replace(/\.mp4$/, ".srt"))
+            }));
+            const manifest = {
+              schema: "DEMO_VIDEOS_PUBLISHED_MANIFEST_V82",
+              publishedAtIso: new Date().toISOString(),
+              mp4Count: clips.length,
+              srtCount: srts.length,
+              clips
+            };
+            fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
+            console.log(`Published manifest with ${clips.length} MP4(s) and ${srts.length} SRT(s).`);
+          '
+          git config user.name "DistributionFlow-ERP Bot"
+          git config user.email "bot@distributionflow-erp.local"
+          git add public/demo-videos/
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: publish verified demo MP4/SRT clips to public/demo-videos/"
+            for attempt in 1 2 3; do
+              if git push origin main; then break; fi
+              if [ "$attempt" -eq 3 ]; then echo "::error::Failed to push published demo videos to main."; exit 1; fi
+              git fetch origin main
+              git rebase -X theirs origin/main
+            done
+            echo "Published public/demo-videos/ to main — deploy.yml will now push them live to Cloudflare Pages."
+          else
+            echo "No new MP4/SRT changes to publish under public/demo-videos/."
+          fi
