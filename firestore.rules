@@ -177,7 +177,13 @@ service cloud.firestore {
     }
 
     function isFeatureEnabled(tenantId, flag) {
-      return exists(tenantDocPath(tenantId)) && isFeatureEnabledInData(tenantData(tenantId), flag);
+      return flag in ['PRODUCT_DISTRIBUTIONFLOW', 'PRODUCT_RETAILFLOW']
+        ? isProductEnabled(tenantId, flag)
+        : (
+            hasResolvedEntitlements(tenantId)
+              ? isModuleFlagEnabledInEnt(tenantData(tenantId).entitlements, flag)
+              : (exists(tenantDocPath(tenantId)) && isFeatureEnabledInData(tenantData(tenantId), flag))
+          );
     }
 
     function entModOn(ent, flag) {
