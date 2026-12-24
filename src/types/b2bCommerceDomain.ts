@@ -249,7 +249,6 @@ export interface B2bTradeScheme {
   version: number;
   createdAtIst: string;
   createdBy: string;
-  version?: number;
   cloudSyncStatus?: B2bCloudSyncRecordState;
   dataMode: B2bDataMode;
 }
@@ -548,6 +547,8 @@ export interface B2bLinkedInvoice {
   createdAtIst: string;
   updatedAtIst: string;
   createdBy: string;
+  version?: number;
+  cloudSyncStatus?: B2bCloudSyncRecordState;
   dataMode: B2bDataMode;
 }
 

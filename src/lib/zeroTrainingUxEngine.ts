@@ -363,7 +363,7 @@ export interface SixRoleHomeConfig {
 }
 
 export function resolveDetailedSixRoleProfile(role: UserRole): DetailedSixRoleProfile {
-  if (role === 'distributor_owner' || role === 'owner_accountant' || role === 'accountant' || role === 'saas_super_admin') {
+  if (role === 'distributor_owner' || role === 'owner_accountant' || role === 'accountant') {
     return 'DISTRIBUTOR_OWNER';
   }
   if (role === 'sales_rep' || role === 'sales_manager') {

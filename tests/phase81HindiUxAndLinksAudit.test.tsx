@@ -15,6 +15,7 @@ import {
   SCREEN_VIDEO_CLIPS_BY_TAB
 } from '../src/lib/screenVideoClipMap';
 import { RoleHomeScreen } from '../src/components/RoleHomeScreen';
+import { getDefaultAccessibilityPreferences } from '../src/lib/accessibilitySettingsEngine';
 import { hasDevanagariScript, hasRomanHindiWords } from '../demo-videos/lib/ttsPronunciation.mjs';
 import type { UserProfile, UserRole } from '../src/types/domain';
 
@@ -80,7 +81,11 @@ describe('Phase 81 (Hindi/Hinglish Quality, 6-Role Zero-Training Home Screens & 
             user={user}
             lang="hinglish"
             companyName="Annapurna Trade"
-            onNavigate={() => {}}
+            a11yPrefs={getDefaultAccessibilityPreferences(role)}
+            onUpdateA11yPrefs={() => {}}
+            onOpenDestination={() => {}}
+            onStartCoachTour={() => {}}
+            onStartFirstBillChallenge={() => {}}
           />
         );
       });
