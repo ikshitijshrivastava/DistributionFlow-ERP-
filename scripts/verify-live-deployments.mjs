@@ -50,7 +50,9 @@ export async function verifySingleSite(site, options = {}) {
       offlineManifestRequired: Boolean(site.requireOfflineCashierManifest),
       offlineManifestOk: !site.requireOfflineCashierManifest,
       offlineManifestStatus: 0,
-      offlineAssetCount: 0
+      offlineAssetCount: 0,
+      demoPlayerOk: false,
+      demoPlayerStatus: 0
     };
     const errors = [];
 
@@ -117,6 +119,15 @@ export async function verifySingleSite(site, options = {}) {
         }
       }
 
+      // 3b. Demo Player Route Availability (/demo-player.html)
+      const dpResp = await fetchFn(`${cleanBase}/demo-player.html`, { redirect: 'follow' });
+      checks.demoPlayerStatus = dpResp.status;
+      const dpText = await dpResp.text();
+      checks.demoPlayerOk = dpResp.status === 200 && dpText.includes('demoVideo');
+      if (!checks.demoPlayerOk) {
+        errors.push(`Demo player /demo-player.html returned HTTP ${dpResp.status} (expected 200 with player markup).`);
+      }
+
       // 4. RetailFlow Offline Cashier Manifest Availability (mandatory on retailflow-erp.pages.dev)
       if (site.requireOfflineCashierManifest) {
         const offResp = await fetchFn(`${cleanBase}/offline-cashier-manifest.json`, { redirect: 'follow' });
@@ -150,6 +161,7 @@ export async function verifySingleSite(site, options = {}) {
       checks.manifestHttpOk &&
       checks.manifestValidJson &&
       checks.manifestNameMatched &&
+      checks.demoPlayerOk &&
       checks.offlineManifestOk &&
       errors.length === 0;
 

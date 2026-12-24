@@ -31,6 +31,9 @@ import {
   type B2bWarehouseStockPool
 } from '../../lib/b2bOrdersFulfilmentEngine';
 import { formatINR } from '../../lib/indianFormat';
+import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
+import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
+import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
 import { addDaysIst, getIstDateIso } from '../../lib/istDate';
 
 interface Props {
@@ -61,6 +64,7 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [allowPartialBackorder, setAllowPartialBackorder] = useState<boolean>(true);
+  const [cloudBanner, setCloudBanner] = useState<B2bCloudBannerState>(() => ({ status: demoMode ? 'DEMO_SANDBOX' : 'IDLE', messageEn: demoMode ? 'Practice orders isolated from LIVE.' : 'Connected to live B2B order cloud.', messageHinglish: demoMode ? 'अभ्यास ऑर्डर असली लाइव डेटा से अलग हैं।' : 'लाइव B2B ऑर्डर क्लाउड से जुड़ा है।' }));
 
   // Reject / Modify / Dispatch modal state
   const [rejectTarget, setRejectTarget] = useState<B2bSharedOrder | null>(null);
@@ -132,16 +136,17 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
     });
   }, [branches, products, batches]);
 
-  const handleAccept = (ord: B2bSharedOrder) => {
+  const handleAccept = async (ord: B2bSharedOrder) => {
     setErrorMsg(null);
-    const res = distributorReviewB2bOrder({
-      order: ord,
-      actorTenantId: user.tenantId,
-      actorName: user.displayName,
-      decision: 'ACCEPT'
-    });
+    const res = distributorReviewB2bOrder({ order: ord, actorTenantId: user.tenantId, actorName: user.displayName, decision: 'ACCEPT' });
     if (!res.ok) { setErrorMsg(res.error); return; }
-    persistOrders(orders.map((o) => (o.id === ord.id ? res.updatedOrder : o)), res.updatedOrder);
+    const cloudRes = await executeStrictB2bCloudWrite({
+      dataMode, actionLabelEn: `Approve ${ord.distributorSoNumber}`, actionLabelHinglish: `ऑर्डर मंज़ूरी ${ord.distributorSoNumber}`,
+      onBannerChange: setCloudBanner,
+      runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.updatedOrder, { expectedVersion: ord.version })
+    });
+    if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    persistOrders(orders.map((o) => (o.id === ord.id ? res.updatedOrder : o)));
     onNotify(b2bText(lang, `Accepted ${ord.distributorSoNumber} — Price Protection locked.`, `${ord.distributorSoNumber} मंज़ूर — प्राइस प्रोटेक्शन लॉक हो गया।`));
   };
 
@@ -299,6 +304,8 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
         </div>
       </div>
 
+      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} />
+
       {/* Stage Filter Pills */}
       <div className="flex flex-wrap gap-1.5">
         {(['ALL', 'SUBMITTED', 'ACCEPTED', 'ALLOCATED', 'DISPATCHED', 'DELIVERED', 'REJECTED', 'CANCELLED'] as const).map((st) => (
@@ -380,7 +387,7 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
                     <button
                       type="button"
                       data-testid={`b2b-accept-order-${ord.id}`}
-                      onClick={() => handleAccept(ord)}
+                      onClick={() => void handleAccept(ord)}
                       className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white hover:bg-emerald-800"
                     >
                       <CheckCircle2 className="h-4 w-4" />

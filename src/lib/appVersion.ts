@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 81,
+    tag: 'v81.0',
+    titleEn: "What's New in v81.0 — Commercial Launch Hardening: True Shared B2B Cloud Persistence, Concurrency Locks, 6-Role Home Screens & Clean Hindi",
+    titleHinglish: 'v81.0 में क्या नया है — कमर्शियल लॉन्च सुदृढ़ीकरण: रियल क्लाउड B2B सिंक, कंकरेंसी सुरक्षा, 6-रोल होम स्क्रीन और शुद्ध सरल हिंदी',
+    highlightsEn: [
+      'True Shared B2B Cloud Persistence & Zero Silent Fallback: LIVE B2B invitations, connections, catalogues, price lists, schemes, orders, invoices, payments, claims & credit notes now require confirmed Firebase Firestore writes and atomic transactions before showing success, with clear Saved / Pending / Failed / Synchronised status banners.',
+      'Concurrency, Optimistic Locking & Hardened Firebase Rules: added record version checks, atomic stock allocation preventing negative/over-allocated inventory under 2/5/10 simultaneous users, invitation enumeration & server-time expiry blocks, and 155 live Firestore Emulator security tests.',
+      'Clean Hindi/Hinglish, 6-Role Home Screens & Honest Demo Player: eliminated all 90 placeholder Hindi entries and awkward translations across the UI dictionary, added dedicated 6-role action screens (Distributor Owner, Salesperson, Warehouse, Retailer Owner, Cashier, Manager), and added honest MP4 vs Storyboard labels plus 10,000+ SKU performance benchmarks.'
+    ],
+    highlightsHinglish: [
+      'असली साझा B2B क्लाउड सिंक: लाइव B2B आमंत्रण, कनेक्शन, कैटलॉग, प्राइस लिस्ट, स्कीम, ऑर्डर, इनवॉइस, भुगतान, क्लेम और क्रेडिट नोट अब Firebase Firestore में पुष्टि होने के बाद ही सफल दिखते हैं — सेव्ड, पेंडिंग, विफल और सिंक स्टेटस बैनर सहित।',
+      'कंकरेंसी व सख्त सुरक्षा नियम: वर्ज़न-आधारित लॉकिंग और एटॉमिक स्टॉक आवंटन (2/5/10 एकसाथ यूज़र्स के साथ जाँचा गया), आमंत्रण सूची सुरक्षा व सर्वर एक्सपायरी जाँच और 155 लाइव Firestore सुरक्षा टेस्ट।',
+      'शुद्ध हिंदी/हिंग्लिश, 6-रोल होम स्क्रीन व स्पष्ट डेमो प्लेयर: सभी 90 अधूरे प्लेसहोल्डर अनुवाद हटाकर सरल भारतीय व्यापारिक हिंदी जोड़ी गई, सभी 6 रोल के लिए अलग होम स्क्रीन बनाई गई और डेमो प्लेयर में स्पष्ट स्टोरीबोर्ड लेबल व 10,000+ आइटम स्पीड बेंचमार्क जोड़े गए।'
+    ]
+  },
+  {
     major: 80,
     tag: 'v80.0',
     titleEn: "What's New in v80.0 — Unified B2B Commerce Ecosystem Final Release (Phase H): 32 E2E Scenarios, 147 Live Security Tests & Final Acceptance Pack",

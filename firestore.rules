@@ -789,7 +789,15 @@ service cloud.firestore {
 
     // Phase 74 (Phase B): Shared B2B Commerce Layer — Two-Way Invitations, Connections & Append-Only Audit Logs
     match /b2b_invitations/{inviteCode} {
-      allow read: if isSignedIn();
+      // Exact code lookup (get) allowed for signed-in business; listing/enumerating arbitrary invites strictly restricted to participants!
+      allow get: if isSignedIn();
+      allow list: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          isTenantMember(resource.data.initiatorTenantId)
+          || ('responderTenantId' in resource.data
+            && resource.data.responderTenantId is string
+            && isTenantMember(resource.data.responderTenantId))
+        ));
       allow create: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
         && request.resource.data.inviteCode == inviteCode
@@ -809,6 +817,7 @@ service cloud.firestore {
         && request.resource.data.secureToken == resource.data.secureToken
         && (
           (resource.data.status == 'PENDING_INVITEE'
+            && request.time.toMillis() <= resource.data.expiresAtMs
             && request.resource.data.status in ['AWAITING_INITIATOR_APPROVAL', 'REJECTED']
             && request.resource.data.responderTenantId is string
             && request.resource.data.responderTenantId != resource.data.initiatorTenantId
@@ -968,6 +977,8 @@ service cloud.firestore {
         && request.resource.data.transactionRef == resource.data.transactionRef
         && request.resource.data.distributorTenantId == resource.data.distributorTenantId
         && request.resource.data.retailerTenantId == resource.data.retailerTenantId
+        && validB2bOptimisticVersion()
+        && hasNoCardCredentials(request.resource.data)
         && (
           isTenantMember(resource.data.distributorTenantId)
           || (isTenantMember(resource.data.retailerTenantId)
@@ -1003,6 +1014,8 @@ service cloud.firestore {
         && request.resource.data.distributorTenantId == resource.data.distributorTenantId
         && request.resource.data.retailerTenantId == resource.data.retailerTenantId
         && request.resource.data.grandTotalINR == resource.data.grandTotalINR
+        && validB2bOptimisticVersion()
+        && hasNoCardCredentials(request.resource.data)
         && (isTenantMember(resource.data.distributorTenantId)
           || isTenantMember(resource.data.retailerTenantId));
       allow delete: if false;
@@ -1020,6 +1033,7 @@ service cloud.firestore {
         && request.resource.data.idempotencyKey == paymentId
         && request.resource.data.amountPaidINR is number
         && request.resource.data.amountPaidINR > 0
+        && hasNoCardCredentials(request.resource.data)
         && request.resource.data.recordedByTenantId is string
         && isTenantMember(request.resource.data.recordedByTenantId)
         && (request.resource.data.recordedByTenantId == request.resource.data.distributorTenantId
@@ -1087,6 +1101,34 @@ service cloud.firestore {
         && request.resource.data.distributorTenantId is string
         && isTenantMember(request.resource.data.distributorTenantId);
       allow delete: if false;
+    }
+
+
+    // Phase 81: Optimistic Concurrency Monotonicity & Immutable B2B Credit Notes
+    function validB2bOptimisticVersion() {
+      return !('version' in resource.data)
+        || !('version' in request.resource.data)
+        || (request.resource.data.version is int
+          && resource.data.version is int
+          && request.resource.data.version == resource.data.version + 1);
+    }
+
+    match /b2b_credit_notes/{creditNoteId} {
+      allow read: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          isTenantMember(resource.data.distributorTenantId)
+          || isTenantMember(resource.data.retailerTenantId)
+        ));
+      allow create: if isSignedIn()
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.id == creditNoteId
+        && request.resource.data.distributorTenantId is string
+        && request.resource.data.retailerTenantId is string
+        && isTenantMember(request.resource.data.distributorTenantId)
+        && request.resource.data.totalCreditINR is number
+        && request.resource.data.totalCreditINR > 0
+        && !exists(/databases/$(database)/documents/b2b_credit_notes/$(creditNoteId));
+      allow update, delete: if false;
     }
 
     match /saas_config/{docId} {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -33,6 +33,9 @@ import {
   type B2bLocalFinanceStore
 } from '../../lib/b2bInvoicingAccountingEngine';
 import { formatINR } from '../../lib/indianFormat';
+import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
+import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
+import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
 
 interface Props {
   role: B2bPartyRole;
@@ -70,6 +73,21 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
   const [payMode, setPayMode] = useState<PaymentMode>('UPI');
   const [payTdsPct, setPayTdsPct] = useState<number>(0);
   const [payRefNo, setPayRefNo] = useState('');
+  const [cloudBanner, setCloudBanner] = useState<B2bCloudBannerState>(() => ({ status: demoMode ? 'DEMO_SANDBOX' : 'IDLE', messageEn: demoMode ? 'Demo invoices isolated from LIVE.' : 'Live dual-party ledger sync active.', messageHinglish: demoMode ? 'डेमो इनवॉइस असली लाइव डेटा से अलग हैं।' : 'लाइव बही-खाता क्लाउड सिंक चालू है।' }));
+  useEffect(() => {
+    if (dataMode !== 'LIVE') return;
+    let active = true;
+    const unsubs: Array<() => void> = [];
+    void import('../../lib/storageB2bCommerceService').then((mod) => {
+      if (!active) return;
+      unsubs.push(
+        mod.subscribeB2bInvoicesForTenant(user.tenantId, role, (rows) => setFinStore((p) => ({ ...p, invoices: rows }))),
+        mod.subscribeB2bPaymentsForTenant(user.tenantId, role, (rows) => setFinStore((p) => ({ ...p, payments: rows })))
+      );
+      if (!ordersOverride) unsubs.push(mod.subscribeB2bOrdersForTenant(user.tenantId, role, setLocalOrders));
+    });
+    return () => { active = false; unsubs.forEach((u) => u()); };
+  }, [dataMode, user.tenantId, role, ordersOverride]);
 
   const allOrders = ordersOverride ?? localOrders;
   const myOrders = useMemo(
@@ -132,44 +150,30 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
     onOrderUpdated?.(updated);
   };
 
-  const handleGenerateInvoice = (ord: B2bSharedOrder) => {
+  const handleGenerateInvoice = async (ord: B2bSharedOrder) => {
     setErrorMsg(null);
     const res = generateLinkedB2bInvoiceAndPostAccounting({
-      order: ord,
-      distributorGstin: role === 'DISTRIBUTOR' ? businessGstin : undefined,
-      distributorStateCode: stateCode,
-      retailerGstin: role === 'RETAILER' ? businessGstin : undefined,
-      retailerStateCode: stateCode,
-      existingInvoices: finStore.invoices,
-      actorName: user.displayName
+      order: ord, distributorGstin: role === 'DISTRIBUTOR' ? businessGstin : undefined, distributorStateCode: stateCode,
+      retailerGstin: role === 'RETAILER' ? businessGstin : undefined, retailerStateCode: stateCode,
+      existingInvoices: finStore.invoices, actorName: user.displayName
     });
-    if (!res.ok) {
-      setErrorMsg(res.error);
-      return;
+    if (!res.ok) { setErrorMsg(res.error); return; }
+    if (!res.duplicateSkipped) {
+      const recon = computeSharedB2bReconciliation({ orders: [res.updatedOrder], invoices: [res.invoice], payments: finStore.payments, tenantId: user.tenantId })[0];
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode, actionLabelEn: `Linked GST Invoice ${res.invoice.salesInvoiceNumber}`, actionLabelHinglish: `लिंक GST इनवॉइस ${res.invoice.salesInvoiceNumber}`,
+        onBannerChange: setCloudBanner,
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bLinkedInvoiceInFirestore({ invoice: res.invoice, updatedOrder: res.updatedOrder, reconciliation: recon })
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
     }
-    const nextFin: B2bLocalFinanceStore = {
+    persistFin({
       ...finStore,
       invoices: res.duplicateSkipped ? finStore.invoices : [res.invoice, ...finStore.invoices],
-      journals: res.duplicateSkipped
-        ? finStore.journals
-        : [res.distributorJournal, res.retailerJournal, ...finStore.journals],
-      stockMovements: res.duplicateSkipped
-        ? finStore.stockMovements
-        : [...res.distributorStockMovements, ...res.retailerStockMovements, ...finStore.stockMovements]
-    };
-    persistFin(nextFin);
+      journals: res.duplicateSkipped ? finStore.journals : [res.distributorJournal, res.retailerJournal, ...finStore.journals],
+      stockMovements: res.duplicateSkipped ? finStore.stockMovements : [...res.distributorStockMovements, ...res.retailerStockMovements, ...finStore.stockMovements]
+    });
     persistOrderUpdate(res.updatedOrder);
-    if (dataMode === 'LIVE' && !res.duplicateSkipped) {
-      const recon = computeSharedB2bReconciliation({
-        orders: [res.updatedOrder],
-        invoices: [res.invoice],
-        payments: finStore.payments,
-        tenantId: user.tenantId
-      })[0];
-      void import('../../lib/storageB2bCommerceService').then((m) =>
-        m.saveB2bLinkedInvoiceInFirestore({ invoice: res.invoice, updatedOrder: res.updatedOrder, reconciliation: recon })
-      );
-    }
     onNotify(
       b2bText(
         lang,
@@ -250,6 +254,8 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
 
   return (
     <div data-testid="b2b-invoicing-recon-panel" className="space-y-4 text-xs">
+      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} />
+
       {/* Dual-Party Ledger Summary Strip */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
@@ -313,7 +319,7 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
               <button
                 type="button"
                 data-testid={`b2b-generate-inv-btn-${ord.id}`}
-                onClick={() => handleGenerateInvoice(ord)}
+                onClick={() => void handleGenerateInvoice(ord)}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white hover:bg-emerald-800"
               >
                 <FileText className="h-4 w-4" />

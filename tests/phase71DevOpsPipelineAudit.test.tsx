@@ -77,6 +77,7 @@ describe('Phase 71: Hardened Dual-Site DevOps Deployment Pipeline, Independent L
         status: 200,
         body: 'console.log("distributionflow boot bundle");' + 'x'.repeat(120)
       },
+      'https://distributionflow-erp.pages.dev/demo-player.html': { status: 200, body: '<html><video id="demoVideo"></video></html>' },
       'https://distributionflow-erp.pages.dev/manifest.webmanifest': {
         status: 200,
         body: JSON.stringify({ name: 'DistributionFlow-ERP', start_url: '/', icons: [{ src: '/pwa-192x192.png' }] })
@@ -89,6 +90,7 @@ describe('Phase 71: Hardened Dual-Site DevOps Deployment Pipeline, Independent L
         status: 200,
         body: 'console.log("retailflow boot bundle");' + 'x'.repeat(120)
       },
+      'https://retailflow-erp.pages.dev/demo-player.html': { status: 200, body: '<html><video id="demoVideo"></video></html>' },
       'https://retailflow-erp.pages.dev/manifest.webmanifest': {
         status: 200,
         body: JSON.stringify({ name: 'RetailFlow', start_url: '/', icons: [{ src: '/retailflow-192x192.png' }] })
@@ -118,6 +120,7 @@ describe('Phase 71: Hardened Dual-Site DevOps Deployment Pipeline, Independent L
         status: 200,
         body: 'console.log("ok");' + 'x'.repeat(120)
       },
+      'https://distributionflow-erp.pages.dev/demo-player.html': { status: 200, body: '<html><video id="demoVideo"></video></html>' },
       'https://distributionflow-erp.pages.dev/manifest.webmanifest': {
         status: 200,
         body: JSON.stringify({ name: 'DistributionFlow-ERP', start_url: '/', icons: [{ src: '/pwa-192x192.png' }] })
@@ -141,7 +144,8 @@ describe('Phase 71: Hardened Dual-Site DevOps Deployment Pipeline, Independent L
           body: '<html><body><div id="wrong"></div><script type="module" src="/assets/index-rf.js"></script></body></html>'
         },
         'https://retailflow-erp.pages.dev/assets/index-rf.js': { status: 200, body: 'x'.repeat(200) },
-        'https://retailflow-erp.pages.dev/manifest.webmanifest': { status: 200, body: 'not-json' },
+        'https://retailflow-erp.pages.dev/demo-player.html': { status: 200, body: '<html><video id="demoVideo"></video></html>' },
+      'https://retailflow-erp.pages.dev/manifest.webmanifest': { status: 200, body: 'not-json' },
         'https://retailflow-erp.pages.dev/offline-cashier-manifest.json': { status: 404, body: 'missing' }
       }),
       maxAttempts: 1,

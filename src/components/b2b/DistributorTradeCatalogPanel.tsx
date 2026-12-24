@@ -36,6 +36,9 @@ import {
   type B2bLocalCatalogStore
 } from '../../lib/b2bCatalogPricingEngine';
 import { formatINR } from '../../lib/indianFormat';
+import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
+import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
+import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
 import { addDaysIst, getIstDateIso } from '../../lib/istDate';
 
 interface Props {
@@ -62,6 +65,7 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
   const [store, setStore] = useState<B2bLocalCatalogStore>(() => loadLocalB2bCatalogStore(dataMode));
   const [csvText, setCsvText] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [cloudBanner, setCloudBanner] = useState<B2bCloudBannerState>(() => ({ status: demoMode ? 'DEMO_SANDBOX' : 'IDLE', messageEn: demoMode ? 'Practice catalogue isolated from LIVE.' : 'Live catalogue cloud sync active.', messageHinglish: demoMode ? 'अभ्यास कैटलॉग लाइव डेटा से अलग है।' : 'लाइव कैटलॉग क्लाउड सिंक चालू है।' }));
 
   // Price list form state
   const [plName, setPlName] = useState('Standard Trade Price List');
@@ -125,26 +129,19 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
     onNotify(b2bText(lang, 'Loaded sample CSV template (4 Indian FMCG SKUs).', 'सैंपल CSV टेम्पलेट लोड हो गया।'));
   };
 
-  const handleImportCsv = () => {
+  const handleImportCsv = async () => {
     setErrorMsg(null);
-    const { items, errors } = parseB2bCatalogCsv({
-      csvText,
-      distributorTenantId: user.tenantId,
-      distributorBusinessName: businessName,
-      actorName: user.displayName,
-      dataMode
+    const { items, errors } = parseB2bCatalogCsv({ csvText, distributorTenantId: user.tenantId, distributorBusinessName: businessName, actorName: user.displayName, dataMode });
+    if (errors.length > 0 && items.length === 0) { setErrorMsg(errors.join(' ')); return; }
+    const cloudRes = await executeStrictB2bCloudWrite({
+      dataMode, actionLabelEn: `Publish ${items.length} Catalogue SKU(s)`, actionLabelHinglish: `${items.length} प्रोडक्ट प्रकाशन`,
+      onBannerChange: setCloudBanner,
+      runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bCatalogItemsBatchInFirestore(items)
     });
-    if (errors.length > 0 && items.length === 0) {
-      setErrorMsg(errors.join(' '));
-      return;
-    }
+    if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
     const existingMap = new Map(store.catalogItems.map((i) => [i.id, i]));
     for (const item of items) existingMap.set(item.id, item);
-    const nextStore = { ...store, catalogItems: Array.from(existingMap.values()) };
-    persistStore(nextStore);
-    if (dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bCatalogItemsBatchInFirestore(items));
-    }
+    persistStore({ ...store, catalogItems: Array.from(existingMap.values()) });
     setCsvText('');
     onNotify(
       b2bText(
@@ -294,6 +291,8 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
         </div>
       </div>
 
+      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} />
+
       {errorMsg && (
         <p role="alert" data-testid="b2b-dist-catalog-error" className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 font-bold text-rose-900">
           <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -332,7 +331,7 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
               type="button"
               data-testid="b2b-import-csv-btn"
               disabled={!csvText.trim()}
-              onClick={handleImportCsv}
+              onClick={() => void handleImportCsv()}
               className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2 font-extrabold text-white disabled:opacity-40"
             >
               <Upload className="h-4 w-4" />

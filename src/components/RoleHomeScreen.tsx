@@ -23,7 +23,9 @@ import {
 import type { AppLanguage, UserProfile } from '../types/domain';
 import type { AppTabId } from '../lib/helpIndex';
 import {
+  resolveDetailedSixRoleProfile,
   resolveRoleHomePersona,
+  SIX_ROLE_HOME_CONFIGS,
   ROLE_HOME_BUTTONS,
   searchMoreTasks,
   type RoleHomeBigButton
@@ -73,7 +75,9 @@ export const RoleHomeScreen: React.FC<Props> = ({
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
   const persona = resolveRoleHomePersona(user.role);
-  const buttons = ROLE_HOME_BUTTONS[persona]; // Strictly <= 4 big buttons!
+  const sixRoleProfile = resolveDetailedSixRoleProfile(user.role);
+  const sixRoleConfig = SIX_ROLE_HOME_CONFIGS[sixRoleProfile];
+  const buttons = sixRoleConfig.actions.length > 0 ? sixRoleConfig.actions : ROLE_HOME_BUTTONS[persona]; // Strictly <= 4 big buttons!
   const [moreOpen, setMoreOpen] = useState(false);
   const [moreQuery, setMoreQuery] = useState('');
 

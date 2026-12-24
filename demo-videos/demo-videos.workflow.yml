@@ -11,6 +11,10 @@ on:
         description: 'Languages: EN,HI (default both)'
         required: false
         default: 'EN,HI'
+      publish_to_site:
+        description: 'Commit compressed MP4 + SRT clips into public/demo-videos/ so Cloudflare Pages serves live video'
+        required: false
+        default: 'true'
       formats:
         description: 'Formats: 9x16,16x9 or 9x16,16x9,1x1 (default 9x16,16x9)'
         required: false
@@ -22,6 +26,9 @@ concurrency:
 
 permissions:
   contents: read
+
+permissions:
+  contents: write
 
 jobs:
   record-demo-shard:
@@ -160,3 +167,11 @@ jobs:
           name: distributionflow-erp-demo-videos
           path: final-demo-videos
           retention-days: 30
+
+      - name: Publish MP4 & SRT Clips to public/demo-videos/ (Optional Free Cloudflare Pages Serving)
+        if: ${{ github.event.inputs.publish_to_site != 'false' }}
+        run: |
+          set -euo pipefail
+          mkdir -p public/demo-videos
+          find final-demo-videos -maxdepth 1 -type f \( -name '*.mp4' -o -name '*.srt' \) -size -24M -exec cp -f {} public/demo-videos/ \;
+          echo "Staged $(ls -1 public/demo-videos/*.mp4 2>/dev/null | wc -l) MP4(s) under public/demo-videos/ (<24MB Cloudflare Pages free limit)."

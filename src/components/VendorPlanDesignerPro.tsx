@@ -301,7 +301,7 @@ export const VendorPlanDesignerPro: React.FC<Props> = ({
                 onClick={() => void handleCreateOrClonePlan(selectedPlan, true)}
                 className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white"
               >
-                <Copy className="h-4 w-4" /> {vText(lang, `Clone from ${selectedPlan.planId}`, `${selectedPlan.planId} से Clone करें`)}
+                <Copy className="h-4 w-4" /> {vText(lang, `Clone from ${selectedPlan.planId}`, `${selectedPlan.planId} की कॉपी बनाएँ`)}
               </button>
               <button
                 type="button"

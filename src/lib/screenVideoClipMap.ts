@@ -178,6 +178,13 @@ export const SCREEN_VIDEO_CLIPS_BY_TAB: Record<AppTabId, ScreenVideoClipInfo> = 
 
 export const RETAIL_SUBVIEW_CLIPS: Record<string, ScreenVideoClipInfo> = {
   COUNTER: SCREEN_VIDEO_CLIPS_BY_TAB.retail,
+  LOOSE_MRP: {
+    sceneId: '12', slug: 'rf-loose-mrp-guard', durationSec: 28,
+    titleEn: 'Loose-Weight Billing & Printed MRP Guard', titleHinglish: 'खुला तौल बिलिंग और छपे MRP की सुरक्षा',
+    stepsEn: ['Tap any loose item (sugar, dal, atta)', 'Enter grams or ₹ amount for auto-weight', 'Printed MRP guard blocks accidental overcharging', 'Add to bill and collect Cash/UPI'],
+    stepsHinglish: ['खुला आइटम (चीनी, दाल, आटा) चुनें', 'ग्राम या ₹ राशि डालें, तौल अपने-आप जुड़ेगा', 'छपे MRP से ज़्यादा दाम पर सुरक्षा चेतावनी मिलती है', 'बिल में जोड़कर कैश या UPI लें']
+  },
+  BUY_B2B: SCREEN_VIDEO_CLIPS_BY_TAB.orders,
   OFFERS: SCREEN_VIDEO_CLIPS_BY_TAB.schemes,
   PAYMENTS: {
     sceneId: '14', slug: 'rf-split-upi-khata', durationSec: 28,

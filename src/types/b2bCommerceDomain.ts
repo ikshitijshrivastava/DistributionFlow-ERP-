@@ -2,6 +2,8 @@ import type { PaymentMode } from './erpDomain';
 
 export type B2bDataMode = 'LIVE' | 'DEMO_SANDBOX';
 
+export type B2bCloudSyncRecordState = 'SAVED_LOCAL' | 'PENDING_CLOUD' | 'CLOUD_SYNCHRONISED' | 'SYNC_FAILED';
+
 export type B2bPartyRole = 'DISTRIBUTOR' | 'RETAILER';
 
 export type B2bInviteDirection = 'DISTRIBUTOR_TO_RETAILER' | 'RETAILER_TO_DISTRIBUTOR';
@@ -46,6 +48,8 @@ export interface B2bBusinessInvitation {
   expiresAtMs: number;
   createdByUid: string;
   createdByName: string;
+  version?: number;
+  cloudSyncStatus?: B2bCloudSyncRecordState;
   dataMode: B2bDataMode;
 }
 
@@ -102,6 +106,8 @@ export interface B2bBusinessConnection {
   connectedAtIst: string;
   updatedAtIst: string;
   history: B2bConnectionHistoryEntry[];
+  version?: number;
+  cloudSyncStatus?: B2bCloudSyncRecordState;
   dataMode: B2bDataMode;
 }
 
@@ -178,6 +184,8 @@ export interface B2bCatalogItem {
   published: boolean;
   updatedAtIst: string;
   updatedBy: string;
+  version?: number;
+  cloudSyncStatus?: B2bCloudSyncRecordState;
   dataMode: B2bDataMode;
 }
 
@@ -241,6 +249,8 @@ export interface B2bTradeScheme {
   version: number;
   createdAtIst: string;
   createdBy: string;
+  version?: number;
+  cloudSyncStatus?: B2bCloudSyncRecordState;
   dataMode: B2bDataMode;
 }
 
@@ -425,6 +435,8 @@ export interface B2bSharedOrder {
   updatedAtIst: string;
   createdByUid: string;
   createdByName: string;
+  version?: number;
+  cloudSyncStatus?: B2bCloudSyncRecordState;
   dataMode: B2bDataMode;
 }
 
@@ -721,6 +733,8 @@ export interface B2bDigitalClaim {
   updatedAtIst: string;
   raisedByUid: string;
   raisedByName: string;
+  version?: number;
+  cloudSyncStatus?: B2bCloudSyncRecordState;
   dataMode: B2bDataMode;
 }
 

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
@@ -51,6 +51,9 @@ import {
   type B2bLocalPhaseFStore
 } from '../../lib/b2bConsolidationClaimsBiEngine';
 import { formatINR } from '../../lib/indianFormat';
+import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
+import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
+import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
 import { getIstDateTimeIso } from '../../lib/istDate';
 
 interface Props {
@@ -83,6 +86,17 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
   const [phaseFStore, setPhaseFStore] = useState<B2bLocalPhaseFStore>(() => loadLocalB2bPhaseFStore(dataMode));
   const [dismissedIds, setDismissedIds] = useState<Record<string, boolean>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [cloudBanner, setCloudBanner] = useState<B2bCloudBannerState>(() => ({ status: demoMode ? 'DEMO_SANDBOX' : 'IDLE', messageEn: demoMode ? 'Demo claims isolated from LIVE.' : 'Live claims & consolidation sync active.', messageHinglish: demoMode ? 'डेमो क्लेम असली लाइव डेटा से अलग हैं।' : 'लाइव क्लेम क्लाउड सिंक चालू है।' }));
+  useEffect(() => {
+    if (dataMode !== 'LIVE') return;
+    let active = true;
+    let unsub: (() => void) | null = null;
+    void import('../../lib/storageB2bCommerceService').then((mod) => {
+      if (!active) return;
+      unsub = mod.subscribeB2bClaimsForTenant(user.tenantId, role, (rows) => setPhaseFStore((p) => ({ ...p, claims: rows })));
+    });
+    return () => { active = false; unsub?.(); };
+  }, [dataMode, user.tenantId, role]);
 
   // Raise claim form (Retailer)
   const [claimOrderId, setClaimOrderId] = useState('');
@@ -168,38 +182,29 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
     saveLocalB2bPhaseFStore(dataMode, next);
   };
 
-  const handleRaiseClaim = (e: React.FormEvent) => {
+  const handleRaiseClaim = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     const targetOrd = myOrders.find((o) => o.id === claimOrderId) ?? myOrders[0];
-    if (!targetOrd) {
-      setErrorMsg(b2bText(lang, 'Place or select a B2B order before raising a claim.', 'क्लेम दर्ज करने के लिए पहले कोई B2B ऑर्डर चुनें।'));
-      return;
-    }
+    if (!targetOrd) { setErrorMsg(b2bText(lang, 'Place or select a B2B order before raising a claim.', 'क्लेम दर्ज करने के लिए पहले कोई B2B ऑर्डर चुनें।')); return; }
     const attachments: B2bClaimEvidenceAttachment[] = claimEvidenceRef.trim()
       ? [{ id: `att-${Date.now()}`, label: 'Supporting Photo / Document', kind: 'PHOTO', dataUrlOrRef: claimEvidenceRef.trim(), uploadedAtIst: getIstDateTimeIso() }]
       : [];
     const linkedInv = finStore.invoices.find((i) => i.orderId === targetOrd.id) ?? null;
     const res = raiseB2bDigitalClaim({
-      order: targetOrd,
-      invoice: linkedInv,
-      category: claimCategory,
-      affectedQty: claimQty,
-      claimedAmountINR: claimAmt,
-      description: claimDesc,
-      attachments,
-      actorTenantId: user.tenantId,
-      actorUid: user.uid,
-      actorName: user.displayName,
-      existingClaims: phaseFStore.claims
+      order: targetOrd, invoice: linkedInv, category: claimCategory, affectedQty: claimQty, claimedAmountINR: claimAmt,
+      description: claimDesc, attachments, actorTenantId: user.tenantId, actorUid: user.uid, actorName: user.displayName, existingClaims: phaseFStore.claims
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
+    const cloudRes = await executeStrictB2bCloudWrite({
+      dataMode, actionLabelEn: `Digital Claim ${res.claim.claimNumber}`, actionLabelHinglish: `डिजिटल क्लेम ${res.claim.claimNumber}`,
+      onBannerChange: setCloudBanner,
+      runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bClaimInFirestore({ claim: res.claim })
+    });
+    if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
     persistPhaseF({ ...phaseFStore, claims: [res.claim, ...phaseFStore.claims] });
     setClaimDesc('');
     setClaimEvidenceRef('');
-    if (dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bClaimInFirestore({ claim: res.claim }));
-    }
     onNotify(b2bText(lang, `Raised Digital Claim ${res.claim.claimNumber} (${res.claim.category}).`, `डिजिटल क्लेम ${res.claim.claimNumber} दर्ज हो गया।`));
   };
 
@@ -312,6 +317,8 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
 
   return (
     <div data-testid="b2b-claims-bi-panel" className="space-y-4 text-xs">
+      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} />
+
       {errorMsg && (
         <p role="alert" data-testid="b2b-phasef-error" className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 font-bold text-rose-900">
           <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -434,7 +441,7 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
         </h4>
 
         {role === 'RETAILER' && (
-          <form onSubmit={handleRaiseClaim} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
+          <form onSubmit={(e) => void handleRaiseClaim(e)} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
             <p className="font-extrabold text-slate-900">
               {b2bText(lang, 'Raise a Claim (Damaged / Expired / Short / Wrong Item / Scheme / Invoice)', 'नया क्लेम दर्ज करें (टूट-फूट / एक्सपायरी / कम माल / गलत आइटम / स्कीम / बिल अंतर)')}
             </p>

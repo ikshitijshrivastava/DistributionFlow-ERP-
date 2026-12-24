@@ -39,6 +39,9 @@ import {
   type B2bLocalConnectionsStore
 } from '../../lib/b2bCommerceConnectionsEngine';
 import { formatINR } from '../../lib/indianFormat';
+import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
+import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
+import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
 
 interface Props {
   role: B2bPartyRole;
@@ -92,6 +95,7 @@ export const B2bConnectionsHub: React.FC<Props> = ({
 
   // History expand
   const [historyConnId, setHistoryConnId] = useState<string | null>(null);
+  const [cloudBanner, setCloudBanner] = useState<B2bCloudBannerState>(() => ({ status: demoMode ? 'DEMO_SANDBOX' : 'IDLE', messageEn: demoMode ? 'Practice network isolated from LIVE database.' : 'Shared live B2B cloud sync active.', messageHinglish: demoMode ? 'अभ्यास नेटवर्क असली लाइव डेटा से अलग है।' : 'लाइव B2B क्लाउड सिंक चालू है।' }));
 
   // Lazy Firestore subscription ONLY in LIVE mode (zero static firestore import!)
   useEffect(() => {
@@ -100,8 +104,7 @@ export const B2bConnectionsHub: React.FC<Props> = ({
     let active = true;
     void import('../../lib/storageB2bCommerceService').then((mod) => {
       if (!active) return;
-      unsub = mod.subscribeB2bConnectionsForTenant(user.tenantId, role, (cloudRows) => {
-        if (cloudRows.length === 0) return;
+      const uConn = mod.subscribeB2bConnectionsForTenant(user.tenantId, role, (cloudRows) => {
         setStore((prev) => {
           const map = new Map(prev.connections.map((c) => [c.id, c]));
           for (const row of cloudRows) map.set(row.id, row);
@@ -110,6 +113,16 @@ export const B2bConnectionsHub: React.FC<Props> = ({
           return next;
         });
       });
+      const uInv = mod.subscribeB2bInvitationsForTenant(user.tenantId, (cloudInvs) => {
+        setStore((prev) => {
+          const map = new Map(prev.invitations.map((i) => [i.inviteCode, i]));
+          for (const inv of cloudInvs) map.set(inv.inviteCode, inv);
+          const next = { ...prev, invitations: Array.from(map.values()) };
+          saveLocalB2bConnectionsStore(dataMode, next);
+          return next;
+        });
+      });
+      unsub = () => { uConn(); uInv(); };
     });
     return () => {
       active = false;
@@ -170,17 +183,16 @@ export const B2bConnectionsHub: React.FC<Props> = ({
       setErrorMsg(res.error);
       return;
     }
-    const nextStore: B2bLocalConnectionsStore = {
-      ...store,
-      invitations: [res.invitation, ...store.invitations]
-    };
-    persistStore(nextStore);
+    const cloudRes = await executeStrictB2bCloudWrite({
+      dataMode, actionLabelEn: `Invite ${res.invitation.inviteCode}`, actionLabelHinglish: `आमंत्रण ${res.invitation.inviteCode}`,
+      onBannerChange: setCloudBanner,
+      runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bInvitationInFirestore(res.invitation)
+    });
+    if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    persistStore({ ...store, invitations: [res.invitation, ...store.invitations] });
     setTargetHint('');
     setTargetPhone('');
     void handleGenerateQr(res.invitation);
-    if (dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bInvitationInFirestore(res.invitation));
-    }
     onNotify(
       b2bText(
         lang,
@@ -224,6 +236,12 @@ export const B2bConnectionsHub: React.FC<Props> = ({
       setErrorMsg(res.error);
       return;
     }
+    const cloudRes = await executeStrictB2bCloudWrite({
+      dataMode, actionLabelEn: `Acceptance ${res.updatedInvitation.inviteCode}`, actionLabelHinglish: `स्वीकृति ${res.updatedInvitation.inviteCode}`,
+      onBannerChange: setCloudBanner,
+      runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).acceptB2bInvitationAtomicTx(res.updatedInvitation)
+    });
+    if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
     const existsLocally = store.invitations.some((i) => i.inviteCode === res.updatedInvitation.inviteCode);
     const nextInvites = existsLocally
       ? store.invitations.map((i) => (i.inviteCode === res.updatedInvitation.inviteCode ? res.updatedInvitation : i))
@@ -231,9 +249,6 @@ export const B2bConnectionsHub: React.FC<Props> = ({
     persistStore({ ...store, invitations: nextInvites });
     setAcceptCode('');
     setAcceptToken('');
-    if (dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) => m.saveB2bInvitationInFirestore(res.updatedInvitation));
-    }
     onNotify(
       b2bText(
         lang,
@@ -243,38 +258,25 @@ export const B2bConnectionsHub: React.FC<Props> = ({
     );
   };
 
-  const handleFinalApproval = (inv: B2bBusinessInvitation, decision: 'APPROVE' | 'REJECT') => {
+  const handleFinalApproval = async (inv: B2bBusinessInvitation, decision: 'APPROVE' | 'REJECT') => {
     setErrorMsg(null);
     const res = finalizeB2bConnectionApproval({
-      invitation: inv,
-      approverTenantId: user.tenantId,
-      approverUid: user.uid,
-      approverName: user.displayName,
-      decision,
-      existingConnections: store.connections
+      invitation: inv, approverTenantId: user.tenantId, approverUid: user.uid, approverName: user.displayName,
+      decision, existingConnections: store.connections
     });
-    if (!res.ok) {
-      setErrorMsg(res.error);
-      return;
-    }
+    if (!res.ok) { setErrorMsg(res.error); return; }
+    const cloudRes = await executeStrictB2bCloudWrite({
+      dataMode, actionLabelEn: decision === 'APPROVE' ? 'Connection Approval' : 'Connection Decline',
+      actionLabelHinglish: decision === 'APPROVE' ? 'कनेक्शन मंज़ूरी' : 'कनेक्शन अस्वीकृति',
+      onBannerChange: setCloudBanner,
+      runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).commitB2bConnectionApprovalInFirestore({
+        invitation: res.updatedInvitation, connection: res.connection, auditLog: res.auditLog
+      })
+    });
+    if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
     const nextInvites = store.invitations.map((i) => (i.inviteCode === inv.inviteCode ? res.updatedInvitation : i));
-    const nextConnections = res.connection
-      ? [res.connection, ...store.connections.filter((c) => c.id !== res.connection!.id)]
-      : store.connections;
-    persistStore({
-      invitations: nextInvites,
-      connections: nextConnections,
-      auditLogs: [res.auditLog, ...store.auditLogs]
-    });
-    if (dataMode === 'LIVE') {
-      void import('../../lib/storageB2bCommerceService').then((m) =>
-        m.commitB2bConnectionApprovalInFirestore({
-          invitation: res.updatedInvitation,
-          connection: res.connection,
-          auditLog: res.auditLog
-        })
-      );
-    }
+    const nextConnections = res.connection ? [res.connection, ...store.connections.filter((c) => c.id !== res.connection!.id)] : store.connections;
+    persistStore({ invitations: nextInvites, connections: nextConnections, auditLogs: [res.auditLog, ...store.auditLogs] });
     onNotify(
       decision === 'APPROVE'
         ? b2bText(lang, 'Two-party business connection is now ACTIVE!', 'दोनों पक्षों की मंज़ूरी पूरी — बिज़नेस कनेक्शन सक्रिय हो गया!')
@@ -395,6 +397,8 @@ export const B2bConnectionsHub: React.FC<Props> = ({
           </span>
         </div>
       </div>
+
+      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} />
 
       {errorMsg && (
         <p role="alert" data-testid="b2b-conn-error" className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 font-bold text-rose-900">

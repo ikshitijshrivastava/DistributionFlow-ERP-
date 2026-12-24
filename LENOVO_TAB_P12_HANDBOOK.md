@@ -1,4 +1,4 @@
-# Lenovo Tab P12 No-Code Handbook — Unified B2B Commerce, RetailFlow POS & DistributionFlow-ERP (v80.0 — English & हिंग्लिश)
+# Lenovo Tab P12 No-Code Handbook — Unified B2B Commerce, RetailFlow POS & DistributionFlow-ERP (v81.0 — English & हिंग्लिश)
 
 Everything you need to set up, connect distributors & retailers, test safely in the 3D×5R Demo Sandbox, run daily operations, take backups, upload updates, and roll back — **100% from Chrome on your Lenovo Tab P12**, with zero coding, zero terminal commands, and zero credit-card tools.
 
@@ -20,7 +20,7 @@ Everything you need to set up, connect distributors & retailers, test safely in 
 
 ### A. Publish `firestore.rules` Once in Firebase Console
 1. After uploading the latest ZIP to GitHub (~1 min), open **`firestore.rules`** in GitHub → tap **Raw** → **Select all** → **Copy**.
-2. Open **Firebase Console → Firestore Database → Rules** → **Select all** → **Paste** → tap **Publish** (**2,523 lines** total).
+2. Open **Firebase Console → Firestore Database → Rules** → **Select all** → **Paste** → tap **Publish** (**2,565 lines** total).
 3. Confirm both `distributionflow-erp.pages.dev` and `retailflow-erp.pages.dev` are listed under **Firebase Console → Authentication → Settings → Authorized Domains**.
 
 ### B. Retail Shopkeeper Setup (`https://retailflow-erp.pages.dev`)
@@ -54,10 +54,10 @@ Everything you need to set up, connect distributors & retailers, test safely in 
 
 ## 5. Uploading a Release ZIP on Lenovo Tab P12
 
-1. Download **`distributionflow-erp-phase80-b2b-commerce-final.zip`** to your tablet's **Downloads** folder.
-2. Open **`distributionflow-erp`** on GitHub in Chrome (`main` branch) → tap **Add file → Upload files** → choose **`distributionflow-erp-phase80-b2b-commerce-final.zip`** → tap **Commit changes**.
+1. Download **`distributionflow-erp-phase81-commercial-hardening.zip`** to your tablet's **Downloads** folder.
+2. Open **`distributionflow-erp`** on GitHub in Chrome (`main` branch) → tap **Add file → Upload files** → choose **`distributionflow-erp-phase81-commercial-hardening.zip`** → tap **Commit changes**.
 3. *(Optional, when updating workflow step titles)* Upload **`deploy.yml`** into **`.github/workflows/`** → tap **Commit changes**.
-4. Open **Actions** (~5 minutes) and verify **`DistributionFlow-ERP v80 CI/CD`** finishes green through Auto-Backup, strict `npm ci`, `npm audit`, TypeScript strict check, **84 Vitest suites**, **147 live Firestore Emulator security tests**, Playwright Offline E2E, dual Cloudflare deploys, and independent live verification of both websites.
+4. Open **Actions** (~5 minutes) and verify **`DistributionFlow-ERP v81 CI/CD`** finishes green through Auto-Backup, strict `npm ci`, `npm audit`, TypeScript strict check, **87 Vitest suites**, **155 live Firestore Emulator security tests**, Playwright Offline E2E, dual Cloudflare deploys, and independent live verification of both websites.
 
 ---
 
@@ -70,5 +70,5 @@ Everything you need to set up, connect distributors & retailers, test safely in 
 
 ### Option B — Full GitHub Repository Rollback (Zero Terminal Commands)
 * Every ZIP upload automatically creates a verified remote backup branch (`backup/pre-YYYYMMDD-HHMMSS`) **before** extracting any file.
-* You also have complete local restore backups saved from every stage, including the pre-B2B standalone baseline (`COMPLETE-BACKUP-PRE-B2B-COMMERCE-v73.0.1.zip` / `distributionflow-erp-phase73-usability-and-docs-final.zip`) and `backup-before-phase80-b2b-phase-h.zip`. Simply upload the desired backup ZIP via **GitHub → Add file → Upload files → Commit changes** to restore cleanly.
+* You also have complete local restore backups saved from every stage, including the pre-B2B standalone baseline (`COMPLETE-BACKUP-PRE-B2B-COMMERCE-v73.0.1.zip` / `distributionflow-erp-phase73-usability-and-docs-final.zip`) and `backup-before-phase81-commercial-hardening.zip`. Simply upload the desired backup ZIP via **GitHub → Add file → Upload files → Commit changes** to restore cleanly.
 * *Shopkeeper Tablet Safety Rule:* Before reloading a shop tablet after a rollback, confirm the top status dot shows **0 pending offline bills**, then reload once online.

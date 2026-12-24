@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (147 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (155 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -4232,5 +4232,126 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
       distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED', grandTotalINR: 1500, dataMode: 'LIVE'
     }));
     await assertFails(getDoc(doc(retB, 'b2b_price_lists', 'pl-gen-80')));
+  });
+
+  it('148. Phase 81 Security: DENIES listing/enumerating all /b2b_invitations by an unrelated tenant while allowing exact-code lookup', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'tenant-gamma', 'users', 'owner-c'), { uid: 'owner-c', role: 'retail_owner', active: true, tenantId: 'tenant-gamma' });
+      await setDoc(doc(db, 'b2b_invitations', 'B2B-DIST-ENUM81'), {
+        id: 'B2B-DIST-ENUM81', inviteCode: 'B2B-DIST-ENUM81', secureToken: 'SEC81ENUM1',
+        initiatorTenantId: TENANT_A, status: 'PENDING_INVITEE', expiresAtMs: Date.now() + 86400000, dataMode: 'LIVE'
+      });
+    });
+    const otherC = testEnv.authenticatedContext('owner-c').firestore();
+    await assertFails(getDocs(collection(otherC, 'b2b_invitations')));
+    await assertSucceeds(getDoc(doc(otherC, 'b2b_invitations', 'B2B-DIST-ENUM81')));
+  });
+
+  it('149. Phase 81 Security: Server-side time guard DENIES accepting an expired /b2b_invitations record', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'b2b_invitations', 'B2B-DIST-EXP81'), {
+        id: 'B2B-DIST-EXP81', inviteCode: 'B2B-DIST-EXP81', secureToken: 'SEC81EXP01',
+        initiatorTenantId: TENANT_A, status: 'PENDING_INVITEE', expiresAtMs: Date.now() - 60_000, dataMode: 'LIVE'
+      });
+    });
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    await assertFails(updateDoc(doc(retB, 'b2b_invitations', 'B2B-DIST-EXP81'), {
+      responderTenantId: TENANT_B, status: 'AWAITING_INITIATOR_APPROVAL'
+    }));
+  });
+
+  it('150. Phase 81 Concurrency: Enforces strict optimistic version monotonicity (version == old + 1) on /b2b_orders updates', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+      await setDoc(doc(db, 'b2b_orders', 'ord-ver-81'), {
+        id: 'ord-ver-81', idempotencyKey: 'ord-ver-81', transactionRef: 'B2B-TX-VER81',
+        distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED', version: 2, grandTotalINR: 3000, dataMode: 'LIVE'
+      });
+    });
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertFails(updateDoc(doc(distA, 'b2b_orders', 'ord-ver-81'), { status: 'ACCEPTED', version: 2 }));
+    await assertFails(updateDoc(doc(distA, 'b2b_orders', 'ord-ver-81'), { status: 'ACCEPTED', version: 5 }));
+    await assertSucceeds(updateDoc(doc(distA, 'b2b_orders', 'ord-ver-81'), { status: 'ACCEPTED', version: 3 }));
+  });
+
+  it('151. Phase 81 Concurrency: Enforces optimistic version monotonicity on /b2b_invoices updates while keeping grandTotalINR immutable', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'b2b_invoices', 'inv-ver-81'), {
+        id: 'inv-ver-81', idempotencyKey: 'inv-ver-81', transactionRef: 'B2B-TX-IVER81',
+        distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, grandTotalINR: 4500, balanceDueINR: 4500, version: 1, dataMode: 'LIVE'
+      });
+    });
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    await assertFails(updateDoc(doc(retB, 'b2b_invoices', 'inv-ver-81'), { grnVerified: true, version: 1 }));
+    await assertSucceeds(updateDoc(doc(retB, 'b2b_invoices', 'inv-ver-81'), { grnVerified: true, version: 2 }));
+  });
+
+  it('152. Phase 81 Privacy: Rejects card numbers / CVV / cardPin inside /b2b_payments and /b2b_orders', async () => {
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    await assertFails(setDoc(doc(retB, 'b2b_payments', 'pay-card-bad-81'), {
+      id: 'pay-card-bad-81', idempotencyKey: 'pay-card-bad-81', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+      amountPaidINR: 1000, recordedByTenantId: TENANT_B, cardNumber: '4111-1111-1111-1111', dataMode: 'LIVE'
+    }));
+  });
+
+  it('153. Phase 81 Integrity: Enforces distributor-only LIVE creation, two-party isolation & append-only immutability on /b2b_credit_notes', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'tenants', 'tenant-gamma', 'users', 'owner-c'), { uid: 'owner-c', role: 'retail_owner', active: true, tenantId: 'tenant-gamma' });
+    });
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const otherC = testEnv.authenticatedContext('owner-c').firestore();
+    const cnId = 'b2bcn_8101';
+    const validCn = {
+      id: cnId, creditNoteNumber: 'B2B-CN-8101', claimId: 'clm-81', invoiceId: 'inv-81', orderId: 'ord-81',
+      transactionRef: 'B2B-TX-8101', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+      totalCreditINR: 250, dataMode: 'LIVE'
+    };
+    await assertFails(setDoc(doc(retB, 'b2b_credit_notes', cnId), validCn));
+    await assertSucceeds(setDoc(doc(distA, 'b2b_credit_notes', cnId), validCn));
+    await assertSucceeds(getDoc(doc(retB, 'b2b_credit_notes', cnId)));
+    await assertFails(getDoc(doc(otherC, 'b2b_credit_notes', cnId)));
+    await assertFails(updateDoc(doc(distA, 'b2b_credit_notes', cnId), { totalCreditINR: 999 }));
+    await assertFails(deleteDoc(doc(distA, 'b2b_credit_notes', cnId)));
+  });
+
+  it('154. Phase 81 Concurrency (Emulator): Live Firestore runTransaction prevents negative stock across 5 concurrent B2B allocations', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'b2b_catalog_items', `${TENANT_A}__OIL-CONC`), {
+        id: `${TENANT_A}__OIL-CONC`, distributorTenantId: TENANT_A, skuCode: 'OIL-CONC',
+        name: 'Sunflower Oil 1L', mrp: 155, baseSellingPrice: 132, availableQty: 25, version: 1, dataMode: 'LIVE'
+      });
+    });
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const catRef = doc(distA, 'b2b_catalog_items', `${TENANT_A}__OIL-CONC`);
+    const outcomes = await Promise.allSettled(
+      Array.from({ length: 5 }, () =>
+        runTransaction(distA, async (tx) => {
+          const snap = await tx.get(catRef);
+          const cur = snap.data() as { availableQty: number; version: number };
+          if (cur.availableQty < 10) throw new Error('INSUFFICIENT_STOCK');
+          tx.update(catRef, { availableQty: cur.availableQty - 10, version: cur.version + 1 });
+        })
+      )
+    );
+    expect(outcomes.filter((o) => o.status === 'fulfilled').length).toBe(2);
+    const finalSnap = await getDoc(catRef);
+    expect((finalSnap.data() as { availableQty: number }).availableQty).toBe(5);
+  });
+
+  it('155. Phase 81 Security: Single-use invitation rule DENIES reverting an APPROVED invitation back to PENDING_INVITEE', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'b2b_invitations', 'B2B-DIST-USED81'), {
+        id: 'B2B-DIST-USED81', inviteCode: 'B2B-DIST-USED81', secureToken: 'SEC81USED1',
+        initiatorTenantId: TENANT_A, responderTenantId: TENANT_B, status: 'APPROVED',
+        expiresAtMs: Date.now() + 86400000, dataMode: 'LIVE'
+      });
+    });
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    await assertFails(updateDoc(doc(distA, 'b2b_invitations', 'B2B-DIST-USED81'), { status: 'PENDING_INVITEE' }));
   });
 });

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BadgePercent,
   Calculator,
@@ -45,6 +45,9 @@ import { RetailerB2bOrdersPanel } from './RetailerB2bOrdersPanel';
 import { B2bInvoicingReconciliationPanel } from './B2bInvoicingReconciliationPanel';
 import { B2bClaimsAndBiPanel } from './B2bClaimsAndBiPanel';
 import { B2bDemoNetworkSandboxPanel } from './B2bDemoNetworkSandboxPanel';
+import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
+import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
+import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
 
 interface Props {
   user: UserProfile;
@@ -81,6 +84,11 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
   const [orders, setOrders] = useState<B2bSharedOrder[]>(() =>
     loadLocalB2bOrdersStore(demoMode ? 'DEMO_SANDBOX' : 'LIVE').orders
   );
+  const [cloudConnections, setCloudConnections] = useState<B2bBusinessConnection[]>([]);
+  const [cloudCatalog, setCloudCatalog] = useState<B2bCatalogItem[]>([]);
+  const [cloudPriceLists, setCloudPriceLists] = useState<B2bPriceList[]>([]);
+  const [cloudSchemes, setCloudSchemes] = useState<B2bTradeScheme[]>([]);
+  const [cloudBanner, setCloudBanner] = useState<B2bCloudBannerState>(() => ({ status: demoMode ? 'DEMO_SANDBOX' : 'IDLE', messageEn: demoMode ? 'Practice catalog isolated from LIVE.' : 'Connected to live B2B cloud.', messageHinglish: demoMode ? 'अभ्यास कैटलॉग असली लाइव डेटा से अलग है।' : 'लाइव B2B क्लाउड से जुड़ा है।' }));
   const dataMode: B2bDataMode = demoMode ? 'DEMO_SANDBOX' : 'LIVE';
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
@@ -89,15 +97,47 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
   const [compareQty, setCompareQty] = useState<number>(10);
   const [compareBarcode, setCompareBarcode] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (dataMode !== 'LIVE' || connectionsOverride) return;
+    let active = true;
+    const unsubs: Array<() => void> = [];
+    void import('../../lib/storageB2bCommerceService').then((mod) => {
+      if (!active) return;
+      unsubs.push(
+        mod.subscribeB2bConnectionsForTenant(user.tenantId, 'RETAILER', setCloudConnections),
+        mod.subscribeB2bOrdersForTenant(user.tenantId, 'RETAILER', setOrders)
+      );
+    });
+    return () => { active = false; unsubs.forEach((u) => u()); };
+  }, [dataMode, user.tenantId, connectionsOverride]);
+
   const connections = useMemo(() => {
-    const all = connectionsOverride ?? loadLocalB2bConnectionsStore(dataMode).connections;
-    return listConnectionsForTenant(all, user.tenantId, 'RETAILER').filter((c) => c.status === 'ACTIVE');
-  }, [connectionsOverride, dataMode, user.tenantId]);
+    const local = loadLocalB2bConnectionsStore(dataMode).connections;
+    const merged = connectionsOverride ?? (cloudConnections.length > 0 ? cloudConnections : local);
+    return listConnectionsForTenant(merged, user.tenantId, 'RETAILER').filter((c) => c.status === 'ACTIVE');
+  }, [connectionsOverride, cloudConnections, dataMode, user.tenantId]);
+
+  const connectedDistIdsKey = useMemo(() => connections.map((c) => c.distributorTenantId).sort().join(','), [connections]);
+  useEffect(() => {
+    if (dataMode !== 'LIVE' || catalogItemsOverride || !connectedDistIdsKey) return;
+    const distIds = connectedDistIdsKey.split(',').filter(Boolean);
+    let active = true;
+    const unsubs: Array<() => void> = [];
+    void import('../../lib/storageB2bCommerceService').then((mod) => {
+      if (!active) return;
+      unsubs.push(
+        mod.subscribeB2bCatalogForDistributors(distIds, user.tenantId, setCloudCatalog),
+        mod.subscribeB2bPriceListsForDistributors(distIds, user.tenantId, setCloudPriceLists),
+        mod.subscribeB2bSchemesForDistributors(distIds, user.tenantId, setCloudSchemes)
+      );
+    });
+    return () => { active = false; unsubs.forEach((u) => u()); };
+  }, [dataMode, connectedDistIdsKey, user.tenantId, catalogItemsOverride]);
 
   const catalogStore = useMemo(() => loadLocalB2bCatalogStore(dataMode), [dataMode]);
-  const catalogItems = catalogItemsOverride ?? catalogStore.catalogItems;
-  const priceLists = priceListsOverride ?? catalogStore.priceLists;
-  const schemes = schemesOverride ?? catalogStore.schemes;
+  const catalogItems = catalogItemsOverride ?? (cloudCatalog.length > 0 ? cloudCatalog : catalogStore.catalogItems);
+  const priceLists = priceListsOverride ?? (cloudPriceLists.length > 0 ? cloudPriceLists : catalogStore.priceLists);
+  const schemes = schemesOverride ?? (cloudSchemes.length > 0 ? cloudSchemes : catalogStore.schemes);
 
   const offers = useMemo(
     () =>
@@ -174,25 +214,24 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
     onNotify?.(b2bText(lang, `Added ${fullCatItem.name} (${addQty}) to B2B cart.`, `${fullCatItem.name} (${addQty}) B2B कार्ट में जुड़ा।`));
   };
 
-  const handlePlaceB2bOrder = () => {
+  const handlePlaceB2bOrder = async () => {
     setCartError(null);
     const conn = connections.find((c) => c.distributorTenantId === cartDistId);
     if (!conn || cartLines.length === 0) return;
     const res = createAndSubmitB2bOrder({
-      connection: conn,
-      items: cartLines,
-      priceLists,
-      paymentMode: cartPayMode,
-      isCreditOrder: cartIsCredit,
-      existingOrders: orders,
-      createdByUid: user.uid,
-      createdByName: user.displayName
+      connection: conn, items: cartLines, priceLists, paymentMode: cartPayMode, isCreditOrder: cartIsCredit,
+      existingOrders: orders, createdByUid: user.uid, createdByName: user.displayName
     });
-    if (!res.ok) {
-      setCartError(res.error);
-      return;
-    }
-    persistOrder(res.order);
+    if (!res.ok) { setCartError(res.error); return; }
+    const cloudRes = await executeStrictB2bCloudWrite({
+      dataMode, actionLabelEn: `B2B Order ${res.order.retailerPoNumber}`, actionLabelHinglish: `B2B ऑर्डर ${res.order.retailerPoNumber}`,
+      onBannerChange: setCloudBanner,
+      runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.order)
+    });
+    if (!cloudRes.ok) { setCartError(cloudRes.error); return; }
+    const nextList = [res.order, ...orders.filter((o) => o.id !== res.order.id)];
+    setOrders(nextList);
+    saveLocalB2bOrdersStore(dataMode, { orders: nextList });
     setCartLines([]);
     setCartDistId(null);
     setRepeatAlerts([]);
@@ -309,6 +348,8 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
         </div>
       </div>
 
+      <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} />
+
       {activeSubView === 'DEMO_NET' ? (
         <B2bDemoNetworkSandboxPanel lang={lang} onNotify={(m) => onNotify?.(m)} />
       ) : activeSubView === 'CLAIMS_BI' ? (
@@ -398,7 +439,7 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
           <button
             type="button"
             data-testid="b2b-place-order-btn"
-            onClick={handlePlaceB2bOrder}
+            onClick={() => void handlePlaceB2bOrder()}
             className="min-h-[48px] w-full rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-emerald-800"
           >
             {b2bText(lang, 'Place B2B Order Now', 'अभी B2B ऑर्डर भेजें')}

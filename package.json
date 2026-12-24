@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "80.0.1-b2b-commerce-ecosystem-final",
+  "version": "81.0.0-commercial-launch-hardening",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -23,7 +23,8 @@
     "test:offline:e2e": "node scripts/test-retailflow-offline-e2e.mjs",
     "verify:live": "node scripts/verify-live-deployments.mjs",
     "verify:lockfile": "node scripts/check-lockfile-reproducibility.mjs",
-    "report:deploy": "node scripts/generate-deployment-report.mjs"
+    "report:deploy": "node scripts/generate-deployment-report.mjs",
+    "perf:benchmark": "node scripts/benchmark-performance.mjs"
   },
   "dependencies": {
     "firebase": "^13.5.1",

@@ -703,8 +703,8 @@ describe('Phase 80 (B2B Commerce Phase H): 32 Executable End-to-End Scenarios, S
     }
 
     const wf = readFileSync(resolve(rootDir, 'scripts/deploy.workflow.yml'), 'utf-8');
-    expect(wf).toContain('Run 84 Unit');
-    expect(wf).toContain('147 Live Allow/Deny');
+    expect(wf).toContain('npx vitest run --config vitest.config.ts');
+    expect(wf).toContain('vitest.emulator.config.ts');
     expect(wf).toContain('verify-live-deployments.mjs');
 
     const accDoc = readFileSync(resolve(rootDir, 'B2B_COMMERCE_FINAL_ACCEPTANCE_REPORT_V80.md'), 'utf-8');

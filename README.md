@@ -1,4 +1,4 @@
-# DistributionFlow-ERP + RetailFlow Unified B2B Commerce Ecosystem (v80.0)
+# DistributionFlow-ERP + RetailFlow Unified B2B Commerce Ecosystem (v81.0)
 
 **End-to-End Indian MSME Digital Commerce Network — Distribution ERP, Offline-First Retail POS, Shared B2B Commerce Layer & Vendor SaaS Console**  
 Built for non-technical distributors, kirana shopkeepers, and administrators operating on a **Lenovo Tab P12** (or Android phone) using **100% genuinely free, zero-credit-card infrastructure** (GitHub Free, Firebase Spark Free Tier, Cloudflare Pages Free Tier).  
@@ -19,7 +19,7 @@ Built for non-technical distributors, kirana shopkeepers, and administrators ope
 
 ## Complete Feature Matrix (Verified Implemented Across Phases A–H)
 
-1. **Shared B2B Commerce Layer (Phases A–H — v74.0 to v80.0):**
+1. **Shared B2B Commerce Layer (Phases A–H — v74.0 to v81.0):**
    * **Two-Way Invitations & Connections (`b2bCommerceConnectionsEngine.ts`):** Expiring QR / WhatsApp / token-protected invites (`Distributor → Retailer` & `Retailer → Distributor`), mandatory two-party approval, multi-distributor × multi-retailer networks, retailer-specific credit limits/price lists/territories, and controlled Suspend/Terminate with audit history.
    * **Catalogues, Versioned Price Lists, Schemes & Profitability (`b2bCatalogPricingEngine.ts`):** Excel/CSV catalogue upload, MRP/HSN/GST/MOQ/pack size/multiples, stock & restock dates, General & Retailer-Specific versioned price lists, BOGO / Free-Qty / Percent / Flat / Volume-Slab schemes, **Scheme Profitability Calculator** (`Buy 10, Get 1 Free` effective per-unit cost, GST treatment & distributor gross margin impact), and **Multi-Distributor Price Comparison** (`BEST PRICE`).
    * **Ordering, Price Protection, Allocation & Dispatch (`b2bOrdersFulfilmentEngine.ts`):** RetailFlow B2B Cart, 1-tap Repeat Order with pre-confirmation price-change alerts, **Price Protection Lock** on accepted orders, two-party modification renegotiation, Bulk Approve, multi-warehouse stock allocation, partial fulfilment + automatic Backorders, challan/vehicle dispatch, and verified Delivery POD.
@@ -38,8 +38,8 @@ Built for non-technical distributors, kirana shopkeepers, and administrators ope
 ## Architecture Overview
 
 * **Shared Monorepo & Dual-Site PWAs:** React 18, TypeScript (strict), Tailwind CSS, Vite 8 + `vite-plugin-pwa`, building into `distributionflow-erp.pages.dev` (`suite` / `distributionflow`) and `retailflow-erp.pages.dev` (`retailflow` with strict ≤200 KB gz cashier boot budget and zero static `firebase/firestore` imports).
-* **Shared B2B Firestore Security (`firestore.rules` — 2,523 lines):** Tenant-isolated cross-party rules across all 12 B2B collections (`b2b_invitations`, `b2b_connections`, `b2b_audit_logs`, `b2b_catalog_items`, `b2b_price_lists`, `b2b_schemes`, `b2b_orders`, `b2b_invoices`, `b2b_payments`, `b2b_reconciliation`, `b2b_claims`, `b2b_dispatch_batches`) enforcing `dataMode == 'LIVE'`, two-party approval, idempotency (`!exists`), distributor-only pricing/invoicing, zero cost leakage, and zero deletes.
-* **Automated CI/CD & Quality Gates (`.github/workflows/deploy.yml`):** Pre-extract remote backup branch, reproducible `npm ci`, `npm audit`, TypeScript strict check, **84 Vitest suites** (including **32 B2B E2E scenarios**), **147 live Firebase Firestore Emulator security rules tests**, Playwright Offline E2E, dual bundle-budget checks, strict zero-suppression Cloudflare Pages deploy of both sites, and independent live HTTP/PWA verification of both URLs.
+* **Shared B2B Firestore Security (`firestore.rules` — 2,565 lines):** Tenant-isolated cross-party rules across all 12 B2B collections (`b2b_invitations`, `b2b_connections`, `b2b_audit_logs`, `b2b_catalog_items`, `b2b_price_lists`, `b2b_schemes`, `b2b_orders`, `b2b_invoices`, `b2b_payments`, `b2b_reconciliation`, `b2b_claims`, `b2b_dispatch_batches`) enforcing `dataMode == 'LIVE'`, two-party approval, idempotency (`!exists`), distributor-only pricing/invoicing, zero cost leakage, and zero deletes.
+* **Automated CI/CD & Quality Gates (`.github/workflows/deploy.yml`):** Pre-extract remote backup branch, reproducible `npm ci`, `npm audit`, TypeScript strict check, **87 Vitest suites** (including **32 B2B E2E scenarios**), **155 live Firebase Firestore Emulator security rules tests**, Playwright Offline E2E, dual bundle-budget checks, strict zero-suppression Cloudflare Pages deploy of both sites, and independent live HTTP/PWA verification of both URLs.
 
 ---
 
@@ -47,16 +47,18 @@ Built for non-technical distributors, kirana shopkeepers, and administrators ope
 
 See **`LENOVO_TAB_P12_HANDBOOK.md`** for the complete no-code tablet guide (First-Time Setup, Daily Use, B2B 16-Step Demo, Demo vs Live Mode, Backup & 15-Second Rollback).
 
-1. Download **`distributionflow-erp-phase80-b2b-commerce-final.zip`** to your Lenovo Tab P12 Downloads folder.
+1. Download **`distributionflow-erp-phase81-commercial-hardening.zip`** to your Lenovo Tab P12 Downloads folder.
 2. Open Chrome → visit your **`distributionflow-erp`** GitHub repository (`main` branch).
-3. Tap **Add file → Upload files** → choose **`distributionflow-erp-phase80-b2b-commerce-final.zip`** → tap **Commit changes**.
+3. Tap **Add file → Upload files** → choose **`distributionflow-erp-phase81-commercial-hardening.zip`** → tap **Commit changes**.
 4. *(Optional, to update workflow step labels)* Upload standalone **`deploy.yml`** into **`.github/workflows/`** → tap **Commit changes**.
-5. Publish **`firestore.rules`** (2,523 lines) in **Firebase Console → Firestore Database → Rules** (GitHub → `firestore.rules` → Raw → Select All → Copy → Paste → Publish).
-6. Open **Actions** (~5 minutes) and verify **`DistributionFlow-ERP v80 CI/CD`** finishes green across all 84 Vitest suites, 147 live Emulator tests, Playwright Offline E2E, and both Cloudflare Pages live verifications.
+5. Publish **`firestore.rules`** (2,565 lines) in **Firebase Console → Firestore Database → Rules** (GitHub → `firestore.rules` → Raw → Select All → Copy → Paste → Publish).
+6. Open **Actions** (~5 minutes) and verify **`DistributionFlow-ERP v81 CI/CD`** finishes green across all 87 Vitest suites, 155 live Emulator tests, Playwright Offline E2E, and both Cloudflare Pages live verifications.
 
 ---
 
 ## Documentation Index
+
+* **`PHASE81_COMMERCIAL_LAUNCH_READINESS_REPORT.md`** & **`Phase81-Commercial-Launch-Hardening-Reports-v81.xlsx`** — Phase 81 commercial launch hardening, cloud B2B persistence, Hindi audit, link audit & performance report (`PASS` / `FAIL` / `NOT TESTED`).
 
 * **`LENOVO_TAB_P12_HANDBOOK.md`** — Master no-code tablet handbook (Setup, Daily Use, B2B Network, Demo vs Live, Backup & Rollback).
 * **`B2B_COMMERCE_FINAL_ACCEPTANCE_REPORT_V80.md`** & **`B2B-Commerce-Ecosystem-Final-Acceptance-Report-v80.xlsx`** — Final Phase H commercial acceptance report & 32-scenario E2E matrix (`PASS` / `FAIL` / `NOT TESTED`).

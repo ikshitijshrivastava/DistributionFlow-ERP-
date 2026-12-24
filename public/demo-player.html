@@ -39,7 +39,7 @@
     button.active, button.primary { background: var(--accent); border-color: #34d399; color: #fff; }
     button.secondary { background: #312e81; border-color: #818cf8; color: #fff; }
     .stage { flex: 1; display: flex; align-items: center; justify-content: center; padding: 16px; }
-    video {
+    video { object-fit: contain; 
       max-width: 100%; max-height: calc(100dvh - 170px); border-radius: 16px;
       border: 1px solid var(--border); background: #000; display: none;
     }
@@ -82,6 +82,7 @@
       </div>
       <div class="controls">
         <select id="sceneSelect" aria-label="Select 30-second video clip"></select>
+        <a id="backToAppBtn" href="/" style="display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-weight:700;text-decoration:none;font-size:13px;">← App</a>
         <button type="button" id="langEn" class="active">English</button>
         <button type="button" id="langHi">हिंग्लिश</button>
         <button type="button" id="closeBtn" onclick="window.close(); if (!window.closed) history.back();">← Back</button>
@@ -179,7 +180,7 @@
     function stopTimer() {
       playing = false;
       if (timerId) { clearInterval(timerId); timerId = null; }
-      playPauseBtn.textContent = currentLang === 'HI' ? '▶ 30s क्लिप चलाएँ' : '▶ Play 30s Clip';
+      playPauseBtn.textContent = currentLang === 'HI' ? '▶ स्टोरीबोर्ड गाइड चलाएँ' : '▶ Start Interactive Storyboard Guide';
     }
 
     function speakCurrentScene() {
@@ -212,7 +213,7 @@
         li.innerHTML = '<span class="step-num">' + (idx + 1) + '</span><span>' + txt + '</span>';
         stepsList.appendChild(li);
       });
-      statusLine.textContent = (currentLang === 'HI' ? 'गाइडेड क्लिप: ' : 'Guided Clip: ') + (currentLang === 'HI' ? scene.titleHI : scene.titleEN);
+      statusLine.textContent = (currentLang === 'HI' ? 'इंटरैक्टिव स्टोरीबोर्ड गाइड (MP4 वीडियो प्रकाशित नहीं): ' : 'Interactive Storyboard Guide (MP4 not published on this host): ') + (currentLang === 'HI' ? scene.titleHI : scene.titleEN);
     }
 
     function startTimer() {
@@ -240,21 +241,37 @@
 
       const scene = SCENES[currentSceneIdx] || SCENES[0];
       const fmt = window.innerHeight > window.innerWidth ? '9x16' : '16x9';
-      const mp4Url = '/' + scene.id + '_' + scene.slug + '_' + currentLang + '_' + fmt + '.mp4';
-      fetch(mp4Url, { method: 'HEAD' })
-        .then((res) => {
-          const ct = (res.headers.get('content-type') || '').toLowerCase();
-          if (res.ok && ct.includes('video')) {
-            storyboardCard.style.display = 'none';
-            videoEl.style.display = 'block';
-            videoEl.src = mp4Url;
-            videoEl.load();
-            videoEl.play().catch(() => {});
-          } else {
-            startTimer();
-          }
-        })
-        .catch(() => startTimer());
+      const fileBase = scene.id + '_' + scene.slug + '_' + currentLang + '_' + fmt;
+      const candidates = ['/demo-videos/' + fileBase + '.mp4', '/' + fileBase + '.mp4'];
+      const tryNext = (idx) => {
+        if (idx >= candidates.length) {
+          videoEl.setAttribute('data-playback-mode', 'STORYBOARD_FALLBACK');
+          startTimer();
+          return;
+        }
+        const mp4Url = candidates[idx];
+        fetch(mp4Url, { method: 'HEAD' })
+          .then((res) => {
+            const ct = (res.headers.get('content-type') || '').toLowerCase();
+            if (res.ok && ct.includes('video')) {
+              const resumeAt = videoEl.currentTime || 0;
+              storyboardCard.style.display = 'none';
+              videoEl.style.display = 'block';
+              videoEl.setAttribute('data-playback-mode', 'MP4_VIDEO');
+              videoEl.src = mp4Url;
+              videoEl.load();
+              if (resumeAt > 0.2) {
+                videoEl.addEventListener('loadedmetadata', () => { videoEl.currentTime = resumeAt; }, { once: true });
+              }
+              statusLine.textContent = (currentLang === 'HI' ? 'MP4 वीडियो चल रहा है: ' : 'Playing MP4 Video: ') + (currentLang === 'HI' ? scene.titleHI : scene.titleEN);
+              videoEl.play().catch(() => {});
+            } else {
+              tryNext(idx + 1);
+            }
+          })
+          .catch(() => tryNext(idx + 1));
+      };
+      tryNext(0);
     }
 
     sceneSel.addEventListener('change', () => { currentSceneIdx = Number(sceneSel.value) || 0; loadScene(); });
@@ -264,6 +281,13 @@
     replayBtn.addEventListener('click', () => { elapsed = 0; startTimer(); });
     speakBtn.addEventListener('click', () => speakCurrentScene());
 
+    window.addEventListener('orientationchange', () => {
+      const resumeAt = videoEl.currentTime || 0;
+      loadScene();
+      if (resumeAt > 0.2 && videoEl.style.display !== 'none') {
+        videoEl.addEventListener('loadedmetadata', () => { videoEl.currentTime = resumeAt; }, { once: true });
+      }
+    });
     loadScene();
   </script>
 </body>

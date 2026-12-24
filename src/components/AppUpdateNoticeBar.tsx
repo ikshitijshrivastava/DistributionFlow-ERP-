@@ -69,7 +69,7 @@ export const AppUpdateNoticeBar: React.FC<Props> = ({
         <RefreshCw className="h-4 w-4 shrink-0" />
         <span>
           {isHi
-            ? `नया Update उपलब्ध है (${targetVer}) – रिफ्रेश करने के लिए tap करें`
+            ? `नया अपडेट उपलब्ध है (${targetVer}) — ताज़ा करने के लिए यहाँ टैप करें`
             : `Update available (${targetVer}) – tap to refresh`}
         </span>
       </span>
