@@ -836,7 +836,13 @@ service cloud.firestore {
     }
 
     match /b2b_connections/{connectionId} {
-      allow read: if isSaasSuperAdmin()
+      allow get: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          resource == null
+          || isTenantMember(resource.data.distributorTenantId)
+          || isTenantMember(resource.data.retailerTenantId)
+        ));
+      allow list: if isSaasSuperAdmin()
         || (isSignedIn() && (
           isTenantMember(resource.data.distributorTenantId)
           || isTenantMember(resource.data.retailerTenantId)
@@ -900,7 +906,13 @@ service cloud.firestore {
     }
 
     match /b2b_catalog_items/{itemId} {
-      allow read: if isSaasSuperAdmin()
+      allow get: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          resource == null
+          || isTenantMember(resource.data.distributorTenantId)
+          || isActiveConnectedRetailerOf(resource.data.distributorTenantId)
+        ));
+      allow list: if isSaasSuperAdmin()
         || (isSignedIn() && (
           isTenantMember(resource.data.distributorTenantId)
           || isActiveConnectedRetailerOf(resource.data.distributorTenantId)
@@ -955,7 +967,13 @@ service cloud.firestore {
 
     // Phase 76 (Phase D): Shared B2B Commerce — Orders, Price Protection, Allocation, Dispatch & Delivery POD
     match /b2b_orders/{orderId} {
-      allow read: if isSaasSuperAdmin()
+      allow get: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          resource == null
+          || isTenantMember(resource.data.distributorTenantId)
+          || isTenantMember(resource.data.retailerTenantId)
+        ));
+      allow list: if isSaasSuperAdmin()
         || (isSignedIn() && (
           isTenantMember(resource.data.distributorTenantId)
           || isTenantMember(resource.data.retailerTenantId)
@@ -1003,7 +1021,13 @@ service cloud.firestore {
 
     // Phase 77 (Phase E): Shared B2B Commerce — Linked GST Invoices, Payments & Shared Reconciliation
     match /b2b_invoices/{invoiceId} {
-      allow read: if isSaasSuperAdmin()
+      allow get: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          resource == null
+          || isTenantMember(resource.data.distributorTenantId)
+          || isTenantMember(resource.data.retailerTenantId)
+        ));
+      allow list: if isSaasSuperAdmin()
         || (isSignedIn() && (
           isTenantMember(resource.data.distributorTenantId)
           || isTenantMember(resource.data.retailerTenantId)
@@ -1035,7 +1059,13 @@ service cloud.firestore {
     }
 
     match /b2b_payments/{paymentId} {
-      allow read: if isSaasSuperAdmin()
+      allow get: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          resource == null
+          || isTenantMember(resource.data.distributorTenantId)
+          || isTenantMember(resource.data.retailerTenantId)
+        ));
+      allow list: if isSaasSuperAdmin()
         || (isSignedIn() && (
           isTenantMember(resource.data.distributorTenantId)
           || isTenantMember(resource.data.retailerTenantId)
@@ -1072,7 +1102,13 @@ service cloud.firestore {
 
     // Phase 78 (Phase F): Shared B2B Commerce — Digital Claims & Smart Order Consolidation Dispatch Batches
     match /b2b_claims/{claimId} {
-      allow read: if isSaasSuperAdmin()
+      allow get: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          resource == null
+          || isTenantMember(resource.data.distributorTenantId)
+          || isTenantMember(resource.data.retailerTenantId)
+        ));
+      allow list: if isSaasSuperAdmin()
         || (isSignedIn() && (
           isTenantMember(resource.data.distributorTenantId)
           || isTenantMember(resource.data.retailerTenantId)
@@ -1130,7 +1166,13 @@ service cloud.firestore {
     }
 
     match /b2b_credit_notes/{creditNoteId} {
-      allow read: if isSaasSuperAdmin()
+      allow get: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          resource == null
+          || isTenantMember(resource.data.distributorTenantId)
+          || isTenantMember(resource.data.retailerTenantId)
+        ));
+      allow list: if isSaasSuperAdmin()
         || (isSignedIn() && (
           isTenantMember(resource.data.distributorTenantId)
           || isTenantMember(resource.data.retailerTenantId)
