@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 85,
+    tag: 'v85.0',
+    titleEn: "What's New in v85.0 — Full-Scope Integrated B2B Marketplace for Distributors & Retailers (Pic/PDF/Excel Catalogues, Multi-Distributor Cart & Terms-Based Settlement)",
+    titleHinglish: 'v85.0 में क्या नया है — डिस्ट्रीब्यूटर व रिटेलर के लिए पूर्ण B2B मार्केटप्लेस (फोटो/PDF/Excel कैटलॉग, मल्टी-डिस्ट्रीब्यूटर कार्ट व भुगतान शर्तें)',
+    highlightsEn: [
+      'Separate B2B Marketplace Card for Both Distributor & Retailer: handles all commercial actions end-to-end — Connections, KYC & History, Pic/PDF/Excel Catalogue & Price/Scheme Library, Add/Delete Products, Multi-Distributor Ordering, Approvals, Challan/GST Invoice PDFs, Delivery POD & Terms-Based Payment Settlement.',
+      'Pic, PDF & Excel Upload with Date/Time Stamps: Distributors can upload, add or delete Product Catalogues, Price Lists & Trade Schemes as Photos (auto-compressed free for Firebase Spark), PDFs or Excel (.xlsx/.xls/.csv) files — visible live to connected Retailers with exact IST date & time stamps, inline preview & 1-tap download.',
+      'True Multi-Distributor Simultaneous Cart & Multi-Retailer Order Desk: Retailers can pick & choose same or different products from multiple connected Distributors in one cart and place orders simultaneously; Distributors manage concurrent orders across all Retailers with per-retailer payment terms & due dates.'
+    ],
+    highlightsHinglish: [
+      'डिस्ट्रीब्यूटर व रिटेलर दोनों के लिए अलग B2B मार्केटप्लेस कार्ड: आमंत्रण, KYC, इतिहास, फोटो/PDF/Excel कैटलॉग, प्रोडक्ट जोड़ना/हटाना, मल्टी-डिस्ट्रीब्यूटर ऑर्डर, मंज़ूरी, चालान/GST बिल, डिलीवरी व भुगतान शर्तों के अनुसार वसूली।',
+      'फोटो, PDF व Excel अपलोड (तारीख़ और समय के साथ): डिस्ट्रीब्यूटर प्रोडक्ट कैटलॉग, प्राइस लिस्ट व स्कीम को फोटो, PDF या Excel रूप में अपलोड या डिलीट कर सकते हैं — जुड़े हुए रिटेलर को तुरंत IST तारीख़-समय के साथ दिखता है।',
+      'मल्टी-डिस्ट्रीब्यूटर कार्ट व मल्टी-रिटेलर ऑर्डर डेस्क: रिटेलर एक ही समय में अलग-अलग डिस्ट्रीब्यूटर से एक ही या अलग प्रोडक्ट चुनकर ऑर्डर भेज सकते हैं, और डिस्ट्रीब्यूटर सभी रिटेलर के ऑर्डर व भुगतान शर्तों के अनुसार प्रबंधित कर सकते हैं।'
+    ]
+  },
+  {
     major: 84,
     tag: 'v84.0',
     titleEn: "What's New in v84.0 — Atomic Firestore Transaction Fix, Full-Screen Responsive Auto-Alignment & Dedicated Left-Panel B2B Trade Hub for Distributors & Retailers",

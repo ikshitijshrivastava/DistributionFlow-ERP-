@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   BarChart3, Building, ChevronDown, ChevronRight, ClipboardCheck, Eye, FileText, Grid,
-  IndianRupee, LayoutDashboard, Lock, MapPin, Package, PanelLeftClose,
+  IndianRupee, LayoutDashboard, Link2, Lock, MapPin, Package, PanelLeftClose,
   PanelLeftOpen, Search, Settings, ShoppingBag, ShoppingCart, Sliders, Store, Truck, X
 } from 'lucide-react';
 import { AppLanguage, SaasFeatureFlag, SuiteProductId, UserProfile } from '../types/domain';
@@ -243,10 +243,10 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                 {!sidebarCollapsed && (
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-black">
-                      {lang === 'hinglish' || lang === 'hi' ? 'B2B ट्रेड नेटवर्क' : 'B2B Trade Network'}
+                      {lang === 'hinglish' || lang === 'hi' ? 'B2B मार्केटप्लेस' : 'B2B Marketplace'}
                     </p>
                     <p className={`truncate text-[10px] font-semibold ${activeTab === 'b2bTrade' ? 'text-cyan-100' : 'text-cyan-800'}`}>
-                      {lang === 'hinglish' || lang === 'hi' ? 'आमंत्रण, KYC, इतिहास व व्यापार' : 'Invites, KYC, History & Trade'}
+                      {lang === 'hinglish' || lang === 'hi' ? 'कैटलॉग, रेट, ऑर्डर, बिल व भुगतान' : 'Catalog, Prices, Orders, Bills & Pay'}
                     </p>
                   </div>
                 )}
@@ -415,7 +415,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                     }`}
                   >
                     <Link2 className="h-4 w-4 shrink-0" />
-                    <span>{lang === 'hinglish' || lang === 'hi' ? 'B2B ट्रेड नेटवर्क (KYC व इतिहास)' : 'B2B Trade Network (KYC & History)'}</span>
+                    <span>{lang === 'hinglish' || lang === 'hi' ? 'B2B मार्केटप्लेस (KYC, कैटलॉग व ऑर्डर)' : 'B2B Marketplace (KYC, Catalog & Orders)'}</span>
                   </button>
                 </div>
               )}

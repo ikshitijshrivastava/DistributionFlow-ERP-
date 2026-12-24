@@ -69,7 +69,7 @@ export const B2bTradeHubPanel: React.FC<Props> = ({
   }> = role === 'DISTRIBUTOR'
     ? [
         { id: 'CONNECTIONS', labelEn: 'Connections, KYC & History', labelHi: 'कनेक्शन, KYC व इतिहास', descEn: 'Invites, Inbox, KYC docs & audit log', descHi: 'आमंत्रण, इनबॉक्स, KYC व लॉग', Icon: Link2 },
-        { id: 'CATALOG', labelEn: 'Catalogue, Prices & Schemes', labelHi: 'कैटलॉग, रेट व स्कीम', descEn: 'Publish SKUs, VIP price lists & offers', descHi: 'आइटम, प्राइस लिस्ट व स्कीम', Icon: Package },
+        { id: 'CATALOG', labelEn: 'Catalogue, Prices & Schemes (Pic/PDF/Excel)', labelHi: 'कैटलॉग, रेट व स्कीम', descEn: 'Publish SKUs, VIP price lists & offers', descHi: 'आइटम, प्राइस लिस्ट व स्कीम', Icon: Package },
         { id: 'ORDERS', labelEn: 'Incoming B2B Orders & Dispatch', labelHi: 'आने वाले B2B ऑर्डर व डिस्पैच', descEn: 'Approve, allocate stock, challan & POD', descHi: 'मंज़ूरी, स्टॉक, चालान व POD', Icon: Boxes },
         { id: 'FINANCE', labelEn: 'B2B Invoices, Payments & Recon', labelHi: 'B2B बिल, भुगतान व मिलान', descEn: 'GST PDF bills, receipts & dual ledger', descHi: 'GST PDF बिल, रसीद व बही-खाता', Icon: FileText },
         { id: 'CLAIMS_BI', labelEn: 'Claims, Consolidation & Alerts', labelHi: 'क्लेम, रूट बैच व अलर्ट', descEn: 'Damage claims, credit notes & BI', descHi: 'क्लेम, क्रेडिट नोट व बैच', Icon: AlertTriangle },
@@ -77,7 +77,7 @@ export const B2bTradeHubPanel: React.FC<Props> = ({
       ]
     : [
         { id: 'CONNECTIONS', labelEn: 'Distributors, KYC & History', labelHi: 'डिस्ट्रीब्यूटर, KYC व इतिहास', descEn: 'Invites, Inbox, KYC docs & audit log', descHi: 'आमंत्रण, इनबॉक्स, KYC व लॉग', Icon: Link2 },
-        { id: 'CATALOG', labelEn: 'Buy from Distributors', labelHi: 'डिस्ट्रीब्यूटर से खरीदें', descEn: 'Compare prices, schemes & order', descHi: 'रेट तुलना, स्कीम व ऑर्डर', Icon: ShoppingBag },
+        { id: 'CATALOG', labelEn: 'Marketplace: Browse, Files & Multi-Cart', labelHi: 'डिस्ट्रीब्यूटर से खरीदें', descEn: 'Compare prices, schemes & order', descHi: 'रेट तुलना, स्कीम व ऑर्डर', Icon: ShoppingBag },
         { id: 'FINANCE', labelEn: 'B2B Invoices, Payments & Recon', labelHi: 'B2B बिल, भुगतान व मिलान', descEn: 'Verify GRN, pay & reconcile', descHi: 'GRN पुष्टि, भुगतान व मिलान', Icon: FileText },
         { id: 'CLAIMS_BI', labelEn: 'Claims & Returns', labelHi: 'क्लेम व वापसी', descEn: 'Raise damage/shortage claims', descHi: 'खराब/कम माल क्लेम दर्ज करें', Icon: AlertTriangle },
         { id: 'DEMO_NET', labelEn: 'B2B Demo Sandbox', labelHi: 'B2B डेमो सैंडबॉक्स', descEn: 'Safe practice network', descHi: 'अभ्यास नेटवर्क', Icon: FlaskConical }
@@ -92,8 +92,8 @@ export const B2bTradeHubPanel: React.FC<Props> = ({
         <div className="mb-3 rounded-xl border-l-4 border-l-cyan-600 bg-cyan-50 px-3 py-2">
           <p className="text-[11px] font-black uppercase tracking-wide text-cyan-950">
             {role === 'DISTRIBUTOR'
-              ? b2bText(lang, 'B2B Trade Hub (Distributor)', 'B2B ट्रेड हब (डिस्ट्रीब्यूटर)')
-              : b2bText(lang, 'B2B Trade Hub (Retailer)', 'B2B ट्रेड हब (रिटेलर)')}
+              ? b2bText(lang, 'B2B Marketplace (Distributor)', 'B2B मार्केटप्लेस (डिस्ट्रीब्यूटर)')
+              : b2bText(lang, 'B2B Marketplace (Retailer)', 'B2B मार्केटप्लेस (रिटेलर)')}
           </p>
           <p className="mt-0.5 text-[10px] font-semibold text-cyan-800">
             {b2bText(lang, 'Connections, KYC, History & Commercial Trade', 'कनेक्शन, KYC, इतिहास व कमर्शियल व्यापार')}

@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "84.0.0-b2b-tx-layout-and-hub",
+  "version": "85.0.0-b2b-marketplace",
   "type": "module",
   "scripts": {
     "dev": "vite",

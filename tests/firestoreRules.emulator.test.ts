@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (172 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (176 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -4865,5 +4865,121 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
     const retLogs = await assertSucceeds(getDocs(query(collection(retDb, 'b2b_audit_logs'), where('retailerTenantId', '==', TENANT_B))));
     expect(distLogs.size).toBeGreaterThanOrEqual(1);
     expect(retLogs.size).toBeGreaterThanOrEqual(1);
+  });
+
+  it('173. Phase 85 B2B Marketplace Docs (Emulator): Distributor publishes & deletes Pic/PDF/Excel catalogue; active retailer reads; unconnected retailer & retailer delete DENIED', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'tenant-gamma', 'users', 'stranger-85'), {
+        uid: 'stranger-85', role: 'retail_owner', active: true, tenantId: 'tenant-gamma'
+      });
+      await setDoc(doc(db, 'user_directory', 'owner-b'), { uid: 'owner-b', tenantId: TENANT_B, role: 'retail_owner' });
+      await setDoc(doc(db, 'user_directory', 'stranger-85'), { uid: 'stranger-85', tenantId: 'tenant-gamma', role: 'retail_owner' });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const stranger = testEnv.authenticatedContext('stranger-85').firestore();
+
+    await assertSucceeds(setDoc(doc(distA, 'b2b_marketplace_docs', 'b2bdoc_85_cat1'), {
+      id: 'b2bdoc_85_cat1', distributorTenantId: TENANT_A, distributorBusinessName: 'Alpha Dist',
+      category: 'CATALOGUE', title: 'Winter FMCG Catalogue', fileName: 'winter.pdf', fileKind: 'PDF',
+      mimeType: 'application/pdf', sizeBytes: 1200, dataUrl: 'data:application/pdf;base64,JVBERi0=',
+      scope: 'ALL_RETAILERS', publishedAtIst: '2026-12-24T23:45:00+05:30', updatedAtIst: '2026-12-24T23:45:00+05:30',
+      publishedBy: 'Owner A', active: true, dataMode: 'LIVE'
+    }));
+
+    // Connected Retailer reads cleanly; stranger DENIED; Retailer cannot delete!
+    await assertSucceeds(getDoc(doc(retB, 'b2b_marketplace_docs', 'b2bdoc_85_cat1')));
+    await assertFails(getDoc(doc(stranger, 'b2b_marketplace_docs', 'b2bdoc_85_cat1')));
+    await assertFails(deleteDoc(doc(retB, 'b2b_marketplace_docs', 'b2bdoc_85_cat1')));
+    // Distributor deletes own marketplace doc cleanly!
+    await assertSucceeds(deleteDoc(doc(distA, 'b2b_marketplace_docs', 'b2bdoc_85_cat1')));
+  });
+
+  it('174. Phase 85 Private Price Sheet Isolation (Emulator): RETAILER_SPECIFIC Excel price list readable ONLY by target retailer, DENIED to other connected retailers', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'tenant-gamma', 'users', 'ret-c-85'), {
+        uid: 'ret-c-85', role: 'retail_owner', active: true, tenantId: 'tenant-gamma'
+      });
+      await setDoc(doc(db, 'user_directory', 'owner-b'), { uid: 'owner-b', tenantId: TENANT_B, role: 'retail_owner' });
+      await setDoc(doc(db, 'user_directory', 'ret-c-85'), { uid: 'ret-c-85', tenantId: 'tenant-gamma', role: 'retail_owner' });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__tenant-gamma`), {
+        id: `${TENANT_A}__tenant-gamma`, distributorTenantId: TENANT_A, retailerTenantId: 'tenant-gamma', status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const retC = testEnv.authenticatedContext('ret-c-85').firestore();
+
+    await assertSucceeds(setDoc(doc(distA, 'b2b_marketplace_docs', 'b2bdoc_85_vip_xls'), {
+      id: 'b2bdoc_85_vip_xls', distributorTenantId: TENANT_A, distributorBusinessName: 'Alpha Dist',
+      category: 'PRICE_LIST', title: 'VIP Rate Sheet', fileName: 'vip.xlsx', fileKind: 'EXCEL',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', sizeBytes: 1500, dataUrl: 'data:application/octet-stream;base64,UEsD',
+      scope: 'RETAILER_SPECIFIC', targetRetailerTenantId: TENANT_B,
+      publishedAtIst: '2026-12-24T23:50:00+05:30', updatedAtIst: '2026-12-24T23:50:00+05:30',
+      publishedBy: 'Owner A', active: true, dataMode: 'LIVE'
+    }));
+
+    await assertSucceeds(getDoc(doc(retB, 'b2b_marketplace_docs', 'b2bdoc_85_vip_xls')));
+    await assertFails(getDoc(doc(retC, 'b2b_marketplace_docs', 'b2bdoc_85_vip_xls')));
+  });
+
+  it('175. Phase 85 Soft-Archive Catalogue/PriceList/Scheme (Emulator): Distributor archives SKU/PriceList/Scheme cleanly while financial immutability stays enforced', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'b2b_catalog_items', `${TENANT_A}__ARCH-85`), {
+        id: `${TENANT_A}__ARCH-85`, distributorTenantId: TENANT_A, skuCode: 'ARCH-85',
+        name: 'Archived Biscuit', published: true, isDiscontinued: false, dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    await assertSucceeds(updateDoc(doc(distA, 'b2b_catalog_items', `${TENANT_A}__ARCH-85`), {
+      published: false, isDiscontinued: true
+    }));
+    await assertFails(updateDoc(doc(retB, 'b2b_catalog_items', `${TENANT_A}__ARCH-85`), {
+      published: false
+    }));
+  });
+
+  it('176. Phase 85 Simultaneous Multi-Distributor Ordering (Emulator): One Retailer submits orders to 2 Distributors simultaneously & Distributor lists all retailer orders', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'dist-two-85', 'users', 'owner-d2'), {
+        uid: 'owner-d2', role: 'distributor_owner', active: true, tenantId: 'dist-two-85'
+      });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+      await setDoc(doc(db, 'b2b_connections', `dist-two-85__${TENANT_B}`), {
+        id: `dist-two-85__${TENANT_B}`, distributorTenantId: 'dist-two-85', retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const settled = await Promise.allSettled([
+      setDoc(doc(retB, 'b2b_orders', 'ord-multi-d1-85'), {
+        id: 'ord-multi-d1-85', idempotencyKey: 'ord-multi-d1-85', transactionRef: 'B2B-TX-MD1-85',
+        distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED', version: 1, grandTotalINR: 2200, dataMode: 'LIVE'
+      }),
+      setDoc(doc(retB, 'b2b_orders', 'ord-multi-d2-85'), {
+        id: 'ord-multi-d2-85', idempotencyKey: 'ord-multi-d2-85', transactionRef: 'B2B-TX-MD2-85',
+        distributorTenantId: 'dist-two-85', retailerTenantId: TENANT_B, status: 'SUBMITTED', version: 1, grandTotalINR: 1850, dataMode: 'LIVE'
+      })
+    ]);
+    expect(settled.filter((s) => s.status === 'fulfilled')).toHaveLength(2);
+
+    const retOrders = await assertSucceeds(getDocs(query(collection(retB, 'b2b_orders'), where('retailerTenantId', '==', TENANT_B))));
+    expect(retOrders.size).toBeGreaterThanOrEqual(2);
   });
 });

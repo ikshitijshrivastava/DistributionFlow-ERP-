@@ -969,6 +969,42 @@ service cloud.firestore {
     }
 
 
+
+    // Phase 85: Integrated B2B Marketplace Uploaded Media & Documents (Pics, PDF & Excel Catalogues / Price Lists / Schemes)
+    match /b2b_marketplace_docs/{docId} {
+      allow get: if isSaasSuperAdmin()
+        || (isSignedIn() && (
+          resource == null
+          || isTenantMember(resource.data.distributorTenantId)
+          || (resource.data.scope == 'ALL_RETAILERS' && isActiveConnectedRetailerOf(resource.data.distributorTenantId))
+          || (resource.data.scope == 'RETAILER_SPECIFIC'
+            && resource.data.targetRetailerTenantId is string
+            && isTenantMember(resource.data.targetRetailerTenantId)
+            && isActiveConnectedRetailerOf(resource.data.distributorTenantId))
+        ));
+      allow list: if isSaasSuperAdmin();
+      allow list: if isSignedIn() && isTenantMember(resource.data.distributorTenantId);
+      allow list: if isSignedIn()
+        && isActiveConnectedRetailerOf(resource.data.distributorTenantId)
+        && (
+          resource.data.scope == 'ALL_RETAILERS'
+          || (resource.data.scope == 'RETAILER_SPECIFIC'
+            && resource.data.targetRetailerTenantId is string
+            && isTenantMember(resource.data.targetRetailerTenantId))
+        );
+      allow create, update: if isSignedIn()
+        && request.resource.data.dataMode == 'LIVE'
+        && request.resource.data.id == docId
+        && request.resource.data.distributorTenantId is string
+        && isTenantMember(request.resource.data.distributorTenantId)
+        && request.resource.data.category in ['CATALOGUE', 'PRICE_LIST', 'SCHEME']
+        && request.resource.data.fileKind in ['IMAGE', 'PDF', 'EXCEL']
+        && request.resource.data.scope in ['ALL_RETAILERS', 'RETAILER_SPECIFIC']
+        && request.resource.data.publishedAtIst is string
+        && hasNoCardCredentials(request.resource.data);
+      allow delete: if isSignedIn() && isTenantMember(resource.data.distributorTenantId);
+    }
+
     // Phase 76 (Phase D): Shared B2B Commerce — Orders, Price Protection, Allocation, Dispatch & Delivery POD
     match /b2b_orders/{orderId} {
       allow get: if isSaasSuperAdmin()

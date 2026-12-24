@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   onSnapshot,
@@ -24,6 +25,7 @@ import type {
   B2bDigitalClaim,
   B2bLinkedCreditNote,
   B2bLinkedInvoice,
+  B2bMarketplaceDocument,
   B2bPaymentSettlement,
   B2bPriceList,
   B2bSharedOrder,
@@ -845,6 +847,59 @@ export function subscribeB2bAuditLogsForTenant(
       .sort((a, b) => (b.timestampIst || '').localeCompare(a.timestampIst || ''));
     onData(rows);
   }, () => {});
+}
+
+// ===== 5. MARKETPLACE DOCUMENTS (PICS, PDF & EXCEL CATALOGUES / PRICE LISTS / SCHEMES) =====
+
+export async function saveB2bMarketplaceDocInFirestore(docItem: B2bMarketplaceDocument): Promise<B2bCloudCommitResult> {
+  const gate = ensureLiveCloudReady(docItem.dataMode);
+  if (!gate.ready) return gate.result;
+  try {
+    await setDoc(
+      doc(db!, 'b2b_marketplace_docs', docItem.id),
+      stripUndefined({ ...docItem, cloudSyncStatus: 'CLOUD_SYNCHRONISED' })
+    );
+    recordFirestoreWrites(docItem.distributorTenantId, 1);
+    return { ok: true, cloudConfirmed: true, outcome: 'CREATED' };
+  } catch (err: unknown) {
+    return { ok: false, cloudConfirmed: false, outcome: 'FAILED', error: err instanceof Error ? err.message : 'Failed to publish marketplace file.' };
+  }
+}
+
+export async function deleteB2bMarketplaceDocInFirestore(docItem: B2bMarketplaceDocument): Promise<B2bCloudCommitResult> {
+  const gate = ensureLiveCloudReady(docItem.dataMode);
+  if (!gate.ready) return gate.result;
+  try {
+    await deleteDoc(doc(db!, 'b2b_marketplace_docs', docItem.id));
+    recordFirestoreWrites(docItem.distributorTenantId, 1);
+    return { ok: true, cloudConfirmed: true, outcome: 'UPDATED' };
+  } catch (err: unknown) {
+    return { ok: false, cloudConfirmed: false, outcome: 'FAILED', error: err instanceof Error ? err.message : 'Failed to delete marketplace file.' };
+  }
+}
+
+export function subscribeB2bMarketplaceDocsForDistributors(
+  distributorTenantIds: readonly string[],
+  callerTenantId: string,
+  onData: (rows: B2bMarketplaceDocument[]) => void
+): Unsubscribe {
+  const uniqueIds = Array.from(new Set(distributorTenantIds.filter(Boolean))).slice(0, 10);
+  if (!isFirebaseConfigured || !db || uniqueIds.length === 0) return () => {};
+  const q =
+    uniqueIds.length === 1
+      ? query(collection(db, 'b2b_marketplace_docs'), where('distributorTenantId', '==', uniqueIds[0]))
+      : query(collection(db, 'b2b_marketplace_docs'), where('distributorTenantId', 'in', uniqueIds));
+  return onSnapshot(
+    q,
+    (snap) => {
+      recordFirestoreReads(callerTenantId, Math.max(1, snap.size));
+      const rows = snap.docs
+        .map((d) => ({ ...(d.data() as B2bMarketplaceDocument), id: d.id }))
+        .sort((a, b) => (b.publishedAtIst || '').localeCompare(a.publishedAtIst || ''));
+      onData(rows);
+    },
+    () => {}
+  );
 }
 
 export async function migrateLegacyLocalLiveB2bRecordsToCloud(input: {

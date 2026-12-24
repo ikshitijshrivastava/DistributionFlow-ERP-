@@ -48,6 +48,7 @@ import { B2bDemoNetworkSandboxPanel } from './B2bDemoNetworkSandboxPanel';
 import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
 import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
 import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
+import { B2bMarketplaceDocsPanel } from './B2bMarketplaceDocsPanel';
 
 interface Props {
   user: UserProfile;
@@ -78,8 +79,15 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
 }) => {
   const [activeSubView, setActiveSubView] = useState<'BROWSE' | 'MY_ORDERS' | 'FINANCE' | 'CLAIMS_BI' | 'DEMO_NET'>(initialSubView);
   useEffect(() => { setActiveSubView(initialSubView); }, [initialSubView]);
-  const [cartLines, setCartLines] = useState<B2bOrderCartLineInput[]>([]);
-  const [cartDistId, setCartDistId] = useState<string | null>(null);
+  const [cartsByDist, setCartsByDist] = useState<Record<string, B2bOrderCartLineInput[]>>({});
+  const cartEntries = useMemo(
+    () => Object.entries(cartsByDist).filter(([, lines]) => lines.length > 0),
+    [cartsByDist]
+  );
+  const totalCartItemsCount = useMemo(
+    () => cartEntries.reduce((sum, [, lines]) => sum + lines.length, 0),
+    [cartEntries]
+  );
   const [cartPayMode, setCartPayMode] = useState<PaymentMode>('UPI');
   const [cartIsCredit, setCartIsCredit] = useState<boolean>(true);
   const [cartError, setCartError] = useState<string | null>(null);
@@ -211,63 +219,93 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
 
   const handleAddOfferToCart = (offer: B2bRetailerOfferComparisonRow) => {
     setCartError(null);
-    if (cartDistId && cartDistId !== offer.distributorTenantId && cartLines.length > 0) {
-      setCartError(
-        b2bText(
-          lang,
-          'Cart holds items for one distributor at a time — place or clear your current cart first.',
-          'कार्ट में एक समय में एक ही डिस्ट्रीब्यूटर के आइटम जुड़ सकते हैं — पहले मौजूदा ऑर्डर भेजें।'
-        )
-      );
-      return;
-    }
     const fullCatItem = catalogItems.find((i) => i.id === offer.catalogItem.id) ?? ({ ...offer.catalogItem } as B2bCatalogItem);
     const addQty = Math.max(fullCatItem.moq || 1, Math.round(compareQty / (fullCatItem.orderMultiple || 1)) * (fullCatItem.orderMultiple || 1));
-    setCartDistId(offer.distributorTenantId);
-    setCartLines((prev) => {
-      const idx = prev.findIndex((c) => c.catalogItem.skuCode === fullCatItem.skuCode);
-      if (idx >= 0) {
-        return prev.map((c, i) => (i === idx ? { ...c, qty: c.qty + (fullCatItem.orderMultiple || 1) } : c));
-      }
-      return [...prev, { catalogItem: fullCatItem, qty: addQty, scheme: offer.appliedScheme ?? null }];
+    setCartsByDist((prev) => {
+      const existing = prev[offer.distributorTenantId] ?? [];
+      const idx = existing.findIndex((c) => c.catalogItem.skuCode === fullCatItem.skuCode);
+      const nextDistLines =
+        idx >= 0
+          ? existing.map((c, i) => (i === idx ? { ...c, qty: c.qty + (fullCatItem.orderMultiple || 1) } : c))
+          : [...existing, { catalogItem: fullCatItem, qty: addQty, scheme: offer.appliedScheme ?? null }];
+      return { ...prev, [offer.distributorTenantId]: nextDistLines };
     });
     onSelectOfferForOrder?.(offer);
-    onNotify?.(b2bText(lang, `Added ${fullCatItem.name} (${addQty}) to B2B cart.`, `${fullCatItem.name} (${addQty}) B2B कार्ट में जुड़ा।`));
+    onNotify?.(
+      b2bText(
+        lang,
+        `Added ${fullCatItem.name} (${addQty}) from ${offer.distributorBusinessName} to Marketplace cart.`,
+        `${offer.distributorBusinessName} का ${fullCatItem.name} (${addQty}) मार्केटप्लेस कार्ट में जुड़ा।`
+      )
+    );
   };
 
-  const handlePlaceB2bOrder = async () => {
+  const handlePlaceB2bOrder = async (onlyDistributorId?: string) => {
     setCartError(null);
-    const conn = connections.find((c) => c.distributorTenantId === cartDistId);
-    if (!conn || cartLines.length === 0) return;
-    const res = createAndSubmitB2bOrder({
-      connection: conn, items: cartLines, priceLists, paymentMode: cartPayMode, isCreditOrder: cartIsCredit,
-      existingOrders: orders, createdByUid: user.uid, createdByName: user.displayName
-    });
-    if (!res.ok) { setCartError(res.error); return; }
-    if (dataMode === 'LIVE') {
-      const cloudRes = await executeStrictB2bCloudWrite({
-        dataMode, actionLabelEn: `B2B Order ${res.order.retailerPoNumber}`, actionLabelHinglish: `B2B ऑर्डर ${res.order.retailerPoNumber}`,
-        onBannerChange: setCloudBanner,
-        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
-        retryCallback: () => { void handlePlaceB2bOrder(); },
-        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.order, { isCreate: true })
+    const targetEntries = onlyDistributorId
+      ? cartEntries.filter(([distId]) => distId === onlyDistributorId)
+      : cartEntries;
+    if (targetEntries.length === 0) return;
+
+    let runningOrders = [...orders];
+    const submittedOrderNums: string[] = [];
+    const submittedDistIds: string[] = [];
+
+    for (const [distId, lines] of targetEntries) {
+      const conn = connections.find((c) => c.distributorTenantId === distId);
+      if (!conn || lines.length === 0) continue;
+      const effectivePayMode =
+        conn.terms.allowedPaymentModes?.includes(cartPayMode)
+          ? cartPayMode
+          : (conn.terms.allowedPaymentModes?.[0] ?? cartPayMode);
+      const res = createAndSubmitB2bOrder({
+        connection: conn,
+        items: lines,
+        priceLists,
+        paymentMode: effectivePayMode,
+        isCreditOrder: cartIsCredit,
+        existingOrders: runningOrders,
+        createdByUid: user.uid,
+        createdByName: user.displayName
       });
-      if (!cloudRes.ok) { setCartError(cloudRes.error); return; }
-    } else {
-      setCloudBanner({ status: 'DEMO_SANDBOX', messageEn: `Order ${res.order.retailerPoNumber} saved in Demo Sandbox.`, messageHinglish: `ऑर्डर ${res.order.retailerPoNumber} डेमो सैंडबॉक्स में सेव हुआ।` });
+      if (!res.ok) {
+        setCartError(`${conn.distributorBusinessName}: ${res.error}`);
+        return;
+      }
+      if (dataMode === 'LIVE') {
+        const cloudRes = await executeStrictB2bCloudWrite({
+          dataMode,
+          actionLabelEn: `B2B Order ${res.order.retailerPoNumber} (${conn.distributorBusinessName})`,
+          actionLabelHinglish: `B2B ऑर्डर ${res.order.retailerPoNumber} (${conn.distributorBusinessName})`,
+          onBannerChange: setCloudBanner,
+          onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+          retryCallback: () => { void handlePlaceB2bOrder(distId); },
+          runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.order, { isCreate: true })
+        });
+        if (!cloudRes.ok) { setCartError(cloudRes.error); return; }
+      } else {
+        setCloudBanner({ status: 'DEMO_SANDBOX', messageEn: `Order ${res.order.retailerPoNumber} saved in Demo Sandbox.`, messageHinglish: `ऑर्डर ${res.order.retailerPoNumber} डेमो सैंडबॉक्स में सेव हुआ।` });
+      }
+      runningOrders = [res.order, ...runningOrders.filter((o) => o.id !== res.order.id)];
+      submittedOrderNums.push(res.order.retailerPoNumber);
+      submittedDistIds.push(distId);
     }
-    const nextList = [res.order, ...orders.filter((o) => o.id !== res.order.id)];
-    setOrders(nextList);
-    saveLocalB2bOrdersStore(dataMode, { orders: nextList });
-    setCartLines([]);
-    setCartDistId(null);
+
+    if (submittedOrderNums.length === 0) return;
+    setOrders(runningOrders);
+    saveLocalB2bOrdersStore(dataMode, { orders: runningOrders });
+    setCartsByDist((prev) => {
+      const next = { ...prev };
+      for (const did of submittedDistIds) delete next[did];
+      return next;
+    });
     setRepeatAlerts([]);
     setActiveSubView('MY_ORDERS');
     onNotify?.(
       b2bText(
         lang,
-        `Submitted B2B Order ${res.order.retailerPoNumber} (${formatINR(res.order.grandTotalINR)}) to ${conn.distributorBusinessName}.`,
-        `B2B ऑर्डर ${res.order.retailerPoNumber} (${formatINR(res.order.grandTotalINR)}) ${conn.distributorBusinessName} को भेज दिया गया।`
+        `Submitted ${submittedOrderNums.length} B2B order(s): ${submittedOrderNums.join(', ')}.`,
+        `${submittedOrderNums.length} B2B ऑर्डर भेज दिए गए: ${submittedOrderNums.join(', ')}।`
       )
     );
   };
@@ -279,8 +317,7 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
       currentPriceLists: priceLists,
       currentSchemes: schemes
     });
-    setCartDistId(prevOrd.distributorTenantId);
-    setCartLines(prep.cartLines);
+    setCartsByDist((prev) => ({ ...prev, [prevOrd.distributorTenantId]: prep.cartLines }));
     setRepeatAlerts(prep.priceAlerts);
     setActiveSubView('BROWSE');
     onNotify?.(
@@ -320,7 +357,7 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
               activeSubView === 'BROWSE' ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-300 bg-white text-slate-800'
             }`}
           >
-            {b2bText(lang, `Browse & Cart (${cartLines.length})`, `खरीदारी व कार्ट (${cartLines.length})`)}
+            {b2bText(lang, `Browse & Cart (${totalCartItemsCount})`, `खरीदारी व कार्ट (${totalCartItemsCount})`)}
           </button>
           <button
             type="button"
@@ -428,12 +465,27 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
         </p>
       )}
 
-      {cartLines.length > 0 && (
+      <B2bMarketplaceDocsPanel
+        role="RETAILER"
+        user={user}
+        connections={connections}
+        lang={lang}
+        demoMode={demoMode}
+        onNotify={onNotify}
+      />
+
+      {totalCartItemsCount > 0 && (
         <div data-testid="b2b-retailer-cart-card" className="rounded-2xl border-2 border-indigo-300 bg-white p-4 shadow-sm space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-1.5 text-sm font-extrabold text-indigo-950">
               <ShoppingCart className="h-4 w-4 text-indigo-700" />
-              <span>{b2bText(lang, `B2B Order Cart (${cartLines.length} item(s))`, `B2B ऑर्डर कार्ट (${cartLines.length} आइटम)`)}</span>
+              <span>
+                {b2bText(
+                  lang,
+                  `Multi-Distributor Marketplace Cart (${totalCartItemsCount} item(s) across ${cartEntries.length} distributor(s))`,
+                  `मल्टी-डिस्ट्रीब्यूटर कार्ट (${cartEntries.length} डिस्ट्रीब्यूटर • ${totalCartItemsCount} आइटम)`
+                )}
+              </span>
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <label className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-2.5 font-bold">
@@ -448,28 +500,73 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
               </select>
             </div>
           </div>
-          <div className="space-y-1.5">
-            {cartLines.map((cl, idx) => (
-              <div key={cl.catalogItem.skuCode} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2">
-                <span className="font-bold text-slate-900">{cl.catalogItem.name} × {cl.qty}</span>
-                <button
-                  type="button"
-                  aria-label="Remove"
-                  onClick={() => setCartLines((p) => p.filter((_, i) => i !== idx))}
-                  className="flex h-10 w-10 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-50"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
+
+          <div className="space-y-3">
+            {cartEntries.map(([distId, lines]) => {
+              const conn = connections.find((c) => c.distributorTenantId === distId);
+              return (
+                <div key={distId} data-testid={`b2b-cart-group-${distId}`} className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-extrabold text-indigo-950">{conn?.distributorBusinessName || distId}</p>
+                      {conn && (
+                        <p className="text-[10px] font-semibold text-indigo-800">
+                          {b2bText(
+                            lang,
+                            `Payment Terms: Net ${conn.terms.paymentTermsDays} days • Credit Limit ${formatINR(conn.terms.creditLimitINR)}`,
+                            `भुगतान शर्तें: ${conn.terms.paymentTermsDays} दिन • क्रेडिट सीमा ${formatINR(conn.terms.creditLimitINR)}`
+                          )}
+                        </p>
+                      )}
+                    </div>
+                    {cartEntries.length > 1 && (
+                      <button
+                        type="button"
+                        data-testid={`b2b-place-order-dist-${distId}`}
+                        onClick={() => void handlePlaceB2bOrder(distId)}
+                        className="min-h-[38px] rounded-xl bg-indigo-700 px-3 py-1 font-extrabold text-white"
+                      >
+                        {b2bText(lang, 'Order Only This Distributor', 'सिर्फ़ इन्हें ऑर्डर भेजें')}
+                      </button>
+                    )}
+                  </div>
+                  <div className="space-y-1.5">
+                    {lines.map((cl, idx) => (
+                      <div key={`${distId}-${cl.catalogItem.skuCode}`} className="flex items-center justify-between gap-2 rounded-xl bg-white border border-slate-200 px-3 py-2">
+                        <span className="font-bold text-slate-900">{cl.catalogItem.name} × {cl.qty}</span>
+                        <button
+                          type="button"
+                          aria-label="Remove"
+                          onClick={() =>
+                            setCartsByDist((prev) => {
+                              const nextLines = (prev[distId] ?? []).filter((_, i) => i !== idx);
+                              const copy = { ...prev };
+                              if (nextLines.length === 0) delete copy[distId];
+                              else copy[distId] = nextLines;
+                              return copy;
+                            })
+                          }
+                          className="flex h-10 w-10 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
+
           <button
             type="button"
             data-testid="b2b-place-order-btn"
             onClick={() => void handlePlaceB2bOrder()}
             className="min-h-[48px] w-full rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-emerald-800"
           >
-            {b2bText(lang, 'Place B2B Order Now', 'अभी B2B ऑर्डर भेजें')}
+            {cartEntries.length > 1
+              ? b2bText(lang, `Place All ${cartEntries.length} Distributor Orders Simultaneously`, `सभी ${cartEntries.length} डिस्ट्रीब्यूटर को एक साथ ऑर्डर भेजें`)
+              : b2bText(lang, 'Place B2B Order Now', 'अभी B2B ऑर्डर भेजें')}
           </button>
         </div>
       )}

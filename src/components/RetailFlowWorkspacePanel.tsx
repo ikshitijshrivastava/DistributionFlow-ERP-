@@ -174,7 +174,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         <div className="mb-2.5 rounded-xl border-l-4 border-l-cyan-600 bg-cyan-50 px-2.5 py-2">
           <p className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wide text-cyan-950">
             <Link2 className="h-3.5 w-3.5 text-cyan-700 shrink-0" />
-            <span>{isHi ? 'B2B ट्रेड नेटवर्क' : 'B2B Trade Network'}</span>
+            <span>{isHi ? 'B2B मार्केटप्लेस' : 'B2B Marketplace'}</span>
           </p>
           <p className="mt-0.5 text-[10px] font-semibold text-cyan-800">
             {isHi ? 'डिस्ट्रीब्यूटर आमंत्रण, KYC, इतिहास व ऑर्डर' : 'Distributor Invites, KYC, History & Orders'}

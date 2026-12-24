@@ -7,9 +7,9 @@ const files = readdirSync(b2bDir).filter((f) => f.endsWith('.tsx')).sort();
 const violations = [];
 const auditedFiles = [];
 
-const WRITE_FN_PATTERN = /\b(saveB2b\w+|commitB2b\w+|acceptB2b\w+)\s*\(/g;
+const WRITE_FN_PATTERN = /\b(saveB2b\w+|commitB2b\w+|acceptB2b\w+|deleteB2b\w+)\s*\(/g;
 const FIRE_AND_FORGET_PATTERN = /void\s+import\([^)]*storageB2bCommerceService[^)]*\)\.then\(/g;
-const THEN_MUTATION_PATTERN = /\.then\(\(\w+\)\s*=>\s*[\s\S]{0,80}?(?:saveB2b|commitB2b|acceptB2b)/g;
+const THEN_MUTATION_PATTERN = /\.then\(\(\w+\)\s*=>\s*[\s\S]{0,80}?(?:saveB2b|commitB2b|acceptB2b|deleteB2b)/g;
 
 for (const fn of files) {
   const full = join(b2bDir, fn);

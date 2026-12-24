@@ -211,7 +211,8 @@ export const SCREEN_MICRO_HELP: Record<AppTabId, ScreenMicroHelp> = {
   help: { en: 'Guides, FAQs & raise support ticket', hi: 'मदद गाइड और सपोर्ट टिकट', hinglish: 'Help Guide, FAQs और Support Ticket' },
   suiteHome: { en: 'Switch between DistributionFlow & RetailFlow', hi: 'प्रोडक्ट चुनें', hinglish: 'DistributionFlow और RetailFlow बदलें' },
   retail: { en: 'Offline-first counter POS, MRP guard & khata', hi: 'रिटेल काउंटर बिलिंग और खाता', hinglish: 'Offline काउंटर POS, MRP और ग्राहक खाता' },
-  ownerConsole: { en: 'SaaS tenants, keys & vendor ops', hi: 'SaaS टेनेंट और लाइसेंस कंट्रोल', hinglish: 'SaaS Tenants और License Keys' }
+  ownerConsole: { en: 'SaaS tenants, keys & vendor ops', hi: 'SaaS टेनेंट और लाइसेंस कंट्रोल', hinglish: 'SaaS Tenants और License Keys' },
+  b2bTrade: { en: 'Integrated B2B Marketplace: invites, KYC, Pic/PDF/Excel catalogues, multi-party orders, invoices & payments', hi: 'एकीकृत B2B मार्केटप्लेस: आमंत्रण, KYC, फोटो/PDF/Excel कैटलॉग, ऑर्डर, बिल व भुगतान', hinglish: 'B2B मार्केटप्लेस: आमंत्रण, KYC, कैटलॉग, ऑर्डर, बिल व भुगतान' }
 };
 
 export function inferGroupIdFromTitle(title: string): NavGroupId {

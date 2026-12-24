@@ -837,3 +837,29 @@ export interface B2bIntelligenceRecommendation {
   overridable: true;
   dismissed?: boolean;
 }
+
+export type B2bMarketplaceDocCategory = 'CATALOGUE' | 'PRICE_LIST' | 'SCHEME';
+export type B2bMarketplaceDocFileKind = 'IMAGE' | 'PDF' | 'EXCEL';
+
+export interface B2bMarketplaceDocument {
+  id: string;
+  distributorTenantId: string;
+  distributorBusinessName: string;
+  category: B2bMarketplaceDocCategory;
+  title: string;
+  description?: string;
+  fileName: string;
+  fileKind: B2bMarketplaceDocFileKind;
+  mimeType: string;
+  sizeBytes: number;
+  dataUrl: string;
+  scope: 'ALL_RETAILERS' | 'RETAILER_SPECIFIC';
+  targetRetailerTenantId?: string;
+  targetRetailerName?: string;
+  publishedAtIst: string;
+  updatedAtIst: string;
+  publishedBy: string;
+  active: boolean;
+  cloudSyncStatus?: B2bCloudSyncRecordState;
+  dataMode: B2bDataMode;
+}

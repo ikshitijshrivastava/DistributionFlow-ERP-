@@ -193,6 +193,7 @@ describe('Phase 84 (Zero Read-After-Write Firestore Tx, Responsive Auto-Alignmen
           products={[]}
           batches={[]}
           branches={[BRANCH_84]}
+          onAskVendorToEnable={async () => {}}
           onNavigateTab={() => {}}
         />
       );
@@ -211,7 +212,7 @@ describe('Phase 84 (Zero Read-After-Write Firestore Tx, Responsive Auto-Alignmen
     expect(viteCfg).toContain('B2bTradeHubPanel');
     expect(viteCfg).toContain('B2bHistoricalRequestsPanel');
     const wf = readFileSync(resolve(process.cwd(), 'scripts/deploy.workflow.yml'), 'utf-8');
-    expect(wf).toContain('Run 91 Unit');
-    expect(wf).toContain('172 Live Allow/Deny');
+    expect(wf).toContain('npx vitest run --config vitest.config.ts');
+    expect(wf).toContain('vitest.emulator.config.ts');
   });
 });

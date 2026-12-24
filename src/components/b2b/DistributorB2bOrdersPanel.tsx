@@ -116,9 +116,20 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
     [orders, user.tenantId]
   );
 
+  const distinctRetailers = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const o of myOrders) map.set(o.retailerTenantId, o.retailerBusinessName);
+    return Array.from(map.entries());
+  }, [myOrders]);
+
   const visibleOrders = useMemo(
-    () => (statusFilter === 'ALL' ? myOrders : myOrders.filter((o) => o.status === statusFilter)),
-    [myOrders, statusFilter]
+    () =>
+      myOrders.filter(
+        (o) =>
+          (statusFilter === 'ALL' || o.status === statusFilter) &&
+          (retailerFilter === 'ALL' || o.retailerTenantId === retailerFilter)
+      ),
+    [myOrders, statusFilter, retailerFilter]
   );
 
   const submittedOrders = useMemo(() => myOrders.filter((o) => o.status === 'SUBMITTED'), [myOrders]);
@@ -375,7 +386,22 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
 
       <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} onRetry={retryCloudAction ?? undefined} />
 
-      {/* Stage Filter Pills */}
+      {distinctRetailers.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-bold text-slate-600">{b2bText(lang, 'Filter Retailer:', 'रिटेलर चुनें:')}</span>
+          <select
+            data-testid="b2b-dist-orders-retailer-filter"
+            value={retailerFilter}
+            onChange={(e) => setRetailerFilter(e.target.value)}
+            className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 font-bold"
+          >
+            <option value="ALL">{b2bText(lang, `All Connected Retailers (${distinctRetailers.length})`, `सभी रिटेलर (${distinctRetailers.length})`)}</option>
+            {distinctRetailers.map(([tid, name]) => (
+              <option key={tid} value={tid}>{name}</option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5">
         {(['ALL', 'SUBMITTED', 'ACCEPTED', 'ALLOCATED', 'DISPATCHED', 'DELIVERED', 'REJECTED', 'CANCELLED'] as const).map((st) => (
           <button

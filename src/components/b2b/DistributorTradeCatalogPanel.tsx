@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Calculator,
+  Plus,
+  Trash2,
   Download,
   History,
   Layers,
@@ -39,6 +41,8 @@ import { formatINR } from '../../lib/indianFormat';
 import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
 import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
 import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
+import { B2bMarketplaceDocsPanel } from './B2bMarketplaceDocsPanel';
+import { getIstDateTimeIso } from '../../lib/istDate';
 import { addDaysIst, getIstDateIso } from '../../lib/istDate';
 
 interface Props {
@@ -64,6 +68,13 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
   const [subTab, setSubTab] = useState<TradeSubTab>('CATALOG');
   const [store, setStore] = useState<B2bLocalCatalogStore>(() => loadLocalB2bCatalogStore(dataMode));
   const [csvText, setCsvText] = useState('');
+  const [newSkuCode, setNewSkuCode] = useState('');
+  const [newSkuName, setNewSkuName] = useState('');
+  const [newSkuBrand, setNewSkuBrand] = useState('');
+  const [newSkuMrp, setNewSkuMrp] = useState(150);
+  const [newSkuRate, setNewSkuRate] = useState(125);
+  const [newSkuGst, setNewSkuGst] = useState(5);
+  const [newSkuQty, setNewSkuQty] = useState(100);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [retryCloudAction, setRetryCloudAction] = useState<(() => void) | null>(null);
   const [cloudBanner, setCloudBanner] = useState<B2bCloudBannerState>(() => ({ status: demoMode ? 'DEMO_SANDBOX' : 'IDLE', messageEn: demoMode ? 'Practice catalogue isolated from LIVE.' : 'Live catalogue cloud sync active.', messageHinglish: demoMode ? 'अभ्यास कैटलॉग लाइव डेटा से अलग है।' : 'लाइव कैटलॉग क्लाउड सिंक चालू है।' }));
@@ -96,17 +107,17 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
   };
 
   const myItems = useMemo(
-    () => store.catalogItems.filter((i) => i.distributorTenantId === user.tenantId),
+    () => store.catalogItems.filter((i) => i.distributorTenantId === user.tenantId && i.published !== false),
     [store.catalogItems, user.tenantId]
   );
 
   const myPriceLists = useMemo(
-    () => store.priceLists.filter((p) => p.distributorTenantId === user.tenantId),
+    () => store.priceLists.filter((p) => p.distributorTenantId === user.tenantId && p.active !== false),
     [store.priceLists, user.tenantId]
   );
 
   const mySchemes = useMemo(
-    () => store.schemes.filter((s) => s.distributorTenantId === user.tenantId),
+    () => store.schemes.filter((s) => s.distributorTenantId === user.tenantId && s.active !== false),
     [store.schemes, user.tenantId]
   );
 
@@ -173,6 +184,119 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
       if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
     }
     persistStore({ ...store, catalogItems: store.catalogItems.map((i) => (i.id === item.id ? updated : i)) });
+  };
+
+  const handleAddSingleSku = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    const code = newSkuCode.trim().toUpperCase();
+    const name = newSkuName.trim();
+    if (!code || name.length < 2 || newSkuRate <= 0) {
+      setErrorMsg(b2bText(lang, 'Enter valid SKU code, product name and rate (> 0).', 'सही SKU कोड, प्रोडक्ट का नाम और रेट (> 0) भरें।'));
+      return;
+    }
+    const nowIst = getIstDateTimeIso();
+    const created: B2bCatalogItem = {
+      id: `${user.tenantId}__${code}`,
+      distributorTenantId: user.tenantId,
+      distributorBusinessName: businessName,
+      skuId: `sku_${code.toLowerCase()}`,
+      skuCode: code,
+      barcode: `890${Date.now().toString().slice(-10)}`,
+      name,
+      brand: newSkuBrand.trim() || 'General',
+      category: 'General Trade',
+      hsnCode: '2106',
+      gstRate: Number(newSkuGst) || 5,
+      uom: 'PCS',
+      mrp: Math.max(Number(newSkuMrp) || 0, Number(newSkuRate)),
+      baseSellingPrice: Number(newSkuRate),
+      priceIncludesGst: false,
+      moq: 1,
+      packSize: 1,
+      orderMultiple: 1,
+      stockStatus: newSkuQty <= 0 ? 'OUT_OF_STOCK' : newSkuQty < 10 ? 'LOW_STOCK' : 'IN_STOCK',
+      availableQty: Math.max(0, Number(newSkuQty) || 0),
+      isNewLaunch: true,
+      isDiscontinued: false,
+      published: true,
+      updatedAtIst: nowIst,
+      updatedBy: user.displayName,
+      dataMode
+    };
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Add Product ${code}`,
+        actionLabelHinglish: `प्रोडक्ट जोड़ें ${code}`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bCatalogItemsBatchInFirestore([created])
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
+    persistStore({ ...store, catalogItems: [created, ...store.catalogItems.filter((i) => i.id !== created.id)] });
+    setNewSkuCode('');
+    setNewSkuName('');
+    setNewSkuBrand('');
+    onNotify(b2bText(lang, `Added product ${code} to B2B Marketplace catalogue.`, `प्रोडक्ट ${code} B2B मार्केटप्लेस कैटलॉग में जुड़ गया।`));
+  };
+
+  const handleDeleteItem = async (item: B2bCatalogItem) => {
+    setErrorMsg(null);
+    const archived: B2bCatalogItem = { ...item, published: false, isDiscontinued: true, updatedAtIst: getIstDateTimeIso(), updatedBy: user.displayName };
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Remove ${item.skuCode}`,
+        actionLabelHinglish: `${item.skuCode} हटाएँ`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void handleDeleteItem(item); },
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bCatalogItemsBatchInFirestore([archived])
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
+    persistStore({ ...store, catalogItems: store.catalogItems.map((i) => (i.id === item.id ? archived : i)) });
+    onNotify(b2bText(lang, `Removed ${item.skuCode} from active B2B catalogue.`, `${item.skuCode} सक्रिय कैटलॉग से हटा दिया गया।`));
+  };
+
+  const handleDeletePriceList = async (pl: typeof store.priceLists[number]) => {
+    setErrorMsg(null);
+    const archived = { ...pl, active: false, updatedAtIst: getIstDateTimeIso(), updatedBy: user.displayName };
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Delete Price List ${pl.name}`,
+        actionLabelHinglish: `प्राइस लिस्ट हटाएँ ${pl.name}`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void handleDeletePriceList(pl); },
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bPriceListInFirestore(archived)
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
+    persistStore({ ...store, priceLists: store.priceLists.map((p) => (p.id === pl.id ? archived : p)) });
+    onNotify(b2bText(lang, `Removed Price List "${pl.name}".`, `प्राइस लिस्ट "${pl.name}" हटा दी गई।`));
+  };
+
+  const handleDeleteScheme = async (sch: B2bTradeScheme) => {
+    setErrorMsg(null);
+    const archived: B2bTradeScheme = { ...sch, active: false };
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Delete Scheme ${sch.name}`,
+        actionLabelHinglish: `स्कीम हटाएँ ${sch.name}`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void handleDeleteScheme(sch); },
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bTradeSchemeInFirestore(archived)
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
+    persistStore({ ...store, schemes: store.schemes.map((s) => (s.id === sch.id ? archived : s)) });
+    onNotify(b2bText(lang, `Removed Scheme "${sch.name}".`, `स्कीम "${sch.name}" हटा दी गई।`));
   };
 
   const handleSavePriceList = async (e: React.FormEvent) => {
@@ -322,6 +446,38 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
 
       <B2bCloudSyncStatusBanner dataMode={dataMode} syncState={cloudBanner} lang={lang} onRetry={retryCloudAction ?? undefined} />
 
+      <B2bMarketplaceDocsPanel
+        role="DISTRIBUTOR"
+        user={user}
+        businessName={businessName}
+        connections={connectedRetailers}
+        lang={lang}
+        demoMode={demoMode}
+        onNotify={onNotify}
+      />
+
+      <form onSubmit={(e) => void handleAddSingleSku(e)} data-testid="b2b-add-single-sku-form" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2.5">
+        <p className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
+          <Plus className="h-4 w-4 text-emerald-700" />
+          <span>{b2bText(lang, 'Add Single Product to B2B Catalogue', 'B2B कैटलॉग में नया प्रोडक्ट जोड़ें')}</span>
+        </p>
+        <div className="grid gap-2 sm:grid-cols-4">
+          <input type="text" data-testid="b2b-new-sku-code" value={newSkuCode} onChange={(e) => setNewSkuCode(e.target.value.toUpperCase())} placeholder="SKU (e.g. RICE-5K)" className="min-h-[42px] rounded-xl border border-slate-300 px-3 font-mono uppercase" required />
+          <input type="text" data-testid="b2b-new-sku-name" value={newSkuName} onChange={(e) => setNewSkuName(e.target.value)} placeholder={b2bText(lang, 'Product Name *', 'प्रोडक्ट का नाम *')} className="min-h-[42px] rounded-xl border border-slate-300 px-3 sm:col-span-2" required />
+          <input type="text" value={newSkuBrand} onChange={(e) => setNewSkuBrand(e.target.value)} placeholder={b2bText(lang, 'Brand', 'ब्रांड')} className="min-h-[42px] rounded-xl border border-slate-300 px-3" />
+          <input type="number" min={1} value={newSkuMrp} onChange={(e) => setNewSkuMrp(Number(e.target.value) || 0)} placeholder="MRP (₹)" className="min-h-[42px] rounded-xl border border-slate-300 px-3" />
+          <input type="number" min={1} data-testid="b2b-new-sku-rate" value={newSkuRate} onChange={(e) => setNewSkuRate(Number(e.target.value) || 0)} placeholder={b2bText(lang, 'Trade Rate (₹) *', 'ट्रेड रेट (₹) *')} className="min-h-[42px] rounded-xl border border-slate-300 px-3" required />
+          <input type="number" min={0} max={28} value={newSkuGst} onChange={(e) => setNewSkuGst(Number(e.target.value) || 0)} placeholder="GST %" className="min-h-[42px] rounded-xl border border-slate-300 px-3" />
+          <input type="number" min={0} value={newSkuQty} onChange={(e) => setNewSkuQty(Number(e.target.value) || 0)} placeholder={b2bText(lang, 'Stock Qty', 'स्टॉक मात्रा')} className="min-h-[42px] rounded-xl border border-slate-300 px-3" />
+        </div>
+        <div className="flex justify-end">
+          <button type="submit" data-testid="b2b-add-single-sku-btn" className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white">
+            <Plus className="h-4 w-4" />
+            <span>{b2bText(lang, 'Add Product', 'प्रोडक्ट जोड़ें')}</span>
+          </button>
+        </div>
+      </form>
+
       {errorMsg && (
         <p role="alert" data-testid="b2b-dist-catalog-error" className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 font-bold text-rose-900">
           <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -415,6 +571,15 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
                   >
                     {item.isDiscontinued ? b2bText(lang, 'Discontinued', 'बंद किया गया') : b2bText(lang, 'Mark Discontinued', 'बंद करें')}
                   </button>
+                  <button
+                    type="button"
+                    data-testid={`b2b-delete-sku-${item.skuCode}`}
+                    onClick={() => void handleDeleteItem(item)}
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-3 py-1 font-bold text-rose-800"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>{b2bText(lang, 'Delete', 'हटाएँ')}</span>
+                  </button>
                 </div>
               </div>
             ))}
@@ -464,14 +629,25 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
                     {pl.scope} {pl.targetRetailerName ? `• ${pl.targetRetailerName}` : ''} • {Object.keys(pl.pricesBySkuCode).length} {b2bText(lang, 'SKUs', 'आइटम')}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setExpandedHistoryId((cur) => (cur === pl.id ? null : pl.id))}
-                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1 font-bold text-slate-800"
-                >
-                  <History className="h-3.5 w-3.5" />
-                  <span>{b2bText(lang, `Version History (${pl.versionHistory.length})`, `वर्ज़न इतिहास (${pl.versionHistory.length})`)}</span>
-                </button>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedHistoryId((cur) => (cur === pl.id ? null : pl.id))}
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1 font-bold text-slate-800"
+                  >
+                    <History className="h-3.5 w-3.5" />
+                    <span>{b2bText(lang, `Version History (${pl.versionHistory.length})`, `वर्ज़न इतिहास (${pl.versionHistory.length})`)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`b2b-delete-pl-${pl.id}`}
+                    onClick={() => void handleDeletePriceList(pl)}
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-3 py-1 font-bold text-rose-800"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>{b2bText(lang, 'Delete', 'हटाएँ')}</span>
+                  </button>
+                </div>
               </div>
               {expandedHistoryId === pl.id && (
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 space-y-1 text-[11px]">
@@ -530,6 +706,31 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
               {b2bText(lang, 'Publish Trade Scheme', 'ट्रेड स्कीम प्रकाशित करें')}
             </button>
           </form>
+
+          {mySchemes.length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm space-y-2">
+              <p className="font-extrabold text-slate-900">
+                {b2bText(lang, `Active Trade Schemes (${mySchemes.length})`, `सक्रिय ट्रेड स्कीम (${mySchemes.length})`)}
+              </p>
+              {mySchemes.map((s) => (
+                <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 px-3 py-2">
+                  <div>
+                    <p className="font-extrabold text-emerald-950">{s.name} ({s.type})</p>
+                    <p className="text-[10px] text-slate-600">{s.startDateIso} → {s.endDateIso}</p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid={`b2b-delete-scheme-${s.id}`}
+                    onClick={() => void handleDeleteScheme(s)}
+                    className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-3 py-1 font-bold text-rose-800"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>{b2bText(lang, 'Delete', 'हटाएँ')}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Interactive Scheme Profitability Calculator */}
           <div data-testid="b2b-scheme-profitability-calc" className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/40 p-4 shadow-sm space-y-3">
