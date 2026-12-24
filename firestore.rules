@@ -797,21 +797,14 @@ service cloud.firestore {
     match /b2b_invitations/{inviteCode} {
       // Exact code lookup (get) allowed for signed-in business; listing/enumerating arbitrary invites strictly restricted to participants!
       allow get: if isSignedIn();
-      allow list: if isSaasSuperAdmin()
-        || (isSignedIn() && (
-          isTenantMember(resource.data.initiatorTenantId)
-          || ('responderTenantId' in resource.data
-            && resource.data.responderTenantId is string
-            && isTenantMember(resource.data.responderTenantId))
-          || ('targetTenantIdHint' in resource.data
-            && resource.data.targetTenantIdHint is string
-            && isTenantMember(resource.data.targetTenantIdHint))
-          || ('targetEmailHint' in resource.data
-            && resource.data.targetEmailHint is string
-            && ('email' in request.auth.token)
-            && request.auth.token.email is string
-            && resource.data.targetEmailHint == request.auth.token.email.lower())
-        ));
+      allow list: if isSaasSuperAdmin();
+      allow list: if isSignedIn()
+        && ('email' in request.auth.token)
+        && request.auth.token.email is string
+        && resource.data.targetEmailHint == request.auth.token.email.lower();
+      allow list: if isSignedIn() && isTenantMember(resource.data.initiatorTenantId);
+      allow list: if isSignedIn() && isTenantMember(resource.data.responderTenantId);
+      allow list: if isSignedIn() && isTenantMember(resource.data.targetTenantIdHint);
       allow create: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
         && request.resource.data.inviteCode == inviteCode
@@ -851,11 +844,9 @@ service cloud.firestore {
           || isTenantMember(resource.data.distributorTenantId)
           || isTenantMember(resource.data.retailerTenantId)
         ));
-      allow list: if isSaasSuperAdmin()
-        || (isSignedIn() && (
-          isTenantMember(resource.data.distributorTenantId)
-          || isTenantMember(resource.data.retailerTenantId)
-        ));
+      allow list: if isSaasSuperAdmin();
+      allow list: if isSignedIn() && isTenantMember(resource.data.distributorTenantId);
+      allow list: if isSignedIn() && isTenantMember(resource.data.retailerTenantId);
       allow create: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
         && request.resource.data.id == connectionId
@@ -882,11 +873,15 @@ service cloud.firestore {
     }
 
     match /b2b_audit_logs/{auditId} {
-      allow read: if isSaasSuperAdmin()
+      allow get: if isSaasSuperAdmin()
         || (isSignedIn() && (
-          isTenantMember(resource.data.distributorTenantId)
+          resource == null
+          || isTenantMember(resource.data.distributorTenantId)
           || isTenantMember(resource.data.retailerTenantId)
         ));
+      allow list: if isSaasSuperAdmin();
+      allow list: if isSignedIn() && isTenantMember(resource.data.distributorTenantId);
+      allow list: if isSignedIn() && isTenantMember(resource.data.retailerTenantId);
       allow create: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
         && request.resource.data.id == auditId
@@ -982,11 +977,9 @@ service cloud.firestore {
           || isTenantMember(resource.data.distributorTenantId)
           || isTenantMember(resource.data.retailerTenantId)
         ));
-      allow list: if isSaasSuperAdmin()
-        || (isSignedIn() && (
-          isTenantMember(resource.data.distributorTenantId)
-          || isTenantMember(resource.data.retailerTenantId)
-        ));
+      allow list: if isSaasSuperAdmin();
+      allow list: if isSignedIn() && isTenantMember(resource.data.distributorTenantId);
+      allow list: if isSignedIn() && isTenantMember(resource.data.retailerTenantId);
       allow create: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
         && request.resource.data.id == orderId
@@ -1036,11 +1029,9 @@ service cloud.firestore {
           || isTenantMember(resource.data.distributorTenantId)
           || isTenantMember(resource.data.retailerTenantId)
         ));
-      allow list: if isSaasSuperAdmin()
-        || (isSignedIn() && (
-          isTenantMember(resource.data.distributorTenantId)
-          || isTenantMember(resource.data.retailerTenantId)
-        ));
+      allow list: if isSaasSuperAdmin();
+      allow list: if isSignedIn() && isTenantMember(resource.data.distributorTenantId);
+      allow list: if isSignedIn() && isTenantMember(resource.data.retailerTenantId);
       allow create: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
         && request.resource.data.id == invoiceId
@@ -1074,11 +1065,9 @@ service cloud.firestore {
           || isTenantMember(resource.data.distributorTenantId)
           || isTenantMember(resource.data.retailerTenantId)
         ));
-      allow list: if isSaasSuperAdmin()
-        || (isSignedIn() && (
-          isTenantMember(resource.data.distributorTenantId)
-          || isTenantMember(resource.data.retailerTenantId)
-        ));
+      allow list: if isSaasSuperAdmin();
+      allow list: if isSignedIn() && isTenantMember(resource.data.distributorTenantId);
+      allow list: if isSignedIn() && isTenantMember(resource.data.retailerTenantId);
       allow create: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
         && request.resource.data.id == paymentId
@@ -1095,11 +1084,15 @@ service cloud.firestore {
     }
 
     match /b2b_reconciliation/{transactionRef} {
-      allow read: if isSaasSuperAdmin()
+      allow get: if isSaasSuperAdmin()
         || (isSignedIn() && (
-          isTenantMember(resource.data.distributorTenantId)
+          resource == null
+          || isTenantMember(resource.data.distributorTenantId)
           || isTenantMember(resource.data.retailerTenantId)
         ));
+      allow list: if isSaasSuperAdmin();
+      allow list: if isSignedIn() && isTenantMember(resource.data.distributorTenantId);
+      allow list: if isSignedIn() && isTenantMember(resource.data.retailerTenantId);
       allow create, update: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
         && request.resource.data.transactionRef == transactionRef
@@ -1117,11 +1110,9 @@ service cloud.firestore {
           || isTenantMember(resource.data.distributorTenantId)
           || isTenantMember(resource.data.retailerTenantId)
         ));
-      allow list: if isSaasSuperAdmin()
-        || (isSignedIn() && (
-          isTenantMember(resource.data.distributorTenantId)
-          || isTenantMember(resource.data.retailerTenantId)
-        ));
+      allow list: if isSaasSuperAdmin();
+      allow list: if isSignedIn() && isTenantMember(resource.data.distributorTenantId);
+      allow list: if isSignedIn() && isTenantMember(resource.data.retailerTenantId);
       allow create: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
         && request.resource.data.id == claimId
@@ -1181,11 +1172,9 @@ service cloud.firestore {
           || isTenantMember(resource.data.distributorTenantId)
           || isTenantMember(resource.data.retailerTenantId)
         ));
-      allow list: if isSaasSuperAdmin()
-        || (isSignedIn() && (
-          isTenantMember(resource.data.distributorTenantId)
-          || isTenantMember(resource.data.retailerTenantId)
-        ));
+      allow list: if isSaasSuperAdmin();
+      allow list: if isSignedIn() && isTenantMember(resource.data.distributorTenantId);
+      allow list: if isSignedIn() && isTenantMember(resource.data.retailerTenantId);
       allow create: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
         && request.resource.data.id == creditNoteId
