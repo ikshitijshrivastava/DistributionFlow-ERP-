@@ -65,6 +65,7 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
     ordersOverride ? [...ordersOverride] : loadLocalB2bOrdersStore(dataMode).orders
   );
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [retailerFilter, setRetailerFilter] = useState<string>('ALL');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [allowPartialBackorder, setAllowPartialBackorder] = useState<boolean>(true);
   const [retryCloudAction, setRetryCloudAction] = useState<(() => void) | null>(null);

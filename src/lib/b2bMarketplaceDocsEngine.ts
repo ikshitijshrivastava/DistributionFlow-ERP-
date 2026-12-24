@@ -215,6 +215,10 @@ export function createB2bMarketplaceDocument(input: {
       sizeBytes: input.sizeBytes,
       dataUrl: input.dataUrl,
       scope,
+      audienceKey:
+        scope === 'RETAILER_SPECIFIC'
+          ? `${input.distributorTenantId}::${input.targetRetailerTenantId!.trim()}`
+          : `${input.distributorTenantId}::ALL`,
       targetRetailerTenantId: scope === 'RETAILER_SPECIFIC' ? input.targetRetailerTenantId?.trim() : undefined,
       targetRetailerName: scope === 'RETAILER_SPECIFIC' ? input.targetRetailerName?.trim() : undefined,
       publishedAtIst: nowIst,

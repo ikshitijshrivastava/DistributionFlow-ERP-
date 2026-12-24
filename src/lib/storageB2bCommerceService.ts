@@ -881,25 +881,43 @@ export async function deleteB2bMarketplaceDocInFirestore(docItem: B2bMarketplace
 export function subscribeB2bMarketplaceDocsForDistributors(
   distributorTenantIds: readonly string[],
   callerTenantId: string,
-  onData: (rows: B2bMarketplaceDocument[]) => void
+  onData: (rows: B2bMarketplaceDocument[]) => void,
+  role: 'DISTRIBUTOR' | 'RETAILER' = 'RETAILER'
 ): Unsubscribe {
   const uniqueIds = Array.from(new Set(distributorTenantIds.filter(Boolean))).slice(0, 10);
   if (!isFirebaseConfigured || !db || uniqueIds.length === 0) return () => {};
-  const q =
-    uniqueIds.length === 1
-      ? query(collection(db, 'b2b_marketplace_docs'), where('distributorTenantId', '==', uniqueIds[0]))
-      : query(collection(db, 'b2b_marketplace_docs'), where('distributorTenantId', 'in', uniqueIds));
-  return onSnapshot(
-    q,
-    (snap) => {
-      recordFirestoreReads(callerTenantId, Math.max(1, snap.size));
-      const rows = snap.docs
-        .map((d) => ({ ...(d.data() as B2bMarketplaceDocument), id: d.id }))
-        .sort((a, b) => (b.publishedAtIst || '').localeCompare(a.publishedAtIst || ''));
-      onData(rows);
-    },
-    () => {}
-  );
+  const map = new Map<string, B2bMarketplaceDocument>();
+  const emit = () =>
+    onData(
+      Array.from(map.values()).sort((a, b) => (b.publishedAtIst || '').localeCompare(a.publishedAtIst || ''))
+    );
+  const unsubs: Unsubscribe[] = [];
+  const attach = (q: ReturnType<typeof query>) => {
+    unsubs.push(
+      onSnapshot(
+        q,
+        (snap) => {
+          recordFirestoreReads(callerTenantId, Math.max(1, snap.size));
+          snap.docs.forEach((d) => map.set(d.id, { ...(d.data() as B2bMarketplaceDocument), id: d.id }));
+          emit();
+        },
+        () => {}
+      )
+    );
+  };
+
+  if (role === 'DISTRIBUTOR') {
+    attach(query(collection(db, 'b2b_marketplace_docs'), where('distributorTenantId', '==', callerTenantId)));
+  } else {
+    const publicKeys = uniqueIds.map((id) => `${id}::ALL`);
+    const qPublic =
+      publicKeys.length === 1
+        ? query(collection(db, 'b2b_marketplace_docs'), where('audienceKey', '==', publicKeys[0]))
+        : query(collection(db, 'b2b_marketplace_docs'), where('audienceKey', 'in', publicKeys));
+    attach(qPublic);
+    attach(query(collection(db, 'b2b_marketplace_docs'), where('targetRetailerTenantId', '==', callerTenantId)));
+  }
+  return () => { unsubs.forEach((u) => u()); };
 }
 
 export async function migrateLegacyLocalLiveB2bRecordsToCloud(input: {

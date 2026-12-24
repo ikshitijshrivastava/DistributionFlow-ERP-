@@ -985,13 +985,10 @@ service cloud.firestore {
       allow list: if isSaasSuperAdmin();
       allow list: if isSignedIn() && isTenantMember(resource.data.distributorTenantId);
       allow list: if isSignedIn()
-        && isActiveConnectedRetailerOf(resource.data.distributorTenantId)
-        && (
-          resource.data.scope == 'ALL_RETAILERS'
-          || (resource.data.scope == 'RETAILER_SPECIFIC'
-            && resource.data.targetRetailerTenantId is string
-            && isTenantMember(resource.data.targetRetailerTenantId))
-        );
+        && resource.data.audienceKey is string
+        && resource.data.audienceKey.matches('^[^:]+::ALL$')
+        && isActiveConnectedRetailerOf(resource.data.audienceKey.split('::')[0]);
+      allow list: if isSignedIn() && isTenantMember(resource.data.targetRetailerTenantId);
       allow create, update: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
         && request.resource.data.id == docId
@@ -1000,6 +997,13 @@ service cloud.firestore {
         && request.resource.data.category in ['CATALOGUE', 'PRICE_LIST', 'SCHEME']
         && request.resource.data.fileKind in ['IMAGE', 'PDF', 'EXCEL']
         && request.resource.data.scope in ['ALL_RETAILERS', 'RETAILER_SPECIFIC']
+        && (
+          (request.resource.data.scope == 'ALL_RETAILERS'
+            && request.resource.data.audienceKey == request.resource.data.distributorTenantId + '::ALL')
+          || (request.resource.data.scope == 'RETAILER_SPECIFIC'
+            && request.resource.data.targetRetailerTenantId is string
+            && request.resource.data.audienceKey == request.resource.data.distributorTenantId + '::' + request.resource.data.targetRetailerTenantId)
+        )
         && request.resource.data.publishedAtIst is string
         && hasNoCardCredentials(request.resource.data);
       allow delete: if isSignedIn() && isTenantMember(resource.data.distributorTenantId);

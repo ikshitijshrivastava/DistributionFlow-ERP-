@@ -112,10 +112,10 @@ export const B2bMarketplaceDocsPanel: React.FC<Props> = ({
       unsub = mod.subscribeB2bMarketplaceDocsForDistributors(activeConnectedDistributorIds, user.tenantId, (rows) => {
         setStore({ documents: rows });
         saveLocalB2bMarketplaceDocsStore(dataMode, { documents: rows });
-      });
+      }, role);
     });
     return () => { active = false; unsub?.(); };
-  }, [dataMode, distIdsKey, user.tenantId, docsOverride]);
+  }, [dataMode, distIdsKey, user.tenantId, docsOverride, role]);
 
   const persistStore = (next: B2bLocalMarketplaceDocsStore) => {
     setStore(next);
