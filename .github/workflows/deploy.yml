@@ -1,4 +1,4 @@
-name: DistributionFlow-ERP v80 CI/CD (Backup, Reproducible QA, Dual-Site Deploy & Live Verification)
+name: DistributionFlow-ERP v81 CI/CD (Backup, Reproducible QA, Dual-Site Deploy & Live Verification)
 
 on:
   push:
@@ -93,11 +93,15 @@ jobs:
         id: typecheck
         run: npm run typecheck
 
-      - name: Run 84 Unit, UI, E2E, Financial, i18n, DevOps & A11y Test Suites (Excludes Emulator)
+      - name: Run 87 Unit, UI, E2E, Financial, i18n, DevOps & A11y Test Suites (Excludes Emulator)
         id: unit_tests
         run: npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json
 
-      - name: Run Real Firebase Firestore Emulator Security Rules Suite (147 Live Allow/Deny & Concurrency Tests)
+      - name: Run 10,500+ SKU & 1,000-Order Performance Benchmark
+        id: perf_bench
+        run: npm run perf:benchmark
+
+      - name: Run Real Firebase Firestore Emulator Security Rules Suite (155 Live Allow/Deny & Concurrency Tests)
         id: emulator_tests
         run: |
           set -euo pipefail
@@ -216,7 +220,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phase80-b2b-commerce-final-acceptance-reports
+          name: phase81-commercial-hardening-qa-and-perf-reports
           path: |
             deployment-release-report.md
             deployment-release-report.json
@@ -231,4 +235,6 @@ jobs:
             bundle-size-report-retailflow.md
             bundle-size-report-distributionflow.md
             offline-e2e-report.json
+            performance-benchmark-report.json
+            performance-benchmark-report.md
           if-no-files-found: ignore
