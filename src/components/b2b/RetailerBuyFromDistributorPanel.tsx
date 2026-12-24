@@ -223,12 +223,16 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
       existingOrders: orders, createdByUid: user.uid, createdByName: user.displayName
     });
     if (!res.ok) { setCartError(res.error); return; }
-    const cloudRes = await executeStrictB2bCloudWrite({
-      dataMode, actionLabelEn: `B2B Order ${res.order.retailerPoNumber}`, actionLabelHinglish: `B2B ऑर्डर ${res.order.retailerPoNumber}`,
-      onBannerChange: setCloudBanner,
-      runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.order)
-    });
-    if (!cloudRes.ok) { setCartError(cloudRes.error); return; }
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode, actionLabelEn: `B2B Order ${res.order.retailerPoNumber}`, actionLabelHinglish: `B2B ऑर्डर ${res.order.retailerPoNumber}`,
+        onBannerChange: setCloudBanner,
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.order)
+      });
+      if (!cloudRes.ok) { setCartError(cloudRes.error); return; }
+    } else {
+      setCloudBanner({ status: 'DEMO_SANDBOX', messageEn: `Order ${res.order.retailerPoNumber} saved in Demo Sandbox.`, messageHinglish: `ऑर्डर ${res.order.retailerPoNumber} डेमो सैंडबॉक्स में सेव हुआ।` });
+    }
     const nextList = [res.order, ...orders.filter((o) => o.id !== res.order.id)];
     setOrders(nextList);
     saveLocalB2bOrdersStore(dataMode, { orders: nextList });

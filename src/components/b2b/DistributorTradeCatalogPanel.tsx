@@ -133,12 +133,16 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
     setErrorMsg(null);
     const { items, errors } = parseB2bCatalogCsv({ csvText, distributorTenantId: user.tenantId, distributorBusinessName: businessName, actorName: user.displayName, dataMode });
     if (errors.length > 0 && items.length === 0) { setErrorMsg(errors.join(' ')); return; }
-    const cloudRes = await executeStrictB2bCloudWrite({
-      dataMode, actionLabelEn: `Publish ${items.length} Catalogue SKU(s)`, actionLabelHinglish: `${items.length} प्रोडक्ट प्रकाशन`,
-      onBannerChange: setCloudBanner,
-      runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bCatalogItemsBatchInFirestore(items)
-    });
-    if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode, actionLabelEn: `Publish ${items.length} Catalogue SKU(s)`, actionLabelHinglish: `${items.length} प्रोडक्ट प्रकाशन`,
+        onBannerChange: setCloudBanner,
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bCatalogItemsBatchInFirestore(items)
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    } else {
+      setCloudBanner({ status: 'DEMO_SANDBOX', messageEn: `Published ${items.length} SKU(s) in Demo Sandbox.`, messageHinglish: `${items.length} प्रोडक्ट डेमो सैंडबॉक्स में प्रकाशित हुए।` });
+    }
     const existingMap = new Map(store.catalogItems.map((i) => [i.id, i]));
     for (const item of items) existingMap.set(item.id, item);
     persistStore({ ...store, catalogItems: Array.from(existingMap.values()) });

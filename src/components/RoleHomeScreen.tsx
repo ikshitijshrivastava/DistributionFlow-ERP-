@@ -87,6 +87,7 @@ export const RoleHomeScreen: React.FC<Props> = ({
     <section
       data-testid="role-home-screen"
       data-role-persona={persona}
+      data-six-role={sixRoleProfile}
       className="mb-4 rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-sm space-y-4 print:hidden"
     >
       {/* Top Greeting + Quick Easy Mode / Accessibility Controls */}

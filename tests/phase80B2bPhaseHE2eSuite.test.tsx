@@ -236,13 +236,13 @@ describe('Phase 80 (B2B Commerce Phase H): 32 Executable End-to-End Scenarios, S
     expect(baseCatalogDist1).toHaveLength(4);
     const pl1 = createOrUpdateB2bPriceList({
       distributorTenantId: dist1.tenantId, name: 'General Q4', scope: 'GENERAL',
-      pricesBySkuCode: { 'ATT-5K': 225 }, actorName: dist1.ownerName, changeReason: 'Q4 base'
+      pricesBySkuCode: { 'ATT-5K': 225 }, effectiveFromIso: '2026-12-01', actorName: dist1.ownerName, changeReason: 'Q4 base'
     });
     expect(pl1.ok).toBe(true);
     if (!pl1.ok) return;
     const pl2 = createOrUpdateB2bPriceList({
       existing: pl1.priceList, distributorTenantId: dist1.tenantId, name: 'General Q4', scope: 'GENERAL',
-      pricesBySkuCode: { 'ATT-5K': 232 }, actorName: dist1.ownerName, changeReason: 'Mill revision'
+      pricesBySkuCode: { 'ATT-5K': 232 }, effectiveFromIso: '2026-12-01', actorName: dist1.ownerName, changeReason: 'Mill revision'
     });
     expect(pl2.ok).toBe(true);
     if (!pl2.ok) return;
@@ -252,9 +252,9 @@ describe('Phase 80 (B2B Commerce Phase H): 32 Executable End-to-End Scenarios, S
 
   it('B2B-E2E-04: Scheme calculations across Percent Discount, Flat Discount, BOGO/Free Qty & Volume Slab', () => {
     const sku = { skuCode: 'OIL-1L', name: 'Sunflower Oil 1L', mrp: 155, baseSellingPrice: 130, gstRate: 5, distributorCostPrice: 112 };
-    const pct = createB2bTradeScheme({ distributorTenantId: dist1.tenantId, name: '5% Off', type: 'PERCENT_DISCOUNT', scope: 'ALL_RETAILERS', skuCodes: ['OIL-1L'], discountPercent: 5, endDateIso: '2027-01-31', createdBy: dist1.ownerName });
-    const flat = createB2bTradeScheme({ distributorTenantId: dist1.tenantId, name: '₹50 Flat', type: 'FLAT_DISCOUNT', scope: 'ALL_RETAILERS', skuCodes: ['OIL-1L'], flatDiscountINR: 50, endDateIso: '2027-01-31', createdBy: dist1.ownerName });
-    const slab = createB2bTradeScheme({ distributorTenantId: dist1.tenantId, name: 'Slab', type: 'VOLUME_SLAB', scope: 'ALL_RETAILERS', skuCodes: ['OIL-1L'], slabTiers: [{ minQty: 10, discountPercent: 3 }, { minQty: 20, discountPercent: 6, freeQty: 1 }], endDateIso: '2027-01-31', createdBy: dist1.ownerName });
+    const pct = createB2bTradeScheme({ distributorTenantId: dist1.tenantId, name: '5% Off', type: 'PERCENT_DISCOUNT', scope: 'ALL_RETAILERS', skuCodes: ['OIL-1L'], discountPercent: 5, startDateIso: '2026-12-01', endDateIso: '2027-01-31', createdBy: dist1.ownerName });
+    const flat = createB2bTradeScheme({ distributorTenantId: dist1.tenantId, name: '₹50 Flat', type: 'FLAT_DISCOUNT', scope: 'ALL_RETAILERS', skuCodes: ['OIL-1L'], flatDiscountINR: 50, startDateIso: '2026-12-01', endDateIso: '2027-01-31', createdBy: dist1.ownerName });
+    const slab = createB2bTradeScheme({ distributorTenantId: dist1.tenantId, name: 'Slab', type: 'VOLUME_SLAB', scope: 'ALL_RETAILERS', skuCodes: ['OIL-1L'], slabTiers: [{ minQty: 10, discountPercent: 3 }, { minQty: 20, discountPercent: 6, freeQty: 1 }], startDateIso: '2026-12-01', endDateIso: '2027-01-31', createdBy: dist1.ownerName });
     expect(pct.ok && flat.ok && slab.ok).toBe(true);
     if (!pct.ok || !flat.ok || !slab.ok) return;
 
@@ -267,14 +267,14 @@ describe('Phase 80 (B2B Commerce Phase H): 32 Executable End-to-End Scenarios, S
 
   it('B2B-E2E-05: Distributor Price Protection — accepted order preserves rate after price hike, Repeat Order alerts before confirmation & controlled renegotiation works', () => {
     const conn = makeActiveConnection(dist1, ret1);
-    const pl1 = createOrUpdateB2bPriceList({ distributorTenantId: dist1.tenantId, name: 'Rates', scope: 'GENERAL', pricesBySkuCode: { 'ATT-5K': 224 }, actorName: dist1.ownerName, changeReason: 'Initial Q4 price list' });
+    const pl1 = createOrUpdateB2bPriceList({ distributorTenantId: dist1.tenantId, name: 'Rates', scope: 'GENERAL', pricesBySkuCode: { 'ATT-5K': 224 }, effectiveFromIso: '2026-12-01', actorName: dist1.ownerName, changeReason: 'Initial Q4 price list' });
     if (!pl1.ok) throw new Error(pl1.error);
     const placed = createAndSubmitB2bOrder({ connection: conn, items: [{ catalogItem: baseCatalogDist1[0], qty: 10 }], priceLists: [pl1.priceList], paymentMode: 'UPI', isCreditOrder: true, createdByUid: 'u-r1', createdByName: ret1.ownerName, orderDateIso: '2026-12-23' });
     if (!placed.ok) throw new Error(placed.error);
     const acc = distributorReviewB2bOrder({ order: placed.order, actorTenantId: dist1.tenantId, actorName: dist1.ownerName, decision: 'ACCEPT' });
     if (!acc.ok) throw new Error(acc.error);
 
-    const pl2 = createOrUpdateB2bPriceList({ existing: pl1.priceList, distributorTenantId: dist1.tenantId, name: 'Rates', scope: 'GENERAL', pricesBySkuCode: { 'ATT-5K': 239 }, actorName: dist1.ownerName, changeReason: 'Raw wheat cost hike' });
+    const pl2 = createOrUpdateB2bPriceList({ existing: pl1.priceList, distributorTenantId: dist1.tenantId, name: 'Rates', scope: 'GENERAL', pricesBySkuCode: { 'ATT-5K': 239 }, effectiveFromIso: '2026-12-01', actorName: dist1.ownerName, changeReason: 'Raw wheat cost hike' });
     if (!pl2.ok) throw new Error(pl2.error);
     expect(acc.updatedOrder.priceLocked).toBe(true);
     expect(acc.updatedOrder.lines[0].priceLock.agreedUnitPriceExclGstINR).toBe(224);
@@ -449,7 +449,7 @@ describe('Phase 80 (B2B Commerce Phase H): 32 Executable End-to-End Scenarios, S
   });
 
   it('B2B-E2E-16: Scheme Profitability Calculator computes exact Buy 10 Get 1 Free effective unit cost, GST & distributor gross margin impact', () => {
-    const sch = createB2bTradeScheme({ distributorTenantId: dist1.tenantId, name: 'Buy 10 Get 1 Free', type: 'BOGO_FREE_QTY', scope: 'ALL_RETAILERS', skuCodes: ['X1'], buyQty: 10, freeQty: 1, endDateIso: '2027-01-31', createdBy: dist1.ownerName });
+    const sch = createB2bTradeScheme({ distributorTenantId: dist1.tenantId, name: 'Buy 10 Get 1 Free', type: 'BOGO_FREE_QTY', scope: 'ALL_RETAILERS', skuCodes: ['X1'], buyQty: 10, freeQty: 1, startDateIso: '2026-12-01', endDateIso: '2027-01-31', createdBy: dist1.ownerName });
     if (!sch.ok) throw new Error(sch.error);
     const calc = calculateB2bSchemeProfitability({
       catalogItem: { skuCode: 'X1', name: 'Test SKU', mrp: 140, baseSellingPrice: 100, gstRate: 18, distributorCostPrice: 80 },
@@ -579,7 +579,7 @@ describe('Phase 80 (B2B Commerce Phase H): 32 Executable End-to-End Scenarios, S
 
     const vip = createOrUpdateB2bPriceList({
       distributorTenantId: dist1.tenantId, name: 'VIP R1', scope: 'RETAILER_SPECIFIC',
-      targetRetailerTenantId: ret1.tenantId, pricesBySkuCode: { 'ATT-5K': 210 }, actorName: dist1.ownerName, changeReason: 'VIP retailer pricing'
+      targetRetailerTenantId: ret1.tenantId, pricesBySkuCode: { 'ATT-5K': 210 }, effectiveFromIso: '2026-12-01', actorName: dist1.ownerName, changeReason: 'VIP retailer pricing'
     });
     if (!vip.ok) throw new Error(vip.error);
     expect(resolveEffectiveB2bPriceForRetailer({ catalogItem: baseCatalogDist1[0], retailerTenantId: ret1.tenantId, priceLists: [vip.priceList] }).unitPriceExclGstINR).toBe(210);

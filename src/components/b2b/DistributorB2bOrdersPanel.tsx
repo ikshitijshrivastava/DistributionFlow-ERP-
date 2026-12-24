@@ -140,12 +140,14 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
     setErrorMsg(null);
     const res = distributorReviewB2bOrder({ order: ord, actorTenantId: user.tenantId, actorName: user.displayName, decision: 'ACCEPT' });
     if (!res.ok) { setErrorMsg(res.error); return; }
-    const cloudRes = await executeStrictB2bCloudWrite({
-      dataMode, actionLabelEn: `Approve ${ord.distributorSoNumber}`, actionLabelHinglish: `ऑर्डर मंज़ूरी ${ord.distributorSoNumber}`,
-      onBannerChange: setCloudBanner,
-      runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.updatedOrder, { expectedVersion: ord.version })
-    });
-    if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode, actionLabelEn: `Approve ${ord.distributorSoNumber}`, actionLabelHinglish: `ऑर्डर मंज़ूरी ${ord.distributorSoNumber}`,
+        onBannerChange: setCloudBanner,
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.updatedOrder, { expectedVersion: ord.version })
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
     persistOrders(orders.map((o) => (o.id === ord.id ? res.updatedOrder : o)));
     onNotify(b2bText(lang, `Accepted ${ord.distributorSoNumber} — Price Protection locked.`, `${ord.distributorSoNumber} मंज़ूर — प्राइस प्रोटेक्शन लॉक हो गया।`));
   };

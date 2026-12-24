@@ -187,6 +187,7 @@ describe('Phase 76 (B2B Commerce Phase D): Ordering, Price Protection Lock, Rene
       name: 'Q4 Trade Rates',
       scope: 'GENERAL',
       pricesBySkuCode: { 'ATT-5K': 225 },
+      effectiveFromIso: '2026-12-01',
       actorName: DIST_USER.displayName,
       changeReason: 'Q4 Launch'
     });
@@ -201,6 +202,7 @@ describe('Phase 76 (B2B Commerce Phase D): Ordering, Price Protection Lock, Rene
       skuCodes: ['ATT-5K'],
       buyQty: 10,
       freeQty: 1,
+      startDateIso: '2026-12-01',
       endDateIso: '2027-02-28',
       createdBy: DIST_USER.displayName
     });
@@ -240,6 +242,7 @@ describe('Phase 76 (B2B Commerce Phase D): Ordering, Price Protection Lock, Rene
       name: 'Q4 Trade Rates',
       scope: 'GENERAL',
       pricesBySkuCode: { 'ATT-5K': 240 },
+      effectiveFromIso: '2026-12-01',
       actorName: DIST_USER.displayName,
       changeReason: 'Raw wheat price rise'
     });

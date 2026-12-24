@@ -183,12 +183,16 @@ export const B2bConnectionsHub: React.FC<Props> = ({
       setErrorMsg(res.error);
       return;
     }
-    const cloudRes = await executeStrictB2bCloudWrite({
-      dataMode, actionLabelEn: `Invite ${res.invitation.inviteCode}`, actionLabelHinglish: `आमंत्रण ${res.invitation.inviteCode}`,
-      onBannerChange: setCloudBanner,
-      runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bInvitationInFirestore(res.invitation)
-    });
-    if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode, actionLabelEn: `Invite ${res.invitation.inviteCode}`, actionLabelHinglish: `आमंत्रण ${res.invitation.inviteCode}`,
+        onBannerChange: setCloudBanner,
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bInvitationInFirestore(res.invitation)
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    } else {
+      setCloudBanner({ status: 'DEMO_SANDBOX', messageEn: `Invite ${res.invitation.inviteCode} saved in Demo Sandbox.`, messageHinglish: `आमंत्रण ${res.invitation.inviteCode} डेमो सैंडबॉक्स में सेव हुआ।` });
+    }
     persistStore({ ...store, invitations: [res.invitation, ...store.invitations] });
     setTargetHint('');
     setTargetPhone('');
@@ -236,12 +240,14 @@ export const B2bConnectionsHub: React.FC<Props> = ({
       setErrorMsg(res.error);
       return;
     }
-    const cloudRes = await executeStrictB2bCloudWrite({
-      dataMode, actionLabelEn: `Acceptance ${res.updatedInvitation.inviteCode}`, actionLabelHinglish: `स्वीकृति ${res.updatedInvitation.inviteCode}`,
-      onBannerChange: setCloudBanner,
-      runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).acceptB2bInvitationAtomicTx(res.updatedInvitation)
-    });
-    if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode, actionLabelEn: `Acceptance ${res.updatedInvitation.inviteCode}`, actionLabelHinglish: `स्वीकृति ${res.updatedInvitation.inviteCode}`,
+        onBannerChange: setCloudBanner,
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).acceptB2bInvitationAtomicTx(res.updatedInvitation)
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
     const existsLocally = store.invitations.some((i) => i.inviteCode === res.updatedInvitation.inviteCode);
     const nextInvites = existsLocally
       ? store.invitations.map((i) => (i.inviteCode === res.updatedInvitation.inviteCode ? res.updatedInvitation : i))
@@ -265,15 +271,17 @@ export const B2bConnectionsHub: React.FC<Props> = ({
       decision, existingConnections: store.connections
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
-    const cloudRes = await executeStrictB2bCloudWrite({
-      dataMode, actionLabelEn: decision === 'APPROVE' ? 'Connection Approval' : 'Connection Decline',
-      actionLabelHinglish: decision === 'APPROVE' ? 'कनेक्शन मंज़ूरी' : 'कनेक्शन अस्वीकृति',
-      onBannerChange: setCloudBanner,
-      runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).commitB2bConnectionApprovalInFirestore({
-        invitation: res.updatedInvitation, connection: res.connection, auditLog: res.auditLog
-      })
-    });
-    if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode, actionLabelEn: decision === 'APPROVE' ? 'Connection Approval' : 'Connection Decline',
+        actionLabelHinglish: decision === 'APPROVE' ? 'कनेक्शन मंज़ूरी' : 'कनेक्शन अस्वीकृति',
+        onBannerChange: setCloudBanner,
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).commitB2bConnectionApprovalInFirestore({
+          invitation: res.updatedInvitation, connection: res.connection, auditLog: res.auditLog
+        })
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
     const nextInvites = store.invitations.map((i) => (i.inviteCode === inv.inviteCode ? res.updatedInvitation : i));
     const nextConnections = res.connection ? [res.connection, ...store.connections.filter((c) => c.id !== res.connection!.id)] : store.connections;
     persistStore({ invitations: nextInvites, connections: nextConnections, auditLogs: [res.auditLog, ...store.auditLogs] });
@@ -432,7 +440,7 @@ export const B2bConnectionsHub: React.FC<Props> = ({
                 <button
                   type="button"
                   data-testid={`b2b-approve-invite-${inv.inviteCode}`}
-                  onClick={() => handleFinalApproval(inv, 'APPROVE')}
+                  onClick={() => void handleFinalApproval(inv, 'APPROVE')}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white hover:bg-emerald-800"
                 >
                   <CheckCircle2 className="h-4 w-4" />
@@ -441,7 +449,7 @@ export const B2bConnectionsHub: React.FC<Props> = ({
                 <button
                   type="button"
                   data-testid={`b2b-reject-invite-${inv.inviteCode}`}
-                  onClick={() => handleFinalApproval(inv, 'REJECT')}
+                  onClick={() => void handleFinalApproval(inv, 'REJECT')}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 font-bold text-rose-800"
                 >
                   <XCircle className="h-4 w-4" />

@@ -114,6 +114,7 @@ describe('Phase 77 (B2B Commerce Phase E): Linked GST Invoicing, Verified GRN St
       skuCodes: ['OIL-1L'],
       buyQty: 10,
       freeQty: 1,
+      startDateIso: '2026-12-01',
       endDateIso: '2027-02-28',
       createdBy: DIST_USER.displayName
     });

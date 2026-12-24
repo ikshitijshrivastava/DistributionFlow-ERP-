@@ -344,12 +344,12 @@ describe('Phase 78 (B2B Commerce Phase F): Smart Order Consolidation, Digital Cl
 
     const pl1 = createOrUpdateB2bPriceList({
       distributorTenantId: DIST_USER.tenantId, name: 'General Q4', scope: 'GENERAL',
-      pricesBySkuCode: { 'OIL-1L': 130 }, actorName: DIST_USER.displayName, changeReason: 'Base'
+      pricesBySkuCode: { 'OIL-1L': 130 }, effectiveFromIso: '2026-12-01', actorName: DIST_USER.displayName, changeReason: 'Base'
     });
     if (!pl1.ok) throw new Error(pl1.error);
     const pl2 = createOrUpdateB2bPriceList({
       existing: pl1.priceList, distributorTenantId: DIST_USER.tenantId, name: 'General Q4', scope: 'GENERAL',
-      pricesBySkuCode: { 'OIL-1L': 135 }, actorName: DIST_USER.displayName, changeReason: 'Edible oil price update'
+      pricesBySkuCode: { 'OIL-1L': 135 }, effectiveFromIso: '2026-12-01', actorName: DIST_USER.displayName, changeReason: 'Edible oil price update'
     });
     if (!pl2.ok) throw new Error(pl2.error);
 

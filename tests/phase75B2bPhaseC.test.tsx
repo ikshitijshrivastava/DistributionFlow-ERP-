@@ -148,6 +148,7 @@ describe('Phase 75 (B2B Commerce Phase C): Catalogues, CSV Upload, Versioned Pri
       name: 'General Trade Q4',
       scope: 'GENERAL',
       pricesBySkuCode: { 'ATT-5K': 225 },
+      effectiveFromIso: '2026-12-01',
       actorName: 'Sharma Owner',
       changeReason: 'Initial Q4 rate'
     });
@@ -161,6 +162,7 @@ describe('Phase 75 (B2B Commerce Phase C): Catalogues, CSV Upload, Versioned Pri
       name: 'General Trade Q4',
       scope: 'GENERAL',
       pricesBySkuCode: { 'ATT-5K': 230 },
+      effectiveFromIso: '2026-12-01',
       actorName: 'Sharma Owner',
       changeReason: 'Wheat flour cost revision'
     });
@@ -178,6 +180,7 @@ describe('Phase 75 (B2B Commerce Phase C): Catalogues, CSV Upload, Versioned Pri
       targetRetailerTenantId: 'ret-tenant-1',
       targetRetailerName: 'Annapurna Kirana',
       pricesBySkuCode: { 'ATT-5K': 218 },
+      effectiveFromIso: '2026-12-01',
       actorName: 'Sharma Owner',
       changeReason: 'High-volume partner agreement'
     });

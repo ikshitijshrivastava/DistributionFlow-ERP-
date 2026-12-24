@@ -196,12 +196,14 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
       description: claimDesc, attachments, actorTenantId: user.tenantId, actorUid: user.uid, actorName: user.displayName, existingClaims: phaseFStore.claims
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
-    const cloudRes = await executeStrictB2bCloudWrite({
-      dataMode, actionLabelEn: `Digital Claim ${res.claim.claimNumber}`, actionLabelHinglish: `डिजिटल क्लेम ${res.claim.claimNumber}`,
-      onBannerChange: setCloudBanner,
-      runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bClaimInFirestore({ claim: res.claim })
-    });
-    if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode, actionLabelEn: `Digital Claim ${res.claim.claimNumber}`, actionLabelHinglish: `डिजिटल क्लेम ${res.claim.claimNumber}`,
+        onBannerChange: setCloudBanner,
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bClaimInFirestore({ claim: res.claim })
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
     persistPhaseF({ ...phaseFStore, claims: [res.claim, ...phaseFStore.claims] });
     setClaimDesc('');
     setClaimEvidenceRef('');

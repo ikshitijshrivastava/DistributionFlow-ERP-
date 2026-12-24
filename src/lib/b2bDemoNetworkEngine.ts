@@ -814,6 +814,7 @@ export function runGuided16StepB2bCommerceDemo(asOfDateIso?: string): B2bGuidedD
     targetRetailerTenantId: ret1.tenantId,
     targetRetailerName: ret1.businessName,
     pricesBySkuCode: { 'OIL-001': 126 },
+    effectiveFromIso: today,
     actorName: dist1.ownerName,
     changeReason: 'Guided demo preferred rate',
     dataMode: 'DEMO_SANDBOX'
@@ -829,6 +830,7 @@ export function runGuided16StepB2bCommerceDemo(asOfDateIso?: string): B2bGuidedD
     skuCodes: ['OIL-001'],
     buyQty: 10,
     freeQty: 1,
+    startDateIso: today,
     endDateIso: addDaysIst(today, 30),
     createdBy: dist1.ownerName,
     dataMode: 'DEMO_SANDBOX'

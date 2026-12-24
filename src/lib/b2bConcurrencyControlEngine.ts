@@ -3,6 +3,7 @@ import type {
   B2bCloudSyncRecordState,
   B2bDataMode,
   B2bLinkedInvoice,
+  B2bPaymentSettlement,
   B2bSharedOrder
 } from '../types/domain';
 import {
@@ -187,7 +188,7 @@ export function simulateSimultaneousB2bUsers(input: {
     if (postedInvoices.length === 1) {
       let curInv = postedInvoices[0];
       const curOrd = { ...deliveredMock, status: 'INVOICED' as const };
-      const postedPays = [];
+      const postedPays: B2bPaymentSettlement[] = [];
       const sharedIdemp = `concurrent-pay-${curInv.id}`;
       for (let u = 0; u < users; u++) {
         const payTry = recordB2bPaymentSettlement({

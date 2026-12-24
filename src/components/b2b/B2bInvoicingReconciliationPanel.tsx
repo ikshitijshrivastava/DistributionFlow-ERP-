@@ -158,7 +158,7 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
       existingInvoices: finStore.invoices, actorName: user.displayName
     });
     if (!res.ok) { setErrorMsg(res.error); return; }
-    if (!res.duplicateSkipped) {
+    if (dataMode === 'LIVE' && !res.duplicateSkipped) {
       const recon = computeSharedB2bReconciliation({ orders: [res.updatedOrder], invoices: [res.invoice], payments: finStore.payments, tenantId: user.tenantId })[0];
       const cloudRes = await executeStrictB2bCloudWrite({
         dataMode, actionLabelEn: `Linked GST Invoice ${res.invoice.salesInvoiceNumber}`, actionLabelHinglish: `लिंक GST इनवॉइस ${res.invoice.salesInvoiceNumber}`,
@@ -166,6 +166,8 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
         runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bLinkedInvoiceInFirestore({ invoice: res.invoice, updatedOrder: res.updatedOrder, reconciliation: recon })
       });
       if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    } else if (!res.duplicateSkipped) {
+      setCloudBanner({ status: 'DEMO_SANDBOX', messageEn: `Invoice ${res.invoice.salesInvoiceNumber} saved in Demo Sandbox.`, messageHinglish: `इनवॉइस ${res.invoice.salesInvoiceNumber} डेमो सैंडबॉक्स में सेव हुआ।` });
     }
     persistFin({
       ...finStore,
