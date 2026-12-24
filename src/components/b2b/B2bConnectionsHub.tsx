@@ -164,6 +164,35 @@ export const B2bConnectionsHub: React.FC<Props> = ({
     }
   };
 
+  const commitCreatedInvitation = async (invitation: B2bBusinessInvitation) => {
+    setErrorMsg(null);
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Invite ${invitation.inviteCode}`,
+        actionLabelHinglish: `आमंत्रण ${invitation.inviteCode}`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void commitCreatedInvitation(invitation); },
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bInvitationInFirestore(invitation)
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    } else {
+      setCloudBanner({ status: 'DEMO_SANDBOX', messageEn: `Invite ${invitation.inviteCode} saved in Demo Sandbox.`, messageHinglish: `आमंत्रण ${invitation.inviteCode} डेमो सैंडबॉक्स में सेव हुआ।` });
+    }
+    persistStore({ ...store, invitations: [invitation, ...store.invitations.filter((i) => i.inviteCode !== invitation.inviteCode)] });
+    setTargetHint('');
+    setTargetPhone('');
+    void handleGenerateQr(invitation);
+    onNotify(
+      b2bText(
+        lang,
+        `Created B2B Invite ${invitation.inviteCode} (valid until ${invitation.expiresAtIso}). Share via WhatsApp or QR.`,
+        `B2B आमंत्रण ${invitation.inviteCode} बन गया (${invitation.expiresAtIso} तक वैध)। WhatsApp या QR से भेजें।`
+      )
+    );
+  };
+
   const handleCreateInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -186,29 +215,7 @@ export const B2bConnectionsHub: React.FC<Props> = ({
       setErrorMsg(res.error);
       return;
     }
-    if (dataMode === 'LIVE') {
-      const cloudRes = await executeStrictB2bCloudWrite({
-        dataMode, actionLabelEn: `Invite ${res.invitation.inviteCode}`, actionLabelHinglish: `आमंत्रण ${res.invitation.inviteCode}`,
-        onBannerChange: setCloudBanner,
-        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
-        retryCallback: () => { void handleCreateInvite(); },
-        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bInvitationInFirestore(res.invitation)
-      });
-      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
-    } else {
-      setCloudBanner({ status: 'DEMO_SANDBOX', messageEn: `Invite ${res.invitation.inviteCode} saved in Demo Sandbox.`, messageHinglish: `आमंत्रण ${res.invitation.inviteCode} डेमो सैंडबॉक्स में सेव हुआ।` });
-    }
-    persistStore({ ...store, invitations: [res.invitation, ...store.invitations] });
-    setTargetHint('');
-    setTargetPhone('');
-    void handleGenerateQr(res.invitation);
-    onNotify(
-      b2bText(
-        lang,
-        `Created B2B Invite ${res.invitation.inviteCode} (valid until ${res.invitation.expiresAtIso}). Share via WhatsApp or QR.`,
-        `B2B आमंत्रण ${res.invitation.inviteCode} बन गया (${res.invitation.expiresAtIso} तक वैध)। WhatsApp या QR से भेजें।`
-      )
-    );
+    await commitCreatedInvitation(res.invitation);
   };
 
   const handleAcceptInvite = async (e: React.FormEvent) => {

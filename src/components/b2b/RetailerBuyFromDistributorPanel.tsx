@@ -400,7 +400,7 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
           user={user}
           lang={lang}
           orders={myOrders}
-          onOrderUpdated={(u, alreadySynced) => persistOrder(u, alreadySynced)}
+          onOrderUpdated={(u) => persistOrder(u)}
           onRepeatOrder={handleRepeatOrder}
           onNotify={(m) => onNotify?.(m)}
         />

@@ -303,7 +303,7 @@ describe('Phase 82 (Centralised Cloud Writes, DUPLICATE_ALREADY_PROCESSED, Safe 
     const failedRulesReport = buildDeploymentReleaseReport({
       version: '82.0.0',
       commitSha: 'abc1234',
-      liveVerification: { allPassed: true, sites: [] },
+      liveVerification: { allPassed: true },
       outcomes: {
         backupAndExtract: 'success',
         reproducibleInstall: 'success',

@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "82.0.0-final-verification",
+  "version": "82.0.1-final-verification",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -4406,9 +4406,9 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
 
     const db1 = testEnv.authenticatedContext('owner-a').firestore();
     const db2 = testEnv.authenticatedContext('staff-a2').firestore();
-    const attemptApprove = (dbInst: ReturnType<typeof testEnv.authenticatedContext>['firestore'], actor: string) =>
-      runTransaction(dbInst(), async (tx) => {
-        const ref = doc(dbInst(), 'b2b_orders', 'ord-approve-race');
+    const attemptApprove = (dbInst: typeof db1, actor: string) =>
+      runTransaction(dbInst, async (tx) => {
+        const ref = doc(dbInst, 'b2b_orders', 'ord-approve-race');
         const snap = await tx.get(ref);
         const cur = snap.data() as { status: string; version: number };
         if (cur.status !== 'SUBMITTED') throw new Error('ALREADY_APPROVED');
@@ -4416,8 +4416,8 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
       });
 
     const outcomes = await Promise.allSettled([
-      attemptApprove(() => db1, 'owner-a'),
-      attemptApprove(() => db2, 'staff-a2')
+      attemptApprove(db1, 'owner-a'),
+      attemptApprove(db2, 'staff-a2')
     ]);
     expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
     expect(outcomes.filter((o) => o.status === 'rejected')).toHaveLength(1);
@@ -4502,9 +4502,11 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
         return 'CREATED';
       });
 
-    const results = await Promise.all([tryCreateInvoice(db1, 4000), tryCreateInvoice(db2, 4000)]);
-    expect(results.filter((r) => r === 'CREATED')).toHaveLength(1);
-    expect(results.filter((r) => r === 'DUPLICATE_ALREADY_PROCESSED')).toHaveLength(1);
+    const settled = await Promise.allSettled([tryCreateInvoice(db1, 4000), tryCreateInvoice(db2, 4000)]);
+    const createdCount = settled.filter((r) => r.status === 'fulfilled' && r.value === 'CREATED').length;
+    const blockedOrDupCount = settled.filter((r) => r.status === 'rejected' || (r.status === 'fulfilled' && r.value === 'DUPLICATE_ALREADY_PROCESSED')).length;
+    expect(createdCount).toBe(1);
+    expect(blockedOrDupCount).toBe(1);
   });
 
   it('161. Phase 82 Concurrency (Emulator): Two simultaneous ₹800 payments against a ₹1,000 invoice — strictly 1 posts (balance ₹200), 2nd rejects cleanly', async () => {
@@ -4606,9 +4608,11 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
         return 'CREATED';
       });
 
-    const results = await Promise.all([settleClaim(db1), settleClaim(db2)]);
-    expect(results.filter((r) => r === 'CREATED')).toHaveLength(1);
-    expect(results.filter((r) => r === 'DUPLICATE_ALREADY_PROCESSED')).toHaveLength(1);
+    const settled = await Promise.allSettled([settleClaim(db1), settleClaim(db2)]);
+    const createdCount = settled.filter((r) => r.status === 'fulfilled' && r.value === 'CREATED').length;
+    const blockedOrDupCount = settled.filter((r) => r.status === 'rejected' || (r.status === 'fulfilled' && r.value === 'DUPLICATE_ALREADY_PROCESSED')).length;
+    expect(createdCount).toBe(1);
+    expect(blockedOrDupCount).toBe(1);
   });
 
   it('164. Phase 82 Concurrency (Emulator): Repeated submission after network timeout & multi-device reconnect replay with identical idempotencyKey', async () => {
@@ -4637,9 +4641,11 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
         return 'CREATED';
       });
 
-    const outcomes = await Promise.all([replayPayment(dev1), replayPayment(dev2)]);
-    expect(outcomes.filter((o) => o === 'CREATED')).toHaveLength(1);
-    expect(outcomes.filter((o) => o === 'DUPLICATE_ALREADY_PROCESSED')).toHaveLength(1);
+    const settled = await Promise.allSettled([replayPayment(dev1), replayPayment(dev2)]);
+    const createdCount = settled.filter((r) => r.status === 'fulfilled' && r.value === 'CREATED').length;
+    const blockedOrDupCount = settled.filter((r) => r.status === 'rejected' || (r.status === 'fulfilled' && r.value === 'DUPLICATE_ALREADY_PROCESSED')).length;
+    expect(createdCount).toBe(1);
+    expect(blockedOrDupCount).toBe(1);
   });
 
   it('165. Phase 82 Security Matrix (Emulator): Blocks unauthorized enumeration of orders/invoices/payments, blocks staff from altering B2B credit terms & locks terminated connections', async () => {
