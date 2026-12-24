@@ -9,6 +9,10 @@ permissions:
   contents: write
   deployments: write
 
+concurrency:
+  group: distributionflow-main-deploy
+  cancel-in-progress: false
+
 jobs:
   extract-test-deploy:
     runs-on: ubuntu-latest
@@ -43,7 +47,18 @@ jobs:
             git add -A
             if ! git diff --cached --quiet; then
               git commit -m "chore: auto-extract $ZIP_FILE (backup: $BACKUP_BRANCH)"
-              git push origin main
+              for attempt in 1 2 3; do
+                if git push origin main; then
+                  break
+                fi
+                if [ "$attempt" -eq 3 ]; then
+                  echo "::error::Failed to push extracted ZIP commit to main after 3 rebase attempts."
+                  exit 1
+                fi
+                echo "Remote main moved during extraction (attempt $attempt) — fetching & rebasing before retry..."
+                git fetch origin main
+                git rebase -X theirs origin/main
+              done
             fi
             printf '{"zipFile":"%s","backupBranch":"%s","preExtractCommitSha":"%s","createdAtIso":"%s"}\n' "$ZIP_FILE" "$BACKUP_BRANCH" "$PRE_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > backup-metadata.json
           else
@@ -75,7 +90,17 @@ jobs:
             git add package-lock.json
             if ! git diff --cached --quiet; then
               git commit -m "chore: sync canonical package-lock.json with package.json [skip ci]"
-              git push origin main
+              for attempt in 1 2 3; do
+                if git push origin main; then
+                  break
+                fi
+                if [ "$attempt" -eq 3 ]; then
+                  echo "::error::Failed to push package-lock.json sync to main after 3 rebase attempts."
+                  exit 1
+                fi
+                git fetch origin main
+                git rebase -X theirs origin/main
+              done
             fi
           fi
           node scripts/check-lockfile-reproducibility.mjs
