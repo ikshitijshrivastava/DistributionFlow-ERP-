@@ -854,7 +854,7 @@ export interface B2bMarketplaceDocument {
   sizeBytes: number;
   dataUrl: string;
   scope: 'ALL_RETAILERS' | 'RETAILER_SPECIFIC';
-  audienceKey: string;
+  publicDistributorTenantId?: string;
   targetRetailerTenantId?: string;
   targetRetailerName?: string;
   publishedAtIst: string;

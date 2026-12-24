@@ -3866,7 +3866,7 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
 
     await assertSucceeds(setDoc(doc(distA, 'b2b_schemes', schId), {
       id: schId, distributorTenantId: TENANT_A, name: 'Buy 10 Get 1 Free', type: 'BOGO_FREE_QTY',
-      scope: 'RETAILER_SPECIFIC', audienceKey: `${TENANT_A}::${TENANT_B}`, targetRetailerTenantId: TENANT_B, buyQty: 10, freeQty: 1, dataMode: 'LIVE'
+      scope: 'RETAILER_SPECIFIC', targetRetailerTenantId: TENANT_B, buyQty: 10, freeQty: 1, dataMode: 'LIVE'
     }));
 
     await assertSucceeds(getDoc(doc(retB, 'b2b_schemes', schId)));
@@ -4888,15 +4888,15 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
       id: 'b2bdoc_85_cat1', distributorTenantId: TENANT_A, distributorBusinessName: 'Alpha Dist',
       category: 'CATALOGUE', title: 'Winter FMCG Catalogue', fileName: 'winter.pdf', fileKind: 'PDF',
       mimeType: 'application/pdf', sizeBytes: 1200, dataUrl: 'data:application/pdf;base64,JVBERi0=',
-      scope: 'ALL_RETAILERS', audienceKey: `${TENANT_A}::ALL`, publishedAtIst: '2026-12-24T23:45:00+05:30', updatedAtIst: '2026-12-24T23:45:00+05:30',
+      scope: 'ALL_RETAILERS', publicDistributorTenantId: TENANT_A, publishedAtIst: '2026-12-24T23:45:00+05:30', updatedAtIst: '2026-12-24T23:45:00+05:30',
       publishedBy: 'Owner A', active: true, dataMode: 'LIVE'
     }));
 
     // Connected Retailer gets & lists cleanly (zero composite index!); stranger DENIED; Retailer cannot delete!
     await assertSucceeds(getDoc(doc(retB, 'b2b_marketplace_docs', 'b2bdoc_85_cat1')));
-    const listSnap = await assertSucceeds(getDocs(query(collection(retB, 'b2b_marketplace_docs'), where('audienceKey', '==', `${TENANT_A}::ALL`))));
+    const listSnap = await assertSucceeds(getDocs(query(collection(retB, 'b2b_marketplace_docs'), where('publicDistributorTenantId', '==', TENANT_A))));
     expect(listSnap.size).toBe(1);
-    await assertFails(getDocs(query(collection(stranger, 'b2b_marketplace_docs'), where('audienceKey', '==', `${TENANT_A}::ALL`))));
+    await assertFails(getDocs(query(collection(stranger, 'b2b_marketplace_docs'), where('publicDistributorTenantId', '==', TENANT_A))));
     await assertFails(getDoc(doc(stranger, 'b2b_marketplace_docs', 'b2bdoc_85_cat1')));
     await assertFails(deleteDoc(doc(retB, 'b2b_marketplace_docs', 'b2bdoc_85_cat1')));
     // Distributor deletes own marketplace doc cleanly!
@@ -4937,6 +4937,8 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
     expect(vipSnap.size).toBe(1);
     await assertFails(getDoc(doc(retC, 'b2b_marketplace_docs', 'b2bdoc_85_vip_xls')));
     await assertFails(getDocs(query(collection(retC, 'b2b_marketplace_docs'), where('targetRetailerTenantId', '==', TENANT_B))));
+    const retCPublic = await assertSucceeds(getDocs(query(collection(retC, 'b2b_marketplace_docs'), where('publicDistributorTenantId', '==', TENANT_A))));
+    expect(retCPublic.size).toBe(0);
   });
 
   it('175. Phase 85 Soft-Archive Catalogue/PriceList/Scheme (Emulator): Distributor archives SKU/PriceList/Scheme cleanly while financial immutability stays enforced', async () => {

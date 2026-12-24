@@ -909,11 +909,10 @@ export function subscribeB2bMarketplaceDocsForDistributors(
   if (role === 'DISTRIBUTOR') {
     attach(query(collection(db, 'b2b_marketplace_docs'), where('distributorTenantId', '==', callerTenantId)));
   } else {
-    const publicKeys = uniqueIds.map((id) => `${id}::ALL`);
     const qPublic =
-      publicKeys.length === 1
-        ? query(collection(db, 'b2b_marketplace_docs'), where('audienceKey', '==', publicKeys[0]))
-        : query(collection(db, 'b2b_marketplace_docs'), where('audienceKey', 'in', publicKeys));
+      uniqueIds.length === 1
+        ? query(collection(db, 'b2b_marketplace_docs'), where('publicDistributorTenantId', '==', uniqueIds[0]))
+        : query(collection(db, 'b2b_marketplace_docs'), where('publicDistributorTenantId', 'in', uniqueIds));
     attach(qPublic);
     attach(query(collection(db, 'b2b_marketplace_docs'), where('targetRetailerTenantId', '==', callerTenantId)));
   }

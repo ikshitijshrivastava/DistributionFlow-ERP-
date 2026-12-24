@@ -122,7 +122,7 @@ describe('Phase 60: Zero-Training UX (Role Home <=4 Buttons, Easy Mode, 5-Min Gu
 
     // 4. Every screen tab has a <= 30s Demo Studio clip in EN & Devanagari Hinglish (zero Roman Hindi)
     const allTabs = Object.keys(SCREEN_VIDEO_CLIPS_BY_TAB) as AppTabId[];
-    expect(allTabs.length).toBe(28);
+    expect(allTabs.length).toBe(29);
     for (const tab of allTabs) {
       const clip = getVideoClipForScreen(tab);
       expect(clip.durationSec).toBeLessThanOrEqual(30);
