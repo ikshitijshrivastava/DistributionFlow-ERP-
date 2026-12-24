@@ -73,7 +73,7 @@ function makeValidKyc(): B2bCommercialKycProfile {
     email: 'shop83@annapurnakirana.in',
     incomeTaxPan: 'ABCDE1234F',
     gstRegistered: true,
-    gstin: '29AABCR4101H1Z1',
+    gstin: '29AABCR4101H1ZO',
     tradeLicenceNumber: 'KA-BLR-2026-991',
     billingAddress: '12 Main Road, HSR Layout Sector 2',
     deliveryAddress: '12 Main Road, HSR Layout Sector 2',
@@ -209,7 +209,7 @@ describe('Phase 83 (Zero-Masters B2B Invites, Commercial KYC & Documents, Two-Wa
 
     const masterRet: Retailer = buildRetailerMasterFromB2bConnection(fin.connection, fin.connection.retailerKyc);
     expect(masterRet.name).toBe('Annapurna Kirana Mart');
-    expect(masterRet.gstin).toBe('29AABCR4101H1Z1');
+    expect(masterRet.gstin).toBe('29AABCR4101H1ZO');
     expect(masterRet.phone).toBe('9845012345');
     expect(masterRet.city).toBe('Bengaluru');
     expect(masterRet.detailsPending).toBe(false);
@@ -298,7 +298,7 @@ describe('Phase 83 (Zero-Masters B2B Invites, Commercial KYC & Documents, Two-Wa
           salesOrders={[]}
           invoices={[]}
           onSaveOrder={() => {}}
-          onConvertToInvoice={async () => false}
+          onConvertToInvoice={async () => null}
           onQuickCreateRetailer={() => {}}
           onNotify={() => {}}
         />
