@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "83.0.3-b2b-kyc-and-inbox",
+  "version": "84.0.0-b2b-tx-layout-and-hub",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -57,6 +57,8 @@ const RETAILFLOW_PRECACHE_IGNORE_SUBSTRINGS = [
   'b2bDocumentsAndWhatsappEngine',
   'b2bKycOnboardingEngine',
   'B2bKycOnboardingModal',
+  'B2bHistoricalRequestsPanel',
+  'B2bTradeHubPanel',
   'b2bDemoNetworkEngine',
   'b2bDemoProductCatalogData',
   'storageB2bCommerceService',

@@ -65,6 +65,36 @@ for (const fn of files) {
   auditedFiles.push({ file: `src/components/b2b/${fn}`, writeCalls });
 }
 
+
+const svcPath = resolve(process.cwd(), 'src/lib/storageB2bCommerceService.ts');
+const svcLines = readFileSync(svcPath, 'utf-8').split('\n');
+let inTx = false;
+let txDepth = 0;
+let sawWrite = false;
+for (let i = 0; i < svcLines.length; i++) {
+  const rawLine = svcLines[i];
+  const line = rawLine.split('//')[0];
+  if (line.includes('runTransaction') && line.includes('=>')) {
+    inTx = true;
+    txDepth = (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
+    sawWrite = false;
+    continue;
+  }
+  if (inTx) {
+    txDepth += (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
+    if (/\btx\.(set|update|delete)\s*\(/.test(line)) sawWrite = true;
+    if (/\btx\.get\s*\(/.test(line) && sawWrite) {
+      violations.push({
+        file: 'src/lib/storageB2bCommerceService.ts',
+        line: i + 1,
+        rule: 'FIRESTORE_TX_READS_BEFORE_WRITES',
+        snippet: rawLine.trim()
+      });
+    }
+    if (txDepth <= 0) inTx = false;
+  }
+}
+
 const report = {
   schema: 'PHASE82_B2B_CLOUD_WRITE_STATIC_AUDIT',
   checkedAtIso: new Date().toISOString(),

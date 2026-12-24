@@ -257,7 +257,7 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
           <button
             type="button"
             data-testid="df-toggle-b2b-network-btn"
-            onClick={() => { setShowTradeNetwork((v) => !v); setShowTradeCatalog(false); }}
+            onClick={() => { setShowTradeNetwork((v) => !v); setShowTradeCatalog(false); setShowIncomingB2bOrders(false); setShowB2bFinanceRecon(false); setShowB2bClaimsBi(false); setShowB2bDemoSandbox(false); }}
             className="min-h-[44px] rounded-xl bg-indigo-700 px-4 py-2 font-extrabold text-white hover:bg-indigo-800"
           >
             {showTradeNetwork ? 'Hide Retailer Network' : 'Manage Connected Retailers'}
@@ -265,7 +265,7 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
           <button
             type="button"
             data-testid="df-toggle-b2b-catalog-btn"
-            onClick={() => { setShowTradeCatalog((v) => !v); setShowTradeNetwork(false); setShowIncomingB2bOrders(false); }}
+            onClick={() => { setShowTradeCatalog((v) => !v); setShowTradeNetwork(false); setShowIncomingB2bOrders(false); setShowB2bFinanceRecon(false); setShowB2bClaimsBi(false); setShowB2bDemoSandbox(false); }}
             className="min-h-[44px] rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white hover:bg-emerald-800"
           >
             {showTradeCatalog ? 'Hide Catalogue & Schemes' : 'Catalogue, Price Lists & Schemes'}
@@ -273,7 +273,7 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
           <button
             type="button"
             data-testid="df-toggle-b2b-orders-btn"
-            onClick={() => { setShowIncomingB2bOrders((v) => !v); setShowTradeNetwork(false); setShowTradeCatalog(false); setShowB2bFinanceRecon(false); }}
+            onClick={() => { setShowIncomingB2bOrders((v) => !v); setShowTradeNetwork(false); setShowTradeCatalog(false); setShowB2bFinanceRecon(false); setShowB2bClaimsBi(false); setShowB2bDemoSandbox(false); }}
             className="min-h-[44px] rounded-xl bg-amber-600 px-4 py-2 font-extrabold text-white hover:bg-amber-700"
           >
             {showIncomingB2bOrders ? 'Hide Incoming B2B Orders' : 'Incoming B2B Orders & Dispatch'}
@@ -281,7 +281,7 @@ export const SalesOrderPortalPanel: React.FC<Props> = ({
           <button
             type="button"
             data-testid="df-toggle-b2b-finance-btn"
-            onClick={() => { setShowB2bFinanceRecon((v) => !v); setShowTradeNetwork(false); setShowTradeCatalog(false); setShowIncomingB2bOrders(false); setShowB2bClaimsBi(false); }}
+            onClick={() => { setShowB2bFinanceRecon((v) => !v); setShowTradeNetwork(false); setShowTradeCatalog(false); setShowIncomingB2bOrders(false); setShowB2bClaimsBi(false); setShowB2bDemoSandbox(false); }}
             className="min-h-[44px] rounded-xl bg-slate-900 px-4 py-2 font-extrabold text-white hover:bg-slate-800"
           >
             {showB2bFinanceRecon ? 'Hide B2B Invoices & Recon' : 'B2B Invoices, Payments & Recon'}

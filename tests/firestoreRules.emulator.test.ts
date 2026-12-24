@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (170 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (172 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -4806,5 +4806,64 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
       responderTenantId: TENANT_B, status: 'AWAITING_INITIATOR_APPROVAL', cardNumber: '4111-1111-1111-1111'
     }));
     await assertFails(getDocs(collection(retB, 'b2b_invitations')));
+  });
+
+  it('171. Phase 84 Atomic Approval Tx (Emulator): Approving a retailer invitation reads inv+conn first and atomically writes invitation, connection & audit log', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'b2b_invitations', 'B2B-DIST-APP84'), {
+        id: 'B2B-DIST-APP84', inviteCode: 'B2B-DIST-APP84', secureToken: 'SEC84APP1',
+        direction: 'DISTRIBUTOR_TO_RETAILER', initiatorTenantId: TENANT_A,
+        responderTenantId: TENANT_B, responderBusinessName: 'Retail Test Outlet',
+        status: 'AWAITING_INITIATOR_APPROVAL', expiresAtMs: Date.now() + 86400000, version: 2, dataMode: 'LIVE'
+      });
+    });
+
+    const distDb = testEnv.authenticatedContext('owner-a').firestore();
+    const connId = `${TENANT_A}__${TENANT_B}`;
+    const res = await assertSucceeds(
+      runTransaction(distDb, async (tx) => {
+        const invRef = doc(distDb, 'b2b_invitations', 'B2B-DIST-APP84');
+        const connRef = doc(distDb, 'b2b_connections', connId);
+        const invSnap = await tx.get(invRef);
+        const connSnap = await tx.get(connRef);
+        const invVer = (invSnap.data() as { version?: number }).version ?? 1;
+        const connVer = connSnap.exists() ? ((connSnap.data() as { version?: number }).version ?? 0) : 0;
+
+        tx.set(invRef, {
+          ...(invSnap.data() as Record<string, unknown>),
+          status: 'APPROVED', connectionId: connId, version: invVer + 1
+        });
+        tx.set(connRef, {
+          id: connId, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+          status: 'ACTIVE', terms: { creditLimitINR: 50000, paymentTermsDays: 14 },
+          version: connVer + 1, dataMode: 'LIVE'
+        });
+        tx.set(doc(distDb, 'b2b_audit_logs', 'b2baud_84_app1'), {
+          id: 'b2baud_84_app1', actorTenantId: TENANT_A,
+          distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+          action: 'APPROVED', dataMode: 'LIVE'
+        });
+        return 'APPROVED_OK';
+      })
+    );
+    expect(res).toBe('APPROVED_OK');
+    expect((await getDoc(doc(distDb, 'b2b_connections', connId))).exists()).toBe(true);
+  });
+
+  it('172. Phase 84 Audit Log History (Emulator): Both Distributor and Retailer can independently query their /b2b_audit_logs history', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'b2b_audit_logs', 'b2baud_84_hist1'), {
+        id: 'b2baud_84_hist1', actorTenantId: TENANT_A,
+        distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+        action: 'APPROVED', timestampIst: '2026-12-24T23:00:00+05:30', dataMode: 'LIVE'
+      });
+    });
+
+    const distDb = testEnv.authenticatedContext('owner-a').firestore();
+    const retDb = testEnv.authenticatedContext('owner-b').firestore();
+    const distLogs = await assertSucceeds(getDocs(query(collection(distDb, 'b2b_audit_logs'), where('distributorTenantId', '==', TENANT_A))));
+    const retLogs = await assertSucceeds(getDocs(query(collection(retDb, 'b2b_audit_logs'), where('retailerTenantId', '==', TENANT_B))));
+    expect(distLogs.size).toBeGreaterThanOrEqual(1);
+    expect(retLogs.size).toBeGreaterThanOrEqual(1);
   });
 });

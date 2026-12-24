@@ -29,7 +29,7 @@ export const B2bCloudSyncStatusBanner: React.FC<Props> = ({ dataMode, syncState,
     <div
       data-testid="b2b-cloud-sync-banner"
       data-sync-status={syncState.status}
-      className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold ${toneCls}`}
+      className={`flex w-full max-w-full flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold ${toneCls}`}
     >
       <div className="flex items-center gap-2 min-w-0 flex-1">
         {info.tone === 'demo' ? (
@@ -43,7 +43,7 @@ export const B2bCloudSyncStatusBanner: React.FC<Props> = ({ dataMode, syncState,
         ) : (
           <Cloud className="h-4 w-4 shrink-0" />
         )}
-        <span className="truncate">
+        <span className="min-w-0 whitespace-normal break-words leading-snug">
           {info.label}
           {message ? ` — ${message}` : ''}
         </span>

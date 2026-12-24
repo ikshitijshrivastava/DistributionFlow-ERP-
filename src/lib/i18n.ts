@@ -40,6 +40,7 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     // Navigation tabs (preserve exact keys!)
     dashboard: 'Dashboard',
     orders: 'B2B Orders',
+    b2bTrade: 'B2B Trade Network',
     principal: 'Principal Portal',
     analytics: 'BI & Reports',
     erp: 'Tally / SAP / GSTR-1',
@@ -240,6 +241,7 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
   hi: {
     dashboard: 'डैशबोर्ड',
     orders: 'B2B ऑर्डर पोर्टल',
+    b2bTrade: 'B2B ट्रेड नेटवर्क',
     principal: 'प्रिंसिपल पोर्टल',
     analytics: 'रिपोर्ट और विश्लेषण',
     erp: 'टैली / SAP / GSTR-1',
@@ -440,6 +442,7 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     // Navigation tabs (Devanagari Hindi + common English business words)
     dashboard: 'होम Dashboard',
     orders: 'B2B Orders',
+    b2bTrade: 'B2B Trade Network',
     principal: 'Company पोर्टल',
     analytics: 'BI और Reports',
     erp: 'Tally / SAP / GSTR-1',
@@ -635,6 +638,7 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
   kn: {
     dashboard: 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
     orders: 'B2B ಆರ್ಡರ್‌ಗಳು',
+    b2bTrade: 'B2B ಟ್ರೇಡ್ ನೆಟ್‌ವರ್ಕ್',
     principal: 'ಪ್ರಿನ್ಸಿಪಲ್ ಪೋರ್ಟಲ್',
     analytics: 'BI ಮತ್ತು ವರದಿಗಳು',
     erp: 'ಟ್ಯಾಲಿ / SAP / GSTR-1',
@@ -834,6 +838,7 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
   ta: {
     dashboard: 'டாஷ்போர்டு',
     orders: 'B2B ஆர்டர்கள்',
+    b2bTrade: 'B2B வர்த்தக நெட்வொர்க்',
     principal: 'பிரின்சிபல் போர்டல்',
     analytics: 'BI & அறிக்கைகள்',
     erp: 'டேலி / SAP / GSTR-1',

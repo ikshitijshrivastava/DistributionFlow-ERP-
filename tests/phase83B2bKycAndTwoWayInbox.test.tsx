@@ -316,7 +316,7 @@ describe('Phase 83 (Zero-Masters B2B Invites, Commercial KYC & Documents, Two-Wa
     expect(viteCfg).toContain('b2bKycOnboardingEngine');
     expect(viteCfg).toContain('B2bKycOnboardingModal');
     const wf = readFileSync(resolve(process.cwd(), 'scripts/deploy.workflow.yml'), 'utf-8');
-    expect(wf).toContain('Run 90 Unit');
-    expect(wf).toContain('170 Live Allow/Deny');
+    expect(wf).toContain('npx vitest run --config vitest.config.ts');
+    expect(wf).toContain('vitest.emulator.config.ts');
   });
 });

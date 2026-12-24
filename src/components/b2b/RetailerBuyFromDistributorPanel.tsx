@@ -53,6 +53,7 @@ interface Props {
   user: UserProfile;
   lang: AppLanguage;
   demoMode?: boolean;
+  initialSubView?: 'BROWSE' | 'MY_ORDERS' | 'FINANCE' | 'CLAIMS_BI' | 'DEMO_NET';
   connectionsOverride?: readonly B2bBusinessConnection[];
   catalogItemsOverride?: readonly B2bCatalogItem[];
   priceListsOverride?: readonly B2bPriceList[];
@@ -66,6 +67,7 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
   user,
   lang,
   demoMode = false,
+  initialSubView = 'BROWSE',
   connectionsOverride,
   catalogItemsOverride,
   priceListsOverride,
@@ -74,7 +76,8 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
   onSelectOfferForOrder,
   onNotify
 }) => {
-  const [activeSubView, setActiveSubView] = useState<'BROWSE' | 'MY_ORDERS' | 'FINANCE' | 'CLAIMS_BI' | 'DEMO_NET'>('BROWSE');
+  const [activeSubView, setActiveSubView] = useState<'BROWSE' | 'MY_ORDERS' | 'FINANCE' | 'CLAIMS_BI' | 'DEMO_NET'>(initialSubView);
+  useEffect(() => { setActiveSubView(initialSubView); }, [initialSubView]);
   const [cartLines, setCartLines] = useState<B2bOrderCartLineInput[]>([]);
   const [cartDistId, setCartDistId] = useState<string | null>(null);
   const [cartPayMode, setCartPayMode] = useState<PaymentMode>('UPI');

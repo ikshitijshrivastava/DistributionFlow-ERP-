@@ -226,6 +226,33 @@ export const AppSidebar: React.FC<SidebarProps> = ({
         )}
 
         <nav className="flex-1 space-y-3 overflow-y-auto p-2.5">
+          {allowedTabsSet.has('b2bTrade') && (
+            <div data-testid="sidebar-b2b-network-card" className="rounded-2xl border-2 border-cyan-300 bg-cyan-50/70 p-2 shadow-sm">
+              <button
+                type="button"
+                data-testid="sidebar-nav-b2bTrade"
+                onClick={() => setActiveTab('b2bTrade')}
+                title={sidebarCollapsed ? 'B2B Trade Network' : 'Connections, KYC, History, Orders, GST Bills & Claims'}
+                className={`flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-extrabold transition ${
+                  activeTab === 'b2bTrade'
+                    ? 'bg-cyan-700 text-white shadow-sm'
+                    : 'bg-white text-cyan-950 hover:bg-cyan-100'
+                } ${sidebarCollapsed ? 'justify-center' : ''}`}
+              >
+                <Link2 className={`h-4 w-4 shrink-0 ${activeTab === 'b2bTrade' ? 'text-white' : 'text-cyan-700'}`} />
+                {!sidebarCollapsed && (
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-black">
+                      {lang === 'hinglish' || lang === 'hi' ? 'B2B ट्रेड नेटवर्क' : 'B2B Trade Network'}
+                    </p>
+                    <p className={`truncate text-[10px] font-semibold ${activeTab === 'b2bTrade' ? 'text-cyan-100' : 'text-cyan-800'}`}>
+                      {lang === 'hinglish' || lang === 'hi' ? 'आमंत्रण, KYC, इतिहास व व्यापार' : 'Invites, KYC, History & Trade'}
+                    </p>
+                  </div>
+                )}
+              </button>
+            </div>
+          )}
           {displayedSidebarGroups.map((group) => {
             const gid = group.id ?? inferGroupIdFromTitle(group.title);
             const meta = NAV_GROUP_META[gid];
@@ -377,6 +404,21 @@ export const AppSidebar: React.FC<SidebarProps> = ({
               </button>
             </div>
             <div className="flex-1 space-y-3 overflow-y-auto">
+              {allowedTabsSet.has('b2bTrade') && (
+                <div data-testid="drawer-b2b-network-card" className="rounded-2xl border-2 border-cyan-300 bg-cyan-50 p-2">
+                  <button
+                    type="button"
+                    data-testid="drawer-nav-b2bTrade"
+                    onClick={() => { setActiveTab('b2bTrade'); setMobileMenuOpen(false); }}
+                    className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-extrabold ${
+                      activeTab === 'b2bTrade' ? 'bg-cyan-700 text-white' : 'bg-white text-cyan-950'
+                    }`}
+                  >
+                    <Link2 className="h-4 w-4 shrink-0" />
+                    <span>{lang === 'hinglish' || lang === 'hi' ? 'B2B ट्रेड नेटवर्क (KYC व इतिहास)' : 'B2B Trade Network (KYC & History)'}</span>
+                  </button>
+                </div>
+              )}
               {fullRoleGroups.map((group) => (
                 <div key={group.title} className="space-y-1">
                   <div className={`rounded-xl border-l-4 px-2.5 py-1.5 ${group.meta.headerBg} ${group.meta.headerText} ${group.meta.accentBar}`}>

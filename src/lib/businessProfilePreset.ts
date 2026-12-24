@@ -212,7 +212,8 @@ export const FRIENDLY_SCREEN_NAMES: Record<AppTabId, { en: string; hinglish: str
   help: { en: 'How do I…? Help', hinglish: 'मदद (How do I…?)' },
   suiteHome: { en: 'Suite Home', hinglish: 'Suite Home' },
   retail: { en: 'RetailFlow POS', hinglish: 'RetailFlow (दुकान POS)' },
-  ownerConsole: { en: 'Vendor Console', hinglish: 'Vendor Console' }
+  ownerConsole: { en: 'Vendor Console', hinglish: 'Vendor Console' },
+  b2bTrade: { en: 'B2B Trade Network', hinglish: 'B2B ट्रेड नेटवर्क' }
 };
 
 export function getFriendlyScreenName(tabId: AppTabId, lang: AppLanguage): string {

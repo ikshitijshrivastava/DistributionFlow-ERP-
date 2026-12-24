@@ -88,6 +88,12 @@ export const SCREEN_VIDEO_CLIPS_BY_TAB: Record<AppTabId, ScreenVideoClipInfo> = 
     stepsEn: ['Tap Quick-Key tiles or scan barcode', 'Search items in English or Hindi', 'Pick Cash or UPI & Save offline-first', 'Print 58mm slip or share on WhatsApp'],
     stepsHinglish: ['Quick-Key टाइल्स टैप करें या barcode स्कैन करें', 'English या हिंदी में आइटम खोजें', 'Cash या UPI चुनकर तुरंत Save करें', 'रसीद प्रिंट करें या WhatsApp पर भेजें']
   },
+  b2bTrade: {
+    sceneId: '06', slug: 'offline-order-sync', durationSec: 28,
+    titleEn: 'B2B Trade Network: Invites, KYC & Orders', titleHinglish: 'B2B ट्रेड नेटवर्क: आमंत्रण, KYC व ऑर्डर',
+    stepsEn: ['Send invite with KYC requirements', 'Review uploaded PAN, GST & Bank docs', 'Approve & trade live across devices'],
+    stepsHinglish: ['KYC आवश्यकताओं के साथ आमंत्रण भेजें', 'अपलोड किए PAN, GST व बैंक दस्तावेज़ देखें', 'मंज़ूर करें और लाइव व्यापार शुरू करें'],
+  },
   orders: {
     sceneId: '15', slug: 'rf-whatsapp-order-desk', durationSec: 28,
     titleEn: 'Orders & WhatsApp List to Cart', titleHinglish: 'ऑर्डर और WhatsApp लिस्ट से कार्ट',

@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 84,
+    tag: 'v84.0',
+    titleEn: "What's New in v84.0 — Atomic Firestore Transaction Fix, Full-Screen Responsive Auto-Alignment & Dedicated Left-Panel B2B Trade Hub for Distributors & Retailers",
+    titleHinglish: 'v84.0 में क्या नया है — एटॉमिक ट्रांज़ैक्शन सुधार, सभी स्क्रीन पर सही ऑटो-अलाइनमेंट और डिस्ट्रीब्यूटर व रिटेलर दोनों के लिए अलग लेफ़्ट-पैनल B2B कार्ड',
+    highlightsEn: [
+      'Fixed Firestore Read-Before-Write Transactions Across All B2B Mutations: refactored connection approval, multi-SKU stock allocation + backorders, payment settlements, and claim credit-note transactions to execute every tx.get() strictly before any tx.set(), backed by a permanent CI check and 172 live Emulator tests.',
+      'Universal Auto-Alignment & Full Unclipped Error Messages: fixed right-edge clipping on portrait tablets (Lenovo Tab P12), removed single-line truncation on cloud sync/error banners so full messages wrap cleanly, and enabled safe scrolling without hiding buttons.',
+      'Separate Left-Panel B2B Trade Network Card for Both Distributor & Retailer + Historical Requests & Commercial Actions Ledger: dedicated left-panel B2B hub card gives 1-tap access to Connections & KYC, Historical Sent/Received Requests (filterable by status), Live Commercial Audit Trail, Catalogue/Prices/Schemes, Orders/Dispatch, Invoices/Payments/Recon, and Claims.'
+    ],
+    highlightsHinglish: [
+      'Firestore एटॉमिक ट्रांज़ैक्शन त्रुटि पूरी तरह ठीक: कनेक्शन मंज़ूरी, स्टॉक आवंटन, भुगतान और क्लेम क्रेडिट नोट में अब सभी रीड्स पहले और राइट्स बाद में होते हैं, साथ ही स्थायी CI जाँच और 172 लाइव एमुलेटर टेस्ट।',
+      'हर स्क्रीन पर सही ऑटो-अलाइनमेंट: पोर्ट्रेट टैबलेट व मोबाइल पर दायीं ओर कटने की समस्या और संदेश कटने की समस्या हटाई गई — अब सभी बैनर व बटन साफ़-सुथरे दिखते हैं।',
+      'डिस्ट्रीब्यूटर और रिटेलर दोनों के लिए अलग लेफ़्ट-पैनल B2B कार्ड: एक ही जगह पर सभी पुराने व नए आमंत्रणों का इतिहास, कमर्शियल एक्शन लॉग, KYC दस्तावेज़, कैटलॉग, ऑर्डर, बिल, भुगतान और क्लेम।'
+    ]
+  },
+  {
     major: 83,
     tag: 'v83.0',
     titleEn: "What's New in v83.0 — Zero-Masters B2B Invites, Commercial KYC & Document Onboarding, Two-Way Invite Inbox & Deep-Link Auto-Prefill",

@@ -140,6 +140,9 @@ export function buildEntitledNavigationGroups(input: {
   if (canAccessTab(user, 'retail', isSuperAdmin) && !lockedTabsMap.retail) {
     allowedTabsSet.add('retail');
   }
+  if (canAccessTab(user, 'b2bTrade', isSuperAdmin) && !lockedTabsMap.b2bTrade) {
+    allowedTabsSet.add('b2bTrade');
+  }
 
   return { sidebarGroups, allowedTabsSet, lockedTabsMap };
 }

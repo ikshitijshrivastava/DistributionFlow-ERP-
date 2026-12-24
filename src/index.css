@@ -34,6 +34,16 @@ body {
   }
 }
 
+/* Phase 84: Universal Auto-Alignment Guard (Portrait Tablet, Phone & Desktop — zero right-edge clipping!) */
+main,
+main > *,
+.grid > *,
+form,
+section {
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* 6-inch Android & iPhone Portrait Usability Rules (preserves tablet & desktop md:+ layout) */
 @media (max-width: 767px) {
   /* Prevent CSS grid/flex children with long <select> options from overflowing narrow phone screens */

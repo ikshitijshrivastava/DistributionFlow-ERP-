@@ -136,23 +136,23 @@ export const ROLE_HOME_TAB: Record<UserRole, AppTabId> = {
 
 const ROLE_ALLOWED_TABS: Record<UserRole, AppTabId[]> = {
   distributor_owner: [
-    'dashboard', 'orders', 'billing', 'procurement', 'payables', 'collections',
+    'dashboard', 'b2bTrade', 'orders', 'billing', 'procurement', 'payables', 'collections',
     'dayClose', 'ledger', 'cashbook', 'accounting', 'inventory', 'stockAudit', 'schemes',
     'sfa', 'delivery', 'principal', 'analytics', 'erp',
     'suiteHome', 'retail', 'masters', 'team', 'settings', 'saas', 'exceptions', 'audit', 'help'
   ],
   owner_accountant: [
-    'dashboard', 'orders', 'billing', 'procurement', 'payables', 'collections',
+    'dashboard', 'b2bTrade', 'orders', 'billing', 'procurement', 'payables', 'collections',
     'dayClose', 'ledger', 'cashbook', 'accounting', 'inventory', 'stockAudit', 'schemes',
     'sfa', 'delivery', 'principal', 'analytics', 'erp',
     'suiteHome', 'retail', 'masters', 'team', 'settings', 'saas', 'exceptions', 'audit', 'help'
   ],
   sales_manager: [
-    'dashboard', 'orders', 'billing', 'collections', 'ledger', 'inventory',
+    'dashboard', 'b2bTrade', 'orders', 'billing', 'collections', 'ledger', 'inventory',
     'schemes', 'sfa', 'delivery', 'analytics', 'masters', 'exceptions', 'help'
   ],
   accountant: [
-    'dashboard', 'orders', 'billing', 'procurement', 'payables', 'collections',
+    'dashboard', 'b2bTrade', 'orders', 'billing', 'procurement', 'payables', 'collections',
     'dayClose', 'ledger', 'cashbook', 'accounting', 'inventory', 'stockAudit', 'analytics', 'erp',
     'masters', 'settings', 'exceptions', 'audit', 'help'
   ],
@@ -161,23 +161,23 @@ const ROLE_ALLOWED_TABS: Record<UserRole, AppTabId[]> = {
     'delivery', 'masters', 'exceptions', 'help'
   ],
   sales_rep: [
-    'dashboard', 'sfa', 'orders', 'collections', 'ledger', 'inventory', 'masters', 'exceptions', 'help'
+    'dashboard', 'b2bTrade', 'sfa', 'orders', 'collections', 'ledger', 'inventory', 'masters', 'exceptions', 'help'
   ],
   delivery_exec: [
     'delivery', 'collections', 'inventory', 'help'
   ],
   retailer: [
-    'orders', 'ledger', 'inventory', 'help'
+    'b2bTrade', 'orders', 'ledger', 'inventory', 'help'
   ],
   principal_admin: [
     'principal', 'analytics', 'inventory', 'help'
   ],
   retail_owner: [
-    'suiteHome', 'retail', 'dashboard', 'inventory', 'procurement', 'collections', 'dayClose',
+    'suiteHome', 'retail', 'b2bTrade', 'dashboard', 'inventory', 'procurement', 'collections', 'dayClose',
     'ledger', 'analytics', 'masters', 'team', 'settings', 'saas', 'audit', 'help'
   ],
   retail_manager: [
-    'suiteHome', 'retail', 'inventory', 'procurement', 'collections', 'dayClose',
+    'suiteHome', 'retail', 'b2bTrade', 'inventory', 'procurement', 'collections', 'dayClose',
     'ledger', 'analytics', 'masters', 'help'
   ],
   retail_cashier: [

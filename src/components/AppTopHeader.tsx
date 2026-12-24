@@ -114,7 +114,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
   return (
     <header
       data-testid="app-top-header"
-      className="relative z-30 flex min-h-[56px] w-full max-w-full items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-1.5 sm:px-5 print:hidden safe-area-top"
+      className="relative z-30 flex min-h-[56px] w-full max-w-full flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-1.5 sm:px-4 print:hidden safe-area-top"
     >
       {/* Left: Company Identity + Compact Mobile Status Indicator */}
       <div className="flex min-w-0 flex-1 items-center gap-2 md:flex-initial">

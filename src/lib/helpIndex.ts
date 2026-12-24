@@ -28,7 +28,8 @@ export type AppTabId =
   | 'audit'
   | 'help'
   | 'suiteHome'
-  | 'retail';
+  | 'retail'
+  | 'b2bTrade';
 
 export interface HelpArticle {
   id: string;

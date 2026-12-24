@@ -16,6 +16,7 @@ const RetailFlowWorkspacePanel =
 const OwnerConsolePanel = lazy(() => import('./OwnerConsolePanel').then((m) => ({ default: m.OwnerConsolePanel })));
 const DashboardPanel = lazy(() => import('./DashboardPanel').then((m) => ({ default: m.DashboardPanel })));
 const SalesOrderPortalPanel = lazy(() => import('./SalesOrderPortalPanel').then((m) => ({ default: m.SalesOrderPortalPanel })));
+const B2bTradeHubPanel = lazy(() => import('./b2b/B2bTradeHubPanel').then((m) => ({ default: m.B2bTradeHubPanel })));
 const SupplierPayablesPanel = lazy(() => import('./SupplierPayablesPanel').then((m) => ({ default: m.SupplierPayablesPanel })));
 const SchemesAndTransferPanel = lazy(() => import('./SchemesAndTransferPanel').then((m) => ({ default: m.SchemesAndTransferPanel })));
 const GstBillingPanel = lazy(() => import('./GstBillingPanel').then((m) => ({ default: m.GstBillingPanel })));
@@ -391,6 +392,21 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           customReports={customReports}
           onOpenCustomReport={onOpenCustomReport}
           onLoadSampleData={onLoadSampleData}
+          onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'b2bTrade' && (
+        <B2bTradeHubPanel
+          role={user.role.startsWith('retail') ? 'RETAILER' : 'DISTRIBUTOR'}
+          user={user}
+          companySettings={companySettings}
+          branches={branches.length > 0 ? branches : [sellerBranch]}
+          products={products}
+          batches={batches}
+          retailers={retailers}
+          lang={lang}
+          onQuickCreateRetailer={onQuickCreateRetailer}
           onNotify={onNotify}
         />
       )}

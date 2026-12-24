@@ -95,7 +95,7 @@ export default function App() {
   const urlDemoCfg = parseDemoUrlParams();
   const [activeTab, setActiveTab] = useState<AppTabId>(() => {
     if (IS_RETAILFLOW_ONLY_BUILD || urlDemoCfg.product === 'retailflow' || (typeof window !== 'undefined' && window.sessionStorage?.getItem('distflow_demo_open_retail') === '1')) return 'retail';
-    if (captureB2bInviteFromWindowLocation()) return 'orders';
+    if (captureB2bInviteFromWindowLocation()) return 'b2bTrade';
     return loadBootShellSnapshot()?.lastTab ?? 'dashboard';
   });
   const tenantData = useTenantData(user, demoMode, companyName, isSuperAdmin, practiceMode, urlDemoMode, activeTab);
@@ -692,7 +692,7 @@ export default function App() {
         </div>
 
         {/* Main Workspace Container */}
-        <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-hidden px-3 py-3 sm:p-4">
+        <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-auto px-3 py-3 sm:p-4">
 
         {practiceMode && !urlDemoMode && (
             <div
@@ -755,7 +755,7 @@ export default function App() {
           />
 
           {statusBanner && (
-            <div data-testid="status-toast-banner" data-recording-hide="true" className="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800 print:hidden">
+            <div data-testid="status-toast-banner" data-recording-hide="true" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800 break-words print:hidden">
               <span>{statusBanner}</span>
               <button onClick={() => setStatusBanner(null)} className="text-emerald-600 hover:underline">
                 Dismiss

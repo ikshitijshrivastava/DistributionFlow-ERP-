@@ -1,23 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import {
-  AlertTriangle,
-  Ban,
-  Building2,
-  CheckCircle2,
-  Copy,
-  FlaskConical,
-  History,
-  Link2,
-  MessageCircle,
-  QrCode,
-  ShieldCheck,
-  Upload,
-  SlidersHorizontal,
-  FileText,
-  Inbox,
-  UserPlus,
-  XCircle
+  AlertTriangle, Ban, Building2, CheckCircle2, Copy, FileText, FlaskConical, History,
+  Inbox, Link2, MessageCircle, QrCode, ShieldCheck, SlidersHorizontal, Upload, UserPlus, XCircle
 } from 'lucide-react';
 import type {
   AppLanguage,
@@ -49,6 +34,7 @@ import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine'
 import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
 import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
 import { B2bKycOnboardingModal } from './B2bKycOnboardingModal';
+import { B2bHistoricalRequestsPanel } from './B2bHistoricalRequestsPanel';
 import { captureB2bInviteFromWindowLocation, clearPendingB2bDeepLink } from '../../lib/b2bInviteDeepLink';
 import { buildRetailerMasterFromB2bConnection, DEFAULT_B2B_KYC_REQUIREMENTS } from '../../lib/b2bKycOnboardingEngine';
 
@@ -147,7 +133,16 @@ export const B2bConnectionsHub: React.FC<Props> = ({
           return next;
         });
       }, user.email);
-      unsub = () => { uConn(); uInv(); };
+      const uAud = mod.subscribeB2bAuditLogsForTenant(user.tenantId, role, (cloudAuds) => {
+        setStore((prev) => {
+          const map = new Map(prev.auditLogs.map((a) => [a.id, a]));
+          for (const row of cloudAuds) map.set(row.id, row);
+          const next = { ...prev, auditLogs: Array.from(map.values()) };
+          saveLocalB2bConnectionsStore(dataMode, next);
+          return next;
+        });
+      });
+      unsub = () => { uConn(); uInv(); uAud(); };
     });
     return () => {
       active = false;
@@ -540,7 +535,7 @@ export const B2bConnectionsHub: React.FC<Props> = ({
       : b2bText(lang, 'Distributor / Wholesaler', 'डिस्ट्रीब्यूटर / थोक विक्रेता');
 
   return (
-    <div data-testid="b2b-connections-hub" data-b2b-role={role} className="space-y-4 text-xs">
+    <div data-testid="b2b-connections-hub" data-b2b-role={role} className="min-w-0 max-w-full space-y-4 text-xs">
       {/* Header & Live vs Demo Distinction */}
       <div
         className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-4 shadow-sm ${
@@ -603,7 +598,7 @@ export const B2bConnectionsHub: React.FC<Props> = ({
       )}
 
       {errorMsg && (
-        <p role="alert" data-testid="b2b-conn-error" className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 font-bold text-rose-900">
+        <p role="alert" data-testid="b2b-conn-error" className="flex items-start gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 font-bold text-rose-900 break-words whitespace-normal">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>{errorMsg}</span>
         </p>
@@ -1046,6 +1041,8 @@ export const B2bConnectionsHub: React.FC<Props> = ({
       </div>
 
       {/* Edit Commercial Terms Modal (Distributor Only) */}
+      <B2bHistoricalRequestsPanel tenantId={user.tenantId} invitations={store.invitations} auditLogs={store.auditLogs} lang={lang} onInspectKyc={(title, kyc, pendingInv) => setKycReviewTarget({ title, kyc, pendingInv })} />
+
       {editingTermsConn && (
         <div role="dialog" aria-modal="true" data-testid="b2b-edit-terms-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
           <form onSubmit={handleSaveTerms} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">
