@@ -107,6 +107,8 @@ describe('Phase 81 (Performance & Offline Reliability): 10,500+ SKU Search Speed
     expect(wf).toContain('npm run perf:benchmark');
     expect(wf).toContain('Run 87 Unit');
     expect(wf).toContain('155 Live Allow/Deny');
+    expect(wf).toContain('deploy --only firestore:rules');
+    expect(wf).toContain('FIREBASE_SERVICE_ACCOUNT');
 
     const rpt = readFileSync(resolve(rootDir, 'PHASE81_COMMERCIAL_LAUNCH_READINESS_REPORT.md'), 'utf-8');
     expect(rpt).toContain('PASS');
