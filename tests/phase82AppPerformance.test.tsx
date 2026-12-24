@@ -62,6 +62,7 @@ describe('Phase 82 (Real Application Performance Suite): 10,500+ Product LocalIt
       distributorBusinessName: 'Perf Distributors',
       retailerTenantId: 'ret-perf',
       retailerBusinessName: 'Perf Kirana',
+      inviteCode: 'B2B-PERF-82',
       status: 'ACTIVE',
       terms: {
         priceListId: 'GEN',
