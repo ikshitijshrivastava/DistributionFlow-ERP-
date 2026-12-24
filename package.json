@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "81.0.5-commercial-launch-hardening",
+  "version": "81.0.6-commercial-launch-hardening",
   "type": "module",
   "scripts": {
     "dev": "vite",
