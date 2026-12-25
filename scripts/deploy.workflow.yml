@@ -92,7 +92,8 @@ jobs:
               set +x
               local PAT_URL="https://x-access-token:${WORKFLOW_SYNC_PAT}@github.com/${GITHUB_REPOSITORY}.git"
               for attempt in 1 2 3; do
-                if git push "$PAT_URL" HEAD:main >/dev/null 2>&1; then
+                # Clear actions/checkout's cached GITHUB_TOKEN extraheader so GitHub actually authenticates with WORKFLOW_SYNC_PAT!
+                if git -c http.https://github.com/.extraheader= push "$PAT_URL" HEAD:main >/dev/null 2>&1; then
                   return 0
                 fi
                 if [ "$attempt" -eq 3 ]; then
@@ -119,6 +120,7 @@ jobs:
                     echo "Automatically updated .github/workflows/ from ZIP and triggered fresh run with new workflow!"
                   else
                     echo "::warning::WORKFLOW_SYNC_PAT could not push .github/workflows/ updates (verify the token has 'workflow' permission and has not expired). Falling back to app-only extraction using GITHUB_TOKEN."
+                    git rm -rf --ignore-unmatch .github/workflows >/dev/null 2>&1 || true
                     git checkout "$PRE_SHA" -- .github/workflows
                     git add -A
                     git commit --amend -m "chore: auto-extract $ZIP_FILE (backup: $BACKUP_BRANCH)"

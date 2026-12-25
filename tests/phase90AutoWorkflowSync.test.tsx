@@ -8,9 +8,14 @@ import {
 } from '../scripts/validate-workflow-sync.mjs';
 
 describe('Phase 90 (Automatic deploy.yml Workflow Update from Uploaded ZIP with Validation, Safe Fallback & Re-Trigger)', () => {
-  it('1. Validates the canonical scripts/deploy.workflow.yml cleanly and rejects malformed, tab-indented or stripped workflow files', () => {
+  it('1. Validates the canonical scripts/deploy.workflow.yml cleanly and rejects malformed, tab-indented, short or stripped workflow files', () => {
     const validWf = readFileSync(resolve(process.cwd(), 'scripts/deploy.workflow.yml'), 'utf-8');
     expect(validateWorkflowYamlContent('deploy.yml', validWf).ok).toBe(true);
+
+    // Rejects unexpectedly short / empty files
+    const shortRes = validateWorkflowYamlContent('deploy.yml', 'name: Tiny\non: push\n');
+    expect(shortRes.ok).toBe(false);
+    expect(shortRes.errors.some((e) => e.includes('unexpectedly short'))).toBe(true);
 
     // Rejects tab characters
     const withTab = validWf.replace('  extract-test-deploy:', '\textract-test-deploy:');
@@ -18,8 +23,20 @@ describe('Phase 90 (Automatic deploy.yml Workflow Update from Uploaded ZIP with 
     expect(tabRes.ok).toBe(false);
     expect(tabRes.errors.some((e) => e.includes('tab'))).toBe(true);
 
-    // Rejects stripped/incomplete workflow missing critical CI gates
-    const stripped = 'name: Broken\non:\n  push:\njobs:\n  build:\n    runs-on: ubuntu-latest\n' + ' '.repeat(220);
+    // Rejects stripped/incomplete workflow (>200 non-whitespace chars) missing critical CI safety gates
+    const stripped = [
+      'name: Broken Minimal Workflow',
+      'on:',
+      '  push:',
+      '    branches: [ main ]',
+      'jobs:',
+      '  build:',
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      '      - name: Placeholder step one with enough text to exceed two hundred non-whitespace characters cleanly',
+      '        run: echo "missing backup, npm ci, typecheck, vitest, firebase-tools, wrangler and verify steps"'
+    ].join('\n');
+    expect(stripped.trim().length).toBeGreaterThanOrEqual(200);
     const stripRes = validateWorkflowYamlContent('deploy.yml', stripped);
     expect(stripRes.ok).toBe(false);
     expect(stripRes.errors.length).toBeGreaterThanOrEqual(4);
@@ -32,7 +49,6 @@ describe('Phase 90 (Automatic deploy.yml Workflow Update from Uploaded ZIP with 
     const validWf = readFileSync(resolve(process.cwd(), 'scripts/deploy.workflow.yml'), 'utf-8');
 
     try {
-      // Seed target with an older version of deploy.yml and stage with the newer version
       const oldWf = validWf.replace('v90 CI/CD', 'v89 CI/CD');
       rmSync(stageDir, { recursive: true, force: true });
       rmSync(targetDir, { recursive: true, force: true });
@@ -40,7 +56,6 @@ describe('Phase 90 (Automatic deploy.yml Workflow Update from Uploaded ZIP with 
       expect(fsInit.ok).toBe(true);
       expect(fsInit.changedFiles).toEqual([]);
 
-      // Write stage & target using Node fs
       const stageCheckDir = mkdtempSync(join(rootTmp, 'st-'));
       const targetCheckDir = mkdtempSync(join(rootTmp, 'tg-'));
       writeFileSync(join(targetCheckDir, 'deploy.yml'), oldWf, 'utf-8');
@@ -74,9 +89,10 @@ describe('Phase 90 (Automatic deploy.yml Workflow Update from Uploaded ZIP with 
     }
   });
 
-  it('3. Verifies deploy.workflow.yml wires WORKFLOW_SYNC_PAT, validate-workflow-sync.mjs, clean retrigger handoff & safe fallback', () => {
+  it('3. Verifies deploy.workflow.yml wires WORKFLOW_SYNC_PAT with extraheader reset, validate-workflow-sync.mjs, clean retrigger handoff & safe fallback', () => {
     const wf = readFileSync(resolve(process.cwd(), 'scripts/deploy.workflow.yml'), 'utf-8');
     expect(wf).toContain('WORKFLOW_SYNC_PAT');
+    expect(wf).toContain('http.https://github.com/.extraheader=');
     expect(wf).toContain('scripts/validate-workflow-sync.mjs');
     expect(wf).toContain('workflow_retriggered=true');
     expect(wf).toContain("steps.backup_extract.outputs.workflow_retriggered != 'true'");
