@@ -177,11 +177,20 @@ export const DraggableFloatingButton: React.FC<Props> = ({
     }
   };
 
+  const usesSafeBottomCss = className.includes('fab-safe-bottom');
   const style: React.CSSProperties = pos
     ? { left: `${pos.x}px`, top: `${pos.y}px`, touchAction: 'none' }
     : defaultCorner === 'bottom-right'
-      ? { right: `${defaultSideOffsetPx}px`, bottom: `${defaultBottomOffsetPx}px`, touchAction: 'none' }
-      : { left: `${defaultSideOffsetPx}px`, bottom: `${defaultBottomOffsetPx}px`, touchAction: 'none' };
+      ? {
+          right: `${defaultSideOffsetPx}px`,
+          ...(usesSafeBottomCss ? {} : { bottom: `${defaultBottomOffsetPx}px` }),
+          touchAction: 'none'
+        }
+      : {
+          left: `${defaultSideOffsetPx}px`,
+          ...(usesSafeBottomCss ? {} : { bottom: `${defaultBottomOffsetPx}px` }),
+          touchAction: 'none'
+        };
 
   return (
     <div

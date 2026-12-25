@@ -51,15 +51,14 @@ export const FloatingNewBillButton: React.FC<Props> = ({
       defaultBottomOffsetPx={78}
       defaultSideOffsetPx={12}
       testId="floating-new-bill-host"
-      className="md:hidden"
+      className="md:hidden fab-safe-bottom"
     >
       <button
         type="button"
-        data-compact-touch="true"
         data-testid="floating-new-bill-btn"
         aria-label={t(lang, 'floatingNewBillBtn')}
         onClick={onStartNewBill}
-        className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-indigo-600 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-xl transition hover:bg-indigo-700 active:scale-95"
+        className="flex min-h-[48px] items-center gap-1.5 rounded-full bg-indigo-600 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-xl transition hover:bg-indigo-700 active:scale-95 md:hidden fab-safe-bottom"
       >
         <Plus className="h-4 w-4 shrink-0" />
         <span>{t(lang, 'floatingNewBillBtn').replace(/^\+\s*/, '')}</span>
