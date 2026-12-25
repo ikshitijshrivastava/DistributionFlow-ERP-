@@ -738,6 +738,24 @@ export interface SubscriptionPlan {
   features: SaasFeatureFlag[];
 }
 
+export type VendorFacilityAllocationKey =
+  | 'EXTRA_COMPANY_SLOT'
+  | 'CLOUD_STORAGE_100MB'
+  | 'CLOUD_OPS_10K_PACK'
+  | 'EXTRA_USERS_5'
+  | 'EXTRA_OUTLET'
+  | 'B2B_DOCS_PACK';
+
+export interface VendorFacilityAllocation {
+  id: string;
+  facilityKey: VendorFacilityAllocationKey;
+  label: string;
+  quantity: number;
+  unitMonthlyRateINR: number;
+  addedAtIst: string;
+  reason: string;
+}
+
 export interface TenantOrganisation {
   id?: string;
   tenantId: string;

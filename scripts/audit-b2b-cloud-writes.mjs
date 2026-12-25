@@ -95,6 +95,21 @@ for (let i = 0; i < svcLines.length; i++) {
   }
 }
 
+
+// Phase 86: Ensure NO onSnapshot listener in storageB2bCommerceService.ts swallows errors with an empty `() => {}` callback!
+const svcFull = readFileSync(svcPath, 'utf-8');
+for (const m of svcFull.matchAll(/onSnapshot\([\s\S]*?\);/g)) {
+  if (m[0].includes('() => {}')) {
+    const lineNum = svcFull.slice(0, m.index).split('\n').length;
+    violations.push({
+      file: 'src/lib/storageB2bCommerceService.ts',
+      line: lineNum,
+      rule: 'NO_EMPTY_SNAPSHOT_ERROR_CALLBACK',
+      snippet: m[0].slice(0, 100).replace(/\s+/g, ' ')
+    });
+  }
+}
+
 const report = {
   schema: 'PHASE82_B2B_CLOUD_WRITE_STATIC_AUDIT',
   checkedAtIso: new Date().toISOString(),

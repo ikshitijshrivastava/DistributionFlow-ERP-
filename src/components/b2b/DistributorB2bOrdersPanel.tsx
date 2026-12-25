@@ -37,7 +37,7 @@ import { buildB2bDispatchWhatsappUrl, downloadB2bDeliveryChallanPdf } from '../.
 import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
 import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
 import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
-import { addDaysIst, getIstDateIso } from '../../lib/istDate';
+import { addDaysIst, getIstDateIso, getIstDateTimeIso } from '../../lib/istDate';
 
 interface Props {
   user: UserProfile;
@@ -90,16 +90,31 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
     let active = true;
     void import('../../lib/storageB2bCommerceService').then((mod) => {
       if (!active) return;
-      unsub = mod.subscribeB2bOrdersForTenant(user.tenantId, 'DISTRIBUTOR', (cloudRows) => {
-        if (cloudRows.length === 0) return;
-        setOrders((prev) => {
-          const map = new Map(prev.map((o) => [o.id, o]));
-          for (const r of cloudRows) map.set(r.id, r);
-          const next = Array.from(map.values()).sort((a, b) => b.createdAtIst.localeCompare(a.createdAtIst));
+      unsub = mod.subscribeB2bOrdersForTenant(
+        user.tenantId,
+        'DISTRIBUTOR',
+        (cloudRows) => {
+          const next = [...cloudRows].sort((a, b) => (b.createdAtIst || '').localeCompare(a.createdAtIst || ''));
+          setOrders(next);
           saveLocalB2bOrdersStore(dataMode, { orders: next });
-          return next;
-        });
-      });
+          setCloudBanner({
+            status: 'CLOUD_SYNCHRONISED',
+            isStale: false,
+            lastConfirmedAtIst: getIstDateTimeIso(),
+            messageEn: `${next.length} live order(s) synced.`,
+            messageHinglish: `${next.length} लाइव ऑर्डर सिंक हुए।`
+          });
+        },
+        (err) => {
+          setCloudBanner((prev) => ({
+            ...prev,
+            status: 'SYNC_FAILED',
+            isStale: true,
+            messageEn: `Live orders sync failed: ${err.message}`,
+            messageHinglish: `लाइव ऑर्डर सिंक विफल: ${err.message}`
+          }));
+        }
+      );
     });
     return () => {
       active = false;
@@ -350,7 +365,7 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
           </div>
           <div>
             <h3 className="text-sm font-extrabold text-slate-900">
-              {b2bText(lang, 'Incoming B2B Retailer Orders — Approve, Allocate & Dispatch', 'आने वाले B2B रिटेलर ऑर्डर — मंज़ूरी, स्टॉक आवंटन व डिस्पैच')}
+              {b2bText(lang, 'Incoming B2B Retailer Orders — Approve, Allocate & Dispatch', 'आने वाले B2B रिटेलर ऑर्डर — मंज़ूरी, स्टॉक और डिस्पैच')}
             </h3>
             <p className="text-[11px] font-semibold text-slate-700">
               {b2bText(

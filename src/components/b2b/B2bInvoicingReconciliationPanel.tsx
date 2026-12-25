@@ -34,6 +34,7 @@ import {
   type B2bLocalFinanceStore
 } from '../../lib/b2bInvoicingAccountingEngine';
 import { formatINR } from '../../lib/indianFormat';
+import { getIstDateTimeIso } from '../../lib/istDate';
 import { buildB2bInvoiceWhatsappUrl, downloadB2bPaymentReceiptPdf, downloadB2bTaxInvoicePdf } from '../../lib/b2bDocumentsAndWhatsappEngine';
 import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
 import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
@@ -83,11 +84,27 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
     const unsubs: Array<() => void> = [];
     void import('../../lib/storageB2bCommerceService').then((mod) => {
       if (!active) return;
+      const onSyncErr = (err: Error) =>
+        setCloudBanner((prev) => ({
+          ...prev,
+          status: 'SYNC_FAILED',
+          isStale: true,
+          messageEn: `Billing sync failed: ${err.message}`,
+          messageHinglish: `बिलिंग सिंक विफल: ${err.message}`
+        }));
+      const markOk = (en: string, hi: string) =>
+        setCloudBanner({ status: 'CLOUD_SYNCHRONISED', isStale: false, lastConfirmedAtIst: getIstDateTimeIso(), messageEn: en, messageHinglish: hi });
       unsubs.push(
-        mod.subscribeB2bInvoicesForTenant(user.tenantId, role, (rows) => setFinStore((p) => ({ ...p, invoices: rows }))),
-        mod.subscribeB2bPaymentsForTenant(user.tenantId, role, (rows) => setFinStore((p) => ({ ...p, payments: rows })))
+        mod.subscribeB2bInvoicesForTenant(user.tenantId, role, (rows) => {
+          setFinStore((p) => ({ ...p, invoices: rows }));
+          markOk(`${rows.length} B2B invoice(s) synced.`, `${rows.length} B2B बिल सिंक हुए।`);
+        }, onSyncErr),
+        mod.subscribeB2bPaymentsForTenant(user.tenantId, role, (rows) => {
+          setFinStore((p) => ({ ...p, payments: rows }));
+          markOk(`${rows.length} B2B payment(s) synced.`, `${rows.length} B2B भुगतान सिंक हुए।`);
+        }, onSyncErr)
       );
-      if (!ordersOverride) unsubs.push(mod.subscribeB2bOrdersForTenant(user.tenantId, role, setLocalOrders));
+      if (!ordersOverride) unsubs.push(mod.subscribeB2bOrdersForTenant(user.tenantId, role, setLocalOrders, onSyncErr));
     });
     return () => { active = false; unsubs.forEach((u) => u()); };
   }, [dataMode, user.tenantId, role, ordersOverride]);
@@ -203,7 +220,7 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
       const cloudRes = await executeStrictB2bCloudWrite({
         dataMode,
         actionLabelEn: `Verify GRN (${inv.purchaseInvoiceNumber})`,
-        actionLabelHinglish: `GRN पुष्टि (${inv.purchaseInvoiceNumber})`,
+        actionLabelHinglish: `मिले हुए माल की पुष्टि (${inv.purchaseInvoiceNumber})`,
         onBannerChange: setCloudBanner,
         onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
         retryCallback: () => { void handleVerifyGrn(inv); },

@@ -201,7 +201,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               viewMode === 'BUY_B2B' && retailerB2bSubView === 'BROWSE' ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-emerald-50'
             }`}
           >
-            {isHi ? 'डिस्ट्रीब्यूटर से खरीदें' : 'Buy from Distributor'}
+            {isHi ? 'खरीदें — Buy from Distributor' : 'Buy from Distributor'}
           </button>
           <button
             type="button"
@@ -211,7 +211,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               viewMode === 'BUY_B2B' && retailerB2bSubView === 'MY_ORDERS' ? 'border-indigo-700 bg-indigo-700 text-white' : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-indigo-50'
             }`}
           >
-            {isHi ? 'मेरे B2B ऑर्डर व POD' : 'My B2B Orders & POD'}
+            {isHi ? 'ऑर्डर ट्रैक करें — Track Orders' : 'Track Orders & Delivery'}
           </button>
           <button
             type="button"
@@ -221,7 +221,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               viewMode === 'BUY_B2B' && retailerB2bSubView === 'FINANCE' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
             }`}
           >
-            {isHi ? 'B2B बिल, भुगतान व मिलान' : 'B2B Bills, Pay & Recon'}
+            {isHi ? 'सप्लायर के बिल और भुगतान' : 'Supplier Bills & Payments'}
           </button>
           <button
             type="button"
@@ -231,7 +231,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
               viewMode === 'BUY_B2B' && retailerB2bSubView === 'CLAIMS_BI' ? 'border-rose-700 bg-rose-700 text-white' : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-rose-50'
             }`}
           >
-            {isHi ? 'क्लेम व वापसी' : 'Claims & Returns'}
+            {isHi ? 'खराब या कम आए माल की शिकायत' : 'Damage/Shortage Claims'}
           </button>
           <button
             type="button"
@@ -404,7 +404,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
                   viewMode === 'BUY_B2B' ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-300 bg-emerald-50 text-emerald-950'
                 }`}
               >
-                <span>{isHi ? 'डिस्ट्रीब्यूटर से खरीदें' : 'Buy from Distributor'}</span>
+                <span>{isHi ? 'खरीदें — Buy from Distributor' : 'Buy from Distributor'}</span>
               </button>
               <button type="button" data-testid="retailflow-tab-DIST_LINK" onMouseEnter={() => preloadModuleOnce("rf-DIST_LINK", loadDistLinkPanel)} onFocus={() => preloadModuleOnce("rf-DIST_LINK", loadDistLinkPanel)} onClick={() => setViewMode('DIST_LINK')} className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold ${viewMode === 'DIST_LINK' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
                 <span>{isHi ? 'डिस्ट्रीब्यूटर लिंक' : 'Distributor Link'}</span>

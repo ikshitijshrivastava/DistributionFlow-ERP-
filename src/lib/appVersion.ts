@@ -95,6 +95,24 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 86,
+    tag: 'v86.0',
+    titleEn: "What's New in v86.0 — Live Marketplace Reliability, Zero-Stale Deletion Sync, Free-Tier Storage Guardrails, Zero-Training Usability & Vendor PAN/Cloud/Facility Billing",
+    titleHinglish: 'v86.0 में क्या नया है — लाइव मार्केटप्लेस विश्वसनीयता, डिलीट सिंक सुधार, मुफ़्त क्लाउड सुरक्षा, आसान 5-बटन होम और वेंडर PAN/क्लाउड/सुविधा बिलिंग',
+    highlightsEn: [
+      'Fixed Multi-Query Subscription Deletion Sync & Visible Listener Errors: all 13 B2B cloud listeners now use per-query reconciliation (deleted or expired documents disappear everywhere immediately) and visible Offline / Connecting / Confirmed / Failed / Stale banners with IST last-synced timestamps.',
+      'Free-Tier Marketplace Storage & Pagination: 3-pass photo compression (≤ 240 KB), binary PDF/Excel validation, duplicate upload blocking, safe 1.5 MB tablet cache, fast Blob downloads, optional document expiry, and incremental Load More pagination for 10,000+ SKUs & 500+ files.',
+      'Zero-Training 5-Action Marketplace Home, Detailed Multi-Distributor Checkout & Natural Indian Business Hindi: prominent 5-button home strips for Distributors & Retailers, separated distributor totals/MOQ/delivery/obligations in one cart, and clear business Hindi labels.',
+      'Vendor Console PAN/GSTIN Company Cap, Cloud Space & Hybrid Facility Billing: tracks company count per PAN/GSTIN, allocates per-tenant Cloud Storage (MB) & Daily Ops with Spark capacity estimates, and computes Plan + Additional Facility add-on billing with 18% GST.'
+    ],
+    highlightsHinglish: [
+      'लाइव सिंक और डिलीट सुधार: सभी 13 B2B क्लाउड लिसनर अब डिलीट या समय-समाप्त फ़ाइलों को तुरंत हटाते हैं और ऑफ़लाइन/कनेक्टिंग/सिंक/त्रुटि व अंतिम सिंक समय साफ़ दिखाते हैं।',
+      'मुफ़्त स्टोरेज सुरक्षा और पेजिनेशन: फ़ोटो अपने-आप ≤ 240 KB कंप्रेस होती हैं, PDF/Excel जाँच, डुप्लीकेट रोक और 10,000+ आइटम के लिए और देखें बटन।',
+      'बिना ट्रेनिंग 5-बटन होम और सरल हिंदी: रिटेलर व डिस्ट्रीब्यूटर के लिए 5 बड़े मुख्य बटन, मल्टी-डिस्ट्रीब्यूटर कार्ट में अलग-अलग कुल राशि व भुगतान शर्तें, और सहज भारतीय व्यापार हिंदी।',
+      'वेंडर कंसोल में PAN/GSTIN कंपनी सीमा, क्लाउड स्पेस और अतिरिक्त सुविधा बिलिंग: समान PAN/GSTIN पर कंपनी गिनती, क्लाउड स्टोरेज/ऑपरेशन्स कोटा और प्लान + अतिरिक्त सुविधाओं का GST बिल।'
+    ]
+  },
+  {
     major: 85,
     tag: 'v85.0',
     titleEn: "What's New in v85.0 — Full-Scope Integrated B2B Marketplace for Distributors & Retailers (Pic/PDF/Excel Catalogues, Multi-Distributor Cart & Terms-Based Settlement)",

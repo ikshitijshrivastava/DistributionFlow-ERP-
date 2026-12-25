@@ -34,6 +34,7 @@ import {
   loadLocalB2bCatalogStore
 } from '../../lib/b2bCatalogPricingEngine';
 import { formatINR } from '../../lib/indianFormat';
+import { getIstDateTimeIso } from '../../lib/istDate';
 import {
   createAndSubmitB2bOrder,
   loadLocalB2bOrdersStore,
@@ -88,6 +89,8 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
     () => cartEntries.reduce((sum, [, lines]) => sum + lines.length, 0),
     [cartEntries]
   );
+  const [visibleOfferGroupsLimit, setVisibleOfferGroupsLimit] = useState<number>(24);
+
   const [cartPayMode, setCartPayMode] = useState<PaymentMode>('UPI');
   const [cartIsCredit, setCartIsCredit] = useState<boolean>(true);
   const [cartError, setCartError] = useState<string | null>(null);
@@ -115,9 +118,26 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
     const unsubs: Array<() => void> = [];
     void import('../../lib/storageB2bCommerceService').then((mod) => {
       if (!active) return;
+      const onSyncErr = (err: Error) =>
+        setCloudBanner((prev) => ({
+          ...prev,
+          status: 'SYNC_FAILED',
+          isStale: true,
+          messageEn: `Marketplace sync error: ${err.message}`,
+          messageHinglish: `मार्केटप्लेस सिंक त्रुटि: ${err.message}`
+        }));
       unsubs.push(
-        mod.subscribeB2bConnectionsForTenant(user.tenantId, 'RETAILER', setCloudConnections),
-        mod.subscribeB2bOrdersForTenant(user.tenantId, 'RETAILER', setOrders)
+        mod.subscribeB2bConnectionsForTenant(user.tenantId, 'RETAILER', (rows) => {
+          setCloudConnections(rows);
+          setCloudBanner({
+            status: 'CLOUD_SYNCHRONISED',
+            isStale: false,
+            lastConfirmedAtIst: getIstDateTimeIso(),
+            messageEn: `${rows.length} connected distributor(s) synced.`,
+            messageHinglish: `${rows.length} जुड़े डिस्ट्रीब्यूटर सिंक हुए।`
+          });
+        }, onSyncErr),
+        mod.subscribeB2bOrdersForTenant(user.tenantId, 'RETAILER', setOrders, onSyncErr)
       );
     });
     return () => { active = false; unsubs.forEach((u) => u()); };
@@ -129,6 +149,42 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
     return listConnectionsForTenant(merged, user.tenantId, 'RETAILER').filter((c) => c.status === 'ACTIVE');
   }, [connectionsOverride, cloudConnections, dataMode, user.tenantId]);
 
+  const cartDistributorSummaries = useMemo(() => {
+    return cartEntries.map(([distId, lines]) => {
+      const conn = connections.find((c) => c.distributorTenantId === distId);
+      const subtotal = lines.reduce((sum, cl) => sum + cl.catalogItem.baseSellingPrice * cl.qty, 0);
+      const estTax = lines.reduce(
+        (sum, cl) => sum + (cl.catalogItem.baseSellingPrice * cl.qty * (cl.catalogItem.gstRate || 0)) / 100,
+        0
+      );
+      const deliveryCharge = 0;
+      const estimatedTotal = Math.round((subtotal + estTax + deliveryCharge) * 100) / 100;
+      const minOrder = conn?.terms.minOrderValueINR ?? 0;
+      const belowMinOrder = minOrder > 0 && estimatedTotal < minOrder;
+      return {
+        distId,
+        conn,
+        lines,
+        subtotal: Math.round(subtotal * 100) / 100,
+        estTax: Math.round(estTax * 100) / 100,
+        deliveryCharge,
+        estimatedTotal,
+        minOrder,
+        belowMinOrder,
+        paymentTermsDays: conn?.terms.paymentTermsDays ?? 0,
+        creditLimitINR: conn?.terms.creditLimitINR ?? 0,
+        expectedDeliveryNote: conn?.terms.deliveryRoute
+          ? `Route: ${conn.terms.deliveryRoute} (1–2 days)`
+          : 'Standard Dispatch (1–2 days)'
+      };
+    });
+  }, [cartEntries, connections]);
+
+  const combinedCartGrandTotalINR = useMemo(
+    () => Math.round(cartDistributorSummaries.reduce((sum, g) => sum + g.estimatedTotal, 0) * 100) / 100,
+    [cartDistributorSummaries]
+  );
+
   const connectedDistIdsKey = useMemo(() => connections.map((c) => c.distributorTenantId).sort().join(','), [connections]);
   useEffect(() => {
     if (dataMode !== 'LIVE' || catalogItemsOverride || !connectedDistIdsKey) return;
@@ -137,10 +193,27 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
     const unsubs: Array<() => void> = [];
     void import('../../lib/storageB2bCommerceService').then((mod) => {
       if (!active) return;
+      const onCatErr = (err: Error) =>
+        setCloudBanner((prev) => ({
+          ...prev,
+          status: 'SYNC_FAILED',
+          isStale: true,
+          messageEn: `Catalogue sync failed: ${err.message}`,
+          messageHinglish: `सामान व रेट सिंक विफल: ${err.message}`
+        }));
       unsubs.push(
-        mod.subscribeB2bCatalogForDistributors(distIds, user.tenantId, setCloudCatalog),
-        mod.subscribeB2bPriceListsForDistributors(distIds, user.tenantId, setCloudPriceLists),
-        mod.subscribeB2bSchemesForDistributors(distIds, user.tenantId, setCloudSchemes)
+        mod.subscribeB2bCatalogForDistributors(distIds, user.tenantId, (rows) => {
+          setCloudCatalog(rows);
+          setCloudBanner({
+            status: 'CLOUD_SYNCHRONISED',
+            isStale: false,
+            lastConfirmedAtIst: getIstDateTimeIso(),
+            messageEn: `${rows.length} live product(s) synced.`,
+            messageHinglish: `${rows.length} लाइव प्रोडक्ट सिंक हुए।`
+          });
+        }, onCatErr),
+        mod.subscribeB2bPriceListsForDistributors(distIds, user.tenantId, setCloudPriceLists, onCatErr),
+        mod.subscribeB2bSchemesForDistributors(distIds, user.tenantId, setCloudSchemes, onCatErr)
       );
     });
     return () => { active = false; unsubs.forEach((u) => u()); };
@@ -501,61 +574,106 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
             </div>
           </div>
 
+          {cartDistributorSummaries.length > 1 && (
+            <div data-testid="b2b-multi-dist-split-notice" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-950">
+              {b2bText(
+                lang,
+                `One checkout creates ${cartDistributorSummaries.length} separate distributor orders with separate GST invoices and separate payment obligations.`,
+                `एक बार ऑर्डर करने से ${cartDistributorSummaries.length} डिस्ट्रीब्यूटर के अलग-अलग ऑर्डर, अलग GST बिल और अलग भुगतान बनेंगे।`
+              )}
+            </div>
+          )}
+
           <div className="space-y-3">
-            {cartEntries.map(([distId, lines]) => {
-              const conn = connections.find((c) => c.distributorTenantId === distId);
-              return (
-                <div key={distId} data-testid={`b2b-cart-group-${distId}`} className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-extrabold text-indigo-950">{conn?.distributorBusinessName || distId}</p>
-                      {conn && (
-                        <p className="text-[10px] font-semibold text-indigo-800">
-                          {b2bText(
-                            lang,
-                            `Payment Terms: Net ${conn.terms.paymentTermsDays} days • Credit Limit ${formatINR(conn.terms.creditLimitINR)}`,
-                            `भुगतान शर्तें: ${conn.terms.paymentTermsDays} दिन • क्रेडिट सीमा ${formatINR(conn.terms.creditLimitINR)}`
-                          )}
-                        </p>
+            {cartDistributorSummaries.map((grp) => (
+              <div key={grp.distId} data-testid={`b2b-cart-group-${grp.distId}`} className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="text-sm font-extrabold text-indigo-950">{grp.conn?.distributorBusinessName || grp.distId}</p>
+                    <p className="text-[11px] font-semibold text-indigo-800">
+                      {b2bText(
+                        lang,
+                        `Payment Terms: Net ${grp.paymentTermsDays} days • Credit Limit ${formatINR(grp.creditLimitINR)} • Min Order ${formatINR(grp.minOrder)}`,
+                        `भुगतान शर्तें: ${grp.paymentTermsDays} दिन • क्रेडिट सीमा ${formatINR(grp.creditLimitINR)} • न्यूनतम ऑर्डर ${formatINR(grp.minOrder)}`
                       )}
-                    </div>
-                    {cartEntries.length > 1 && (
-                      <button
-                        type="button"
-                        data-testid={`b2b-place-order-dist-${distId}`}
-                        onClick={() => void handlePlaceB2bOrder(distId)}
-                        className="min-h-[38px] rounded-xl bg-indigo-700 px-3 py-1 font-extrabold text-white"
-                      >
-                        {b2bText(lang, 'Order Only This Distributor', 'सिर्फ़ इन्हें ऑर्डर भेजें')}
-                      </button>
-                    )}
+                    </p>
+                    <p className="text-[10px] font-semibold text-slate-600">
+                      {b2bText(
+                        lang,
+                        `Delivery: ${grp.expectedDeliveryNote} • Delivery Charge: ${grp.deliveryCharge === 0 ? 'Free' : formatINR(grp.deliveryCharge)}`,
+                        `डिलीवरी: ${grp.expectedDeliveryNote} • डिलीवरी शुल्क: ${grp.deliveryCharge === 0 ? 'मुफ़्त' : formatINR(grp.deliveryCharge)}`
+                      )}
+                    </p>
                   </div>
-                  <div className="space-y-1.5">
-                    {lines.map((cl, idx) => (
-                      <div key={`${distId}-${cl.catalogItem.skuCode}`} className="flex items-center justify-between gap-2 rounded-xl bg-white border border-slate-200 px-3 py-2">
-                        <span className="font-bold text-slate-900">{cl.catalogItem.name} × {cl.qty}</span>
-                        <button
-                          type="button"
-                          aria-label="Remove"
-                          onClick={() =>
-                            setCartsByDist((prev) => {
-                              const nextLines = (prev[distId] ?? []).filter((_, i) => i !== idx);
-                              const copy = { ...prev };
-                              if (nextLines.length === 0) delete copy[distId];
-                              else copy[distId] = nextLines;
-                              return copy;
-                            })
-                          }
-                          className="flex h-10 w-10 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-50"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    ))}
+                  <div className="text-right">
+                    <p data-testid={`b2b-cart-dist-total-${grp.distId}`} className="text-sm font-black text-emerald-800">
+                      {formatINR(grp.estimatedTotal)}
+                    </p>
+                    <p className="text-[10px] text-slate-500">
+                      {b2bText(lang, `Base ${formatINR(grp.subtotal)} + GST ${formatINR(grp.estTax)}`, `माल ${formatINR(grp.subtotal)} + GST ${formatINR(grp.estTax)}`)}
+                    </p>
                   </div>
                 </div>
-              );
-            })}
+                {grp.belowMinOrder && (
+                  <p className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[10px] font-extrabold text-amber-900">
+                    {b2bText(
+                      lang,
+                      `Minimum order is ${formatINR(grp.minOrder)} — add ${formatINR(grp.minOrder - grp.estimatedTotal)} more for this distributor.`,
+                      `न्यूनतम ऑर्डर ${formatINR(grp.minOrder)} है — ${formatINR(grp.minOrder - grp.estimatedTotal)} का सामान और जोड़ें।`
+                    )}
+                  </p>
+                )}
+                <div className="space-y-1.5">
+                  {grp.lines.map((cl, idx) => (
+                    <div key={`${grp.distId}-${cl.catalogItem.skuCode}`} className="flex items-center justify-between gap-2 rounded-xl bg-white border border-slate-200 px-3 py-2">
+                      <span className="font-bold text-slate-900">
+                        {cl.catalogItem.name} × {cl.qty} ({formatINR(cl.catalogItem.baseSellingPrice * cl.qty)})
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Remove"
+                        onClick={() =>
+                          setCartsByDist((prev) => {
+                            const nextLines = (prev[grp.distId] ?? []).filter((_, i) => i !== idx);
+                            const copy = { ...prev };
+                            if (nextLines.length === 0) delete copy[grp.distId];
+                            else copy[grp.distId] = nextLines;
+                            return copy;
+                          })
+                        }
+                        className="flex h-10 w-10 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                {cartDistributorSummaries.length > 1 && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      data-testid={`b2b-place-order-dist-${grp.distId}`}
+                      onClick={() => void handlePlaceB2bOrder(grp.distId)}
+                      className="min-h-[38px] rounded-xl bg-indigo-700 px-3 py-1 font-extrabold text-white"
+                    >
+                      {b2bText(lang, 'Place Only This Distributor Order', 'सिर्फ़ इनका ऑर्डर भेजें')}
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <div data-testid="b2b-cart-obligations-summary" className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-extrabold text-emerald-950">
+              <span>{b2bText(lang, 'Combined Checkout Total (Estimated incl. GST)', 'कुल अनुमानित राशि (GST सहित)')}</span>
+              <span className="text-base">{formatINR(combinedCartGrandTotalINR)}</span>
+            </div>
+            <p className="text-[10px] font-semibold text-emerald-900">
+              {cartDistributorSummaries
+                .map((g) => `${g.conn?.distributorBusinessName || g.distId}: ${formatINR(g.estimatedTotal)} (Net ${g.paymentTermsDays}d)`)
+                .join(' • ')}
+            </p>
           </div>
 
           <button
@@ -654,7 +772,7 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
         </div>
       ) : (
         <div data-testid="b2b-buy-offers-grid" className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-          {offers.map((offer) => {
+          {offers.slice(0, visibleOfferGroupsLimit).map((offer) => {
             const barKey = (offer.catalogItem.barcode || offer.catalogItem.skuCode).toUpperCase();
             const competitorCount = offersByBarcode.get(barKey)?.length ?? 1;
             const p = offer.profitability;
@@ -760,6 +878,19 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
       )}
 
       {/* Multi-Distributor Price & Scheme Side-by-Side Comparison Modal */}
+      {offers.length > visibleOfferGroupsLimit && (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            data-testid="b2b-offers-load-more"
+            onClick={() => setVisibleOfferGroupsLimit((n) => n + 24)}
+            className="min-h-[44px] rounded-xl border border-indigo-300 bg-indigo-50 px-5 py-2 text-xs font-extrabold text-indigo-950"
+          >
+            {b2bText(lang, `Load More Products (${offers.length - visibleOfferGroupsLimit} more)`, `और सामान देखें (${offers.length - visibleOfferGroupsLimit} बाकी)`)}
+          </button>
+        </div>
+      )}
+
       {compareBarcode && comparisonRows.length > 0 && (
         <div role="dialog" aria-modal="true" data-testid="b2b-price-comparison-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
           <div className="w-full max-w-2xl rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">

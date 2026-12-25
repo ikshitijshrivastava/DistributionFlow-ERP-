@@ -30,6 +30,7 @@ import {
   type B2bLocalConnectionsStore
 } from '../../lib/b2bCommerceConnectionsEngine';
 import { formatINR } from '../../lib/indianFormat';
+import { getIstDateTimeIso } from '../../lib/istDate';
 import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
 import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
 import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
@@ -115,33 +116,40 @@ export const B2bConnectionsHub: React.FC<Props> = ({
     let active = true;
     void import('../../lib/storageB2bCommerceService').then((mod) => {
       if (!active) return;
+      const onSyncErr = (err: Error) => {
+        setCloudBanner((prev) => ({
+          ...prev,
+          status: 'SYNC_FAILED',
+          isStale: true,
+          messageEn: `Connection sync error: ${err.message}`,
+          messageHinglish: `कनेक्शन सिंक त्रुटि: ${err.message}`
+        }));
+      };
+      const markSynced = (en: string, hi: string) =>
+        setCloudBanner({ status: 'CLOUD_SYNCHRONISED', isStale: false, lastConfirmedAtIst: getIstDateTimeIso(), messageEn: en, messageHinglish: hi });
       const uConn = mod.subscribeB2bConnectionsForTenant(user.tenantId, role, (cloudRows) => {
         setStore((prev) => {
-          const map = new Map(prev.connections.map((c) => [c.id, c]));
-          for (const row of cloudRows) map.set(row.id, row);
-          const next = { ...prev, connections: Array.from(map.values()) };
+          const next = { ...prev, connections: cloudRows };
           saveLocalB2bConnectionsStore(dataMode, next);
           return next;
         });
-      });
+        markSynced(`${cloudRows.length} live connection(s) synced.`, `${cloudRows.length} लाइव कनेक्शन सिंक हुए।`);
+      }, onSyncErr);
       const uInv = mod.subscribeB2bInvitationsForTenant(user.tenantId, (cloudInvs) => {
         setStore((prev) => {
-          const map = new Map(prev.invitations.map((i) => [i.inviteCode, i]));
-          for (const inv of cloudInvs) map.set(inv.inviteCode, inv);
-          const next = { ...prev, invitations: Array.from(map.values()) };
+          const next = { ...prev, invitations: cloudInvs };
           saveLocalB2bConnectionsStore(dataMode, next);
           return next;
         });
-      }, user.email);
+        markSynced(`${cloudInvs.length} invitation(s) synced.`, `${cloudInvs.length} आमंत्रण सिंक हुए।`);
+      }, user.email, onSyncErr);
       const uAud = mod.subscribeB2bAuditLogsForTenant(user.tenantId, role, (cloudAuds) => {
         setStore((prev) => {
-          const map = new Map(prev.auditLogs.map((a) => [a.id, a]));
-          for (const row of cloudAuds) map.set(row.id, row);
-          const next = { ...prev, auditLogs: Array.from(map.values()) };
+          const next = { ...prev, auditLogs: cloudAuds };
           saveLocalB2bConnectionsStore(dataMode, next);
           return next;
         });
-      });
+      }, onSyncErr);
       unsub = () => { uConn(); uInv(); uAud(); };
     });
     return () => {

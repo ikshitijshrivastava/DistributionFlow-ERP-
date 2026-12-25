@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebase';
 import { recordFirestoreReads, recordFirestoreWrites } from './sparkQuotaEngine';
-import { verifyOptimisticRecordVersion } from './b2bConcurrencyControlEngine';
+import { createMultiQueryReconciler, verifyOptimisticRecordVersion } from './b2bConcurrencyControlEngine';
 import type { B2bCloudCommitOutcome } from './b2bLiveCommitGuard';
 import { getIstDateTimeIso } from './istDate';
 import type {
@@ -32,6 +32,17 @@ import type {
   B2bSharedReconciliationRecord,
   B2bTradeScheme
 } from '../types/domain';
+
+function forwardListenerError(label: string, onError?: (err: Error) => void): (err: unknown) => void {
+  return (err: unknown) => {
+    const normalized = err instanceof Error ? err : new Error(String(err || `${label} sync failed`));
+    if (onError) {
+      onError(normalized);
+    } else if (typeof console !== 'undefined' && typeof console.error === 'function') {
+      console.error(`[B2B Cloud Sync:${label}]`, normalized.message);
+    }
+  };
+}
 
 function stripUndefined<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj)) as T;
@@ -712,131 +723,133 @@ export async function saveB2bDispatchBatchInFirestore(dispatchBatch: B2bConsolid
 export function subscribeB2bInvitationsForTenant(
   tenantId: string,
   onData: (rows: B2bBusinessInvitation[]) => void,
-  userEmail?: string
+  userEmail?: string,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   if (!isFirebaseConfigured || !db || !tenantId) return () => {};
-  const map = new Map<string, B2bBusinessInvitation>();
-  const emit = () => onData(Array.from(map.values()).sort((a, b) => b.createdAtIst.localeCompare(a.createdAtIst)));
+  const reconciler = createMultiQueryReconciler<B2bBusinessInvitation>((a, b) =>
+    (b.createdAtIst || '').localeCompare(a.createdAtIst || '')
+  );
   const unsubs: Unsubscribe[] = [];
-  const attach = (q: ReturnType<typeof query>) => {
+  const attach = (queryKey: string, q: ReturnType<typeof query>) => {
     unsubs.push(
       onSnapshot(
         q,
         (snap) => {
           recordFirestoreReads(tenantId, Math.max(1, snap.size));
-          snap.docs.forEach((d) => map.set(d.id, { ...(d.data() as B2bBusinessInvitation), id: d.id }));
-          emit();
+          const rows = snap.docs.map((d) => ({ ...(d.data() as B2bBusinessInvitation), id: d.id }));
+          onData(reconciler.applySnapshot(queryKey, rows));
         },
-        () => {}
+        forwardListenerError(`invitations:${queryKey}`, onError)
       )
     );
   };
-  attach(query(collection(db, 'b2b_invitations'), where('initiatorTenantId', '==', tenantId)));
-  attach(query(collection(db, 'b2b_invitations'), where('responderTenantId', '==', tenantId)));
-  attach(query(collection(db, 'b2b_invitations'), where('targetTenantIdHint', '==', tenantId)));
+  attach('initiator', query(collection(db, 'b2b_invitations'), where('initiatorTenantId', '==', tenantId)));
+  attach('responder', query(collection(db, 'b2b_invitations'), where('responderTenantId', '==', tenantId)));
+  attach('targetTenant', query(collection(db, 'b2b_invitations'), where('targetTenantIdHint', '==', tenantId)));
   const cleanEmail = (userEmail || '').trim().toLowerCase();
   if (cleanEmail) {
-    attach(query(collection(db, 'b2b_invitations'), where('targetEmailHint', '==', cleanEmail)));
+    attach('targetEmail', query(collection(db, 'b2b_invitations'), where('targetEmailHint', '==', cleanEmail)));
   }
   return () => { unsubs.forEach((u) => u()); };
 }
 
-export function subscribeB2bConnectionsForTenant(tenantId: string, role: 'DISTRIBUTOR' | 'RETAILER', onData: (rows: B2bBusinessConnection[]) => void): Unsubscribe {
+export function subscribeB2bConnectionsForTenant(tenantId: string, role: 'DISTRIBUTOR' | 'RETAILER', onData: (rows: B2bBusinessConnection[]) => void, onError?: (err: Error) => void): Unsubscribe {
   if (!isFirebaseConfigured || !db || !tenantId) return () => {};
   const field = role === 'DISTRIBUTOR' ? 'distributorTenantId' : 'retailerTenantId';
   return onSnapshot(query(collection(db, 'b2b_connections'), where(field, '==', tenantId)), (snap) => {
     recordFirestoreReads(tenantId, Math.max(1, snap.size));
     onData(snap.docs.map((d) => ({ ...(d.data() as B2bBusinessConnection), id: d.id })));
-  }, () => {});
+  }, forwardListenerError('connections', onError));
 }
 
-export function subscribeB2bCatalogForDistributors(distributorTenantIds: readonly string[], callerTenantId: string, onData: (rows: B2bCatalogItem[]) => void): Unsubscribe {
+export function subscribeB2bCatalogForDistributors(distributorTenantIds: readonly string[], callerTenantId: string, onData: (rows: B2bCatalogItem[]) => void, onError?: (err: Error) => void): Unsubscribe {
   const uniqueIds = Array.from(new Set(distributorTenantIds.filter(Boolean))).slice(0, 10);
   if (!isFirebaseConfigured || !db || uniqueIds.length === 0) return () => {};
   const q = uniqueIds.length === 1 ? query(collection(db, 'b2b_catalog_items'), where('distributorTenantId', '==', uniqueIds[0])) : query(collection(db, 'b2b_catalog_items'), where('distributorTenantId', 'in', uniqueIds));
   return onSnapshot(q, (snap) => {
     recordFirestoreReads(callerTenantId, Math.max(1, snap.size));
     onData(snap.docs.map((d) => ({ ...(d.data() as B2bCatalogItem), id: d.id })));
-  }, () => {});
+  }, forwardListenerError('catalog', onError));
 }
 
-export function subscribeB2bPriceListsForDistributors(distributorTenantIds: readonly string[], callerTenantId: string, onData: (rows: B2bPriceList[]) => void): Unsubscribe {
+export function subscribeB2bPriceListsForDistributors(distributorTenantIds: readonly string[], callerTenantId: string, onData: (rows: B2bPriceList[]) => void, onError?: (err: Error) => void): Unsubscribe {
   const uniqueIds = Array.from(new Set(distributorTenantIds.filter(Boolean))).slice(0, 10);
   if (!isFirebaseConfigured || !db || uniqueIds.length === 0) return () => {};
   const q = uniqueIds.length === 1 ? query(collection(db, 'b2b_price_lists'), where('distributorTenantId', '==', uniqueIds[0])) : query(collection(db, 'b2b_price_lists'), where('distributorTenantId', 'in', uniqueIds));
   return onSnapshot(q, (snap) => {
     recordFirestoreReads(callerTenantId, Math.max(1, snap.size));
     onData(snap.docs.map((d) => ({ ...(d.data() as B2bPriceList), id: d.id })));
-  }, () => {});
+  }, forwardListenerError('price_lists', onError));
 }
 
-export function subscribeB2bSchemesForDistributors(distributorTenantIds: readonly string[], callerTenantId: string, onData: (rows: B2bTradeScheme[]) => void): Unsubscribe {
+export function subscribeB2bSchemesForDistributors(distributorTenantIds: readonly string[], callerTenantId: string, onData: (rows: B2bTradeScheme[]) => void, onError?: (err: Error) => void): Unsubscribe {
   const uniqueIds = Array.from(new Set(distributorTenantIds.filter(Boolean))).slice(0, 10);
   if (!isFirebaseConfigured || !db || uniqueIds.length === 0) return () => {};
   const q = uniqueIds.length === 1 ? query(collection(db, 'b2b_schemes'), where('distributorTenantId', '==', uniqueIds[0])) : query(collection(db, 'b2b_schemes'), where('distributorTenantId', 'in', uniqueIds));
   return onSnapshot(q, (snap) => {
     recordFirestoreReads(callerTenantId, Math.max(1, snap.size));
     onData(snap.docs.map((d) => ({ ...(d.data() as B2bTradeScheme), id: d.id })));
-  }, () => {});
+  }, forwardListenerError('schemes', onError));
 }
 
-export function subscribeB2bOrdersForTenant(tenantId: string, role: 'DISTRIBUTOR' | 'RETAILER', onData: (rows: B2bSharedOrder[]) => void): Unsubscribe {
+export function subscribeB2bOrdersForTenant(tenantId: string, role: 'DISTRIBUTOR' | 'RETAILER', onData: (rows: B2bSharedOrder[]) => void, onError?: (err: Error) => void): Unsubscribe {
   if (!isFirebaseConfigured || !db || !tenantId) return () => {};
   const field = role === 'DISTRIBUTOR' ? 'distributorTenantId' : 'retailerTenantId';
   return onSnapshot(query(collection(db, 'b2b_orders'), where(field, '==', tenantId)), (snap) => {
     recordFirestoreReads(tenantId, Math.max(1, snap.size));
     onData(snap.docs.map((d) => ({ ...(d.data() as B2bSharedOrder), id: d.id })));
-  }, () => {});
+  }, forwardListenerError('orders', onError));
 }
 
-export function subscribeB2bInvoicesForTenant(tenantId: string, role: 'DISTRIBUTOR' | 'RETAILER', onData: (rows: B2bLinkedInvoice[]) => void): Unsubscribe {
+export function subscribeB2bInvoicesForTenant(tenantId: string, role: 'DISTRIBUTOR' | 'RETAILER', onData: (rows: B2bLinkedInvoice[]) => void, onError?: (err: Error) => void): Unsubscribe {
   if (!isFirebaseConfigured || !db || !tenantId) return () => {};
   const field = role === 'DISTRIBUTOR' ? 'distributorTenantId' : 'retailerTenantId';
   return onSnapshot(query(collection(db, 'b2b_invoices'), where(field, '==', tenantId)), (snap) => {
     recordFirestoreReads(tenantId, Math.max(1, snap.size));
     onData(snap.docs.map((d) => ({ ...(d.data() as B2bLinkedInvoice), id: d.id })));
-  }, () => {});
+  }, forwardListenerError('invoices', onError));
 }
 
-export function subscribeB2bPaymentsForTenant(tenantId: string, role: 'DISTRIBUTOR' | 'RETAILER', onData: (rows: B2bPaymentSettlement[]) => void): Unsubscribe {
+export function subscribeB2bPaymentsForTenant(tenantId: string, role: 'DISTRIBUTOR' | 'RETAILER', onData: (rows: B2bPaymentSettlement[]) => void, onError?: (err: Error) => void): Unsubscribe {
   if (!isFirebaseConfigured || !db || !tenantId) return () => {};
   const field = role === 'DISTRIBUTOR' ? 'distributorTenantId' : 'retailerTenantId';
   return onSnapshot(query(collection(db, 'b2b_payments'), where(field, '==', tenantId)), (snap) => {
     recordFirestoreReads(tenantId, Math.max(1, snap.size));
     onData(snap.docs.map((d) => ({ ...(d.data() as B2bPaymentSettlement), id: d.id })));
-  }, () => {});
+  }, forwardListenerError('payments', onError));
 }
 
-export function subscribeB2bClaimsForTenant(tenantId: string, role: 'DISTRIBUTOR' | 'RETAILER', onData: (rows: B2bDigitalClaim[]) => void): Unsubscribe {
+export function subscribeB2bClaimsForTenant(tenantId: string, role: 'DISTRIBUTOR' | 'RETAILER', onData: (rows: B2bDigitalClaim[]) => void, onError?: (err: Error) => void): Unsubscribe {
   if (!isFirebaseConfigured || !db || !tenantId) return () => {};
   const field = role === 'DISTRIBUTOR' ? 'distributorTenantId' : 'retailerTenantId';
   return onSnapshot(query(collection(db, 'b2b_claims'), where(field, '==', tenantId)), (snap) => {
     recordFirestoreReads(tenantId, Math.max(1, snap.size));
     onData(snap.docs.map((d) => ({ ...(d.data() as B2bDigitalClaim), id: d.id })));
-  }, () => {});
+  }, forwardListenerError('claims', onError));
 }
 
-export function subscribeB2bCreditNotesForTenant(tenantId: string, role: 'DISTRIBUTOR' | 'RETAILER', onData: (rows: B2bLinkedCreditNote[]) => void): Unsubscribe {
+export function subscribeB2bCreditNotesForTenant(tenantId: string, role: 'DISTRIBUTOR' | 'RETAILER', onData: (rows: B2bLinkedCreditNote[]) => void, onError?: (err: Error) => void): Unsubscribe {
   if (!isFirebaseConfigured || !db || !tenantId) return () => {};
   const field = role === 'DISTRIBUTOR' ? 'distributorTenantId' : 'retailerTenantId';
   return onSnapshot(query(collection(db, 'b2b_credit_notes'), where(field, '==', tenantId)), (snap) => {
     recordFirestoreReads(tenantId, Math.max(1, snap.size));
     onData(snap.docs.map((d) => ({ ...(d.data() as B2bLinkedCreditNote), id: d.id })));
-  }, () => {});
+  }, forwardListenerError('credit_notes', onError));
 }
 
-export function subscribeB2bDispatchBatchesForDistributor(distributorTenantId: string, onData: (rows: B2bConsolidatedDispatchBatch[]) => void): Unsubscribe {
+export function subscribeB2bDispatchBatchesForDistributor(distributorTenantId: string, onData: (rows: B2bConsolidatedDispatchBatch[]) => void, onError?: (err: Error) => void): Unsubscribe {
   if (!isFirebaseConfigured || !db || !distributorTenantId) return () => {};
   return onSnapshot(query(collection(db, 'b2b_dispatch_batches'), where('distributorTenantId', '==', distributorTenantId)), (snap) => {
     recordFirestoreReads(distributorTenantId, Math.max(1, snap.size));
     onData(snap.docs.map((d) => ({ ...(d.data() as B2bConsolidatedDispatchBatch), id: d.id })));
-  }, () => {});
+  }, forwardListenerError('dispatch_batches', onError));
 }
 
 export function subscribeB2bAuditLogsForTenant(
   tenantId: string,
   role: 'DISTRIBUTOR' | 'RETAILER',
-  onData: (rows: B2bAuditLogEntry[]) => void
+  onData: (rows: B2bAuditLogEntry[]) => void, onError?: (err: Error) => void
 ): Unsubscribe {
   if (!isFirebaseConfigured || !db || !tenantId) return () => {};
   const field = role === 'DISTRIBUTOR' ? 'distributorTenantId' : 'retailerTenantId';
@@ -846,7 +859,7 @@ export function subscribeB2bAuditLogsForTenant(
       .map((d) => ({ ...(d.data() as B2bAuditLogEntry), id: d.id }))
       .sort((a, b) => (b.timestampIst || '').localeCompare(a.timestampIst || ''));
     onData(rows);
-  }, () => {});
+  }, forwardListenerError('audit_logs', onError));
 }
 
 // ===== 5. MARKETPLACE DOCUMENTS (PICS, PDF & EXCEL CATALOGUES / PRICE LISTS / SCHEMES) =====
@@ -882,39 +895,38 @@ export function subscribeB2bMarketplaceDocsForDistributors(
   distributorTenantIds: readonly string[],
   callerTenantId: string,
   onData: (rows: B2bMarketplaceDocument[]) => void,
-  role: 'DISTRIBUTOR' | 'RETAILER' = 'RETAILER'
+  role: 'DISTRIBUTOR' | 'RETAILER' = 'RETAILER',
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const uniqueIds = Array.from(new Set(distributorTenantIds.filter(Boolean))).slice(0, 10);
   if (!isFirebaseConfigured || !db || uniqueIds.length === 0) return () => {};
-  const map = new Map<string, B2bMarketplaceDocument>();
-  const emit = () =>
-    onData(
-      Array.from(map.values()).sort((a, b) => (b.publishedAtIst || '').localeCompare(a.publishedAtIst || ''))
-    );
+  const reconciler = createMultiQueryReconciler<B2bMarketplaceDocument>((a, b) =>
+    (b.publishedAtIst || '').localeCompare(a.publishedAtIst || '')
+  );
   const unsubs: Unsubscribe[] = [];
-  const attach = (q: ReturnType<typeof query>) => {
+  const attach = (queryKey: string, q: ReturnType<typeof query>) => {
     unsubs.push(
       onSnapshot(
         q,
         (snap) => {
           recordFirestoreReads(callerTenantId, Math.max(1, snap.size));
-          snap.docs.forEach((d) => map.set(d.id, { ...(d.data() as B2bMarketplaceDocument), id: d.id }));
-          emit();
+          const rows = snap.docs.map((d) => ({ ...(d.data() as B2bMarketplaceDocument), id: d.id }));
+          onData(reconciler.applySnapshot(queryKey, rows));
         },
-        () => {}
+        forwardListenerError(`marketplace_docs:${queryKey}`, onError)
       )
     );
   };
 
   if (role === 'DISTRIBUTOR') {
-    attach(query(collection(db, 'b2b_marketplace_docs'), where('distributorTenantId', '==', callerTenantId)));
+    attach('distOwn', query(collection(db, 'b2b_marketplace_docs'), where('distributorTenantId', '==', callerTenantId)));
   } else {
     const qPublic =
       uniqueIds.length === 1
         ? query(collection(db, 'b2b_marketplace_docs'), where('publicDistributorTenantId', '==', uniqueIds[0]))
         : query(collection(db, 'b2b_marketplace_docs'), where('publicDistributorTenantId', 'in', uniqueIds));
-    attach(qPublic);
-    attach(query(collection(db, 'b2b_marketplace_docs'), where('targetRetailerTenantId', '==', callerTenantId)));
+    attach('retailerPublic', qPublic);
+    attach('retailerPrivate', query(collection(db, 'b2b_marketplace_docs'), where('targetRetailerTenantId', '==', callerTenantId)));
   }
   return () => { unsubs.forEach((u) => u()); };
 }

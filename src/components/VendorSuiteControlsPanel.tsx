@@ -75,7 +75,7 @@ interface Props {
   onNotify: (msg: string) => void;
 }
 
-type SuiteHubTab = 'TREE_PREVIEW' | 'BULK' | 'REQUESTS' | 'UPSELL' | 'HEALTH' | 'SITES' | 'HISTORY';
+type SuiteHubTab = 'TREE_PREVIEW' | 'BULK' | 'REQUESTS' | 'UPSELL' | 'HEALTH' | 'SITES' | 'PAN_BILLING' | 'HISTORY';
 
 export const VendorSuiteControlsPanel: React.FC<Props> = ({
   user,
@@ -1020,6 +1020,18 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
             ))}
           </div>
         </div>
+      )}
+
+      {subTab === 'PAN_BILLING' && (
+        <VendorPanStorageBillingPanel
+          tenants={tenants}
+          lang={lang}
+          onUpdateTenant={(tenantId, patch, reason) => {
+            onUpdateTenant(tenantId, patch);
+            onNotify(reason);
+          }}
+          onNotify={onNotify}
+        />
       )}
 
       {subTab === 'HISTORY' && (

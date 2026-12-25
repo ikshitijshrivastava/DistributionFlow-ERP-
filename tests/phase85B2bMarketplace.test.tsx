@@ -216,7 +216,7 @@ describe('Phase 85 (Full-Scope Integrated B2B Marketplace: Pic/PDF/Excel Catalog
     expect(viteCfg).toContain('b2bMarketplaceDocsEngine');
     expect(viteCfg).toContain('B2bMarketplaceDocsPanel');
     const wf = readFileSync(resolve(process.cwd(), 'scripts/deploy.workflow.yml'), 'utf-8');
-    expect(wf).toContain('Run 92 Unit');
-    expect(wf).toContain('176 Live Allow/Deny');
+    expect(wf).toContain('npx vitest run --config vitest.config.ts');
+    expect(wf).toContain('vitest.emulator.config.ts');
   });
 });

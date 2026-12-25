@@ -1,4 +1,4 @@
-# Lenovo Tab P12 No-Code Handbook — Unified B2B Commerce, RetailFlow POS & DistributionFlow-ERP (v85.0 — English & हिंग्लिश)
+# Lenovo Tab P12 No-Code Handbook — Unified B2B Commerce, RetailFlow POS & DistributionFlow-ERP (v86.0 — English & हिंग्लिश)
 
 Everything you need to set up, connect distributors & retailers, test safely in the 3D×5R Demo Sandbox, run daily operations, take backups, upload updates, and roll back — **100% from Chrome on your Lenovo Tab P12**, with zero coding, zero terminal commands, and zero credit-card tools.
 
@@ -54,10 +54,10 @@ Everything you need to set up, connect distributors & retailers, test safely in 
 
 ## 5. Uploading a Release ZIP on Lenovo Tab P12
 
-1. Download **`distributionflow-erp-phase85-b2b-marketplace.zip`** to your tablet's **Downloads** folder.
-2. Open **`distributionflow-erp`** on GitHub in Chrome (`main` branch) → tap **Add file → Upload files** → choose **`distributionflow-erp-phase85-b2b-marketplace.zip`** → tap **Commit changes**.
+1. Download **`distributionflow-erp-phase86-marketplace-reliability.zip`** to your tablet's **Downloads** folder.
+2. Open **`distributionflow-erp`** on GitHub in Chrome (`main` branch) → tap **Add file → Upload files** → choose **`distributionflow-erp-phase86-marketplace-reliability.zip`** → tap **Commit changes**.
 3. *(Optional, when updating workflow step titles)* Upload **`deploy.yml`** into **`.github/workflows/`** → tap **Commit changes**.
-4. Open **Actions** (~5 minutes) and verify **`DistributionFlow-ERP v85 CI/CD`** finishes green through Auto-Backup, strict `npm ci`, `npm audit`, TypeScript strict check, **92 Vitest suites**, **176 live Firestore Emulator security tests**, Playwright Offline E2E, dual Cloudflare deploys, and independent live verification of both websites.
+4. Open **Actions** (~5 minutes) and verify **`DistributionFlow-ERP v86 CI/CD`** finishes green through Auto-Backup, strict `npm ci`, `npm audit`, TypeScript strict check, **93 Vitest suites**, **182 live Firestore Emulator security tests**, Playwright Offline E2E, dual Cloudflare deploys, and independent live verification of both websites.
 
 ---
 
@@ -70,5 +70,5 @@ Everything you need to set up, connect distributors & retailers, test safely in 
 
 ### Option B — Full GitHub Repository Rollback (Zero Terminal Commands)
 * Every ZIP upload automatically creates a verified remote backup branch (`backup/pre-YYYYMMDD-HHMMSS`) **before** extracting any file.
-* You also have complete local restore backups saved from every stage, including the pre-B2B standalone baseline (`COMPLETE-BACKUP-PRE-B2B-COMMERCE-v73.0.1.zip` / `distributionflow-erp-phase73-usability-and-docs-final.zip`) and `backup-before-phase85-b2b-marketplace.zip`. Simply upload the desired backup ZIP via **GitHub → Add file → Upload files → Commit changes** to restore cleanly.
+* You also have complete local restore backups saved from every stage, including the pre-B2B standalone baseline (`COMPLETE-BACKUP-PRE-B2B-COMMERCE-v73.0.1.zip` / `distributionflow-erp-phase73-usability-and-docs-final.zip`) and `backup-before-phase86-marketplace-reliability.zip`. Simply upload the desired backup ZIP via **GitHub → Add file → Upload files → Commit changes** to restore cleanly.
 * *Shopkeeper Tablet Safety Rule:* Before reloading a shop tablet after a rollback, confirm the top status dot shows **0 pending offline bills**, then reload once online.

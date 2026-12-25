@@ -856,6 +856,8 @@ export interface B2bMarketplaceDocument {
   scope: 'ALL_RETAILERS' | 'RETAILER_SPECIFIC';
   publicDistributorTenantId?: string;
   targetRetailerTenantId?: string;
+  contentHash?: string;
+  expiresAtIso?: string;
   targetRetailerName?: string;
   publishedAtIst: string;
   updatedAtIst: string;

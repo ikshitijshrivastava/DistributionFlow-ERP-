@@ -97,10 +97,21 @@ export const B2bClaimsAndBiPanel: React.FC<Props> = ({
     let unsub: (() => void) | null = null;
     void import('../../lib/storageB2bCommerceService').then((mod) => {
       if (!active) return;
-      const uClm = mod.subscribeB2bClaimsForTenant(user.tenantId, role, (rows) => setPhaseFStore((p) => ({ ...p, claims: rows })));
-      const uCn = mod.subscribeB2bCreditNotesForTenant(user.tenantId, role, (rows) => setPhaseFStore((p) => ({ ...p, creditNotes: rows })));
+      const onSyncErr = (err: Error) =>
+        setCloudBanner((prev) => ({
+          ...prev,
+          status: 'SYNC_FAILED',
+          isStale: true,
+          messageEn: `Claims sync failed: ${err.message}`,
+          messageHinglish: `शिकायत व क्रेडिट नोट सिंक विफल: ${err.message}`
+        }));
+      const uClm = mod.subscribeB2bClaimsForTenant(user.tenantId, role, (rows) => {
+        setPhaseFStore((p) => ({ ...p, claims: rows }));
+        setCloudBanner({ status: 'CLOUD_SYNCHRONISED', isStale: false, lastConfirmedAtIst: getIstDateTimeIso(), messageEn: `${rows.length} claim(s) synced.`, messageHinglish: `${rows.length} शिकायतें सिंक हुईं।` });
+      }, onSyncErr);
+      const uCn = mod.subscribeB2bCreditNotesForTenant(user.tenantId, role, (rows) => setPhaseFStore((p) => ({ ...p, creditNotes: rows })), onSyncErr);
       const uBat = role === 'DISTRIBUTOR'
-        ? mod.subscribeB2bDispatchBatchesForDistributor(user.tenantId, (rows) => setPhaseFStore((p) => ({ ...p, dispatchBatches: rows })))
+        ? mod.subscribeB2bDispatchBatchesForDistributor(user.tenantId, (rows) => setPhaseFStore((p) => ({ ...p, dispatchBatches: rows })), onSyncErr)
         : () => {};
       unsub = () => { uClm(); uCn(); uBat(); };
     });

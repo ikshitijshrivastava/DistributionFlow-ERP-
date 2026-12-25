@@ -17,10 +17,11 @@ import {
 } from './b2bInvoicingAccountingEngine';
 
 export interface B2bCloudBannerState {
-  status: 'IDLE' | 'PENDING_CLOUD' | 'CLOUD_SYNCHRONISED' | 'SYNC_FAILED' | 'DEMO_SANDBOX';
+  status: 'IDLE' | 'CONNECTING' | 'OFFLINE' | 'PENDING_CLOUD' | 'CLOUD_SYNCHRONISED' | 'SYNC_FAILED' | 'DEMO_SANDBOX';
   messageEn: string;
   messageHinglish: string;
   lastConfirmedAtIst?: string;
+  isStale?: boolean;
   conflictDetected?: boolean;
 }
 
@@ -66,6 +67,12 @@ export function describeB2bSyncStatus(
   }
   if (state === 'SYNC_FAILED') {
     return { label: isHi ? 'क्लाउड सेव विफल — फिर प्रयास करें' : 'Cloud Save Failed — Retry Required', tone: 'bad' };
+  }
+  if (state === 'OFFLINE') {
+    return { label: isHi ? 'ऑफ़लाइन — डेटा पुराना हो सकता है' : 'Offline — Data May Be Stale', tone: 'bad' };
+  }
+  if (state === 'CONNECTING') {
+    return { label: isHi ? 'क्लाउड से जुड़ रहा है...' : 'Connecting to Live Cloud...', tone: 'warn' };
   }
   if (state === 'SAVED_LOCAL') {
     return { label: isHi ? 'केवल डिवाइस पर सेव (सिंक बाकी)' : 'Saved on Device Only (Not Yet Synced)', tone: 'warn' };
@@ -232,5 +239,44 @@ export function simulateSimultaneousB2bUsers(input: {
     duplicatePaymentsBlocked,
     versionConflictsDetected,
     allInvariantsHeld
+  };
+}
+
+export interface MultiQueryReconciler<T extends { id: string }> {
+  applySnapshot: (queryKey: string, docs: readonly T[]) => T[];
+  getMerged: () => T[];
+  clearQuery: (queryKey: string) => T[];
+}
+
+export function createMultiQueryReconciler<T extends { id: string }>(
+  sortFn?: (a: T, b: T) => number
+): MultiQueryReconciler<T> {
+  const buckets = new Map<string, Map<string, T>>();
+
+  const mergeAll = (): T[] => {
+    const merged = new Map<string, T>();
+    for (const bucket of buckets.values()) {
+      for (const [id, item] of bucket.entries()) {
+        merged.set(id, item);
+      }
+    }
+    const list = Array.from(merged.values());
+    return sortFn ? list.sort(sortFn) : list;
+  };
+
+  return {
+    applySnapshot: (queryKey, docs) => {
+      const nextBucket = new Map<string, T>();
+      for (const d of docs) {
+        if (d && d.id) nextBucket.set(d.id, d);
+      }
+      buckets.set(queryKey, nextBucket);
+      return mergeAll();
+    },
+    getMerged: () => mergeAll(),
+    clearQuery: (queryKey) => {
+      buckets.delete(queryKey);
+      return mergeAll();
+    }
   };
 }

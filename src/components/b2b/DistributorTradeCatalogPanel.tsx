@@ -68,6 +68,7 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
   const [subTab, setSubTab] = useState<TradeSubTab>('CATALOG');
   const [store, setStore] = useState<B2bLocalCatalogStore>(() => loadLocalB2bCatalogStore(dataMode));
   const [csvText, setCsvText] = useState('');
+  const [visibleSkuLimit, setVisibleSkuLimit] = useState<number>(30);
   const [newSkuCode, setNewSkuCode] = useState('');
   const [newSkuName, setNewSkuName] = useState('');
   const [newSkuBrand, setNewSkuBrand] = useState('');
@@ -525,7 +526,7 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
           </div>
 
           <div data-testid="b2b-dist-catalog-grid" className="grid gap-3 md:grid-cols-2">
-            {myItems.map((item) => (
+            {myItems.slice(0, visibleSkuLimit).map((item) => (
               <div key={item.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -584,6 +585,18 @@ export const DistributorTradeCatalogPanel: React.FC<Props> = ({
               </div>
             ))}
           </div>
+          {myItems.length > visibleSkuLimit && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                data-testid="b2b-dist-sku-load-more"
+                onClick={() => setVisibleSkuLimit((n) => n + 30)}
+                className="min-h-[42px] rounded-xl border border-indigo-300 bg-indigo-50 px-4 py-1.5 font-extrabold text-indigo-950"
+              >
+                {b2bText(lang, `Load More SKUs (${myItems.length - visibleSkuLimit} remaining)`, `और सामान देखें (${myItems.length - visibleSkuLimit} बाकी)`)}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (176 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (182 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -4989,5 +4989,330 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
 
     const retOrders = await assertSucceeds(getDocs(query(collection(retB, 'b2b_orders'), where('retailerTenantId', '==', TENANT_B))));
     expect(retOrders.size).toBeGreaterThanOrEqual(2);
+  });
+
+  it('177. Phase 86 LIVE 2-Distributor x 3-Retailer Full 18-Step Marketplace Lifecycle (Emulator): Dual connections, catalogues, private docs, 1-checkout 2-orders, approve/allocate/backorder, delivery, invoices, partial & full payments & ledger reconciliation', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      // Setup 2 Distributors (TENANT_A, dist-b-86) and 3 Retailers (TENANT_B, ret-2-86, ret-3-86)
+      await setDoc(doc(db, 'tenants', 'dist-b-86', 'users', 'owner-db-86'), {
+        uid: 'owner-db-86', role: 'distributor_owner', active: true, tenantId: 'dist-b-86'
+      });
+      await setDoc(doc(db, 'tenants', 'ret-2-86', 'users', 'owner-r2-86'), {
+        uid: 'owner-r2-86', role: 'retail_owner', active: true, tenantId: 'ret-2-86'
+      });
+      await setDoc(doc(db, 'tenants', 'ret-3-86', 'users', 'owner-r3-86'), {
+        uid: 'owner-r3-86', role: 'retail_owner', active: true, tenantId: 'ret-3-86'
+      });
+      await setDoc(doc(db, 'user_directory', 'owner-b'), { uid: 'owner-b', tenantId: TENANT_B, role: 'retail_owner' });
+      await setDoc(doc(db, 'user_directory', 'owner-r2-86'), { uid: 'owner-r2-86', tenantId: 'ret-2-86', role: 'retail_owner' });
+      await setDoc(doc(db, 'user_directory', 'owner-r3-86'), { uid: 'owner-r3-86', tenantId: 'ret-3-86', role: 'retail_owner' });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const distB = testEnv.authenticatedContext('owner-db-86').firestore();
+    const retA = testEnv.authenticatedContext('owner-b').firestore();
+    const ret2 = testEnv.authenticatedContext('owner-r2-86').firestore();
+
+    // Steps 1-3: Distributor A invites Retailer A -> Retailer A accepts -> Distributor A approves; Distributor B separately connects with Retailer A
+    const expMs = Date.now() + 86400000;
+    await assertSucceeds(setDoc(doc(distA, 'b2b_invitations', 'INV-86-DA-RA'), {
+      id: 'INV-86-DA-RA', inviteCode: 'INV-86-DA-RA', secureToken: 'SEC86A11',
+      direction: 'DISTRIBUTOR_TO_RETAILER', initiatorTenantId: TENANT_A,
+      status: 'PENDING_INVITEE', expiresAtMs: expMs, version: 1, dataMode: 'LIVE'
+    }));
+    await assertSucceeds(updateDoc(doc(retA, 'b2b_invitations', 'INV-86-DA-RA'), {
+      status: 'AWAITING_INITIATOR_APPROVAL', responderTenantId: TENANT_B, version: 2
+    }));
+    await assertSucceeds(runTransaction(distA, async (tx) => {
+      const iRef = doc(distA, 'b2b_invitations', 'INV-86-DA-RA');
+      const cRef = doc(distA, 'b2b_connections', `${TENANT_A}__${TENANT_B}`);
+      const iSnap = await tx.get(iRef);
+      await tx.get(cRef);
+      tx.set(iRef, { ...(iSnap.data() as Record<string, unknown>), status: 'APPROVED', version: 3 });
+      tx.set(cRef, {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+        status: 'ACTIVE', terms: { creditLimitINR: 100000, paymentTermsDays: 14 }, version: 1, dataMode: 'LIVE'
+      });
+    }));
+    // Distributor B connects with Retailer A & Retailer 2
+    await assertSucceeds(setDoc(doc(distB, 'b2b_connections', `dist-b-86__${TENANT_B}`), {
+      id: `dist-b-86__${TENANT_B}`, distributorTenantId: 'dist-b-86', retailerTenantId: TENANT_B,
+      status: 'ACTIVE', terms: { creditLimitINR: 75000, paymentTermsDays: 21 }, version: 1, dataMode: 'LIVE'
+    }));
+    await assertSucceeds(setDoc(doc(distB, 'b2b_connections', 'dist-b-86__ret-2-86'), {
+      id: 'dist-b-86__ret-2-86', distributorTenantId: 'dist-b-86', retailerTenantId: 'ret-2-86',
+      status: 'ACTIVE', terms: { creditLimitINR: 50000, paymentTermsDays: 7 }, version: 1, dataMode: 'LIVE'
+    }));
+
+    // Steps 4-6: Both distributors publish catalogues + Retailer A private price list & doc
+    await assertSucceeds(setDoc(doc(distA, 'b2b_catalog_items', `${TENANT_A}__OIL86`), {
+      id: `${TENANT_A}__OIL86`, distributorTenantId: TENANT_A, skuCode: 'OIL86', name: 'Sunflower Oil 1L',
+      baseSellingPrice: 130, availableQty: 40, published: true, dataMode: 'LIVE'
+    }));
+    await assertSucceeds(setDoc(doc(distB, 'b2b_catalog_items', 'dist-b-86__ATTA86'), {
+      id: 'dist-b-86__ATTA86', distributorTenantId: 'dist-b-86', skuCode: 'ATTA86', name: 'Chakki Atta 5kg',
+      baseSellingPrice: 220, availableQty: 12, published: true, dataMode: 'LIVE'
+    }));
+    await assertSucceeds(setDoc(doc(distB, 'b2b_marketplace_docs', 'b2bdoc_86_vip_ra'), {
+      id: 'b2bdoc_86_vip_ra', distributorTenantId: 'dist-b-86', distributorBusinessName: 'Dist B',
+      category: 'PRICE_LIST', title: 'VIP Sheet for Ret A', fileName: 'vip.pdf', fileKind: 'PDF',
+      mimeType: 'application/pdf', sizeBytes: 900, dataUrl: 'data:application/pdf;base64,JVBERi0=',
+      scope: 'RETAILER_SPECIFIC', targetRetailerTenantId: TENANT_B,
+      publishedAtIst: '2026-12-25T09:00:00+05:30', updatedAtIst: '2026-12-25T09:00:00+05:30',
+      publishedBy: 'Owner B', active: true, dataMode: 'LIVE'
+    }));
+    expect((await assertSucceeds(getDoc(doc(retA, 'b2b_catalog_items', `${TENANT_A}__OIL86`)))).exists()).toBe(true);
+    expect((await assertSucceeds(getDoc(doc(retA, 'b2b_catalog_items', 'dist-b-86__ATTA86')))).exists()).toBe(true);
+    await assertSucceeds(getDoc(doc(retA, 'b2b_marketplace_docs', 'b2bdoc_86_vip_ra')));
+    await assertFails(getDoc(doc(ret2, 'b2b_marketplace_docs', 'b2bdoc_86_vip_ra')));
+
+    // Steps 7-10: Retailer A submits multi-distributor cart -> creates exactly 2 separate cloud orders received independently
+    await assertSucceeds(Promise.all([
+      setDoc(doc(retA, 'b2b_orders', 'ord_86_da_1'), {
+        id: 'ord_86_da_1', idempotencyKey: 'ord_86_da_1', transactionRef: 'TX-86-DA-1',
+        distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED',
+        grandTotalINR: 1365, version: 1, dataMode: 'LIVE'
+      }),
+      setDoc(doc(retA, 'b2b_orders', 'ord_86_db_1'), {
+        id: 'ord_86_db_1', idempotencyKey: 'ord_86_db_1', transactionRef: 'TX-86-DB-1',
+        distributorTenantId: 'dist-b-86', retailerTenantId: TENANT_B, status: 'SUBMITTED',
+        grandTotalINR: 4620, version: 1, dataMode: 'LIVE'
+      })
+    ]));
+    expect((await assertSucceeds(getDocs(query(collection(distA, 'b2b_orders'), where('distributorTenantId', '==', TENANT_A))))).docs.some((d) => d.id === 'ord_86_da_1')).toBe(true);
+    expect((await assertSucceeds(getDocs(query(collection(distB, 'b2b_orders'), where('distributorTenantId', '==', 'dist-b-86'))))).docs.some((d) => d.id === 'ord_86_db_1')).toBe(true);
+
+    // Steps 11-13: Dist A approves & allocates full stock; Dist B approves partial dispatch & creates backorder atomically
+    await assertSucceeds(runTransaction(distA, async (tx) => {
+      const oRef = doc(distA, 'b2b_orders', 'ord_86_da_1');
+      const cRef = doc(distA, 'b2b_catalog_items', `${TENANT_A}__OIL86`);
+      const oSnap = await tx.get(oRef);
+      const cSnap = await tx.get(cRef);
+      const rem = ((cSnap.data() as { availableQty: number }).availableQty) - 10;
+      tx.set(cRef, { ...(cSnap.data() as Record<string, unknown>), availableQty: rem });
+      tx.set(oRef, { ...(oSnap.data() as Record<string, unknown>), status: 'DISPATCHED', version: 2 });
+    }));
+    await assertSucceeds(runTransaction(distB, async (tx) => {
+      const oRef = doc(distB, 'b2b_orders', 'ord_86_db_1');
+      const boRef = doc(distB, 'b2b_orders', 'ord_86_db_1_bo');
+      const oSnap = await tx.get(oRef);
+      await tx.get(boRef);
+      tx.set(oRef, { ...(oSnap.data() as Record<string, unknown>), status: 'DISPATCHED', version: 2 });
+      tx.set(boRef, {
+        id: 'ord_86_db_1_bo', idempotencyKey: 'ord_86_db_1_bo', transactionRef: 'TX-86-DB-1-BO',
+        parentOrderId: 'ord_86_db_1', distributorTenantId: 'dist-b-86', retailerTenantId: TENANT_B,
+        status: 'ACCEPTED', grandTotalINR: 1848, version: 1, dataMode: 'LIVE'
+      });
+    }));
+
+    // Step 14: Retailer A confirms delivery on both orders
+    await assertSucceeds(updateDoc(doc(retA, 'b2b_orders', 'ord_86_da_1'), { status: 'DELIVERED', version: 3 }));
+    await assertSucceeds(updateDoc(doc(retA, 'b2b_orders', 'ord_86_db_1'), { status: 'DELIVERED', version: 3 }));
+
+    // Steps 15-18: Invoices created, partial + full payments recorded & reconciliation matches
+    await assertSucceeds(setDoc(doc(distA, 'b2b_invoices', 'inv_86_da_1'), {
+      id: 'inv_86_da_1', idempotencyKey: 'inv_86_da_1', transactionRef: 'TX-86-DA-1',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, grandTotalINR: 1365,
+      amountPaidINR: 0, balanceDueINR: 1365, paymentStatus: 'INVOICED', version: 1, dataMode: 'LIVE'
+    }));
+    await assertSucceeds(setDoc(doc(retA, 'b2b_payments', 'pay_86_da_part1'), {
+      id: 'pay_86_da_part1', idempotencyKey: 'pay_86_da_part1', invoiceId: 'inv_86_da_1',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, recordedByTenantId: TENANT_B,
+      amountPaidINR: 565, mode: 'UPI', dataMode: 'LIVE'
+    }));
+    await assertSucceeds(updateDoc(doc(retA, 'b2b_invoices', 'inv_86_da_1'), {
+      amountPaidINR: 565, balanceDueINR: 800, paymentStatus: 'PARTIALLY_PAID', version: 2
+    }));
+    await assertSucceeds(setDoc(doc(retA, 'b2b_payments', 'pay_86_da_part2'), {
+      id: 'pay_86_da_part2', idempotencyKey: 'pay_86_da_part2', invoiceId: 'inv_86_da_1',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, recordedByTenantId: TENANT_B,
+      amountPaidINR: 800, mode: 'UPI', dataMode: 'LIVE'
+    }));
+    await assertSucceeds(updateDoc(doc(distA, 'b2b_invoices', 'inv_86_da_1'), {
+      amountPaidINR: 1365, balanceDueINR: 0, paymentStatus: 'PAID', version: 3
+    }));
+    await assertSucceeds(setDoc(doc(distA, 'b2b_reconciliation', 'TX-86-DA-1'), {
+      transactionRef: 'TX-86-DA-1', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+      invoicedTotalINR: 1365, settledTotalINR: 1365, status: 'MATCHED', dataMode: 'LIVE'
+    }));
+
+    const finalInv = (await assertSucceeds(getDoc(doc(retA, 'b2b_invoices', 'inv_86_da_1')))).data() as { balanceDueINR: number; paymentStatus: string };
+    expect(finalInv.balanceDueINR).toBe(0);
+    expect(finalInv.paymentStatus).toBe('PAID');
+    const finalCat = (await assertSucceeds(getDoc(doc(distA, 'b2b_catalog_items', `${TENANT_A}__OIL86`)))).data() as { availableQty: number };
+    expect(finalCat.availableQty).toBe(30);
+  });
+
+  it('178. Phase 86 Concurrency & Financial Safety (Emulator): Blocks duplicate orders, invoices, payments, credit notes, stale version overwrites & post-dispatch cancellation', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+
+    // 1. Duplicate order idempotency blocked
+    const ordPayload = {
+      id: 'ord_86_idem', idempotencyKey: 'ord_86_idem', transactionRef: 'TX-86-IDEM',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED', grandTotalINR: 1000, version: 1, dataMode: 'LIVE'
+    };
+    await assertSucceeds(setDoc(doc(retB, 'b2b_orders', 'ord_86_idem'), ordPayload));
+    await assertFails(setDoc(doc(retB, 'b2b_orders', 'ord_86_idem'), { ...ordPayload, version: 1 }));
+
+    // 2. Stale optimistic version update & post-dispatch cancel strictly blocked
+    await assertSucceeds(updateDoc(doc(distA, 'b2b_orders', 'ord_86_idem'), { status: 'DISPATCHED', version: 2 }));
+    await assertFails(updateDoc(doc(distA, 'b2b_orders', 'ord_86_idem'), { status: 'DELIVERED', version: 2 }));
+    await assertFails(updateDoc(doc(retB, 'b2b_orders', 'ord_86_idem'), { status: 'CANCELLED', version: 3 }));
+
+    // 3. Duplicate invoice, duplicate payment, duplicate credit note strictly blocked
+    await assertSucceeds(setDoc(doc(distA, 'b2b_invoices', 'inv_86_idem'), {
+      id: 'inv_86_idem', idempotencyKey: 'inv_86_idem', transactionRef: 'TX-86-IDEM',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, grandTotalINR: 1000, version: 1, dataMode: 'LIVE'
+    }));
+    await assertFails(setDoc(doc(distA, 'b2b_invoices', 'inv_86_idem'), {
+      id: 'inv_86_idem', idempotencyKey: 'inv_86_idem', transactionRef: 'TX-86-IDEM',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, grandTotalINR: 1000, version: 1, dataMode: 'LIVE'
+    }));
+    await assertSucceeds(setDoc(doc(retB, 'b2b_payments', 'pay_86_idem'), {
+      id: 'pay_86_idem', idempotencyKey: 'pay_86_idem', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+      recordedByTenantId: TENANT_B, amountPaidINR: 500, dataMode: 'LIVE'
+    }));
+    await assertFails(setDoc(doc(retB, 'b2b_payments', 'pay_86_idem'), {
+      id: 'pay_86_idem', idempotencyKey: 'pay_86_idem', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+      recordedByTenantId: TENANT_B, amountPaidINR: 500, dataMode: 'LIVE'
+    }));
+    await assertSucceeds(setDoc(doc(distA, 'b2b_credit_notes', 'cn_86_idem'), {
+      id: 'cn_86_idem', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, totalCreditINR: 150, dataMode: 'LIVE'
+    }));
+    await assertFails(setDoc(doc(distA, 'b2b_credit_notes', 'cn_86_idem'), {
+      id: 'cn_86_idem', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, totalCreditINR: 150, dataMode: 'LIVE'
+    }));
+  });
+
+  it('179. Phase 86 Security & Privacy Matrix (Emulator): Blocks suspended connections, expired invites, retailer terms tampering & unauthorized enumeration', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'tenant-outsider-86', 'users', 'outsider-86'), {
+        uid: 'outsider-86', role: 'retail_owner', active: true, tenantId: 'tenant-outsider-86'
+      });
+      await setDoc(doc(db, 'user_directory', 'owner-b'), { uid: 'owner-b', tenantId: TENANT_B, role: 'retail_owner' });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+        status: 'SUSPENDED', terms: { creditLimitINR: 50000, paymentTermsDays: 14 }, dataMode: 'LIVE'
+      });
+      await setDoc(doc(db, 'b2b_invitations', 'INV-86-EXPIRED'), {
+        id: 'INV-86-EXPIRED', inviteCode: 'INV-86-EXPIRED', secureToken: 'SEC86EXP',
+        initiatorTenantId: TENANT_A, status: 'PENDING_INVITEE', expiresAtMs: Date.now() - 60_000, dataMode: 'LIVE'
+      });
+    });
+
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const outsider = testEnv.authenticatedContext('outsider-86').firestore();
+
+    // Suspended relationship blocks new orders
+    await assertFails(setDoc(doc(retB, 'b2b_orders', 'ord_86_susp'), {
+      id: 'ord_86_susp', idempotencyKey: 'ord_86_susp', transactionRef: 'TX-86-SUSP',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED', grandTotalINR: 500, version: 1, dataMode: 'LIVE'
+    }));
+    // Expired invitation cannot be accepted
+    await assertFails(updateDoc(doc(retB, 'b2b_invitations', 'INV-86-EXPIRED'), {
+      status: 'AWAITING_INITIATOR_APPROVAL', responderTenantId: TENANT_B
+    }));
+    // Retailer cannot modify negotiated credit limit / payment terms
+    await assertFails(updateDoc(doc(retB, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+      terms: { creditLimitINR: 999999, paymentTermsDays: 90 }
+    }));
+    // Outsider cannot enumerate Alpha's invoices or orders
+    await assertFails(getDocs(query(collection(outsider, 'b2b_invoices'), where('distributorTenantId', '==', TENANT_A))));
+    await assertFails(getDocs(query(collection(outsider, 'b2b_orders'), where('distributorTenantId', '==', TENANT_A))));
+  });
+
+  it('180. Phase 86 Deleted Marketplace Document Sync (Emulator): Deleting a published file removes it immediately from connected Retailer list & get queries', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'user_directory', 'owner-b'), { uid: 'owner-b', tenantId: TENANT_B, role: 'retail_owner' });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+
+    await assertSucceeds(setDoc(doc(distA, 'b2b_marketplace_docs', 'b2bdoc_86_deltest'), {
+      id: 'b2bdoc_86_deltest', distributorTenantId: TENANT_A, distributorBusinessName: 'Alpha Dist',
+      category: 'SCHEME', title: 'Flash Deal', fileName: 'deal.jpg', fileKind: 'IMAGE',
+      mimeType: 'image/jpeg', sizeBytes: 1024, dataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+      scope: 'ALL_RETAILERS', publicDistributorTenantId: TENANT_A,
+      publishedAtIst: '2026-12-25T09:10:00+05:30', updatedAtIst: '2026-12-25T09:10:00+05:30',
+      publishedBy: 'Owner A', active: true, dataMode: 'LIVE'
+    }));
+    const beforeDel = await assertSucceeds(getDocs(query(collection(retB, 'b2b_marketplace_docs'), where('publicDistributorTenantId', '==', TENANT_A))));
+    expect(beforeDel.docs.some((d) => d.id === 'b2bdoc_86_deltest')).toBe(true);
+
+    // Distributor deletes -> immediately disappears from Retailer query!
+    await assertSucceeds(deleteDoc(doc(distA, 'b2b_marketplace_docs', 'b2bdoc_86_deltest')));
+    const afterDel = await assertSucceeds(getDocs(query(collection(retB, 'b2b_marketplace_docs'), where('publicDistributorTenantId', '==', TENANT_A))));
+    expect(afterDel.docs.some((d) => d.id === 'b2bdoc_86_deltest')).toBe(false);
+  });
+
+  it('181. Phase 86 Vendor PAN/GSTIN Limit, Cloud Space & Facility Allocation Security (Emulator): Vendor Admin can allocate quotas; Tenant Owner self-escalation DENIED', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'saas_admins', 'vendor-super-86'), {
+        uid: 'vendor-super-86', active: true, vendorRole: 'vendor_super_admin'
+      });
+    });
+
+    const vendorDb = testEnv.authenticatedContext('vendor-super-86').firestore();
+    const tenantOwnerDb = testEnv.authenticatedContext('owner-a').firestore();
+
+    // Vendor Admin CAN allocate PAN company cap, cloud space & additional facilities
+    await assertSucceeds(updateDoc(doc(vendorDb, 'tenants', TENANT_A), {
+      panNumber: 'ABCDE1234F',
+      maxCompaniesPerPanOrGstin: 3,
+      allocatedCloudStorageMb: 250,
+      allocatedDailyCloudOps: 15000,
+      additionalFacilityAllocations: [
+        { id: 'vfac_1', facilityKey: 'CLOUD_STORAGE_100MB', label: 'Extra 100 MB', quantity: 2, unitMonthlyRateINR: 199, addedAtIst: '2026-12-25T09:00:00+05:30', reason: 'Pilot expansion' }
+      ]
+    }));
+
+    // Tenant Owner attempting to self-grant extra companies or cloud space is strictly DENIED!
+    await assertFails(updateDoc(doc(tenantOwnerDb, 'tenants', TENANT_A), {
+      maxCompaniesPerPanOrGstin: 99,
+      allocatedCloudStorageMb: 99999
+    }));
+    await assertFails(setDoc(doc(tenantOwnerDb, 'tenants', 'self-escalate-86'), {
+      tenantId: 'self-escalate-86', ownerUid: 'owner-a', planId: 'TRIAL', status: 'TRIAL',
+      accessExpiresAtMs: Date.now() + 86400000, allocatedCloudStorageMb: 50000
+    }));
+  });
+
+  it('182. Phase 86 Independent Dual-Session Audit Trail & Cross-Device Parity (Emulator): Both Distributor and Retailer see matching confirmed order & audit records across independent sessions', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const sessionDevice1Dist = testEnv.authenticatedContext('owner-a').firestore();
+    const sessionDevice2Ret = testEnv.authenticatedContext('owner-b').firestore();
+
+    await assertSucceeds(setDoc(doc(sessionDevice2Ret, 'b2b_audit_logs', 'b2baud_86_dual'), {
+      id: 'b2baud_86_dual', actorTenantId: TENANT_B, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+      action: 'ORDER_SUBMITTED', summary: 'Submitted dual-device test order', timestampIst: '2026-12-25T09:15:00+05:30', dataMode: 'LIVE'
+    }));
+
+    const distView = await assertSucceeds(getDoc(doc(sessionDevice1Dist, 'b2b_audit_logs', 'b2baud_86_dual')));
+    const retView = await assertSucceeds(getDoc(doc(sessionDevice2Ret, 'b2b_audit_logs', 'b2baud_86_dual')));
+    expect(distView.exists()).toBe(true);
+    expect(retView.exists()).toBe(true);
+    expect((distView.data() as { summary: string }).summary).toBe((retView.data() as { summary: string }).summary);
   });
 });

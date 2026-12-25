@@ -6,7 +6,11 @@ import {
   FlaskConical,
   Link2,
   Package,
-  ShoppingBag
+  RefreshCw,
+  ShoppingBag,
+  Tag,
+  Truck,
+  Users
 } from 'lucide-react';
 import type {
   AppLanguage,
@@ -57,6 +61,7 @@ export const B2bTradeHubPanel: React.FC<Props> = ({
   onNotify
 }) => {
   const [activeSection, setActiveSection] = useState<B2bHubSectionId>(initialSection);
+  const [retailerQuickSubView, setRetailerQuickSubView] = useState<'BROWSE' | 'MY_ORDERS' | 'FINANCE' | 'CLAIMS_BI' | 'DEMO_NET'>('BROWSE');
   const demoMode = user.tenantId.includes('demo');
 
   const navItems: Array<{
@@ -68,27 +73,24 @@ export const B2bTradeHubPanel: React.FC<Props> = ({
     Icon: React.ComponentType<{ className?: string }>;
   }> = role === 'DISTRIBUTOR'
     ? [
-        { id: 'CONNECTIONS', labelEn: 'Connections, KYC & History', labelHi: 'कनेक्शन, KYC व इतिहास', descEn: 'Invites, Inbox, KYC docs & audit log', descHi: 'आमंत्रण, इनबॉक्स, KYC व लॉग', Icon: Link2 },
-        { id: 'CATALOG', labelEn: 'Catalogue, Prices & Schemes (Pic/PDF/Excel)', labelHi: 'कैटलॉग, रेट व स्कीम', descEn: 'Publish SKUs, VIP price lists & offers', descHi: 'आइटम, प्राइस लिस्ट व स्कीम', Icon: Package },
-        { id: 'ORDERS', labelEn: 'Incoming B2B Orders & Dispatch', labelHi: 'आने वाले B2B ऑर्डर व डिस्पैच', descEn: 'Approve, allocate stock, challan & POD', descHi: 'मंज़ूरी, स्टॉक, चालान व POD', Icon: Boxes },
-        { id: 'FINANCE', labelEn: 'B2B Invoices, Payments & Recon', labelHi: 'B2B बिल, भुगतान व मिलान', descEn: 'GST PDF bills, receipts & dual ledger', descHi: 'GST PDF बिल, रसीद व बही-खाता', Icon: FileText },
-        { id: 'CLAIMS_BI', labelEn: 'Claims, Consolidation & Alerts', labelHi: 'क्लेम, रूट बैच व अलर्ट', descEn: 'Damage claims, credit notes & BI', descHi: 'क्लेम, क्रेडिट नोट व बैच', Icon: AlertTriangle },
+        { id: 'CONNECTIONS', labelEn: 'Retailers, KYC & History', labelHi: 'रिटेलर, KYC और इतिहास', descEn: 'Invites, Inbox, KYC docs & audit log', descHi: 'आमंत्रण, इनबॉक्स, KYC और लॉग', Icon: Link2 },
+        { id: 'CATALOG', labelEn: 'Catalogue, Prices & Schemes (Pic/PDF/Excel)', labelHi: 'सामान, रेट और ऑफ़र (फ़ोटो/PDF/Excel)', descEn: 'Upload Pic/PDF/Excel, add/delete items', descHi: 'फ़ोटो/PDF/Excel अपलोड, रेट और ऑफ़र', Icon: Package },
+        { id: 'ORDERS', labelEn: 'New Orders, Stock & Dispatch', labelHi: 'नए ऑर्डर, स्टॉक और डिस्पैच', descEn: 'Approve, allocate stock, challan & POD', descHi: 'मंज़ूरी, स्टॉक, चालान और माल मिलने की पुष्टि', Icon: Boxes },
+        { id: 'FINANCE', labelEn: 'Payments, Bills & Outstanding', labelHi: 'भुगतान और बकाया (GST बिल)', descEn: 'GST PDF bills, receipts & dual ledger', descHi: 'GST PDF बिल, रसीद और बही-खाता', Icon: FileText },
+        { id: 'CLAIMS_BI', labelEn: 'Damage/Shortage Claims & Route Batches', labelHi: 'खराब या कम आए माल की शिकायत', descEn: 'Damage claims, credit notes & BI', descHi: 'शिकायत, क्रेडिट नोट और रूट बैच', Icon: AlertTriangle },
         { id: 'DEMO_NET', labelEn: 'B2B Demo Sandbox (3D×5R)', labelHi: 'B2B डेमो सैंडबॉक्स', descEn: 'Safe practice network', descHi: 'अभ्यास नेटवर्क', Icon: FlaskConical }
       ]
     : [
-        { id: 'CONNECTIONS', labelEn: 'Distributors, KYC & History', labelHi: 'डिस्ट्रीब्यूटर, KYC व इतिहास', descEn: 'Invites, Inbox, KYC docs & audit log', descHi: 'आमंत्रण, इनबॉक्स, KYC व लॉग', Icon: Link2 },
-        { id: 'CATALOG', labelEn: 'Marketplace: Browse, Files & Multi-Cart', labelHi: 'डिस्ट्रीब्यूटर से खरीदें', descEn: 'Compare prices, schemes & order', descHi: 'रेट तुलना, स्कीम व ऑर्डर', Icon: ShoppingBag },
-        { id: 'FINANCE', labelEn: 'B2B Invoices, Payments & Recon', labelHi: 'B2B बिल, भुगतान व मिलान', descEn: 'Verify GRN, pay & reconcile', descHi: 'GRN पुष्टि, भुगतान व मिलान', Icon: FileText },
-        { id: 'CLAIMS_BI', labelEn: 'Claims & Returns', labelHi: 'क्लेम व वापसी', descEn: 'Raise damage/shortage claims', descHi: 'खराब/कम माल क्लेम दर्ज करें', Icon: AlertTriangle },
+        { id: 'CONNECTIONS', labelEn: 'Distributors, KYC & History', labelHi: 'डिस्ट्रीब्यूटर, KYC और इतिहास', descEn: 'Invites, Inbox, KYC docs & audit log', descHi: 'आमंत्रण, इनबॉक्स, KYC और लॉग', Icon: Link2 },
+        { id: 'CATALOG', labelEn: 'Buy & Compare Prices (Multi-Cart)', labelHi: 'खरीदें और बेहतर रेट देखें', descEn: 'Compare rates, files & order together', descHi: 'रेट तुलना, कैटलॉग फ़ाइल और एक साथ ऑर्डर', Icon: ShoppingBag },
+        { id: 'FINANCE', labelEn: 'Supplier Bills & Payments', labelHi: 'सप्लायर के बिल और भुगतान', descEn: 'Confirm received goods, pay & reconcile', descHi: 'मिले हुए माल की पुष्टि, भुगतान और मिलान', Icon: FileText },
+        { id: 'CLAIMS_BI', labelEn: 'Damage or Shortage Complaints', labelHi: 'खराब या कम आए माल की शिकायत', descEn: 'Raise damage/shortage claims', descHi: 'खराब या कम माल की शिकायत दर्ज करें', Icon: AlertTriangle },
         { id: 'DEMO_NET', labelEn: 'B2B Demo Sandbox', labelHi: 'B2B डेमो सैंडबॉक्स', descEn: 'Safe practice network', descHi: 'अभ्यास नेटवर्क', Icon: FlaskConical }
       ];
 
   return (
     <div data-testid="b2b-trade-hub-panel" data-b2b-hub-role={role} className="flex w-full min-w-0 max-w-full flex-col gap-4 lg:flex-row">
-      <aside
-        data-testid="b2b-hub-left-card"
-        className="w-full shrink-0 rounded-2xl border-2 border-cyan-300 bg-white p-3.5 shadow-sm lg:w-64"
-      >
+      <aside data-testid="b2b-hub-left-card" className="w-full shrink-0 rounded-2xl border-2 border-cyan-300 bg-white p-3.5 shadow-sm lg:w-64">
         <div className="mb-3 rounded-xl border-l-4 border-l-cyan-600 bg-cyan-50 px-3 py-2">
           <p className="text-[11px] font-black uppercase tracking-wide text-cyan-950">
             {role === 'DISTRIBUTOR'
@@ -96,7 +98,7 @@ export const B2bTradeHubPanel: React.FC<Props> = ({
               : b2bText(lang, 'B2B Marketplace (Retailer)', 'B2B मार्केटप्लेस (रिटेलर)')}
           </p>
           <p className="mt-0.5 text-[10px] font-semibold text-cyan-800">
-            {b2bText(lang, 'Connections, KYC, History & Commercial Trade', 'कनेक्शन, KYC, इतिहास व कमर्शियल व्यापार')}
+            {b2bText(lang, 'Connections, KYC, History & Commercial Trade', 'कनेक्शन, KYC, इतिहास और व्यापार')}
           </p>
         </div>
 
@@ -108,7 +110,10 @@ export const B2bTradeHubPanel: React.FC<Props> = ({
                 key={id}
                 type="button"
                 data-testid={`b2b-hub-nav-${id}`}
-                onClick={() => setActiveSection(id)}
+                onClick={() => {
+                  if (role === 'RETAILER' && id === 'CATALOG') setRetailerQuickSubView('BROWSE');
+                  setActiveSection(id);
+                }}
                 className={`flex min-h-[48px] w-full items-start gap-2.5 rounded-xl border px-3 py-2 text-left transition ${
                   active
                     ? 'border-cyan-700 bg-cyan-700 text-white shadow-sm'
@@ -129,6 +134,54 @@ export const B2bTradeHubPanel: React.FC<Props> = ({
       </aside>
 
       <div className="min-w-0 max-w-full flex-1 space-y-4">
+        {role === 'DISTRIBUTOR' ? (
+          <div data-testid="b2b-distributor-zero-training-bar" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            <button type="button" data-testid="b2b-dist-quick-new-orders" onClick={() => setActiveSection('ORDERS')} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-indigo-200 bg-indigo-50/80 px-3 py-2 text-left hover:bg-indigo-100">
+              <span className="flex items-center gap-1 text-xs font-black text-indigo-950"><Boxes className="h-3.5 w-3.5 text-indigo-700 shrink-0" />नए ऑर्डर</span>
+              <span className="text-[10px] font-bold text-indigo-800">New Orders</span>
+            </button>
+            <button type="button" data-testid="b2b-dist-quick-catalog" onClick={() => setActiveSection('CATALOG')} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-emerald-200 bg-emerald-50/80 px-3 py-2 text-left hover:bg-emerald-100">
+              <span className="flex items-center gap-1 text-xs font-black text-emerald-950"><Tag className="h-3.5 w-3.5 text-emerald-700 shrink-0" />कैटलॉग और ऑफ़र</span>
+              <span className="text-[10px] font-bold text-emerald-800">Catalogue & Offers</span>
+            </button>
+            <button type="button" data-testid="b2b-dist-quick-dispatch" onClick={() => setActiveSection('ORDERS')} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-amber-200 bg-amber-50/80 px-3 py-2 text-left hover:bg-amber-100">
+              <span className="flex items-center gap-1 text-xs font-black text-amber-950"><Truck className="h-3.5 w-3.5 text-amber-700 shrink-0" />स्टॉक और डिस्पैच</span>
+              <span className="text-[10px] font-bold text-amber-800">Stock & Dispatch</span>
+            </button>
+            <button type="button" data-testid="b2b-dist-quick-payments" onClick={() => setActiveSection('FINANCE')} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-slate-200 bg-slate-50 px-3 py-2 text-left hover:bg-slate-100">
+              <span className="flex items-center gap-1 text-xs font-black text-slate-950"><FileText className="h-3.5 w-3.5 text-slate-700 shrink-0" />भुगतान और बकाया</span>
+              <span className="text-[10px] font-bold text-slate-700">Payments & Dues</span>
+            </button>
+            <button type="button" data-testid="b2b-dist-quick-retailers" onClick={() => setActiveSection('CONNECTIONS')} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-cyan-200 bg-cyan-50/80 px-3 py-2 text-left hover:bg-cyan-100">
+              <span className="flex items-center gap-1 text-xs font-black text-cyan-950"><Users className="h-3.5 w-3.5 text-cyan-700 shrink-0" />रिटेलर</span>
+              <span className="text-[10px] font-bold text-cyan-800">Retailers</span>
+            </button>
+          </div>
+        ) : (
+          <div data-testid="b2b-retailer-zero-training-bar" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            <button type="button" data-testid="b2b-ret-quick-buy" onClick={() => { setRetailerQuickSubView('BROWSE'); setActiveSection('CATALOG'); }} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-emerald-200 bg-emerald-50/80 px-3 py-2 text-left hover:bg-emerald-100">
+              <span className="flex items-center gap-1 text-xs font-black text-emerald-950"><ShoppingBag className="h-3.5 w-3.5 text-emerald-700 shrink-0" />खरीदें</span>
+              <span className="text-[10px] font-bold text-emerald-800">Buy from Distributor</span>
+            </button>
+            <button type="button" data-testid="b2b-ret-quick-compare" onClick={() => { setRetailerQuickSubView('BROWSE'); setActiveSection('CATALOG'); }} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-cyan-200 bg-cyan-50/80 px-3 py-2 text-left hover:bg-cyan-100">
+              <span className="flex items-center gap-1 text-xs font-black text-cyan-950"><Tag className="h-3.5 w-3.5 text-cyan-700 shrink-0" />बेहतर रेट देखें</span>
+              <span className="text-[10px] font-bold text-cyan-800">Compare Prices</span>
+            </button>
+            <button type="button" data-testid="b2b-ret-quick-track" onClick={() => { setRetailerQuickSubView('MY_ORDERS'); setActiveSection('CATALOG'); }} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-indigo-200 bg-indigo-50/80 px-3 py-2 text-left hover:bg-indigo-100">
+              <span className="flex items-center gap-1 text-xs font-black text-indigo-950"><Truck className="h-3.5 w-3.5 text-indigo-700 shrink-0" />ऑर्डर ट्रैक करें</span>
+              <span className="text-[10px] font-bold text-indigo-800">Track Orders</span>
+            </button>
+            <button type="button" data-testid="b2b-ret-quick-bills" onClick={() => setActiveSection('FINANCE')} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-slate-200 bg-slate-50 px-3 py-2 text-left hover:bg-slate-100">
+              <span className="flex items-center gap-1 text-xs font-black text-slate-950"><FileText className="h-3.5 w-3.5 text-slate-700 shrink-0" />बिल और भुगतान</span>
+              <span className="text-[10px] font-bold text-slate-700">Bills & Payments</span>
+            </button>
+            <button type="button" data-testid="b2b-ret-quick-repeat" onClick={() => { setRetailerQuickSubView('MY_ORDERS'); setActiveSection('CATALOG'); }} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-amber-200 bg-amber-50/80 px-3 py-2 text-left hover:bg-amber-100">
+              <span className="flex items-center gap-1 text-xs font-black text-amber-950"><RefreshCw className="h-3.5 w-3.5 text-amber-700 shrink-0" />फिर से ऑर्डर करें</span>
+              <span className="text-[10px] font-bold text-amber-800">Repeat Order</span>
+            </button>
+          </div>
+        )}
+
         <Suspense fallback={<div className="rounded-2xl border border-slate-200 bg-white p-6 text-xs font-semibold text-slate-500">{b2bText(lang, 'Loading B2B module...', 'B2B मॉड्यूल खुल रहा है...')}</div>}>
           {activeSection === 'CONNECTIONS' && (
             <B2bConnectionsHub
@@ -167,6 +220,7 @@ export const B2bTradeHubPanel: React.FC<Props> = ({
               user={user}
               lang={lang}
               demoMode={demoMode}
+              initialSubView={retailerQuickSubView}
               onOpenConnections={() => setActiveSection('CONNECTIONS')}
               onNotify={onNotify}
             />

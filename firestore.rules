@@ -1259,6 +1259,10 @@ service cloud.firestore {
         && !('customMaxMonthlyInvoices' in request.resource.data)
         && !('featureOverrides' in request.resource.data)
         && !('entitlements' in request.resource.data)
+        && !('maxCompaniesPerPanOrGstin' in request.resource.data)
+        && !('allocatedCloudStorageMb' in request.resource.data)
+        && !('allocatedDailyCloudOps' in request.resource.data)
+        && !('additionalFacilityAllocations' in request.resource.data)
         && (!('customerType' in request.resource.data) || request.resource.data.customerType in ['DISTRIBUTOR', 'RETAILER', 'BOTH'])
       );
 
