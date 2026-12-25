@@ -692,7 +692,7 @@ export default function App() {
         </div>
 
         {/* Main Workspace Container */}
-        <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-auto px-3 py-3 sm:p-4">
+        <main className={activeTab === 'retail' ? 'mx-auto flex w-full min-w-0 max-w-[1680px] flex-1 flex-col overflow-hidden px-2 py-2 sm:px-3' : 'mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-auto px-3 py-3 sm:p-4'}>
 
         {practiceMode && !urlDemoMode && (
             <div

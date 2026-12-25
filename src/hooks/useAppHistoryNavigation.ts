@@ -14,7 +14,8 @@ const VALID_TABS = new Set<string>([
   'dashboard', 'principal', 'analytics', 'erp', 'ownerConsole', 'saas', 'sfa',
   'delivery', 'orders', 'billing', 'procurement', 'payables', 'collections',
   'dayClose', 'ledger', 'cashbook', 'accounting', 'inventory', 'stockAudit',
-  'schemes', 'masters', 'team', 'settings', 'exceptions', 'audit', 'help'
+  'schemes', 'masters', 'team', 'settings', 'exceptions', 'audit', 'help',
+  'retail', 'b2bTrade', 'suiteHome'
 ]);
 
 export function parseTabFromLocationHash(hash: string): AppTabId | null {
@@ -59,7 +60,8 @@ export function useAppHistoryNavigation({
     }
     try {
       const search = window.location.search || '';
-      window.history.replaceState({ dfTab: initialTab, dfRoot: true }, '', `${window.location.pathname}${search}#${initialTab}`);
+      const existingHashQuery = window.location.hash.includes('?') && parseTabFromLocationHash(window.location.hash) === initialTab ? window.location.hash.slice(window.location.hash.indexOf('?')) : '';
+      window.history.replaceState({ dfTab: initialTab, dfRoot: true }, '', `${window.location.pathname}${search}#${initialTab}${existingHashQuery}`);
     } catch {
       // ignore restricted history environments
     }

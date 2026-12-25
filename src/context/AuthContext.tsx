@@ -85,18 +85,61 @@ function clearOfflineAuthProfile(): void {
   } catch { /* ignore */ }
 }
 
+const DEMO_SESSION_KEY = 'distflow_active_demo_session_v91';
+
+interface PersistedDemoSession {
+  user: UserProfile;
+  companyName: string;
+  demoVendorMode: boolean;
+  demoVendorRole: VendorRole;
+}
+
+function isRealBrowserEnv(): boolean {
+  return typeof window !== 'undefined' && typeof navigator !== 'undefined' && !/jsdom/i.test(navigator.userAgent || '');
+}
+
+function savePersistedDemoSession(snap: PersistedDemoSession): void {
+  if (!isRealBrowserEnv()) return;
+  try {
+    window.sessionStorage?.setItem(DEMO_SESSION_KEY, JSON.stringify(snap));
+  } catch { /* ignore */ }
+}
+
+function loadPersistedDemoSession(): PersistedDemoSession | null {
+  if (!isRealBrowserEnv()) return null;
+  try {
+    const raw = window.sessionStorage?.getItem(DEMO_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PersistedDemoSession;
+    if (!parsed?.user?.uid || !parsed?.user?.tenantId) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function clearPersistedDemoSession(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage?.removeItem(DEMO_SESSION_KEY);
+  } catch { /* ignore */ }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const initialUrlDemo = parseDemoUrlParams();
+  const restoredDemo = initialUrlDemo.demoMode ? null : loadPersistedDemoSession();
   const [user, setUser] = useState<UserProfile | null>(() =>
-    initialUrlDemo.demoMode ? buildDemoPracticeUser(initialUrlDemo.role) : null
+    initialUrlDemo.demoMode
+      ? buildDemoPracticeUser(initialUrlDemo.role)
+      : (restoredDemo?.user ?? null)
   );
   const [loading, setLoading] = useState<boolean>(() =>
-    initialUrlDemo.demoMode ? false : isFirebaseConfigured
+    initialUrlDemo.demoMode || Boolean(restoredDemo) ? false : isFirebaseConfigured
   );
-  const [demoMode, setDemoMode] = useState<boolean>(() => initialUrlDemo.demoMode);
+  const [demoMode, setDemoMode] = useState<boolean>(() => initialUrlDemo.demoMode || Boolean(restoredDemo));
   const [urlDemoMode, setUrlDemoMode] = useState<boolean>(() => initialUrlDemo.demoMode);
-  const [demoVendorMode, setDemoVendorMode] = useState<boolean>(false);
-  const [demoVendorRole, setDemoVendorRole] = useState<VendorRole>('vendor_super_admin');
+  const [demoVendorMode, setDemoVendorMode] = useState<boolean>(() => Boolean(restoredDemo?.demoVendorMode));
+  const [demoVendorRole, setDemoVendorRole] = useState<VendorRole>(() => restoredDemo?.demoVendorRole ?? 'vendor_super_admin');
   // Tracks whether the active Distributor Demo was launched FROM an authorized Vendor session
   const [vendorOriginSession, setVendorOriginSession] = useState<boolean>(false);
   const [cloudSuperAdmin, setCloudSuperAdmin] = useState<boolean>(false);
@@ -107,7 +150,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     vendorRole: VendorRole;
   } | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [companyName, setCompanyName] = useState<string>(() => (initialUrlDemo.demoMode ? 'Apex FMCG Distributors (Demo)' : 'Sharma Distributors (BLR)'));
+  const [companyName, setCompanyName] = useState<string>(() => (initialUrlDemo.demoMode ? 'Apex FMCG Distributors (Demo)' : (restoredDemo?.companyName ?? 'Sharma Distributors (BLR)')));
   const isRegisteringRef = useRef<boolean>(false);
 
   useEffect(() => {
@@ -493,8 +536,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     loginVendorDemo(demoVendorRole);
   };
 
+  useEffect(() => {
+    if (demoMode && user && !urlDemoMode) {
+      savePersistedDemoSession({ user, companyName, demoVendorMode, demoVendorRole });
+    }
+  }, [demoMode, user, urlDemoMode, companyName, demoVendorMode, demoVendorRole]);
+
   const logout = async () => {
     clearOfflineAuthProfile();
+    clearPersistedDemoSession();
     setAuthError(null);
     setDemoMode(false);
     setUrlDemoMode(false);

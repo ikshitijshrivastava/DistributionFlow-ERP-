@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { tUi } from '../lib/uiTextDictionary';
 import { preloadModuleOnce, scheduleIdlePreload } from '../lib/modulePreloader';
-import { ShieldCheck, Store, WifiOff } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, ShieldCheck, Store, WifiOff } from 'lucide-react';
 import type {
   AppLanguage,
   BranchWarehouse,
@@ -67,6 +67,7 @@ import { OfflineReadyBadge } from './OfflineReadyBadge';
 import { RetailOwnerTodayHome } from './retail/RetailOwnerTodayHome';
 import { RetailVoiceCommandButton } from './retail/RetailVoiceCommandButton';
 import { RetailFlowLeftUtilityPanel, type RfB2bSubView, type RfViewMode } from './retail/RetailFlowLeftUtilityPanel';
+import { loadRetailFlowNavState, saveRetailFlowNavState } from '../lib/retailFlowNavPersistence';
 
 interface Props {
   lang: AppLanguage;
@@ -122,10 +123,17 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
     const c2 = scheduleIdlePreload('rf-dayclose', loadDayClosePanel, 4000);
     return () => { c1(); c2(); };
   }, []);
-  const [viewMode, setViewMode] = useState<RfViewMode>(() => (captureB2bInviteFromWindowLocation() ? 'DIST_LINK' : 'COUNTER'));
-  const [retailerB2bSubView, setRetailerB2bSubView] = useState<RfB2bSubView>('BROWSE');
+  const navTenantId = user?.tenantId ?? currentTenantOrg?.tenantId ?? 'retail-local';
+  const initialPersistedNav = loadRetailFlowNavState(navTenantId, {
+    hasB2bInviteDeepLink: Boolean(captureB2bInviteFromWindowLocation())
+  });
+  const [viewMode, setViewMode] = useState<RfViewMode>(() => initialPersistedNav.viewMode);
+  const [retailerB2bSubView, setRetailerB2bSubView] = useState<RfB2bSubView>(() => initialPersistedNav.retailerB2bSubView);
+  const [menuCollapsed, setMenuCollapsed] = useState<boolean>(() => initialPersistedNav.menuCollapsed);
   const [mobileUtilitiesOpen, setMobileUtilitiesOpen] = useState(false);
   const centerMainRef = useRef<HTMLElement | null>(null);
+  const menuScrollRef = useRef<HTMLElement | null>(null);
+  const scrollSaveTimerRef = useRef<number | null>(null);
 
   const handlePreloadView = (mode: RfViewMode) => {
     if (mode === 'TILLS_SYNC') preloadModuleOnce('rf-TILLS_SYNC', loadTillRegPanel);
@@ -148,9 +156,10 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
 
   const scrollCenterIntoViewOnCompact = () => {
     setMobileUtilitiesOpen(false);
-    if (typeof window !== 'undefined' && window.innerWidth < 768) {
-      centerMainRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (centerMainRef.current) {
+      centerMainRef.current.scrollTop = 0;
     }
+    saveRetailFlowNavState(navTenantId, { mainScrollTop: 0 }, { syncUrlHash: false });
   };
 
   const handleSelectView = (mode: RfViewMode) => {
@@ -192,7 +201,45 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
     const [en, hi] = map[viewMode];
     return isHi ? hi : en;
   })();
-  const [counterSubReq, setCounterSubReq] = useState<'POS' | 'BILLS' | 'MISSED' | 'TILLS' | undefined>(undefined);
+  const [counterSubReq, setCounterSubReq] = useState<'POS' | 'BILLS' | 'MISSED' | 'TILLS' | undefined>(() => initialPersistedNav.counterSubReq);
+
+  // Persist active screen & sub-view immediately so ANY refresh / pull-to-refresh returns to the exact same screen!
+  useEffect(() => {
+    saveRetailFlowNavState(navTenantId, {
+      viewMode,
+      retailerB2bSubView,
+      counterSubReq,
+      menuCollapsed
+    });
+  }, [navTenantId, viewMode, retailerB2bSubView, counterSubReq, menuCollapsed]);
+
+  // Restore independent scroll positions of Menu & Main screen after reload
+  useEffect(() => {
+    const saved = loadRetailFlowNavState(navTenantId);
+    if (centerMainRef.current && saved.mainScrollTop > 0) {
+      centerMainRef.current.scrollTop = saved.mainScrollTop;
+    }
+    if (menuScrollRef.current && saved.menuScrollTop > 0) {
+      menuScrollRef.current.scrollTop = saved.menuScrollTop;
+    }
+  }, [navTenantId]);
+
+  const scheduleScrollSave = () => {
+    if (typeof window === 'undefined') return;
+    if (scrollSaveTimerRef.current !== null) {
+      window.clearTimeout(scrollSaveTimerRef.current);
+    }
+    scrollSaveTimerRef.current = window.setTimeout(() => {
+      saveRetailFlowNavState(
+        navTenantId,
+        {
+          mainScrollTop: centerMainRef.current?.scrollTop ?? 0,
+          menuScrollTop: menuScrollRef.current?.scrollTop ?? 0
+        },
+        { syncUrlHash: false }
+      );
+    }, 180);
+  };
   const [extraImportedProducts, setExtraImportedProducts] = useState<ProductSKU[]>([]);
   const [extraDemoBatches, setExtraDemoBatches] = useState<InventoryBatch[]>([]);
   const [confirmedScannedBill, setConfirmedScannedBill] = useState<RetailPurchaseBill | null>(null);
@@ -234,7 +281,11 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
   const effectiveCompanySettings = isKiranaPracticeSession ? KIRANA_DEMO_COMPANY_SETTINGS : (companySettings ?? { ...DEFAULT_DEMO_COMPANY_SETTINGS, legalName: companyName });
 
   return (
-    <div data-testid="retailflow-workspace-panel" className="flex w-full min-w-0 max-w-full flex-col gap-4 md:flex-row md:items-start">
+    <div
+      data-testid="retailflow-workspace-panel"
+      data-active-view={viewMode}
+      className="flex h-[calc(100dvh-5.25rem)] md:h-[calc(100dvh-4.5rem)] w-full min-w-0 max-w-full flex-1 min-h-0 flex-col gap-2 overflow-hidden overscroll-y-contain md:flex-row md:items-stretch md:gap-3"
+    >
       <RetailFlowLeftUtilityPanel
         lang={lang}
         viewMode={viewMode}
@@ -244,7 +295,11 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         isModEnabled={isModEnabled}
         requested={requested}
         mobileOpen={mobileUtilitiesOpen}
+        menuCollapsed={menuCollapsed}
+        menuScrollRef={menuScrollRef}
+        onMenuScroll={scheduleScrollSave}
         onToggleMobileOpen={() => setMobileUtilitiesOpen((prev) => !prev)}
+        onToggleMenuCollapsed={() => setMenuCollapsed((prev) => !prev)}
         onSelectView={handleSelectView}
         onSelectB2bView={handleSelectB2bView}
         onPreloadView={handlePreloadView}
@@ -258,19 +313,29 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
 
       <main
         ref={centerMainRef}
+        onScroll={scheduleScrollSave}
         data-testid="retailflow-center-workspace"
-        className="min-w-0 max-w-full flex-1 space-y-3"
+        className="min-w-0 max-w-full flex-1 min-h-0 h-full overflow-y-auto rf-independent-scroll space-y-2.5 pr-0.5 pb-6"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border-2 border-emerald-200 bg-white px-4 py-3 shadow-sm">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-              <Store className="h-5 w-5" />
+        <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-emerald-200 bg-white/95 backdrop-blur-sm px-3 py-2 shadow-sm">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              data-testid="retailflow-menu-collapse-btn"
+              onClick={() => setMenuCollapsed((prev) => !prev)}
+              title={menuCollapsed ? (isHi ? 'मेनू दिखाएँ' : 'Show Left Menu') : (isHi ? 'मेनू छोटा करें' : 'Collapse Left Menu')}
+              className="hidden md:inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
+            >
+              {menuCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+            </button>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+              <Store className="h-4 w-4" />
             </div>
             <div className="min-w-0">
               <span className="inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
                 {`RetailFlow • ${companyName}`}
               </span>
-              <h1 data-testid="retailflow-active-screen-title" className="mt-0.5 truncate text-sm font-extrabold text-slate-900 sm:text-base">
+              <h1 data-testid="retailflow-active-screen-title" className="truncate text-sm font-extrabold text-slate-900 sm:text-base">
                 {activeScreenTitle}
               </h1>
             </div>

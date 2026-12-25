@@ -6,6 +6,7 @@ import { APP_VERSION_INFO } from './lib/appVersion';
 import { buildKiranaDemoBatches, buildKiranaDemoProducts, buildKiranaDemoTenantOrg, KIRANA_DEMO_COMPANY_SETTINGS, KIRANA_DEMO_OUTLETS } from './lib/retailKiranaDemoData';
 import { getCachedRetailSummary } from './lib/retailIndexedDbStore';
 import { evaluateUnsyncedBillsGuard } from './lib/retailHardeningEngine';
+import { loadStandaloneRetailScreen, saveStandaloneRetailScreen } from './lib/retailFlowNavPersistence';
 import {
   DISTRIBUTIONFLOW_SITE_URL,
   getCurrentSiteBrand,
@@ -44,7 +45,8 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
   const [textSize, setTextSize] = useState<UserTextSize>('normal');
   const [toast, setToast] = useState<string | null>(null);
   const [currentTenantOrg, setCurrentTenantOrg] = useState<TenantOrganisation | null>(orgOverrideForTests ?? null);
-  const [viewScreen, setViewScreen] = useState<'AUTO' | 'RETAIL' | 'SUITE_HOME'>('AUTO');
+  const [viewScreen, setViewScreen] = useState<'AUTO' | 'RETAIL' | 'SUITE_HOME'>(() => loadStandaloneRetailScreen());
+  useEffect(() => { saveStandaloneRetailScreen(viewScreen); }, [viewScreen]);
   const [logoutWarningMsg, setLogoutWarningMsg] = useState<string | null>(null);
 
   const siteBrand = getCurrentSiteBrand('retailflow');
@@ -138,8 +140,8 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
   };
 
   return (
-    <div data-testid="retailflow-standalone-shell" className="min-h-screen bg-emerald-50/40 text-slate-900 pb-10">
-      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b-2 border-emerald-200 bg-white px-4 py-2.5 shadow-sm">
+    <div data-testid="retailflow-standalone-shell" className="flex h-[100dvh] flex-col overflow-hidden overscroll-y-contain bg-emerald-50/40 text-slate-900">
+      <header className="z-30 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-emerald-200 bg-white px-3 py-2 shadow-sm sm:px-4">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-sm">
             <Store className="h-5 w-5" />
@@ -230,10 +232,10 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl p-3 sm:p-4 space-y-3">
+      <main className={`mx-auto flex w-full max-w-[1680px] min-h-0 flex-1 flex-col gap-2 px-2 py-2 sm:px-3 ${(effectiveView === 'SUITE_HOME' || effectiveView === 'LOCKED') ? 'overflow-y-auto rf-independent-scroll pb-8' : 'overflow-hidden'}`}>
         {isSuperAdmin && <AppUpdateNoticeBar tenantId={user.tenantId} lang={lang} />}
         {demoMode && (
-          <div data-testid="retailflow-demo-practice-banner" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-950">
+          <div data-testid="retailflow-demo-practice-banner" className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-950">
             <span>
               {lang === 'hinglish' || lang === 'hi'
                 ? 'डेमो मोड – अन्नपूर्णा किराना (अभ्यास डेटा — असली ग्राहक या पेमेंट नहीं)'
@@ -254,7 +256,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
           </div>
         )}
         {toast && (
-          <div role="status" className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow">
+          <div role="status" className="shrink-0 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow">
             {toast}
           </div>
         )}

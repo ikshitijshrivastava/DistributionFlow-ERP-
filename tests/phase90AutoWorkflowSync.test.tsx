@@ -96,7 +96,7 @@ describe('Phase 90 (Automatic deploy.yml Workflow Update from Uploaded ZIP with 
     expect(wf).toContain('scripts/validate-workflow-sync.mjs');
     expect(wf).toContain('workflow_retriggered=true');
     expect(wf).toContain("steps.backup_extract.outputs.workflow_retriggered != 'true'");
-    expect(wf).toContain('Run 97 Unit');
+    expect(wf).toContain('npx vitest run --config vitest.config.ts');
     expect(wf).not.toContain('|| echo "::warning::');
   });
 });

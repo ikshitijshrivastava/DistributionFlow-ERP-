@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 91,
+    tag: 'v91.0',
+    titleEn: "What's New in v91.0 — RetailFlow Independent Menu/Main Scrolling, Refresh-Safe Screen Persistence & Smart Multi-Device Space Utilization",
+    titleHinglish: 'v91.0 में क्या नया है — RetailFlow में मेनू और मुख्य स्क्रीन की अलग-अलग स्क्रॉलिंग, रीफ़्रेश पर उसी स्क्रीन पर वापसी और स्मार्ट स्पेस उपयोग',
+    highlightsEn: [
+      'True Independent Dual-Pane Scrolling: locked RetailFlow into an independent viewport split layout where scrolling the Left Menu never moves the Center Main Screen, and scrolling the Main Screen never shifts the Left Menu (with overscroll-behavior: contain to block scroll chaining and accidental pull-to-refresh).',
+      'Refresh-Safe Screen Restoration: every refresh or accidental downward pull now returns directly to the exact RetailFlow screen, B2B sub-view, collapsed menu preference, and scroll position — plus fixed #retail, #b2bTrade, and #suiteHome URL hash restoration and demo session persistence.',
+      'Smart Screen Space Utilization Across Phones, Tablets & Laptops: widened RetailFlow workspace up to 1,680px on tablets/laptops, added a 1-tap Collapse/Expand Left Menu rail (giving ~96% width for heavy data entry), compacted all 13 left utility cards so nearly twice as many fit per screen, and added collapsible B2B/Tools sections.'
+    ],
+    highlightsHinglish: [
+      'मेनू और मुख्य स्क्रीन की अलग-अलग स्क्रॉलिंग: अब बायाँ मेनू और बीच की मुख्य स्क्रीन पूरी तरह स्वतंत्र रूप से स्क्रॉल होती हैं और गलती से नीचे खींचने पर पेज अचानक रीलोड नहीं होता।',
+      'रीफ़्रेश पर उसी स्क्रीन पर वापसी: किसी भी रीफ़्रेश के बाद आप ठीक उसी RetailFlow स्क्रीन, B2B टैब और स्क्रॉल स्थान पर वापस आते हैं।',
+      'फ़ोन, टैबलेट और लैपटॉप पर स्मार्ट स्पेस: 1-टैप में बायाँ मेनू छोटा/बड़ा करने की सुविधा, चौड़ा मुख्य कार्यक्षेत्र और कॉम्पैक्ट उपयोगिता कार्ड।'
+    ]
+  },
+  {
     major: 90,
     tag: 'v90.0',
     titleEn: "What's New in v90.0 — Automatic GitHub Actions deploy.yml Updates Directly from Uploaded ZIP Packages",

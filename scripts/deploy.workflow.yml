@@ -1,4 +1,4 @@
-name: DistributionFlow-ERP v90 CI/CD (Auto-Workflow Sync, Backup, Reproducible QA, Dual-Site Deploy & Live Verification)
+name: DistributionFlow-ERP v91 CI/CD (Auto-Workflow Sync, Backup, Reproducible QA, Dual-Site Deploy & Live Verification)
 
 on:
   push:
@@ -212,7 +212,7 @@ jobs:
         if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         run: npm run audit:b2b-writes
 
-      - name: Run 97 Unit, UI, E2E, Financial, i18n, DevOps & A11y Test Suites (Excludes Emulator)
+      - name: Run 98 Unit, UI, E2E, Financial, i18n, DevOps & A11y Test Suites (Excludes Emulator)
         id: unit_tests
         if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         run: npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json
@@ -392,7 +392,7 @@ jobs:
         if: always() && steps.backup_extract.outputs.workflow_retriggered != 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: phase90-auto-workflow-sync-qa-security-perf-reports
+          name: phase91-retailflow-scroll-refresh-qa-security-perf-reports
           path: |
             deployment-release-report.md
             deployment-release-report.json

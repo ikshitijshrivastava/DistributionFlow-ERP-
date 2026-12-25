@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "90.0.1-auto-workflow-sync",
+  "version": "91.0.0-retailflow-scroll-refresh-layout",
   "type": "module",
   "scripts": {
     "dev": "vite",
