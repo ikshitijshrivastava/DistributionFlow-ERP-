@@ -25,6 +25,7 @@ import {
 } from '../lib/vendorCommercialCommandEngine';
 import { vText } from '../lib/vendorRedesignEngine';
 import { formatINR } from '../lib/indianFormat';
+import { getIstDateIso } from '../lib/istDate';
 
 interface Props {
   lang: AppLanguage;
@@ -82,7 +83,7 @@ export const VendorCommercialCommandPanel: React.FC<Props> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `vendor-commercial-mis-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `vendor-commercial-mis-${getIstDateIso()}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
