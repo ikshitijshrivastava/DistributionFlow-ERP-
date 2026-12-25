@@ -352,7 +352,7 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
         actorName: user.displayName
       });
       if (!res.ok) {
-        const shortageNames = ord.lines.map((l) => `${l.itemName} (need ${l.acceptedQty})`).join(', ');
+        const shortageNames = ord.lines.map((l) => `${l.name} (need ${l.acceptedQty})`).join(', ');
         const friendlyMsg = !hasAnyMatchingWarehouseStock
           ? b2bText(
               lang,

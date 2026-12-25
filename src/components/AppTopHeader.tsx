@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   Activity, AlertTriangle, Bell, Cloud, HardDrive, HelpCircle, LogOut,
   Grid, Search, Sliders, Store, Truck, UserCircle2, Wifi, WifiOff
