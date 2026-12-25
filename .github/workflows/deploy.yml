@@ -1,4 +1,4 @@
-name: DistributionFlow-ERP v85 CI/CD (Backup, Reproducible QA, Dual-Site Deploy & Live Verification)
+name: DistributionFlow-ERP v86 CI/CD (Backup, Reproducible QA, Dual-Site Deploy & Live Verification)
 
 on:
   push:
@@ -122,7 +122,7 @@ jobs:
         id: b2b_write_audit
         run: npm run audit:b2b-writes
 
-      - name: Run 92 Unit, UI, E2E, Financial, i18n, DevOps & A11y Test Suites (Excludes Emulator)
+      - name: Run 93 Unit, UI, E2E, Financial, i18n, DevOps & A11y Test Suites (Excludes Emulator)
         id: unit_tests
         run: npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json
 
@@ -130,7 +130,7 @@ jobs:
         id: perf_bench
         run: npm run perf:benchmark
 
-      - name: Run Real Firebase Firestore Emulator Security Rules Suite (176 Live Allow/Deny & Concurrency Tests)
+      - name: Run Real Firebase Firestore Emulator Security Rules Suite (182 Live Allow/Deny & Concurrency Tests)
         id: emulator_tests
         run: |
           set -euo pipefail
@@ -292,7 +292,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phase85-b2b-marketplace-qa-security-perf-reports
+          name: phase86-marketplace-reliability-qa-security-perf-reports
           path: |
             deployment-release-report.md
             deployment-release-report.json
