@@ -97,6 +97,7 @@ import { RetailFlowSetupWizard } from './RetailFlowSetupWizard';
 import { RetailPinLockModal } from './RetailPinLockModal';
 import { RetailReceiptModal } from './RetailReceiptModal';
 import { RetailReturnsVoidModal } from './RetailReturnsVoidModal';
+import { RetailCashierStepBar } from './RetailCashierStepBar';
 
 interface Props {
   user: UserProfile;

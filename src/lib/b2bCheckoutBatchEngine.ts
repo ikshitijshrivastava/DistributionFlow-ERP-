@@ -456,3 +456,112 @@ export function cancelCheckoutBatchEntry(
   saveActiveB2bCheckoutBatch(batch.dataMode, next);
   return next;
 }
+
+/**
+ * Synchronous execution path strictly for DEMO_SANDBOX (practice mode — zero cloud writes).
+ * Guarantees instant deterministic persistence without breaking LIVE async cloud confirmation.
+ */
+export function executeDemoB2bCheckoutBatchSync(input: {
+  batch: B2bCheckoutBatch;
+  connections: readonly B2bBusinessConnection[];
+  priceLists: readonly B2bPriceList[];
+  existingOrders: readonly B2bSharedOrder[];
+  createdByUid: string;
+  createdByName: string;
+  onlyDistributorId?: string;
+}): {
+  batch: B2bCheckoutBatch;
+  confirmedOrders: B2bSharedOrder[];
+  confirmedDistributorIds: string[];
+  unresolvedDistributorIds: string[];
+} {
+  if (input.batch.dataMode !== 'DEMO_SANDBOX') {
+    throw new Error('executeDemoB2bCheckoutBatchSync may only be used in DEMO_SANDBOX mode.');
+  }
+  const workingEntries = input.batch.entries.map((e) => ({ ...e }));
+  let runningOrders = [...input.existingOrders];
+  const newlyConfirmedOrders: B2bSharedOrder[] = [];
+
+  for (let idx = 0; idx < workingEntries.length; idx++) {
+    const entry = workingEntries[idx];
+    if (input.onlyDistributorId && entry.distributorTenantId !== input.onlyDistributorId) continue;
+    if (entry.status === 'CONFIRMED' || entry.status === 'CANCELLED') continue;
+    if (entry.status === 'FAILED_FINAL' && !input.onlyDistributorId) continue;
+
+    const conn = input.connections.find((c) => c.distributorTenantId === entry.distributorTenantId);
+    if (!conn || conn.status !== 'ACTIVE') {
+      workingEntries[idx] = {
+        ...entry,
+        status: 'FAILED_FINAL',
+        attemptCount: entry.attemptCount + 1,
+        lastError: conn
+          ? `Connection with ${entry.distributorBusinessName} is ${conn.status}.`
+          : `Active distributor connection not found for ${entry.distributorBusinessName}.`
+      };
+      continue;
+    }
+
+    const built = entry.orderSnapshot
+      ? { ok: true as const, order: entry.orderSnapshot }
+      : createAndSubmitB2bOrder({
+          connection: conn,
+          items: entry.itemsSnapshot,
+          priceLists: input.priceLists,
+          paymentMode: entry.paymentMode,
+          isCreditOrder: entry.isCreditOrder,
+          idempotencyKey: entry.preGeneratedOrderId,
+          preGeneratedTransactionRef: entry.transactionRef,
+          preGeneratedPoNumber: entry.retailerPoNumber,
+          existingOrders: runningOrders,
+          createdByUid: input.createdByUid,
+          createdByName: input.createdByName
+        });
+
+    if (!built.ok) {
+      workingEntries[idx] = {
+        ...entry,
+        status: 'FAILED_FINAL',
+        attemptCount: entry.attemptCount + 1,
+        lastError: built.error
+      };
+      continue;
+    }
+
+    const deterministicOrder: B2bSharedOrder = {
+      ...built.order,
+      id: entry.preGeneratedOrderId,
+      idempotencyKey: entry.idempotencyKey,
+      transactionRef: entry.transactionRef,
+      retailerPoNumber: entry.retailerPoNumber
+    };
+    workingEntries[idx] = {
+      ...entry,
+      orderSnapshot: deterministicOrder,
+      estimatedGrandTotalINR: deterministicOrder.grandTotalINR,
+      status: 'CONFIRMED',
+      attemptCount: entry.attemptCount + 1,
+      lastError: undefined,
+      confirmedAtIst: getIstDateTimeIso(),
+      cloudOutcome: 'DEMO_SAVED'
+    };
+    runningOrders = [deterministicOrder, ...runningOrders.filter((o) => o.id !== deterministicOrder.id)];
+    newlyConfirmedOrders.push(deterministicOrder);
+  }
+
+  const finalBatch: B2bCheckoutBatch = {
+    ...input.batch,
+    updatedAtIst: getIstDateTimeIso(),
+    entries: workingEntries,
+    overallStatus: computeCheckoutBatchOverallStatus(workingEntries)
+  };
+  saveActiveB2bCheckoutBatch(input.batch.dataMode, finalBatch);
+
+  return {
+    batch: finalBatch,
+    confirmedOrders: newlyConfirmedOrders,
+    confirmedDistributorIds: finalBatch.entries.filter((e) => e.status === 'CONFIRMED').map((e) => e.distributorTenantId),
+    unresolvedDistributorIds: finalBatch.entries
+      .filter((e) => e.status === 'PENDING' || e.status === 'FAILED_RETRYABLE' || e.status === 'FAILED_FINAL')
+      .map((e) => e.distributorTenantId)
+  };
+}

@@ -54,6 +54,7 @@ import { B2bCheckoutBatchSummaryCard } from './B2bCheckoutBatchSummaryCard';
 import {
   cancelCheckoutBatchEntry,
   clearActiveB2bCheckoutBatch,
+  executeDemoB2bCheckoutBatchSync,
   executeDurableB2bCheckoutBatch,
   loadActiveB2bCheckoutBatch,
   prepareOrResumeB2bCheckoutBatch,
@@ -343,43 +344,12 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
     );
   };
 
-  const executeCheckoutBatchRun = async (batchToRun: B2bCheckoutBatch, onlyDistributorId?: string) => {
-    if (submittingCheckout) return;
-    setSubmittingCheckout(true);
-    setCartError(null);
-    try {
-      const execRes = await executeDurableB2bCheckoutBatch({
-        batch: batchToRun,
-        connections,
-        priceLists,
-        existingOrders: orders,
-        createdByUid: user.uid,
-        createdByName: user.displayName,
-        onlyDistributorId,
-        onProgress: (snap) => setActiveCheckoutBatch(snap),
-        submitOrderToCloud:
-          dataMode === 'LIVE'
-            ? async (orderToSave) => {
-                if (submitOrderToCloudOverride) {
-                  return submitOrderToCloudOverride(orderToSave);
-                }
-                const cloudRes = await executeStrictB2bCloudWrite({
-                  dataMode,
-                  actionLabelEn: `B2B Order ${orderToSave.retailerPoNumber}`,
-                  actionLabelHinglish: `B2B ऑर्डर ${orderToSave.retailerPoNumber}`,
-                  onBannerChange: setCloudBanner,
-                  onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
-                  retryCallback: () => { void handleRetryCheckoutBatch(orderToSave.distributorTenantId); },
-                  runCloudWrite: async () =>
-                    (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(orderToSave, { isCreate: true })
-                });
-                return cloudRes.ok
-                  ? { ok: true, duplicateAlreadyProcessed: cloudRes.duplicateAlreadyProcessed }
-                  : { ok: false, error: cloudRes.error };
-              }
-            : undefined
-      });
-
+  const applyCheckoutBatchOutcome = (execRes: {
+    batch: B2bCheckoutBatch;
+    confirmedOrders: B2bSharedOrder[];
+    confirmedDistributorIds: string[];
+    unresolvedDistributorIds: string[];
+  }) => {
       setActiveCheckoutBatch(execRes.batch);
 
       if (execRes.confirmedOrders.length > 0) {
@@ -433,6 +403,55 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
           )
         );
       }
+  };
+
+  const executeCheckoutBatchRun = async (batchToRun: B2bCheckoutBatch, onlyDistributorId?: string) => {
+    if (submittingCheckout) return;
+    setCartError(null);
+    if (dataMode === 'DEMO_SANDBOX') {
+      const syncRes = executeDemoB2bCheckoutBatchSync({
+        batch: batchToRun,
+        connections,
+        priceLists,
+        existingOrders: orders,
+        createdByUid: user.uid,
+        createdByName: user.displayName,
+        onlyDistributorId
+      });
+      applyCheckoutBatchOutcome(syncRes);
+      return;
+    }
+    setSubmittingCheckout(true);
+    try {
+      const execRes = await executeDurableB2bCheckoutBatch({
+        batch: batchToRun,
+        connections,
+        priceLists,
+        existingOrders: orders,
+        createdByUid: user.uid,
+        createdByName: user.displayName,
+        onlyDistributorId,
+        onProgress: (snap) => setActiveCheckoutBatch(snap),
+        submitOrderToCloud: async (orderToSave) => {
+          if (submitOrderToCloudOverride) {
+            return submitOrderToCloudOverride(orderToSave);
+          }
+          const cloudRes = await executeStrictB2bCloudWrite({
+            dataMode,
+            actionLabelEn: `B2B Order ${orderToSave.retailerPoNumber}`,
+            actionLabelHinglish: `B2B ऑर्डर ${orderToSave.retailerPoNumber}`,
+            onBannerChange: setCloudBanner,
+            onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+            retryCallback: () => { void handleRetryCheckoutBatch(orderToSave.distributorTenantId); },
+            runCloudWrite: async () =>
+              (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(orderToSave, { isCreate: true })
+          });
+          return cloudRes.ok
+            ? { ok: true, duplicateAlreadyProcessed: cloudRes.duplicateAlreadyProcessed }
+            : { ok: false, error: cloudRes.error };
+        }
+      });
+      applyCheckoutBatchOutcome(execRes);
     } finally {
       setSubmittingCheckout(false);
     }

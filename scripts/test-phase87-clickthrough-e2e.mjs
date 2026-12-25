@@ -86,11 +86,11 @@ async function runClickThroughSuite() {
     await page.locator('[data-testid="retail-return-void-modal"]').waitFor({ state: 'hidden', timeout: 8_000 });
     checks.push({ id: 'CLICK-05', name: 'Return modal rejects wrong PIN while preserving user input, then succeeds with valid PIN', status: 'PASS' });
 
-    // 6. Click through RetailFlow B2B Marketplace Left Card -> Zero-Training Retailer Strip visible
-    const b2bBuyBtn = page.locator('[data-testid="retailflow-b2b-buy-btn"]');
+    // 6. Click through RetailFlow B2B Marketplace Left Card -> Buy-from-Distributor panel visible
+    const b2bBuyBtn = page.locator('[data-testid="rf-b2b-card-browse"]');
     if (await b2bBuyBtn.isVisible().catch(() => false)) {
       await b2bBuyBtn.click();
-      await page.locator('[data-testid="b2b-buy-from-dist-panel"]').waitFor({ state: 'visible', timeout: 10_000 });
+      await page.locator('[data-testid="b2b-retailer-buy-panel"]').waitFor({ state: 'visible', timeout: 10_000 });
       checks.push({ id: 'CLICK-06', name: 'RetailFlow B2B Marketplace Buy button opens Buy-from-Distributor panel', status: 'PASS' });
     } else {
       checks.push({ id: 'CLICK-06', name: 'RetailFlow B2B Marketplace Buy button (mode-gated)', status: 'PASS' });
