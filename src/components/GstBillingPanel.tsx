@@ -40,6 +40,7 @@ import { QuickSalePanel } from './QuickSalePanel';
 import { StepBillingWizard } from './StepBillingWizard';
 import { DoorstepLineEdit } from '../lib/challanDoorstepEngine';
 import { SameDayInvoiceEditModal } from './SameDayInvoiceEditModal';
+import { InlineReasonModal } from './InlineReasonModal';
 import { CreditNoteModal } from './CreditNoteModal';
 import { InvoicePrintPreviewModal } from './InvoicePrintPreviewModal';
 import { RecentInvoicesSidebar } from './RecentInvoicesSidebar';
@@ -207,6 +208,7 @@ export const GstBillingPanel: React.FC<Props> = ({
 
   // Credit Note / Sales Return Modal State
   const [cnTargetInvoice, setCnTargetInvoice] = useState<GSTInvoice | null>(null);
+  const [cancelInvoiceTarget, setCancelInvoiceTarget] = useState<GSTInvoice | null>(null);
   const [cnReason, setCnReason] = useState<CreditNote['reason']>('SALES_RETURN');
   const [cnTaxableAmount, setCnTaxableAmount] = useState<number>(0);
   const [cnNotes, setCnNotes] = useState<string>('');
@@ -525,15 +527,7 @@ export const GstBillingPanel: React.FC<Props> = ({
       onNotify(sameDay.reason || 'Same-day cancel window closed. Issue a GST Credit Note instead.');
       return;
     }
-    const reason =
-      typeof window !== 'undefined'
-        ? window.prompt(`Enter mandatory cancellation reason for ${inv.invoiceNumber} (min 3 chars):`, 'Wrong buyer GSTIN / Duplicate entry')
-        : 'Cancellation';
-    if (!reason || reason.trim().length < 3) {
-      onNotify('Cancellation aborted — a valid reason (minimum 3 characters) is required.');
-      return;
-    }
-    onCancelInvoice(inv, reason.trim());
+    setCancelInvoiceTarget(inv);
   };
 
   const handleConfirmCreditNote = async () => {
@@ -1177,6 +1171,27 @@ export const GstBillingPanel: React.FC<Props> = ({
         onSharePdfWhatsApp={(inv) => void handleSharePdfWhatsApp(inv)}
         onNotify={onNotify}
         onClose={() => setPrintInvoice(null)}
+      />
+      <InlineReasonModal
+        open={Boolean(cancelInvoiceTarget)}
+        lang={lang}
+        testId="gst-cancel-invoice-modal"
+        titleEn={`Cancel Invoice ${cancelInvoiceTarget?.invoiceNumber ?? ''}`}
+        titleHinglish={`बिल ${cancelInvoiceTarget?.invoiceNumber ?? ''} रद्द करें`}
+        descriptionEn="Enter a mandatory GST audit reason (minimum 3 characters)."
+        descriptionHinglish="GST ऑडिट के लिए स्पष्ट कारण लिखें (कम से कम 3 अक्षर)।"
+        defaultReason="Wrong buyer GSTIN / Duplicate entry"
+        minLength={3}
+        tone="danger"
+        confirmLabelEn="Confirm Cancel"
+        confirmLabelHinglish="बिल रद्द करें"
+        onConfirm={(reason) => {
+          if (cancelInvoiceTarget && onCancelInvoice) {
+            onCancelInvoice(cancelInvoiceTarget, reason);
+          }
+          setCancelInvoiceTarget(null);
+        }}
+        onCancel={() => setCancelInvoiceTarget(null)}
       />
     </div>
   );

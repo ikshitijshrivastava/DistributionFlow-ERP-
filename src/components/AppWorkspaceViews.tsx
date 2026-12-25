@@ -320,6 +320,14 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           onSubmitLinkedB2BOrder={(so) => void onSaveSalesOrder(so)}
           outletId={branches.find((b) => b.type === 'shop')?.id ?? branches[0]?.id ?? 'shop-main-01'}
           isOnline={isOnline}
+          onSyncRetailDoc={
+            !demoMode && user.tenantId !== 'demo-kirana-annapurna'
+              ? async (collectionName, docId, record) => {
+                  const { upsertFirestoreDoc } = await import('../lib/storageService');
+                  return upsertFirestoreDoc(user.tenantId, collectionName, { ...record, id: docId });
+                }
+              : undefined
+          }
           onPostSharedStockMovements={onPostRetailStockMovements}
           onPostSharedJournal={onAddManualJournal}
           onAskVendorToEnable={(feat, modTitle) => onAskVendorToEnable?.(feat, modTitle)}

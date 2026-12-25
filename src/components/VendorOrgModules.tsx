@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { tUi } from '../lib/uiTextDictionary';
+import { InlineReasonModal } from './InlineReasonModal';
 import { generateDocumentId } from '../lib/idGenerator';
 import {
   Briefcase, Headphones, Users, Plus, MessageCircle, CheckCircle2,
@@ -324,6 +325,7 @@ export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
   const [tenantId, setTenantId] = useState(organisations[0]?.tenantId ?? '');
   const [reporterName, setReporterName] = useState('');
   const [reporterPhone, setReporterPhone] = useState('');
+  const [resolveTicketTarget, setResolveTicketTarget] = useState<VendorSupportTicket | null>(null);
   const [category, setCategory] = useState<SupportTicketCategory>('ONBOARDING');
   const [priority, setPriority] = useState<SupportTicketPriority>('MEDIUM');
   const [subject, setSubject] = useState('');
@@ -358,19 +360,29 @@ export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
   };
 
   const handleUpdateStatus = (ticket: VendorSupportTicket, status: VendorSupportTicket['status']) => {
-    let resolutionNote = ticket.resolutionNote;
-    if (status === 'RESOLVED' && typeof window !== 'undefined') {
-      const note = window.prompt(`Resolution summary for ${ticket.ticketNumber}:`, 'Resolved on call / verified in live workspace');
-      if (note === null) return;
-      resolutionNote = note.trim() || 'Resolved';
+    if (status === 'RESOLVED') {
+      setResolveTicketTarget(ticket);
+      return;
     }
     void onSaveTicket({
       ...ticket,
       status,
-      resolutionNote,
+      resolutionNote: ticket.resolutionNote,
       updatedAt: getIstDateIso()
     });
     onNotify(`Ticket ${ticket.ticketNumber} marked ${status}.`);
+  };
+
+  const handleConfirmResolveTicket = (note: string) => {
+    if (!resolveTicketTarget) return;
+    void onSaveTicket({
+      ...resolveTicketTarget,
+      status: 'RESOLVED',
+      resolutionNote: note,
+      updatedAt: getIstDateIso()
+    });
+    onNotify(`Ticket ${resolveTicketTarget.ticketNumber} marked RESOLVED.`);
+    setResolveTicketTarget(null);
   };
 
   return (
@@ -525,6 +537,21 @@ export const VendorSupportDeskView: React.FC<SupportDeskProps> = ({
           ))
         )}
       </div>
+      <InlineReasonModal
+        open={Boolean(resolveTicketTarget)}
+        lang={lang}
+        testId="vendor-resolve-ticket-modal"
+        titleEn={`Resolve Ticket ${resolveTicketTarget?.ticketNumber ?? ''}`}
+        titleHinglish={`टिकट ${resolveTicketTarget?.ticketNumber ?? ''} हल करें`}
+        reasonLabelEn="Resolution Summary"
+        reasonLabelHinglish="समाधान विवरण"
+        defaultReason="Resolved on call / verified in live workspace"
+        minLength={3}
+        confirmLabelEn="Mark Resolved"
+        confirmLabelHinglish="हल दर्ज करें"
+        onConfirm={handleConfirmResolveTicket}
+        onCancel={() => setResolveTicketTarget(null)}
+      />
     </div>
   );
 };

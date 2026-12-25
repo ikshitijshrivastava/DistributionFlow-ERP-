@@ -11,7 +11,10 @@ import {
 } from 'lucide-react';
 import type {
   AppLanguage,
+  PlatformCommercialConfig,
   SaasBillingInvoice,
+  SubscriptionPlan,
+  SubscriptionPlanId,
   TenantOrganisation,
   VendorSupportTicket
 } from '../types/domain';
@@ -24,6 +27,7 @@ import {
 } from '../lib/vendorRedesignEngine';
 import { formatINR } from '../lib/indianFormat';
 import { VirtualList } from './VirtualList';
+import { VendorCommercialCommandPanel } from './VendorCommercialCommandPanel';
 
 interface Props {
   lang: AppLanguage;
@@ -32,6 +36,8 @@ interface Props {
   invoices: SaasBillingInvoice[];
   canViewRevenue: boolean;
   latestAppVersion?: string;
+  platformConfig?: PlatformCommercialConfig | null;
+  effectivePlans?: Partial<Record<SubscriptionPlanId, SubscriptionPlan>>;
   onJumpToSection: (section: 'customers' | 'plans_revenue' | 'support_tools' | 'settings_safety', filter?: 'ALL' | 'ATTENTION' | 'TRIALS') => void;
   onOpenCustomer360: (tenantId: string) => void;
 }
@@ -43,6 +49,8 @@ export const VendorHomeAndHealthView: React.FC<Props> = ({
   invoices,
   canViewRevenue,
   latestAppVersion,
+  platformConfig,
+  effectivePlans,
   onJumpToSection,
   onOpenCustomer360
 }) => {
@@ -188,6 +196,18 @@ export const VendorHomeAndHealthView: React.FC<Props> = ({
           </button>
         )}
       </div>
+
+      <VendorCommercialCommandPanel
+        lang={lang}
+        organisations={organisations}
+        invoices={invoices}
+        tickets={tickets}
+        platformConfig={platformConfig}
+        effectivePlans={effectivePlans}
+        canViewRevenue={canViewRevenue}
+        onOpenCustomer360={onOpenCustomer360}
+        onJumpToSection={onJumpToSection}
+      />
 
       <div data-testid="vendor-who-to-call-card" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

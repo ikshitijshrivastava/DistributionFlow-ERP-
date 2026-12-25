@@ -82,6 +82,7 @@ interface Props {
   outletId?: string;
   isOnline?: boolean;
   standaloneMode?: boolean;
+  requestedViewMode?: { mode: RfViewMode; nonce: number } | null;
   onSyncRetailDoc?: (collectionName: string, docId: string, record: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
   onPostSharedStockMovements?: (movements: StockMovement[]) => void;
   onPostSharedJournal?: (entry: JournalEntry) => void;
@@ -109,6 +110,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
   outletId = 'shop-main-01',
   isOnline = true,
   standaloneMode = false,
+  requestedViewMode = null,
   onSyncRetailDoc,
   onPostSharedStockMovements,
   onPostSharedJournal,
@@ -204,6 +206,12 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
     return isHi ? hi : en;
   })();
   const [counterSubReq, setCounterSubReq] = useState<'POS' | 'BILLS' | 'MISSED' | 'TILLS' | undefined>(() => initialPersistedNav.counterSubReq);
+
+  useEffect(() => {
+    if (requestedViewMode?.mode) {
+      setViewMode(requestedViewMode.mode);
+    }
+  }, [requestedViewMode?.mode, requestedViewMode?.nonce]);
 
   // Persist active screen & sub-view immediately so ANY refresh / pull-to-refresh returns to the exact same screen!
   useEffect(() => {

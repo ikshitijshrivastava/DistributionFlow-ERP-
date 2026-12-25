@@ -31,6 +31,7 @@ import {
   createReversalJournalEntry
 } from '../lib/accountingEngine';
 import { formatINR } from '../lib/indianFormat';
+import { InlineReasonModal } from './InlineReasonModal';
 import { hasPermission } from '../lib/rbac';
 import { NumericInput } from './NumericInput';
 import { getIstDateIso } from '../lib/istDate';
@@ -155,19 +156,20 @@ export const AccountingPanel: React.FC<Props> = ({
 
   const handleReverseJournal = (original: JournalEntry) => {
     if (reversedIds.has(original.id)) return;
-    const reason =
-      typeof window !== 'undefined'
-        ? window.prompt(`Reason for reversing ${original.voucherNumber} (posted journals are never deleted):`, 'Correction entry')
-        : 'Correction entry';
-    if (reason === null) return;
+    setReverseJournalTarget(original);
+  };
+
+  const handleConfirmReverseJournal = (reason: string) => {
+    if (!reverseJournalTarget) return;
     const rev = createReversalJournalEntry(
-      original,
+      reverseJournalTarget,
       `REV/26-27/${String(manualJournals.length + 1).padStart(3, '0')}`,
       reason,
       user.displayName
     );
     onAddManualJournal(rev);
-    onNotify(`Posted Reversal Journal ${rev.voucherNumber} offsetting ${original.voucherNumber}.`);
+    onNotify(`Posted Reversal Journal ${rev.voucherNumber} offsetting ${reverseJournalTarget.voucherNumber}.`);
+    setReverseJournalTarget(null);
   };
 
   const handleExportSupplierCsv = () => {
@@ -609,6 +611,22 @@ export const AccountingPanel: React.FC<Props> = ({
           </div>
         </div>
       )}
+      <InlineReasonModal
+        open={Boolean(reverseJournalTarget)}
+        lang={lang}
+        testId="accounting-reverse-journal-modal"
+        titleEn={`Reverse Journal ${reverseJournalTarget?.voucherNumber ?? ''}`}
+        titleHinglish={`जर्नल ${reverseJournalTarget?.voucherNumber ?? ''} रिवर्स करें`}
+        descriptionEn="Posted journals are never deleted; an offsetting reversal entry will be posted."
+        descriptionHinglish="पोस्ट किए गए जर्नल डिलीट नहीं होते; इसके बजाय एक रिवर्सल प्रविष्टि दर्ज होगी।"
+        defaultReason="Correction entry"
+        minLength={3}
+        tone="danger"
+        confirmLabelEn="Post Reversal"
+        confirmLabelHinglish="रिवर्सल पोस्ट करें"
+        onConfirm={handleConfirmReverseJournal}
+        onCancel={() => setReverseJournalTarget(null)}
+      />
     </div>
   );
 };

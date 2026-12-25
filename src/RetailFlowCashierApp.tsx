@@ -1,12 +1,15 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { tUi } from './lib/uiTextDictionary';
-import { ChevronDown, ChevronUp, ExternalLink, Grid, LogOut, SlidersHorizontal, Store } from 'lucide-react';
+import { ChevronDown, ChevronUp, ExternalLink, Grid, LogOut, SlidersHorizontal, Store, X } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { APP_VERSION_INFO } from './lib/appVersion';
 import { buildKiranaDemoBatches, buildKiranaDemoProducts, buildKiranaDemoTenantOrg, KIRANA_DEMO_COMPANY_SETTINGS, KIRANA_DEMO_OUTLETS } from './lib/retailKiranaDemoData';
 import { getCachedRetailSummary } from './lib/retailIndexedDbStore';
 import { evaluateUnsyncedBillsGuard } from './lib/retailHardeningEngine';
-import { loadStandaloneRetailScreen, saveStandaloneRetailScreen } from './lib/retailFlowNavPersistence';
+import { loadStandaloneRetailScreen, saveStandaloneRetailScreen, type RfViewMode } from './lib/retailFlowNavPersistence';
+import { createCleanCompanySettings } from './lib/teamCompanyEngine';
+import { generateDocumentId } from './lib/idGenerator';
+import { getIstDateIso } from './lib/istDate';
 import {
   DISTRIBUTIONFLOW_SITE_URL,
   getCurrentSiteBrand,
@@ -28,7 +31,7 @@ import { PilotFeedbackWidget } from './components/PilotFeedbackWidget';
 import { SendDiagnosticsWhatsAppButton } from './components/SendDiagnosticsWhatsAppButton';
 import { UndoActionBanner } from './components/UndoActionBanner';
 import { SuiteHomePanel } from './components/SuiteHomePanel';
-import type { AppLanguage, TenantOrganisation } from './types/domain';
+import type { AppLanguage, BranchWarehouse, CompanySettings, InventoryBatch, ProductCatalogItem, ProductSKU, SaasFeatureFlag, StockAvailabilityItem, TenantOrganisation, VendorSupportTicket } from './types/domain';
 
 const LoginScreen = lazy(() => import('./components/LoginScreen').then((m) => ({ default: m.LoginScreen })));
 const RetailFlowWorkspacePanel = lazy(() =>
@@ -49,6 +52,30 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
   useEffect(() => { saveStandaloneRetailScreen(viewScreen); }, [viewScreen]);
   const [logoutWarningMsg, setLogoutWarningMsg] = useState<string | null>(null);
   const [mobileHeaderToolsOpen, setMobileHeaderToolsOpen] = useState<boolean>(false);
+  const [isOnline, setIsOnline] = useState<boolean>(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const [requestedView, setRequestedView] = useState<{ mode: RfViewMode; nonce: number } | null>(null);
+  const [liveCompanySettings, setLiveCompanySettings] = useState<CompanySettings | null>(null);
+  const [liveProducts, setLiveProducts] = useState<ProductSKU[]>([]);
+  const [liveBatches, setLiveBatches] = useState<InventoryBatch[]>([]);
+  const [liveBranches, setLiveBranches] = useState<BranchWarehouse[]>([]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOn = () => setIsOnline(true);
+    const onOff = () => setIsOnline(false);
+    window.addEventListener('online', onOn);
+    window.addEventListener('offline', onOff);
+    return () => {
+      window.removeEventListener('online', onOn);
+      window.removeEventListener('offline', onOff);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!toast || typeof window === 'undefined') return;
+    const tId = window.setTimeout(() => setToast(null), 4500);
+    return () => window.clearTimeout(tId);
+  }, [toast]);
 
   const siteBrand = getCurrentSiteBrand('retailflow');
   const kiranaProducts = React.useMemo(() => buildKiranaDemoProducts(), []);
@@ -97,11 +124,54 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
         }
       });
     });
+    const extraUnsubs: Array<() => void> = [];
+    const isLiveTenant = user.tenantId !== 'demo-kirana-annapurna';
+    if (isLiveTenant) {
+      const canReadCostMasters =
+        isSuperAdmin ||
+        user.role === 'distributor_owner' ||
+        user.role === 'retail_owner' ||
+        user.role === 'owner_accountant' ||
+        user.role === 'accountant' ||
+        user.role === 'warehouse_manager' ||
+        user.role === 'sales_manager';
+      void import('./lib/storageService').then(({ subscribeFirestoreDoc, subscribeFirestoreCollection }) => {
+        if (cancelled) return;
+        extraUnsubs.push(
+          subscribeFirestoreDoc<CompanySettings>(user.tenantId, 'settings', 'company', (docVal) => {
+            if (docVal) setLiveCompanySettings(docVal);
+          })
+        );
+        extraUnsubs.push(
+          subscribeFirestoreCollection<BranchWarehouse>(user.tenantId, 'branches', setLiveBranches)
+        );
+        if (canReadCostMasters) {
+          extraUnsubs.push(
+            subscribeFirestoreCollection<ProductSKU>(user.tenantId, 'products', setLiveProducts)
+          );
+          extraUnsubs.push(
+            subscribeFirestoreCollection<InventoryBatch>(user.tenantId, 'inventory_batches', setLiveBatches)
+          );
+        } else {
+          extraUnsubs.push(
+            subscribeFirestoreCollection<ProductCatalogItem>(user.tenantId, 'product_catalog', (items) => {
+              setLiveProducts(items.map((c) => ({ ...c, purchasePrice: 0 })));
+            })
+          );
+          extraUnsubs.push(
+            subscribeFirestoreCollection<StockAvailabilityItem>(user.tenantId, 'stock_availability', (items) => {
+              setLiveBatches(items.map((s) => ({ ...s, purchasePrice: 0 })));
+            })
+          );
+        }
+      });
+    }
     return () => {
       cancelled = true;
       unsub?.();
+      extraUnsubs.forEach((u) => u());
     };
-  }, [user?.uid, user?.tenantId, demoMode, orgOverrideForTests]);
+  }, [user?.uid, user?.tenantId, user?.role, isSuperAdmin, demoMode, orgOverrideForTests]);
 
   if (loading) {
     return (
@@ -136,8 +206,52 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
             ? 'SUITE_HOME'
             : 'RETAIL';
 
-  const handleRequestEnable = async (_feature: string, title: string) => {
-    setToast(`Your activation request for ${title} has been submitted.`);
+  const isLiveRetailTenant = !demoMode && user.tenantId !== 'demo-kirana-annapurna';
+  const effectiveCompanySettings: CompanySettings = isLiveRetailTenant
+    ? (liveCompanySettings ?? createCleanCompanySettings(companyName || siteBrand.appName, user.email))
+    : KIRANA_DEMO_COMPANY_SETTINGS;
+  const effectiveProducts = isLiveRetailTenant ? liveProducts : kiranaProducts;
+  const effectiveBatches = isLiveRetailTenant ? liveBatches : kiranaBatches;
+  const effectiveBranches = isLiveRetailTenant ? liveBranches : KIRANA_DEMO_OUTLETS;
+  const effectiveOutletId =
+    effectiveBranches.find((b) => b.type === 'shop')?.id ??
+    effectiveBranches[0]?.id ??
+    user.branchIds?.[0] ??
+    'shop-main-01';
+
+  const handleRequestEnable = async (feature: SaasFeatureFlag, title: string) => {
+    if (isLiveRetailTenant) {
+      const todayIso = getIstDateIso();
+      const ticket: VendorSupportTicket = {
+        id: generateDocumentId('tkt'),
+        ticketNumber: `REQ-${Date.now().toString().slice(-6)}`,
+        tenantId: user.tenantId,
+        companyName: companyName || effectiveCompanySettings.legalName || user.tenantId,
+        reporterName: user.displayName || user.email,
+        category: 'LICENSE_QUOTA',
+        priority: 'HIGH',
+        status: 'OPEN',
+        subject: `Enable locked module: ${title} (${feature})`,
+        assignedTo: 'Vendor Support',
+        requestType: 'MODULE_ENABLE_REQUEST',
+        requestedFeature: feature,
+        requestedModuleTitle: title,
+        approvalStatus: 'PENDING',
+        createdAt: todayIso,
+        updatedAt: todayIso
+      };
+      try {
+        const { upsertVendorTicketInFirestore } = await import('./lib/storageVendorRetailService');
+        await upsertVendorTicketInFirestore(ticket);
+      } catch {
+        // toast confirms locally; user can retry if offline
+      }
+    }
+    setToast(
+      lang === 'hinglish' || lang === 'hi'
+        ? `${title} चालू करने का अनुरोध वेंडर टीम को भेज दिया गया है।`
+        : `Your activation request for ${title} has been sent to the Vendor team.`
+    );
   };
 
   return (
@@ -159,7 +273,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
         <div className="flex shrink-0 items-center gap-1 md:order-3">
           <UnifiedStatusDot
             lang={lang}
-            isOnline={typeof navigator !== 'undefined' ? navigator.onLine : true}
+            isOnline={isOnline}
             syncStatus={demoMode ? 'DEMO_LOCAL' : 'CLOUD_LIVE'}
             unsyncedBillsCount={getCachedRetailSummary(user.tenantId)?.pendingSyncCount ?? 0}
           />
@@ -315,8 +429,17 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
           </div>
         )}
         {toast && (
-          <div role="status" className="shrink-0 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow">
-            {toast}
+          <div role="status" className="flex shrink-0 items-center justify-between gap-2 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white shadow">
+            <span className="min-w-0 truncate">{toast}</span>
+            <button
+              type="button"
+              data-compact-touch="true"
+              aria-label="Dismiss notification"
+              onClick={() => setToast(null)}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-800/70 text-white hover:bg-emerald-900"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
         )}
 
@@ -340,19 +463,43 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
           <Suspense fallback={<div className="rounded-2xl border border-emerald-200 bg-white p-8 text-center text-xs text-emerald-800">{tUi(lang, 'ui_opening_counter_pos_b044')}</div>}>
             <RetailFlowWorkspacePanel
               lang={lang}
-              companyName={companyName || KIRANA_DEMO_COMPANY_SETTINGS.legalName}
+              companyName={companyName || effectiveCompanySettings.legalName}
               currentTenantOrg={effectiveTenantOrg}
               isSuperAdmin={isSuperAdmin}
               user={user}
-              companySettings={KIRANA_DEMO_COMPANY_SETTINGS}
-              products={kiranaProducts}
-              batches={kiranaBatches}
-              branches={KIRANA_DEMO_OUTLETS}
-              outletId={KIRANA_DEMO_OUTLETS[0]?.id ?? 'shop-main-01'}
-              isOnline={typeof navigator !== 'undefined' ? navigator.onLine : true}
+              companySettings={effectiveCompanySettings}
+              products={effectiveProducts}
+              batches={effectiveBatches}
+              branches={effectiveBranches}
+              outletId={effectiveOutletId}
+              isOnline={isOnline}
               standaloneMode={true}
+              requestedViewMode={requestedView}
+              onSyncRetailDoc={
+                isLiveRetailTenant
+                  ? async (collectionName, docId, record) => {
+                      const { upsertFirestoreDoc } = await import('./lib/storageService');
+                      return upsertFirestoreDoc(user.tenantId, collectionName, { ...record, id: docId });
+                    }
+                  : undefined
+              }
               onAskVendorToEnable={handleRequestEnable}
-              onNavigateTab={() => {}}
+              onNavigateTab={(tab) => {
+                if (tab === 'analytics') {
+                  setRequestedView({ mode: 'REPORTS', nonce: Date.now() });
+                } else if (tab === 'billing') {
+                  setRequestedView({ mode: 'COUNTER', nonce: Date.now() });
+                } else if (tab === 'help') {
+                  setMobileHeaderToolsOpen(true);
+                  setToast(
+                    lang === 'hinglish' || lang === 'hi'
+                      ? 'ऊपर "Tools" में "Show me how" वीडियो गाइड और WhatsApp सहायता उपलब्ध है।'
+                      : 'Open "Show me how" video guide or "Send diagnostics" from Tools above.'
+                  );
+                } else {
+                  setRequestedView({ mode: 'TODAY', nonce: Date.now() });
+                }
+              }}
               onNotify={(m) => setToast(m)}
             />
           </Suspense>
@@ -394,7 +541,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
       )}
 
       <UndoActionBanner lang={lang} />
-      <footer className="mt-6 border-t border-emerald-200 py-3 text-center text-[11px] font-medium text-slate-600">
+      <footer className="hidden md:block shrink-0 border-t border-emerald-200 py-1.5 text-center text-[11px] font-medium text-slate-600">
         {siteBrand.appName} ({siteBrand.hostLabel}){isSuperAdmin ? ` • ${APP_VERSION_INFO.exportFooter}` : ''}
       </footer>
     </div>

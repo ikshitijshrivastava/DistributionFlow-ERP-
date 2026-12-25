@@ -33,6 +33,7 @@ import { formatHistoryWindowLabel, formatLoadOlderButtonLabel } from '../lib/spa
 import { ReceiveGrnModal } from './ReceiveGrnModal';
 import { QuickPurchaseBillPanel } from './QuickPurchaseBillPanel';
 import { ExceptionOverrideDialog } from './ExceptionOverrideDialog';
+import { InlineReasonModal } from './InlineReasonModal';
 import {
   buildExceptionRecordAndFlag,
   DEFAULT_EXCEPTION_POLICIES,
@@ -307,20 +308,14 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
   const canReversePayment =
     Boolean(onReversePayment) &&
     (isOwnerLevelRole(user.role) || user.role === 'accountant');
+  const [reverseReceiptTarget, setReverseReceiptTarget] = useState<PaymentReceipt | null>(null);
+  const [bounceChequeTarget, setBounceChequeTarget] = useState<PaymentReceipt | null>(null);
   const pendingReceipts = payments.filter((p) => p.reconciliationStatus === 'PENDING_RECONCILIATION');
   const reconciledOrReversed = payments.filter((p) => p.reconciliationStatus !== 'PENDING_RECONCILIATION');
 
   const handleRequestReversal = (rcpt: PaymentReceipt) => {
     if (!onReversePayment || rcpt.reconciliationStatus === 'REVERSED') return;
-    const reason =
-      typeof window !== 'undefined'
-        ? window.prompt(
-            `Reason for reversing ${rcpt.receiptNumber} (${formatINR(rcpt.amount)}) — payment history is preserved for audit:`,
-            'Wrong amount / Cheque bounced'
-          )
-        : 'Reversal';
-    if (!reason || reason.trim().length < 3) return;
-    onReversePayment(rcpt, reason.trim());
+    setReverseReceiptTarget(rcpt);
   };
 
   const submitEnhanced = async (exceptionFlag?: RecordExceptionFlag) => {
@@ -404,17 +399,7 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
 
   const handlePromptChequeBounce = (rcpt: PaymentReceipt) => {
     if (!onMarkChequeBounced) return;
-    const reason =
-      typeof window !== 'undefined'
-        ? window.prompt(`Reason for Cheque Bounce (${rcpt.receiptNumber}, ${formatINR(rcpt.amount)}):`, 'Insufficient funds')
-        : 'Insufficient funds';
-    if (!reason || reason.trim().length < 3) return;
-    const chargesRaw =
-      typeof window !== 'undefined'
-        ? window.prompt('Bank bounce charges to debit party (INR, 0 if none):', '250')
-        : '0';
-    const charges = Math.max(0, Number(chargesRaw ?? 0) || 0);
-    onMarkChequeBounced(rcpt, reason.trim(), charges);
+    setBounceChequeTarget(rcpt);
   };
 
   const pendingCheques = payments.filter(
@@ -1008,6 +993,52 @@ export const CollectionsPanel: React.FC<CollectionsProps> = ({
         onConfirmProceed={handleConfirmBackdateException}
         onSubmitForApproval={handleSubmitBackdateForApproval}
         onClose={() => setPendingBackdateException(null)}
+      />
+      <InlineReasonModal
+        open={Boolean(reverseReceiptTarget)}
+        lang={lang}
+        testId="collections-reverse-receipt-modal"
+        titleEn={`Reverse Receipt ${reverseReceiptTarget?.receiptNumber ?? ''}`}
+        titleHinglish={`रसीद ${reverseReceiptTarget?.receiptNumber ?? ''} रिवर्स करें`}
+        descriptionEn="Payment history is preserved for audit trail."
+        descriptionHinglish="ऑडिट रिकॉर्ड के लिए भुगतान का इतिहास सुरक्षित रहेगा।"
+        defaultReason="Wrong amount / Cheque bounced"
+        minLength={3}
+        tone="danger"
+        confirmLabelEn="Reverse Receipt"
+        confirmLabelHinglish="रसीद रिवर्स करें"
+        onConfirm={(reason) => {
+          if (reverseReceiptTarget && onReversePayment) {
+            onReversePayment(reverseReceiptTarget, reason);
+          }
+          setReverseReceiptTarget(null);
+        }}
+        onCancel={() => setReverseReceiptTarget(null)}
+      />
+      <InlineReasonModal
+        open={Boolean(bounceChequeTarget)}
+        lang={lang}
+        testId="collections-cheque-bounce-modal"
+        titleEn={`Record Cheque Bounce (${bounceChequeTarget?.receiptNumber ?? ''})`}
+        titleHinglish={`चेक बाउंस दर्ज करें (${bounceChequeTarget?.receiptNumber ?? ''})`}
+        defaultReason="Insufficient funds"
+        minLength={3}
+        tone="danger"
+        numericField={{
+          labelEn: 'Bank bounce charges to debit party (INR, 0 if none)',
+          labelHinglish: 'बैंक बाउंस चार्ज (₹, यदि न हो तो 0)',
+          defaultValue: 250,
+          min: 0
+        }}
+        confirmLabelEn="Mark Cheque Bounced"
+        confirmLabelHinglish="चेक बाउंस सेव करें"
+        onConfirm={(reason, charges) => {
+          if (bounceChequeTarget && onMarkChequeBounced) {
+            onMarkChequeBounced(bounceChequeTarget, reason, charges ?? 0);
+          }
+          setBounceChequeTarget(null);
+        }}
+        onCancel={() => setBounceChequeTarget(null)}
       />
     </div>
   );

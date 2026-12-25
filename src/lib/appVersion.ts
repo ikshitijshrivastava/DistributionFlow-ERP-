@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 93,
+    tag: 'v93.0',
+    titleEn: "What's New in v93.0 — Full Integrated QA Audit Fixes, Live RetailFlow Cloud Sync & Data Isolation, Zero Native Prompts & Vendor Commercial Command Center",
+    titleHinglish: 'v93.0 में क्या नया है — पूर्ण QA ऑडिट सुधार, लाइव RetailFlow क्लाउड सिंक व डेटा अलगाव, इन-ऐप मॉडल और वेंडर कॉमर्शियल कमांड सेंटर',
+    highlightsEn: [
+      'Fixed Critical Live Standalone RetailFlow Data & Sync Gaps: live shop owners now hydrate their own real Firestore masters (companySettings, products/catalog, batches/stock, branches), sync counter bills & day closes to cloud via onSyncRetailDoc, raise real Vendor activation tickets, and reactively track online/offline changes.',
+      'Zero-Training Mobile & Multi-Device Polish: eliminated all 6 remaining native browser prompt popups with a clean bilingual InlineReasonModal, fixed the dead Reports/Help navigation callback on standalone RetailFlow, made the 5-button POS payment bar phone-friendly (grid-cols-3 sm:grid-cols-5), added auto-dismissing closeable toasts, and reclaimed ~65px phone footer height.',
+      'Enhanced Vendor Console — Commercial Command Center: added live MRR, Projected ARR, ARPU, Trial-to-Paid Conversion %, Revenue At Risk, Cross-Sell Pipeline, Suite Mix, Spark Free-Tier Headroom, Control & Governance Posture, 1-tap WhatsApp Renewal/Conversion Action Queue (with UPI CTA), mobile horizontal section scrolling, and Executive MIS CSV export.'
+    ],
+    highlightsHinglish: [
+      'लाइव RetailFlow डेटा व क्लाउड सिंक सुधार: असली दुकानदार अब अपने लाइव प्रोडक्ट, स्टॉक व सेटिंग्स देखते हैं और हर बिल सीधे क्लाउड में सिंक होता है।',
+      'मोबाइल व बिना-प्रशिक्षण उपयोगिता: सभी 6 ब्राउज़र prompt हटाकर सुंदर द्विभाषी मॉडल जोड़े गए, फ़ोन पर भुगतान बटन और फुटर स्पेस सुधारा गया।',
+      'वेंडर कॉमर्शियल कमांड सेंटर: लाइव MRR/ARR, ट्रायल रूपांतरण, जोखिम में आय, क्रॉस-सेल अवसर, 1-टैप WhatsApp रिन्यूअल और MIS CSV डाउनलोड जोड़ा गया।'
+    ]
+  },
+  {
     major: 92,
     tag: 'v92.0',
     titleEn: "What's New in v92.0 — Mobile Phone Action-First UI: Collapsible Header Tools, Single-Row Menu Strip, Zero Duplicate Buttons & Bottom-Nav Safe Feedback",

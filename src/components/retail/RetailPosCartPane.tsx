@@ -111,7 +111,7 @@ export const RetailPosCartPane: React.FC<Props> = ({
       {/* 5-Step Zero-Training Billing Strip: Open Counter -> Scan/Select -> Qty -> Payment -> Receipt */}
       <div
         data-testid="retail-5step-billing-guide"
-        className="grid grid-cols-5 gap-1 rounded-xl border border-emerald-200 bg-emerald-50/70 p-1.5 text-[10px] font-extrabold text-center"
+        className="grid grid-cols-3 sm:grid-cols-5 gap-1 rounded-xl border border-emerald-200 bg-emerald-50/70 p-1.5 text-[10px] font-extrabold text-center"
       >
         {([
           [1, rText(effectiveLang, '1. Open', '1. काउंटर')],

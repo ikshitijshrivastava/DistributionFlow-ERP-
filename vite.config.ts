@@ -63,6 +63,8 @@ const RETAILFLOW_PRECACHE_IGNORE_SUBSTRINGS = [
   'B2bMarketplaceDocsPanel',
   'b2bSparkAndVendorQuotaEngine',
   'VendorPanStorageBillingPanel',
+  'vendorCommercialCommandEngine',
+  'VendorCommercialCommandPanel',
   'b2bCheckoutBatchEngine',
   'B2bCheckoutBatchSummaryCard',
   'b2bWorkflowEnhancementsEngine',
@@ -101,6 +103,7 @@ const EXCLUDED_IN_RETAILFLOW_BUILD = [
   '/src/components/VendorReleaseControlsHub',
   '/src/components/VendorOrgModules',
   '/src/components/VendorHomeAndHealthView',
+  '/src/components/VendorCommercialCommandPanel',
   '/src/components/VendorCustomer360Modal',
   '/src/components/VendorActionWizardsModal',
   '/src/components/VendorSupportAndFairUseTools',
@@ -207,6 +210,8 @@ export default defineConfig({
             norm.includes('/vendorConsoleEngine') ||
             norm.includes('/vendorUpgradeEngine') ||
             norm.includes('/vendorSuiteEngine') ||
+            norm.includes('/vendorCommercialCommandEngine') ||
+            norm.includes('/VendorCommercialCommandPanel') ||
             norm.includes('/VendorSuite') ||
             norm.includes('/VendorHomeAndHealthView') ||
             norm.includes('/VendorCustomer360Modal') ||
