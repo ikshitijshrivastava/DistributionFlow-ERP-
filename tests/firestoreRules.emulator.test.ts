@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (186 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (189 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -5471,5 +5471,117 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
     }));
     // 3. Cross-tenant direct read of Alpha's private tenant invoice is strictly DENIED
     await assertFails(getDoc(doc(retB, 'tenants', TENANT_A, 'invoices', 'inv-1')));
+  });
+
+  it('187. Phase 88 LIVE Retailer Price List & Scheme Sync Without Permission Errors + Retailer Group Isolation (Emulator)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'ret-c-88', 'users', 'owner-c-88'), {
+        uid: 'owner-c-88', role: 'retail_owner', active: true, tenantId: 'ret-c-88'
+      });
+      await setDoc(doc(db, 'user_directory', 'owner-b'), { uid: 'owner-b', tenantId: TENANT_B, role: 'retail_owner' });
+      await setDoc(doc(db, 'user_directory', 'owner-c-88'), { uid: 'owner-c-88', tenantId: 'ret-c-88', role: 'retail_owner' });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__ret-c-88`), {
+        id: `${TENANT_A}__ret-c-88`, distributorTenantId: TENANT_A, retailerTenantId: 'ret-c-88', status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const retC = testEnv.authenticatedContext('owner-c-88').firestore();
+
+    await assertSucceeds(setDoc(doc(distA, 'b2b_price_lists', 'pl_88_pub'), {
+      id: 'pl_88_pub', distributorTenantId: TENANT_A, publicDistributorTenantId: TENANT_A,
+      name: 'General Jan Rates', scope: 'GENERAL', dataMode: 'LIVE'
+    }));
+    await assertSucceeds(setDoc(doc(distA, 'b2b_price_lists', 'pl_88_grp'), {
+      id: 'pl_88_grp', distributorTenantId: TENANT_A, scope: 'RETAILER_GROUP',
+      visibleToRetailerTenantIds: [TENANT_B], name: 'VIP Supermarkets Group Rates', dataMode: 'LIVE'
+    }));
+    await assertSucceeds(setDoc(doc(distA, 'b2b_schemes', 'sch_88_pub'), {
+      id: 'sch_88_pub', distributorTenantId: TENANT_A, publicDistributorTenantId: TENANT_A,
+      name: 'Winter Scheme', scope: 'ALL_RETAILERS', dataMode: 'LIVE'
+    }));
+
+    const retBPubPl = await assertSucceeds(getDocs(query(collection(retB, 'b2b_price_lists'), where('publicDistributorTenantId', '==', TENANT_A))));
+    const retBGrpPl = await assertSucceeds(getDocs(query(collection(retB, 'b2b_price_lists'), where('visibleToRetailerTenantIds', 'array-contains', TENANT_B))));
+    const retBPubSch = await assertSucceeds(getDocs(query(collection(retB, 'b2b_schemes'), where('publicDistributorTenantId', '==', TENANT_A))));
+    expect(retBPubPl.size).toBe(1);
+    expect(retBGrpPl.size).toBe(1);
+    expect(retBPubSch.size).toBe(1);
+
+    await assertFails(getDoc(doc(retC, 'b2b_price_lists', 'pl_88_grp')));
+    const retCGrpPl = await assertSucceeds(getDocs(query(collection(retC, 'b2b_price_lists'), where('visibleToRetailerTenantIds', 'array-contains', 'ret-c-88'))));
+    expect(retCGrpPl.size).toBe(0);
+  });
+
+  it('188. Phase 88 LIVE Retailer Group Marketplace Catalogue Sharing & Isolation (Emulator)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'ret-d-88', 'users', 'owner-d-88'), {
+        uid: 'owner-d-88', role: 'retail_owner', active: true, tenantId: 'ret-d-88'
+      });
+      await setDoc(doc(db, 'user_directory', 'owner-b'), { uid: 'owner-b', tenantId: TENANT_B, role: 'retail_owner' });
+      await setDoc(doc(db, 'user_directory', 'owner-d-88'), { uid: 'owner-d-88', tenantId: 'ret-d-88', role: 'retail_owner' });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__ret-d-88`), {
+        id: `${TENANT_A}__ret-d-88`, distributorTenantId: TENANT_A, retailerTenantId: 'ret-d-88', status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+    const retD = testEnv.authenticatedContext('owner-d-88').firestore();
+
+    await assertSucceeds(setDoc(doc(distA, 'b2b_marketplace_docs', 'b2bdoc_88_grp_cat'), {
+      id: 'b2bdoc_88_grp_cat', distributorTenantId: TENANT_A, distributorBusinessName: 'Alpha Dist',
+      category: 'CATALOGUE', title: 'Gold Group Rate Sheet', fileName: 'gold.pdf', fileKind: 'PDF',
+      mimeType: 'application/pdf', sizeBytes: 1100, dataUrl: 'data:application/pdf;base64,JVBERi0=',
+      scope: 'RETAILER_GROUP', retailerGroupId: 'grp-gold', retailerGroupName: 'Gold Key Accounts',
+      visibleToRetailerTenantIds: [TENANT_B],
+      publishedAtIst: '2026-12-25T12:00:00+05:30', updatedAtIst: '2026-12-25T12:00:00+05:30',
+      publishedBy: 'Owner A', active: true, dataMode: 'LIVE'
+    }));
+
+    await assertSucceeds(getDoc(doc(retB, 'b2b_marketplace_docs', 'b2bdoc_88_grp_cat')));
+    const retBDocs = await assertSucceeds(getDocs(query(collection(retB, 'b2b_marketplace_docs'), where('visibleToRetailerTenantIds', 'array-contains', TENANT_B))));
+    expect(retBDocs.size).toBe(1);
+    await assertFails(getDoc(doc(retD, 'b2b_marketplace_docs', 'b2bdoc_88_grp_cat')));
+  });
+
+  it('189. Phase 88 LIVE Distributor Order Qty Revision -> Retailer Approval Round-Trip (Emulator)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+
+    await assertSucceeds(setDoc(doc(retB, 'b2b_orders', 'ord_88_qtymod'), {
+      id: 'ord_88_qtymod', idempotencyKey: 'ord_88_qtymod', transactionRef: 'TX-88-QTYMOD',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED', grandTotalINR: 3000, version: 1, dataMode: 'LIVE'
+    }));
+    await assertSucceeds(updateDoc(doc(distA, 'b2b_orders', 'ord_88_qtymod'), {
+      modificationProposal: { status: 'PENDING_RETAILER', reason: 'Only 10 pcs available in depot' },
+      version: 2
+    }));
+    await assertSucceeds(updateDoc(doc(retB, 'b2b_orders', 'ord_88_qtymod'), {
+      status: 'ACCEPTED',
+      modificationProposal: { status: 'APPROVED_BY_RETAILER', reason: 'Only 10 pcs available in depot' },
+      grandTotalINR: 2000,
+      version: 3
+    }));
+
+    const finalOrd = (await assertSucceeds(getDoc(doc(distA, 'b2b_orders', 'ord_88_qtymod')))).data() as { status: string; grandTotalINR: number };
+    expect(finalOrd.status).toBe('ACCEPTED');
+    expect(finalOrd.grandTotalINR).toBe(2000);
   });
 });

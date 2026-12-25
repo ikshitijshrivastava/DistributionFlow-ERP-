@@ -292,9 +292,12 @@ export function createB2bMarketplaceDocument(input: {
   dataUrl: string;
   contentHash?: string;
   expiresAtIso?: string;
-  scope?: 'ALL_RETAILERS' | 'RETAILER_SPECIFIC';
+  scope?: 'ALL_RETAILERS' | 'RETAILER_SPECIFIC' | 'RETAILER_GROUP';
   targetRetailerTenantId?: string;
   targetRetailerName?: string;
+  retailerGroupId?: string;
+  retailerGroupName?: string;
+  visibleToRetailerTenantIds?: string[];
   publishedBy: string;
   dataMode?: B2bDataMode;
   timestampIst?: string;
@@ -306,6 +309,10 @@ export function createB2bMarketplaceDocument(input: {
   const scope = input.scope ?? 'ALL_RETAILERS';
   if (scope === 'RETAILER_SPECIFIC' && !input.targetRetailerTenantId?.trim()) {
     return { ok: false, error: 'Select the specific retailer for a private document.' };
+  }
+  const groupMembers = Array.from(new Set((input.visibleToRetailerTenantIds ?? []).map((id) => id.trim()).filter(Boolean)));
+  if (scope === 'RETAILER_GROUP' && groupMembers.length === 0) {
+    return { ok: false, error: 'Select a retailer group with at least 1 connected retailer.' };
   }
   const contentHash =
     input.contentHash || computeMarketplaceContentFingerprint(input.dataUrl, input.fileName, input.fileKind);
@@ -338,6 +345,9 @@ export function createB2bMarketplaceDocument(input: {
       publicDistributorTenantId: scope === 'ALL_RETAILERS' ? input.distributorTenantId : undefined,
       targetRetailerTenantId: scope === 'RETAILER_SPECIFIC' ? input.targetRetailerTenantId?.trim() : undefined,
       targetRetailerName: scope === 'RETAILER_SPECIFIC' ? input.targetRetailerName?.trim() : undefined,
+      retailerGroupId: scope === 'RETAILER_GROUP' ? input.retailerGroupId?.trim() : undefined,
+      retailerGroupName: scope === 'RETAILER_GROUP' ? input.retailerGroupName?.trim() : undefined,
+      visibleToRetailerTenantIds: scope === 'RETAILER_GROUP' ? groupMembers : undefined,
       contentHash,
       expiresAtIso: input.expiresAtIso?.trim() || undefined,
       publishedAtIst: nowIst,
@@ -369,6 +379,7 @@ export function listVisibleMarketplaceDocsForRetailer(input: {
       if (isMarketplaceDocExpired(docItem, todayIso)) return false;
       if (!activeDistIds.has(docItem.distributorTenantId)) return false;
       if (docItem.scope === 'RETAILER_SPECIFIC' && docItem.targetRetailerTenantId !== input.retailerTenantId) return false;
+      if (docItem.scope === 'RETAILER_GROUP' && !(docItem.visibleToRetailerTenantIds ?? []).includes(input.retailerTenantId)) return false;
       if (input.categoryFilter && input.categoryFilter !== 'ALL' && docItem.category !== input.categoryFilter) return false;
       if (input.distributorFilter && input.distributorFilter !== 'ALL' && docItem.distributorTenantId !== input.distributorFilter) return false;
       return true;

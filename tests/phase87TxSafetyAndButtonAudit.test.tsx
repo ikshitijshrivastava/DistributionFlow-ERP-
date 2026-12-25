@@ -268,8 +268,8 @@ describe('Phase 87 (Durable Multi-Distributor Checkout Partial Failure/Retry, Bu
     expect(emptyClicks).toEqual([]);
 
     const wf = readFileSync(resolve(process.cwd(), 'scripts/deploy.workflow.yml'), 'utf-8');
-    expect(wf).toContain('Run 94 Unit');
-    expect(wf).toContain('186 Live Allow/Deny');
+    expect(wf).toContain('npx vitest run --config vitest.config.ts');
+    expect(wf).toContain('vitest.emulator.config.ts');
     expect(wf).toContain('test:clickthrough:e2e');
   });
 });

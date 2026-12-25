@@ -931,40 +931,70 @@ service cloud.firestore {
     }
 
     match /b2b_price_lists/{priceListId} {
-      allow read: if isSaasSuperAdmin()
+      allow get: if isSaasSuperAdmin()
         || (isSignedIn() && (
-          isTenantMember(resource.data.distributorTenantId)
+          resource == null
+          || isTenantMember(resource.data.distributorTenantId)
           || (resource.data.scope == 'GENERAL' && isActiveConnectedRetailerOf(resource.data.distributorTenantId))
           || (resource.data.scope == 'RETAILER_SPECIFIC'
             && resource.data.targetRetailerTenantId is string
             && isTenantMember(resource.data.targetRetailerTenantId)
             && isActiveConnectedRetailerOf(resource.data.distributorTenantId))
+          || (resource.data.scope == 'RETAILER_GROUP'
+            && resource.data.visibleToRetailerTenantIds is list
+            && callerDirectoryTenantId() != ''
+            && callerDirectoryTenantId() in resource.data.visibleToRetailerTenantIds
+            && isActiveConnectedRetailerOf(resource.data.distributorTenantId))
         ));
+      allow list: if isSaasSuperAdmin();
+      allow list: if isSignedIn() && isTenantMember(resource.data.distributorTenantId);
+      allow list: if isSignedIn() && isActiveConnectedRetailerOf(resource.data.publicDistributorTenantId);
+      allow list: if isSignedIn() && isTenantMember(resource.data.targetRetailerTenantId);
+      allow list: if isSignedIn()
+        && callerDirectoryTenantId() != ''
+        && isTenantMember(callerDirectoryTenantId())
+        && resource.data.visibleToRetailerTenantIds is list
+        && callerDirectoryTenantId() in resource.data.visibleToRetailerTenantIds;
       allow create, update: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
         && request.resource.data.id == priceListId
         && request.resource.data.distributorTenantId is string
         && isTenantMember(request.resource.data.distributorTenantId)
-        && request.resource.data.scope in ['GENERAL', 'RETAILER_SPECIFIC'];
+        && request.resource.data.scope in ['GENERAL', 'RETAILER_SPECIFIC', 'RETAILER_GROUP'];
       allow delete: if false;
     }
 
     match /b2b_schemes/{schemeId} {
-      allow read: if isSaasSuperAdmin()
+      allow get: if isSaasSuperAdmin()
         || (isSignedIn() && (
-          isTenantMember(resource.data.distributorTenantId)
+          resource == null
+          || isTenantMember(resource.data.distributorTenantId)
           || (resource.data.scope == 'ALL_RETAILERS' && isActiveConnectedRetailerOf(resource.data.distributorTenantId))
           || (resource.data.scope == 'RETAILER_SPECIFIC'
             && resource.data.targetRetailerTenantId is string
             && isTenantMember(resource.data.targetRetailerTenantId)
             && isActiveConnectedRetailerOf(resource.data.distributorTenantId))
+          || (resource.data.scope == 'RETAILER_GROUP'
+            && resource.data.visibleToRetailerTenantIds is list
+            && callerDirectoryTenantId() != ''
+            && callerDirectoryTenantId() in resource.data.visibleToRetailerTenantIds
+            && isActiveConnectedRetailerOf(resource.data.distributorTenantId))
         ));
+      allow list: if isSaasSuperAdmin();
+      allow list: if isSignedIn() && isTenantMember(resource.data.distributorTenantId);
+      allow list: if isSignedIn() && isActiveConnectedRetailerOf(resource.data.publicDistributorTenantId);
+      allow list: if isSignedIn() && isTenantMember(resource.data.targetRetailerTenantId);
+      allow list: if isSignedIn()
+        && callerDirectoryTenantId() != ''
+        && isTenantMember(callerDirectoryTenantId())
+        && resource.data.visibleToRetailerTenantIds is list
+        && callerDirectoryTenantId() in resource.data.visibleToRetailerTenantIds;
       allow create, update: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
         && request.resource.data.id == schemeId
         && request.resource.data.distributorTenantId is string
         && isTenantMember(request.resource.data.distributorTenantId)
-        && request.resource.data.scope in ['ALL_RETAILERS', 'RETAILER_SPECIFIC'];
+        && request.resource.data.scope in ['ALL_RETAILERS', 'RETAILER_SPECIFIC', 'RETAILER_GROUP'];
       allow delete: if false;
     }
 
@@ -981,11 +1011,21 @@ service cloud.firestore {
             && resource.data.targetRetailerTenantId is string
             && isTenantMember(resource.data.targetRetailerTenantId)
             && isActiveConnectedRetailerOf(resource.data.distributorTenantId))
+          || (resource.data.scope == 'RETAILER_GROUP'
+            && resource.data.visibleToRetailerTenantIds is list
+            && callerDirectoryTenantId() != ''
+            && callerDirectoryTenantId() in resource.data.visibleToRetailerTenantIds
+            && isActiveConnectedRetailerOf(resource.data.distributorTenantId))
         ));
       allow list: if isSaasSuperAdmin();
       allow list: if isSignedIn() && isTenantMember(resource.data.distributorTenantId);
       allow list: if isSignedIn() && isActiveConnectedRetailerOf(resource.data.publicDistributorTenantId);
       allow list: if isSignedIn() && isTenantMember(resource.data.targetRetailerTenantId);
+      allow list: if isSignedIn()
+        && callerDirectoryTenantId() != ''
+        && isTenantMember(callerDirectoryTenantId())
+        && resource.data.visibleToRetailerTenantIds is list
+        && callerDirectoryTenantId() in resource.data.visibleToRetailerTenantIds;
       allow create, update: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
         && request.resource.data.id == docId
@@ -993,13 +1033,17 @@ service cloud.firestore {
         && isTenantMember(request.resource.data.distributorTenantId)
         && request.resource.data.category in ['CATALOGUE', 'PRICE_LIST', 'SCHEME']
         && request.resource.data.fileKind in ['IMAGE', 'PDF', 'EXCEL']
-        && request.resource.data.scope in ['ALL_RETAILERS', 'RETAILER_SPECIFIC']
+        && request.resource.data.scope in ['ALL_RETAILERS', 'RETAILER_SPECIFIC', 'RETAILER_GROUP']
         && (
           (request.resource.data.scope == 'ALL_RETAILERS'
             && request.resource.data.publicDistributorTenantId == request.resource.data.distributorTenantId)
           || (request.resource.data.scope == 'RETAILER_SPECIFIC'
             && !('publicDistributorTenantId' in request.resource.data)
             && request.resource.data.targetRetailerTenantId is string)
+          || (request.resource.data.scope == 'RETAILER_GROUP'
+            && !('publicDistributorTenantId' in request.resource.data)
+            && request.resource.data.visibleToRetailerTenantIds is list
+            && request.resource.data.visibleToRetailerTenantIds.size() >= 1)
         )
         && request.resource.data.publishedAtIst is string
         && hasNoCardCredentials(request.resource.data);

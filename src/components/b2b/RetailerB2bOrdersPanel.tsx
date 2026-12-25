@@ -22,6 +22,7 @@ import {
 } from '../../lib/b2bOrdersFulfilmentEngine';
 import { formatINR } from '../../lib/indianFormat';
 import { buildB2bOrderWhatsappUrl, downloadB2bDeliveryChallanPdf } from '../../lib/b2bDocumentsAndWhatsappEngine';
+import { classifyB2bOrderCommercialStage, type B2bCommercialLifecycleStage } from '../../lib/b2bWorkflowEnhancementsEngine';
 
 interface Props {
   user: UserProfile;
@@ -43,6 +44,8 @@ export const RetailerB2bOrdersPanel: React.FC<Props> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<B2bSharedOrder | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [stageFilter, setStageFilter] = useState<B2bCommercialLifecycleStage | 'ALL'>('ALL');
+  const filteredOrders = orders.filter((o) => stageFilter === 'ALL' || classifyB2bOrderCommercialStage(o) === stageFilter);
 
   const handleConfirmDelivery = async (ord: B2bSharedOrder) => {
     setErrorMsg(null);
@@ -104,7 +107,33 @@ export const RetailerB2bOrdersPanel: React.FC<Props> = ({
         </p>
       )}
 
-      {orders.length === 0 ? (
+      {orders.length > 0 && (
+        <div data-testid="b2b-ret-stage-pills" className="flex flex-wrap gap-1.5">
+          {([
+            ['ALL', 'All Stages', 'सभी चरण'],
+            ['AWAITING_RETAILER_APPROVAL', 'Approve Qty Edit', 'मात्रा मंज़ूरी बाकी'],
+            ['ACCEPTED', 'Accepted', 'स्वीकृत'],
+            ['DISPATCHED', 'Dispatched', 'डिस्पैच'],
+            ['DELIVERED', 'Delivered', 'डिलीवर'],
+            ['PAYMENT_PENDING', 'Payment Pending', 'भुगतान बाकी'],
+            ['PAYMENT_RECEIVED', 'Paid', 'भुगतान पूर्ण']
+          ] as const).map(([id, en, hi]) => (
+            <button
+              key={id}
+              type="button"
+              data-testid={`b2b-ret-stage-${id}`}
+              onClick={() => setStageFilter(id)}
+              className={`min-h-[36px] rounded-xl border px-2.5 py-1 text-[11px] font-extrabold ${
+                stageFilter === id ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-200 bg-slate-50 text-slate-700'
+              }`}
+            >
+              {b2bText(lang, en, hi)} ({id === 'ALL' ? orders.length : orders.filter((o) => classifyB2bOrderCommercialStage(o) === id).length})
+            </button>
+          ))}
+        </div>
+      )}
+
+      {filteredOrders.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center font-semibold text-slate-500">
           {b2bText(lang, 'No B2B orders placed yet. Add distributor products to your cart to place your first order.', 'अभी कोई B2B ऑर्डर नहीं किया गया है। कार्ट में प्रोडक्ट जोड़कर पहला ऑर्डर भेजें।')}
         </div>

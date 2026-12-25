@@ -405,6 +405,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
           products={products}
           batches={batches}
           retailers={retailers}
+          salesOrders={salesOrders}
           lang={lang}
           onQuickCreateRetailer={onQuickCreateRetailer}
           onNotify={onNotify}

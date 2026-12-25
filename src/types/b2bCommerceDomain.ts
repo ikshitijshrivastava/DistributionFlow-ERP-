@@ -276,8 +276,12 @@ export interface B2bPriceList {
   id: string;
   distributorTenantId: string;
   name: string;
-  scope: 'GENERAL' | 'RETAILER_SPECIFIC';
+  scope: 'GENERAL' | 'RETAILER_SPECIFIC' | 'RETAILER_GROUP';
+  publicDistributorTenantId?: string;
   targetRetailerTenantId?: string;
+  retailerGroupId?: string;
+  retailerGroupName?: string;
+  visibleToRetailerTenantIds?: string[];
   targetRetailerName?: string;
   version: number;
   active: boolean;
@@ -303,8 +307,12 @@ export interface B2bTradeScheme {
   distributorTenantId: string;
   name: string;
   type: B2bSchemeType;
-  scope: 'ALL_RETAILERS' | 'RETAILER_SPECIFIC';
+  scope: 'ALL_RETAILERS' | 'RETAILER_SPECIFIC' | 'RETAILER_GROUP';
+  publicDistributorTenantId?: string;
   targetRetailerTenantId?: string;
+  retailerGroupId?: string;
+  retailerGroupName?: string;
+  visibleToRetailerTenantIds?: string[];
   skuCodes: string[]; // Empty array means applies to all catalog items of distributor
   minQty: number;
   discountPercent?: number;
@@ -853,9 +861,12 @@ export interface B2bMarketplaceDocument {
   mimeType: string;
   sizeBytes: number;
   dataUrl: string;
-  scope: 'ALL_RETAILERS' | 'RETAILER_SPECIFIC';
+  scope: 'ALL_RETAILERS' | 'RETAILER_SPECIFIC' | 'RETAILER_GROUP';
   publicDistributorTenantId?: string;
   targetRetailerTenantId?: string;
+  retailerGroupId?: string;
+  retailerGroupName?: string;
+  visibleToRetailerTenantIds?: string[];
   contentHash?: string;
   expiresAtIso?: string;
   targetRetailerName?: string;
@@ -911,4 +922,41 @@ export interface B2bCheckoutBatch {
   updatedAtIst: string;
   entries: B2bCheckoutBatchEntry[];
   overallStatus: 'IN_PROGRESS' | 'COMPLETED_ALL' | 'PARTIAL_FAILURE' | 'FAILED_ALL' | 'CANCELLED';
+}
+
+// ===== PHASE 88: RETAILER GROUPS, DIGITAL REPOSITORY & BOOKS APPROVAL QUEUE =====
+
+export interface B2bRetailerGroup {
+  id: string;
+  distributorTenantId: string;
+  name: string;
+  description?: string;
+  retailerTenantIds: string[];
+  createdAtIst: string;
+  updatedAtIst: string;
+  createdBy: string;
+  dataMode: B2bDataMode;
+}
+
+export type B2bAccountingApprovalStatus = 'PENDING_BOOKS_APPROVAL' | 'POSTED_TO_BOOKS' | 'REJECTED';
+
+export interface B2bBooksApprovalEntry {
+  id: string;
+  tenantId: string;
+  role: B2bPartyRole;
+  transactionRef: string;
+  sourceDocType: 'B2B_SALES_INVOICE' | 'B2B_PURCHASE_BILL' | 'B2B_PAYMENT_RECEIVED' | 'B2B_PAYMENT_PAID' | 'B2B_CREDIT_NOTE';
+  sourceDocId: string;
+  sourceDocNumber: string;
+  counterpartyName: string;
+  amountINR: number;
+  taxAmountINR: number;
+  debitAccountLabel: string;
+  creditAccountLabel: string;
+  status: B2bAccountingApprovalStatus;
+  createdAtIst: string;
+  approvedAtIst?: string;
+  approvedByName?: string;
+  rejectionNote?: string;
+  dataMode: B2bDataMode;
 }

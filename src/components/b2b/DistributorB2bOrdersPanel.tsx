@@ -7,6 +7,7 @@ import {
   CheckCheck,
   CheckCircle2,
   ClipboardList,
+  Edit3,
   Lock,
   SlidersHorizontal,
   Truck,
@@ -19,6 +20,7 @@ import type {
   BranchWarehouse,
   InventoryBatch,
   ProductSKU,
+  SalesOrder,
   UserProfile
 } from '../../types/domain';
 import { b2bText } from '../../lib/b2bCommerceConnectionsEngine';
@@ -38,6 +40,7 @@ import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine'
 import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
 import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
 import { addDaysIst, getIstDateIso, getIstDateTimeIso } from '../../lib/istDate';
+import { classifyB2bOrderCommercialStage, computeOverallStockVsMultiSourceDemand, type B2bCommercialLifecycleStage } from '../../lib/b2bWorkflowEnhancementsEngine';
 
 interface Props {
   user: UserProfile;
@@ -45,6 +48,7 @@ interface Props {
   branches: BranchWarehouse[];
   products: ProductSKU[];
   batches: InventoryBatch[];
+  salesOrders?: readonly SalesOrder[];
   demoMode?: boolean;
   ordersOverride?: readonly B2bSharedOrder[];
   onNotify: (msg: string) => void;
@@ -56,6 +60,7 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
   branches,
   products,
   batches,
+  salesOrders = [],
   demoMode = false,
   ordersOverride,
   onNotify
@@ -73,6 +78,10 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
 
   // Reject / Modify / Dispatch modal state
   const [rejectTarget, setRejectTarget] = useState<B2bSharedOrder | null>(null);
+  const [editQtyOrderId, setEditQtyOrderId] = useState<string | null>(null);
+  const [editQtyMap, setEditQtyMap] = useState<Record<string, number>>({});
+  const [editQtyReason, setEditQtyReason] = useState('');
+  const [stageFilter, setStageFilter] = useState<B2bCommercialLifecycleStage | 'ALL'>('ALL');
   const [rejectReason, setRejectReason] = useState('');
   const [dispatchTarget, setDispatchTarget] = useState<B2bSharedOrder | null>(null);
   const [vehicleNo, setVehicleNo] = useState('KA-01-AB-4321');
@@ -149,6 +158,65 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
   );
 
   const submittedOrders = useMemo(() => myOrders.filter((o) => o.status === 'SUBMITTED'), [myOrders]);
+  const multiSourceDemand = useMemo(() => {
+    const skuMap = new Map<string, string>();
+    for (const p of products) skuMap.set(p.id, p.skuCode);
+    return computeOverallStockVsMultiSourceDemand({
+      batches,
+      skuCodeBySkuId: skuMap,
+      salesOrders,
+      b2bOrders: myOrders
+    });
+  }, [batches, products, salesOrders, myOrders]);
+
+  const openEditQtyForOrder = (ord: B2bSharedOrder) => {
+    const init: Record<string, number> = {};
+    for (const ln of ord.lines) init[ln.skuCode] = ln.orderedQty;
+    setEditQtyMap(init);
+    setEditQtyReason('');
+    setEditQtyOrderId(ord.id);
+    setErrorMsg(null);
+  };
+
+  const handleProposeQtyRevision = async (ord: B2bSharedOrder) => {
+    setErrorMsg(null);
+    const proposedLines = ord.lines.map((ln) => ({
+      skuCode: ln.skuCode,
+      proposedQty: Math.max(0, Math.round(editQtyMap[ln.skuCode] ?? ln.orderedQty)),
+      proposedUnitPriceExclGstINR: ln.priceLock.agreedUnitPriceExclGstINR
+    }));
+    const res = distributorReviewB2bOrder({
+      order: ord,
+      actorTenantId: user.tenantId,
+      actorName: user.displayName,
+      decision: 'PROPOSE_MODIFICATION',
+      reason: editQtyReason.trim() || 'Adjusted quantity as per current stock availability',
+      proposedLines
+    });
+    if (!res.ok) { setErrorMsg(res.error); return; }
+    if (dataMode === 'LIVE') {
+      const cloudRes = await executeStrictB2bCloudWrite({
+        dataMode,
+        actionLabelEn: `Propose Qty Revision (${ord.distributorSoNumber})`,
+        actionLabelHinglish: `मात्रा संशोधन प्रस्ताव (${ord.distributorSoNumber})`,
+        onBannerChange: setCloudBanner,
+        onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+        retryCallback: () => { void handleProposeQtyRevision(ord); },
+        runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.updatedOrder, { expectedVersion: ord.version })
+      });
+      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+    }
+    persistOrders(orders.map((o) => (o.id === ord.id ? res.updatedOrder : o)));
+    setEditQtyOrderId(null);
+    setEditQtyReason('');
+    onNotify(
+      b2bText(
+        lang,
+        `Sent revised quantities on ${ord.distributorSoNumber} to ${ord.retailerBusinessName} for approval.`,
+        `${ord.distributorSoNumber} की बदली हुई मात्रा ${ord.retailerBusinessName} को मंज़ूरी के लिए भेज दी गई।`
+      )
+    );
+  };
 
   const warehousePools = useMemo<B2bWarehouseStockPool[]>(() => {
     const skuCodeById = new Map(products.map((p) => [p.id, p.skuCode.toUpperCase()]));
@@ -418,6 +486,29 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
           </select>
         </div>
       )}
+      <div data-testid="b2b-dist-stage-pills" className="flex flex-wrap gap-1.5">
+        {([
+          ['ALL', 'All Stages', 'सभी चरण'],
+          ['AWAITING_RETAILER_APPROVAL', 'Qty Sent to Retailer', 'रिटेलर मंज़ूरी बाकी'],
+          ['ACCEPTED', 'Accepted', 'स्वीकृत'],
+          ['DISPATCHED', 'Dispatched', 'डिस्पैच'],
+          ['DELIVERED', 'Delivered', 'डिलीवर'],
+          ['PAYMENT_PENDING', 'Payment Pending', 'भुगतान बाकी'],
+          ['PAYMENT_RECEIVED', 'Received Payment', 'भुगतान प्राप्त']
+        ] as const).map(([id, en, hi]) => (
+          <button
+            key={id}
+            type="button"
+            data-testid={`b2b-dist-stage-${id}`}
+            onClick={() => setStageFilter(id)}
+            className={`min-h-[36px] rounded-xl border px-2.5 py-1 text-[11px] font-extrabold ${
+              stageFilter === id ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-200 bg-slate-50 text-slate-700'
+            }`}
+          >
+            {b2bText(lang, en, hi)} ({id === 'ALL' ? myOrders.length : myOrders.filter((o) => classifyB2bOrderCommercialStage(o) === id).length})
+          </button>
+        ))}
+      </div>
       <div className="flex flex-wrap gap-1.5">
         {(['ALL', 'SUBMITTED', 'ACCEPTED', 'ALLOCATED', 'DISPATCHED', 'DELIVERED', 'REJECTED', 'CANCELLED'] as const).map((st) => (
           <button
@@ -477,18 +568,99 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
               </div>
 
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-1 text-[11px]">
-                {ord.lines.map((ln) => (
-                  <div key={ln.skuCode} className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-slate-900">
-                      {ln.name} ({ln.orderedQty}{ln.freeQty > 0 ? ` + ${ln.freeQty}` : ''} {ln.uom})
-                    </span>
-                    <span className="font-mono text-slate-700">
-                      {formatINR(ln.priceLock.agreedUnitPriceExclGstINR)} + {ln.priceLock.gstRate}% GST = <strong>{formatINR(ln.lineTotalINR)}</strong>
-                      {ln.allocatedQty > 0 ? ` • Alloc: ${ln.allocatedQty}` : ''}
-                      {ln.backorderQty > 0 ? ` • BO: ${ln.backorderQty}` : ''}
-                    </span>
+                {ord.lines.map((ln) => {
+                  const dem = multiSourceDemand.get(ln.skuCode.toUpperCase());
+                  const isEditingThis = editQtyOrderId === ord.id;
+                  const draftQty = editQtyMap[ln.skuCode] ?? ln.orderedQty;
+                  return (
+                    <div key={ln.skuCode} className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="space-y-0.5">
+                        <span className="font-bold text-slate-900">
+                          {ln.name} ({ln.orderedQty}{ln.freeQty > 0 ? ` + ${ln.freeQty}` : ''} {ln.uom})
+                        </span>
+                        {dem && (
+                          <p data-testid={`b2b-stock-demand-${ord.id}-${ln.skuCode}`} className={`text-[10px] font-bold ${dem.status === 'SHORTFALL' ? 'text-rose-700' : dem.status === 'TIGHT' ? 'text-amber-700' : 'text-emerald-700'}`}>
+                            {b2bText(
+                              lang,
+                              `Stock: ${dem.totalWarehouseStockQty} • SFA Orders: ${dem.pendingSfaOrdersQty} • B2B Orders: ${dem.pendingB2bOrdersQty} • Net Free: ${dem.netFreeStockQty}`,
+                              `स्टॉक: ${dem.totalWarehouseStockQty} • SFA ऑर्डर: ${dem.pendingSfaOrdersQty} • B2B ऑर्डर: ${dem.pendingB2bOrdersQty} • शेष: ${dem.netFreeStockQty}`
+                            )}
+                          </p>
+                        )}
+                      </div>
+                      {isEditingThis ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            data-testid={`b2b-edit-dec-${ln.skuCode}`}
+                            onClick={() => setEditQtyMap((p) => ({ ...p, [ln.skuCode]: Math.max(0, (p[ln.skuCode] ?? ln.orderedQty) - 1) }))}
+                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white font-black"
+                          >
+                            −
+                          </button>
+                          <input
+                            type="number"
+                            min={0}
+                            data-testid={`b2b-edit-qty-input-${ln.skuCode}`}
+                            value={draftQty}
+                            onChange={(e) => setEditQtyMap((p) => ({ ...p, [ln.skuCode]: Math.max(0, Number(e.target.value) || 0) }))}
+                            className="h-8 w-16 rounded-lg border border-indigo-400 bg-white text-center font-black text-indigo-950"
+                          />
+                          <button
+                            type="button"
+                            data-testid={`b2b-edit-inc-${ln.skuCode}`}
+                            onClick={() => setEditQtyMap((p) => ({ ...p, [ln.skuCode]: (p[ln.skuCode] ?? ln.orderedQty) + 1 }))}
+                            className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-700 font-black text-white"
+                          >
+                            +
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="font-mono text-slate-700">
+                          {formatINR(ln.priceLock.agreedUnitPriceExclGstINR)} + {ln.priceLock.gstRate}% GST = <strong>{formatINR(ln.lineTotalINR)}</strong>
+                          {ln.allocatedQty > 0 ? ` • Alloc: ${ln.allocatedQty}` : ''}
+                          {ln.backorderQty > 0 ? ` • BO: ${ln.backorderQty}` : ''}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+                {ord.modificationProposal?.status === 'PENDING_RETAILER' && (
+                  <p data-testid={`b2b-mod-pending-badge-${ord.id}`} className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-950">
+                    {b2bText(
+                      lang,
+                      `Quantity revision sent to ${ord.retailerBusinessName} for approval (${ord.modificationProposal.reason}).`,
+                      `बदली हुई मात्रा ${ord.retailerBusinessName} को मंज़ूरी के लिए भेजी गई (${ord.modificationProposal.reason})।`
+                    )}
+                  </p>
+                )}
+                {editQtyOrderId === ord.id && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2">
+                    <input
+                      type="text"
+                      data-testid={`b2b-edit-qty-reason-${ord.id}`}
+                      value={editQtyReason}
+                      onChange={(e) => setEditQtyReason(e.target.value)}
+                      placeholder={b2bText(lang, 'Reason (e.g. Stock limited to 10 pcs)', 'कारण (जैसे स्टॉक केवल 10 पीस है)')}
+                      className="min-h-[40px] flex-1 rounded-xl border border-indigo-300 bg-white px-3"
+                    />
+                    <button
+                      type="button"
+                      data-testid={`b2b-send-qty-approval-${ord.id}`}
+                      onClick={() => void handleProposeQtyRevision(ord)}
+                      className="min-h-[40px] rounded-xl bg-indigo-700 px-4 font-extrabold text-white"
+                    >
+                      {b2bText(lang, 'Send Revised Qty to Retailer', 'रिटेलर को मंज़ूरी के लिए भेजें')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditQtyOrderId(null)}
+                      className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 font-bold text-slate-700"
+                    >
+                      {b2bText(lang, 'Cancel', 'रद्द')}
+                    </button>
                   </div>
-                ))}
+                )}
               </div>
 
               {/* Action Buttons by Lifecycle State */}
@@ -503,6 +675,15 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
                     >
                       <CheckCircle2 className="h-4 w-4" />
                       <span>{b2bText(lang, 'Approve & Lock Price', 'मंज़ूर करें व दाम लॉक करें')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`b2b-edit-qty-btn-${ord.id}`}
+                      onClick={() => openEditQtyForOrder(ord)}
+                      className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 border-indigo-300 bg-indigo-50 px-4 py-2 font-extrabold text-indigo-900 hover:bg-indigo-100"
+                    >
+                      <Edit3 className="h-4 w-4" />
+                      <span>{b2bText(lang, 'Edit Qty → Retailer Approval', 'मात्रा बदलें → रिटेलर मंज़ूरी')}</span>
                     </button>
                     <button
                       type="button"

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Clock,
   Download,
+  ExternalLink,
   FileSpreadsheet,
   FileText,
   Image as ImageIcon,
@@ -36,6 +37,7 @@ import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine'
 import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
 import { getIstDateTimeIso } from '../../lib/istDate';
 import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
+import { loadDistributorRetailerGroups, openB2bDocumentInNewTab } from '../../lib/b2bWorkflowEnhancementsEngine';
 
 interface Props {
   role: 'DISTRIBUTOR' | 'RETAILER';
@@ -68,8 +70,10 @@ export const B2bMarketplaceDocsPanel: React.FC<Props> = ({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [expiresAtIso, setExpiresAtIso] = useState('');
-  const [scope, setScope] = useState<'ALL_RETAILERS' | 'RETAILER_SPECIFIC'>('ALL_RETAILERS');
+  const [scope, setScope] = useState<'ALL_RETAILERS' | 'RETAILER_SPECIFIC' | 'RETAILER_GROUP'>('ALL_RETAILERS');
   const [targetRetailerId, setTargetRetailerId] = useState('');
+  const [targetGroupId, setTargetGroupId] = useState('');
+  const distributorGroups = useMemo(() => (role === 'DISTRIBUTOR' ? loadDistributorRetailerGroups(dataMode, user.tenantId) : []), [role, dataMode, user.tenantId]);
   const [stagedFile, setStagedFile] = useState<{
     fileName: string;
     fileKind: B2bMarketplaceDocFileKind;
@@ -230,6 +234,7 @@ export const B2bMarketplaceDocsPanel: React.FC<Props> = ({
       return;
     }
     const targetConn = activeConnectedRetailers.find((c) => c.retailerTenantId === targetRetailerId);
+    const targetGroup = distributorGroups.find((g) => g.id === targetGroupId);
     const res = createB2bMarketplaceDocument({
       distributorTenantId: user.tenantId,
       distributorBusinessName: businessName || user.displayName || 'Distributor',
@@ -379,11 +384,13 @@ export const B2bMarketplaceDocsPanel: React.FC<Props> = ({
           </div>
           <div className="grid gap-2 sm:grid-cols-4">
             <select
+              data-testid="b2b-mktdoc-scope-select"
               value={scope}
-              onChange={(e) => setScope(e.target.value as 'ALL_RETAILERS' | 'RETAILER_SPECIFIC')}
+              onChange={(e) => setScope(e.target.value as 'ALL_RETAILERS' | 'RETAILER_SPECIFIC' | 'RETAILER_GROUP')}
               className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 font-bold"
             >
               <option value="ALL_RETAILERS">{b2bText(lang, 'All Connected Retailers', 'सभी जुड़े रिटेलर')}</option>
+              <option value="RETAILER_GROUP">{b2bText(lang, 'Retailer Group / Category', 'रिटेलर ग्रुप / श्रेणी')}</option>
               <option value="RETAILER_SPECIFIC">{b2bText(lang, 'Specific Retailer Only', 'केवल चुने रिटेलर को')}</option>
             </select>
             {scope === 'RETAILER_SPECIFIC' ? (
@@ -395,6 +402,18 @@ export const B2bMarketplaceDocsPanel: React.FC<Props> = ({
                 <option value="">{b2bText(lang, 'Choose Retailer...', 'रिटेलर चुनें...')}</option>
                 {activeConnectedRetailers.map((c) => (
                   <option key={c.id} value={c.retailerTenantId}>{c.retailerBusinessName}</option>
+                ))}
+              </select>
+            ) : scope === 'RETAILER_GROUP' ? (
+              <select
+                data-testid="b2b-mktdoc-group-select"
+                value={targetGroupId}
+                onChange={(e) => setTargetGroupId(e.target.value)}
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 font-bold"
+              >
+                <option value="">{b2bText(lang, 'Choose Retailer Group...', 'रिटेलर ग्रुप चुनें...')}</option>
+                {distributorGroups.map((g) => (
+                  <option key={g.id} value={g.id}>{`${g.name} (${g.retailerTenantIds.length})`}</option>
                 ))}
               </select>
             ) : (
@@ -450,7 +469,7 @@ export const B2bMarketplaceDocsPanel: React.FC<Props> = ({
         </form>
       )}
 
-      {role === 'RETAILER' && connections.filter((c) => c.retailerTenantId === user.tenantId && c.status === 'ACTIVE').length > 1 && (
+      {role === 'RETAILER' && connections.filter((c) => c.retailerTenantId === user.tenantId && c.status === 'ACTIVE').length >= 1 && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-bold text-slate-600">{b2bText(lang, 'Distributor:', 'डिस्ट्रीब्यूटर:')}</span>
           <select
@@ -478,7 +497,7 @@ export const B2bMarketplaceDocsPanel: React.FC<Props> = ({
       ) : (
         <>
           <div className="grid gap-2.5 sm:grid-cols-2">
-            {paginatedDocs.map((docItem) => {
+            {paginatedDocs.map((docItem, docIdx) => {
               const expired = isMarketplaceDocExpired(docItem);
               return (
                 <div key={docItem.id} data-testid={`b2b-mktdoc-card-${docItem.id}`} className="flex flex-col justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
@@ -498,9 +517,19 @@ export const B2bMarketplaceDocsPanel: React.FC<Props> = ({
                         <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-black text-slate-800">
                           {docItem.fileKind}
                         </span>
+                        {docIdx === 0 && (
+                          <span data-testid="b2b-mktdoc-latest-badge" className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-black text-white">
+                            {b2bText(lang, 'LATEST', 'नया')}
+                          </span>
+                        )}
                         {docItem.scope === 'RETAILER_SPECIFIC' && (
                           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-950">
                             {docItem.targetRetailerName || 'VIP'}
+                          </span>
+                        )}
+                        {docItem.scope === 'RETAILER_GROUP' && (
+                          <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-black text-indigo-950">
+                            {docItem.retailerGroupName || 'Group'}
                           </span>
                         )}
                         {expired && (
@@ -531,6 +560,25 @@ export const B2bMarketplaceDocsPanel: React.FC<Props> = ({
                         className="min-h-[38px] rounded-xl border border-indigo-200 bg-indigo-50 px-3 font-bold text-indigo-900"
                       >
                         {b2bText(lang, 'Preview', 'देखें')}
+                      </button>
+                    )}
+                    {docItem.dataUrl && (
+                      <button
+                        type="button"
+                        data-testid={`b2b-mktdoc-newtab-${docItem.id}`}
+                        onClick={() => {
+                          const r = openB2bDocumentInNewTab({
+                            title: docItem.title,
+                            fileName: docItem.fileName,
+                            mimeType: docItem.mimeType,
+                            dataUrl: docItem.dataUrl
+                          });
+                          if (!r.ok && r.error) onNotify?.(r.error);
+                        }}
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-cyan-300 bg-cyan-50 px-3 font-extrabold text-cyan-950"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>{b2bText(lang, 'Open in New Tab', 'नए टैब में खोलें')}</span>
                       </button>
                     )}
                     <button

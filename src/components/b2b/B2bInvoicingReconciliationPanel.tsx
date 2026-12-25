@@ -39,6 +39,7 @@ import { buildB2bInvoiceWhatsappUrl, downloadB2bPaymentReceiptPdf, downloadB2bTa
 import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
 import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
 import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
+import { B2bBooksApprovalPanel } from './B2bBooksApprovalPanel';
 
 interface Props {
   role: B2bPartyRole;
@@ -519,6 +520,8 @@ export const B2bInvoicingReconciliationPanel: React.FC<Props> = ({
       </div>
 
       {/* Record Payment Modal */}
+      <B2bBooksApprovalPanel role={role} user={user} dataMode={dataMode} invoices={myInvoices} payments={finStore.payments} lang={lang} onNotify={onNotify} />
+
       {payTarget && (
         <div role="dialog" aria-modal="true" data-testid="b2b-payment-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
           <form onSubmit={(e) => void handleRecordPayment(e)} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3 text-xs">

@@ -19,6 +19,7 @@ import type {
   InventoryBatch,
   ProductSKU,
   Retailer,
+  SalesOrder,
   UserProfile
 } from '../../types/domain';
 import { b2bText } from '../../lib/b2bCommerceConnectionsEngine';
@@ -41,6 +42,7 @@ interface Props {
   products: ProductSKU[];
   batches: InventoryBatch[];
   retailers?: Retailer[];
+  salesOrders?: readonly SalesOrder[];
   lang: AppLanguage;
   initialSection?: B2bHubSectionId;
   onQuickCreateRetailer?: (retailer: Retailer) => void;
@@ -55,6 +57,7 @@ export const B2bTradeHubPanel: React.FC<Props> = ({
   products,
   batches,
   retailers = [],
+  salesOrders = [],
   lang,
   initialSection = 'CONNECTIONS',
   onQuickCreateRetailer,
@@ -240,6 +243,7 @@ export const B2bTradeHubPanel: React.FC<Props> = ({
               branches={branches}
               products={products}
               batches={batches}
+              salesOrders={salesOrders}
               demoMode={demoMode}
               onNotify={onNotify}
             />

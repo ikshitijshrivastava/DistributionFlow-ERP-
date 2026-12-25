@@ -321,6 +321,22 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
     return true;
   };
 
+  const handleSetCartLineQty = (distId: string, skuCode: string, nextQty: number) => {
+    setCartError(null);
+    const cleanQty = Math.max(0, Math.round(nextQty || 0));
+    setCartsByDist((prev) => {
+      const existing = prev[distId] ?? [];
+      const nextLines =
+        cleanQty <= 0
+          ? existing.filter((c) => c.catalogItem.skuCode !== skuCode)
+          : existing.map((c) => (c.catalogItem.skuCode === skuCode ? { ...c, qty: cleanQty } : c));
+      const copy = { ...prev };
+      if (nextLines.length === 0) delete copy[distId];
+      else copy[distId] = nextLines;
+      return copy;
+    });
+  };
+
   const handleAddOfferToCart = (offer: B2bRetailerOfferComparisonRow) => {
     setCartError(null);
     const fullCatItem = catalogItems.find((i) => i.id === offer.catalogItem.id) ?? ({ ...offer.catalogItem } as B2bCatalogItem);
@@ -760,26 +776,45 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
                 )}
                 <div className="space-y-1.5">
                   {grp.lines.map((cl, idx) => (
-                    <div key={`${grp.distId}-${cl.catalogItem.skuCode}`} className="flex items-center justify-between gap-2 rounded-xl bg-white border border-slate-200 px-3 py-2">
+                    <div key={`${grp.distId}-${cl.catalogItem.skuCode}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white border border-slate-200 px-3 py-2">
                       <span className="font-bold text-slate-900">
-                        {cl.catalogItem.name} × {cl.qty} ({formatINR(cl.catalogItem.baseSellingPrice * cl.qty)})
+                        {cl.catalogItem.name} ({formatINR(cl.catalogItem.baseSellingPrice * cl.qty)})
                       </span>
-                      <button
-                        type="button"
-                        aria-label="Remove"
-                        onClick={() =>
-                          setCartsByDist((prev) => {
-                            const nextLines = (prev[grp.distId] ?? []).filter((_, i) => i !== idx);
-                            const copy = { ...prev };
-                            if (nextLines.length === 0) delete copy[grp.distId];
-                            else copy[grp.distId] = nextLines;
-                            return copy;
-                          })
-                        }
-                        className="flex h-10 w-10 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-50"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          data-testid={`b2b-cart-dec-${cl.catalogItem.skuCode}`}
+                          onClick={() => handleSetCartLineQty(grp.distId, cl.catalogItem.skuCode, cl.qty - (cl.catalogItem.orderMultiple || 1))}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 font-black text-slate-800"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          min={0}
+                          data-testid={`b2b-cart-qty-${cl.catalogItem.skuCode}`}
+                          value={cl.qty}
+                          onChange={(e) => handleSetCartLineQty(grp.distId, cl.catalogItem.skuCode, Number(e.target.value))}
+                          className="h-9 w-16 rounded-lg border border-slate-300 text-center font-extrabold text-slate-900"
+                        />
+                        <button
+                          type="button"
+                          data-testid={`b2b-cart-inc-${cl.catalogItem.skuCode}`}
+                          onClick={() => handleSetCartLineQty(grp.distId, cl.catalogItem.skuCode, cl.qty + (cl.catalogItem.orderMultiple || 1))}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-600 bg-emerald-600 font-black text-white"
+                        >
+                          +
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Remove"
+                          data-testid={`b2b-cart-del-${cl.catalogItem.skuCode}`}
+                          onClick={() => handleSetCartLineQty(grp.distId, cl.catalogItem.skuCode, 0)}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -997,15 +1032,62 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
                       <span>{b2bText(lang, `Compare (${competitorCount})`, `तुलना (${competitorCount})`)}</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    data-testid={`b2b-add-cart-btn-${offer.catalogItem.skuCode}`}
-                    onClick={() => handleAddOfferToCart(offer)}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-700 px-3 py-1.5 font-extrabold text-white"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    <span>{b2bText(lang, 'Add to Cart', 'कार्ट में जोड़ें')}</span>
-                  </button>
+                  {(() => {
+                    const inCartLine = (cartsByDist[offer.distributorTenantId] ?? []).find(
+                      (c) => c.catalogItem.skuCode === offer.catalogItem.skuCode
+                    );
+                    if (!inCartLine) {
+                      return (
+                        <button
+                          type="button"
+                          data-testid={`b2b-add-cart-btn-${offer.catalogItem.skuCode}`}
+                          onClick={() => handleAddOfferToCart(offer)}
+                          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-700 px-3 py-1.5 font-extrabold text-white"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                          <span>{b2bText(lang, 'Add to Cart', 'कार्ट में जोड़ें')}</span>
+                        </button>
+                      );
+                    }
+                    const step = offer.catalogItem.orderMultiple || 1;
+                    return (
+                      <div data-testid={`b2b-card-stepper-${offer.catalogItem.skuCode}`} className="flex flex-1 items-center justify-between gap-1 rounded-xl border-2 border-emerald-600 bg-emerald-50 p-1">
+                        <button
+                          type="button"
+                          data-testid={`b2b-card-dec-${offer.catalogItem.skuCode}`}
+                          onClick={() => handleSetCartLineQty(offer.distributorTenantId, offer.catalogItem.skuCode, inCartLine.qty - step)}
+                          className="flex h-10 w-10 items-center justify-center rounded-lg bg-white font-black text-emerald-900 shadow-sm"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          min={0}
+                          data-testid={`b2b-card-qty-${offer.catalogItem.skuCode}`}
+                          value={inCartLine.qty}
+                          onChange={(e) => handleSetCartLineQty(offer.distributorTenantId, offer.catalogItem.skuCode, Number(e.target.value))}
+                          className="h-10 w-16 rounded-lg border border-emerald-300 bg-white text-center text-sm font-black text-emerald-950"
+                        />
+                        <button
+                          type="button"
+                          data-testid={`b2b-card-inc-${offer.catalogItem.skuCode}`}
+                          onClick={() => handleSetCartLineQty(offer.distributorTenantId, offer.catalogItem.skuCode, inCartLine.qty + step)}
+                          className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-700 font-black text-white shadow-sm"
+                        >
+                          +
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Remove"
+                          data-testid={`b2b-card-del-${offer.catalogItem.skuCode}`}
+                          onClick={() => handleSetCartLineQty(offer.distributorTenantId, offer.catalogItem.skuCode, 0)}
+                          className="flex h-10 w-9 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-100"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             );

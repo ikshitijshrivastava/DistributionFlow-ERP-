@@ -773,24 +773,80 @@ export function subscribeB2bCatalogForDistributors(distributorTenantIds: readonl
   }, forwardListenerError('catalog', onError));
 }
 
-export function subscribeB2bPriceListsForDistributors(distributorTenantIds: readonly string[], callerTenantId: string, onData: (rows: B2bPriceList[]) => void, onError?: (err: Error) => void): Unsubscribe {
+export function subscribeB2bPriceListsForDistributors(
+  distributorTenantIds: readonly string[],
+  callerTenantId: string,
+  onData: (rows: B2bPriceList[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
   const uniqueIds = Array.from(new Set(distributorTenantIds.filter(Boolean))).slice(0, 10);
   if (!isFirebaseConfigured || !db || uniqueIds.length === 0) return () => {};
-  const q = uniqueIds.length === 1 ? query(collection(db, 'b2b_price_lists'), where('distributorTenantId', '==', uniqueIds[0])) : query(collection(db, 'b2b_price_lists'), where('distributorTenantId', 'in', uniqueIds));
-  return onSnapshot(q, (snap) => {
-    recordFirestoreReads(callerTenantId, Math.max(1, snap.size));
-    onData(snap.docs.map((d) => ({ ...(d.data() as B2bPriceList), id: d.id })));
-  }, forwardListenerError('price_lists', onError));
+  const reconciler = createMultiQueryReconciler<B2bPriceList>((a, b) =>
+    (b.updatedAtIst || '').localeCompare(a.updatedAtIst || '')
+  );
+  const unsubs: Unsubscribe[] = [];
+  const attach = (key: string, q: ReturnType<typeof query>) => {
+    unsubs.push(
+      onSnapshot(
+        q,
+        (snap) => {
+          recordFirestoreReads(callerTenantId, Math.max(1, snap.size));
+          onData(reconciler.applySnapshot(key, snap.docs.map((d) => ({ ...(d.data() as B2bPriceList), id: d.id }))));
+        },
+        forwardListenerError(`price_lists:${key}`, onError)
+      )
+    );
+  };
+  if (uniqueIds.length === 1 && uniqueIds[0] === callerTenantId) {
+    attach('distOwn', query(collection(db, 'b2b_price_lists'), where('distributorTenantId', '==', callerTenantId)));
+  } else {
+    const qPub =
+      uniqueIds.length === 1
+        ? query(collection(db, 'b2b_price_lists'), where('publicDistributorTenantId', '==', uniqueIds[0]))
+        : query(collection(db, 'b2b_price_lists'), where('publicDistributorTenantId', 'in', uniqueIds));
+    attach('retailerPublic', qPub);
+    attach('retailerPrivate', query(collection(db, 'b2b_price_lists'), where('targetRetailerTenantId', '==', callerTenantId)));
+    attach('retailerGroup', query(collection(db, 'b2b_price_lists'), where('visibleToRetailerTenantIds', 'array-contains', callerTenantId)));
+  }
+  return () => { unsubs.forEach((u) => u()); };
 }
 
-export function subscribeB2bSchemesForDistributors(distributorTenantIds: readonly string[], callerTenantId: string, onData: (rows: B2bTradeScheme[]) => void, onError?: (err: Error) => void): Unsubscribe {
+export function subscribeB2bSchemesForDistributors(
+  distributorTenantIds: readonly string[],
+  callerTenantId: string,
+  onData: (rows: B2bTradeScheme[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
   const uniqueIds = Array.from(new Set(distributorTenantIds.filter(Boolean))).slice(0, 10);
   if (!isFirebaseConfigured || !db || uniqueIds.length === 0) return () => {};
-  const q = uniqueIds.length === 1 ? query(collection(db, 'b2b_schemes'), where('distributorTenantId', '==', uniqueIds[0])) : query(collection(db, 'b2b_schemes'), where('distributorTenantId', 'in', uniqueIds));
-  return onSnapshot(q, (snap) => {
-    recordFirestoreReads(callerTenantId, Math.max(1, snap.size));
-    onData(snap.docs.map((d) => ({ ...(d.data() as B2bTradeScheme), id: d.id })));
-  }, forwardListenerError('schemes', onError));
+  const reconciler = createMultiQueryReconciler<B2bTradeScheme>((a, b) =>
+    (b.createdAtIst || '').localeCompare(a.createdAtIst || '')
+  );
+  const unsubs: Unsubscribe[] = [];
+  const attach = (key: string, q: ReturnType<typeof query>) => {
+    unsubs.push(
+      onSnapshot(
+        q,
+        (snap) => {
+          recordFirestoreReads(callerTenantId, Math.max(1, snap.size));
+          onData(reconciler.applySnapshot(key, snap.docs.map((d) => ({ ...(d.data() as B2bTradeScheme), id: d.id }))));
+        },
+        forwardListenerError(`schemes:${key}`, onError)
+      )
+    );
+  };
+  if (uniqueIds.length === 1 && uniqueIds[0] === callerTenantId) {
+    attach('distOwn', query(collection(db, 'b2b_schemes'), where('distributorTenantId', '==', callerTenantId)));
+  } else {
+    const qPub =
+      uniqueIds.length === 1
+        ? query(collection(db, 'b2b_schemes'), where('publicDistributorTenantId', '==', uniqueIds[0]))
+        : query(collection(db, 'b2b_schemes'), where('publicDistributorTenantId', 'in', uniqueIds));
+    attach('retailerPublic', qPub);
+    attach('retailerPrivate', query(collection(db, 'b2b_schemes'), where('targetRetailerTenantId', '==', callerTenantId)));
+    attach('retailerGroup', query(collection(db, 'b2b_schemes'), where('visibleToRetailerTenantIds', 'array-contains', callerTenantId)));
+  }
+  return () => { unsubs.forEach((u) => u()); };
 }
 
 export function subscribeB2bOrdersForTenant(tenantId: string, role: 'DISTRIBUTOR' | 'RETAILER', onData: (rows: B2bSharedOrder[]) => void, onError?: (err: Error) => void): Unsubscribe {
@@ -927,6 +983,7 @@ export function subscribeB2bMarketplaceDocsForDistributors(
         : query(collection(db, 'b2b_marketplace_docs'), where('publicDistributorTenantId', 'in', uniqueIds));
     attach('retailerPublic', qPublic);
     attach('retailerPrivate', query(collection(db, 'b2b_marketplace_docs'), where('targetRetailerTenantId', '==', callerTenantId)));
+    attach('retailerGroup', query(collection(db, 'b2b_marketplace_docs'), where('visibleToRetailerTenantIds', 'array-contains', callerTenantId)));
   }
   return () => { unsubs.forEach((u) => u()); };
 }

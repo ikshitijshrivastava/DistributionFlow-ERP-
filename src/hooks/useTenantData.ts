@@ -137,6 +137,7 @@ import { toProductCatalogItem, toStockAvailabilityItem } from '../lib/stakeholde
 import { recordAppError } from '../lib/errorLogEngine';
 import type { AppTabId } from '../lib/helpIndex';
 import { getRequiredSubscriptionGroupsForTab } from '../lib/screenSubscriptions';
+import { isFlagEntitled } from '../lib/entitlementsEngine';
 
 export function useTenantData(
   user: UserProfile | null,
@@ -420,6 +421,14 @@ export function useTenantData(
       setSyncStatus('SYNC_ERROR');
       recordAppError({ source: 'SAVE_FAILURE', message: `Firestore sync error: ${msg}` });
     };
+    const onOptionalModuleErr = (msg: string) => {
+      if (msg.toLowerCase().includes('missing or insufficient permissions')) {
+        return;
+      }
+      onErr(msg);
+    };
+    const canEnt = (flag: Parameters<typeof isFlagEntitled>[1]) =>
+      isSuperAdmin || !currentTenantOrg || isFlagEntitled(currentTenantOrg, flag);
 
     const canReadAuditAndBooks =
       isSuperAdmin || user.role === 'distributor_owner' || user.role === 'accountant';
@@ -538,35 +547,41 @@ export function useTenantData(
       );
     }
 
-    if (canReadAuditAndBooks || user.role === 'warehouse_manager') {
+    if ((canReadAuditAndBooks || user.role === 'warehouse_manager') && canEnt('STOCK_AUDIT')) {
       unsubs.push(
         subscribeFirestoreCollection<StockAdjustmentRequest>(tenantId, 'stock_adjustments', (items) => {
           setStockAdjustments([...items].sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)));
-        }, onErr)
+        }, onOptionalModuleErr)
       );
     }
 
     const historyCutoffMonth = historyCutoffDate ? historyCutoffDate.slice(0, 7) : null;
     if ((needFieldForce || needReports) && (isSuperAdmin || user.role === 'distributor_owner' || user.role === 'owner_accountant' || user.role === 'sales_manager' || user.role === 'sales_rep' || user.role === 'accountant')) {
-      unsubs.push(
-        subscribeFirestoreCollection<BeatPlan>(tenantId, 'beats', setBeats, onErr),
-        subscribeFirestoreCollection<CustomReportDefinition>(tenantId, 'custom_reports', setCustomReports, onErr),
-        subscribeFirestoreCollectionSince<SalesTarget>(tenantId, 'targets', 'month', historyCutoffMonth, recordLimit, setTargets, onErr),
-        isSalesRepRole && !fosSeeAll
-          ? subscribeFirestoreCollectionWhereLimited<FieldVisit>(tenantId, 'visits', 'salespersonUid', user.uid, recordLimit, (items) => {
-              setVisits([...items].sort((a, b) => b.date.localeCompare(a.date)));
-            }, onErr)
-          : subscribeFirestoreCollectionSince<FieldVisit>(tenantId, 'visits', 'date', historyCutoffDate, recordLimit, setVisits, onErr),
-        subscribeFirestoreCollectionSince<FosAttendanceRecord>(tenantId, 'attendance', 'date', historyCutoffDate, recordLimit, setAttendance, onErr)
-      );
+      if (canEnt('SFA_MOBILE') && canEnt('FIELD_FORCE')) {
+        unsubs.push(
+          subscribeFirestoreCollection<BeatPlan>(tenantId, 'beats', setBeats, onOptionalModuleErr),
+          subscribeFirestoreCollectionSince<SalesTarget>(tenantId, 'targets', 'month', historyCutoffMonth, recordLimit, setTargets, onOptionalModuleErr),
+          isSalesRepRole && !fosSeeAll
+            ? subscribeFirestoreCollectionWhereLimited<FieldVisit>(tenantId, 'visits', 'salespersonUid', user.uid, recordLimit, (items) => {
+                setVisits([...items].sort((a, b) => b.date.localeCompare(a.date)));
+              }, onOptionalModuleErr)
+            : subscribeFirestoreCollectionSince<FieldVisit>(tenantId, 'visits', 'date', historyCutoffDate, recordLimit, setVisits, onOptionalModuleErr),
+          subscribeFirestoreCollectionSince<FosAttendanceRecord>(tenantId, 'attendance', 'date', historyCutoffDate, recordLimit, setAttendance, onOptionalModuleErr)
+        );
+      }
+      if (canEnt('REPORTS_HUB')) {
+        unsubs.push(subscribeFirestoreCollection<CustomReportDefinition>(tenantId, 'custom_reports', setCustomReports, onOptionalModuleErr));
+      }
     }
 
-    if (isSuperAdmin || canReadProcurementAndPrincipals || user.role === 'sales_rep') {
-      unsubs.push(subscribeFirestoreCollection<DeliveryAssignment>(tenantId, 'deliveries', setDeliveries, onErr));
-    } else if (isDeliveryRole) {
-      unsubs.push(
-        subscribeFirestoreCollectionWhere<DeliveryAssignment>(tenantId, 'deliveries', 'assignedUid', user.uid, setDeliveries, onErr)
-      );
+    if (canEnt('DELIVERY_POD')) {
+      if (isSuperAdmin || canReadProcurementAndPrincipals || user.role === 'sales_rep') {
+        unsubs.push(subscribeFirestoreCollection<DeliveryAssignment>(tenantId, 'deliveries', setDeliveries, onOptionalModuleErr));
+      } else if (isDeliveryRole) {
+        unsubs.push(
+          subscribeFirestoreCollectionWhere<DeliveryAssignment>(tenantId, 'deliveries', 'assignedUid', user.uid, setDeliveries, onOptionalModuleErr)
+        );
+      }
     }
 
     if (canReadPrincipals) {
@@ -586,9 +601,9 @@ export function useTenantData(
       );
     }
 
-    if ((needFieldForce || needReports) && canReadClaims) {
+    if ((needFieldForce || needReports) && canReadClaims && canEnt('PRINCIPAL_PORTAL') && canEnt('CLAIMS_MANAGEMENT')) {
       unsubs.push(
-        subscribeFirestoreCollectionSince<PrincipalClaim>(tenantId, 'principal_claims', 'date', historyCutoffDate, recordLimit, setClaims, onErr)
+        subscribeFirestoreCollectionSince<PrincipalClaim>(tenantId, 'principal_claims', 'date', historyCutoffDate, recordLimit, setClaims, onOptionalModuleErr)
       );
     }
 
@@ -614,11 +629,11 @@ export function useTenantData(
       );
     }
 
-    if (canReadExpenses) {
+    if (canReadExpenses && canEnt('CASHBOOK_PNL')) {
       unsubs.push(
         subscribeFirestoreCollection<OperatingExpense>(tenantId, 'expenses', (items) => {
           setExpenses([...items].sort((a, b) => b.date.localeCompare(a.date)));
-        }, onErr)
+        }, onOptionalModuleErr)
       );
     }
 
@@ -637,13 +652,17 @@ export function useTenantData(
     if (canReadAuditAndBooks) {
       unsubs.push(
         subscribeFirestoreCollectionSince<AuditLog>(tenantId, 'audit_logs', 'createdAt', historyCutoffIso, recordLimit, setAuditLogs, onErr),
-        subscribeFirestoreCollection<JournalEntry>(tenantId, 'journal_entries', (items) => {
-          setManualJournals([...items].sort((a, b) => b.date.localeCompare(a.date)));
-        }, onErr),
-        subscribeFirestoreCollection<BankReconciliationRecord>(tenantId, 'bank_reconciliations', setBankReconciliations, onErr),
-        subscribeFirestoreCollection<DayCloseRecord>(tenantId, 'day_closes', (items) => {
-          setDayCloses([...items].sort((a, b) => b.date.localeCompare(a.date)));
-        }, onErr)
+        ...(canEnt('CASHBOOK_PNL')
+          ? [
+              subscribeFirestoreCollection<JournalEntry>(tenantId, 'journal_entries', (items) => {
+                setManualJournals([...items].sort((a, b) => b.date.localeCompare(a.date)));
+              }, onOptionalModuleErr),
+              subscribeFirestoreCollection<BankReconciliationRecord>(tenantId, 'bank_reconciliations', setBankReconciliations, onOptionalModuleErr),
+              subscribeFirestoreCollection<DayCloseRecord>(tenantId, 'day_closes', (items) => {
+                setDayCloses([...items].sort((a, b) => b.date.localeCompare(a.date)));
+              }, onOptionalModuleErr)
+            ]
+          : [])
       );
     }
 

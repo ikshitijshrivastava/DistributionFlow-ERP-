@@ -95,6 +95,24 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 88,
+    tag: 'v88.0',
+    titleEn: "What's New in v88.0 — Live Permission Sync Fixes, Inline Cart Qty Stepper, Distributor Order Qty Revision → Retailer Approval, Retailer Groups, KYC Digital Repository & Books Approval Queue",
+    titleHinglish: 'v88.0 में क्या नया है — लाइव परमिशन सिंक सुधार, कार्ट मात्रा कंट्रोल, डिस्ट्रीब्यूटर मात्रा संशोधन व रिटेलर मंज़ूरी, रिटेलर ग्रुप, KYC दस्तावेज़ संग्रह और बही-खाता मंज़ूरी',
+    highlightsEn: [
+      'Fixed Continuous DistributionFlow Error Banner & RetailFlow Catalogue Permission Error: gated optional module subscriptions (principal_claims, stock_adjustments, field force, reports) by active entitlements and split b2b_price_lists & b2b_schemes queries into zero-index public, private & group channels.',
+      'RetailFlow Inline Cart Stepper & Distributor Qty Revision Workflow: Add-to-Cart immediately reveals - / editable count / + / delete controls; Distributors can edit incoming order quantities against live Overall Stock vs B2B+SFA Demand and send revised quantities to the Retailer for approval.',
+      'Categorized Invites, Digital KYC Repository & Retailer Groups: filter invites by Pending / Accepted / Rejected / Lapsed, open compressed KYC & Catalogue previews in a New Browser Tab/Window while continuing work, create named Retailer Groups, and see Latest Catalogues first by default.',
+      'Full Order Stage Visibility & Quick Books-of-Account Approval: both Distributor and Retailer track Accepted, Dispatched, Delivered, Payment Pending & Received Payment stages and post B2B invoices & payments to Books of Account with 1-tap approval.'
+    ],
+    highlightsHinglish: [
+      'लाइव त्रुटि सुधार: DistributionFlow पर बार-बार दिखने वाला principal_claims बैनर और RetailFlow का कैटलॉग परमिशन सिंक एरर पूरी तरह ठीक किया गया।',
+      'कार्ट मात्रा कंट्रोल व मात्रा संशोधन: Add to Cart पर तुरंत घटाएँ/बढ़ाएँ/बदलें बटन; डिस्ट्रीब्यूटर स्टॉक (B2B + SFA) देखकर मात्रा बदलकर रिटेलर को मंज़ूरी के लिए भेज सकता है।',
+      'आमंत्रण श्रेणियाँ, डिजिटल KYC संग्रह और रिटेलर ग्रुप: लंबित/स्वीकृत/अस्वीकृत/समय-समाप्त आमंत्रण, नए टैब में KYC व कैटलॉग प्रीव्यू, और नाम वाले रिटेलर ग्रुप।',
+      'ऑर्डर चरण और त्वरित बही-खाता मंज़ूरी: दोनों पक्ष हर ऑर्डर चरण देख सकते हैं और 1 टैप में बिल/भुगतान बही-खाते में पोस्ट कर सकते हैं।'
+    ]
+  },
+  {
     major: 87,
     tag: 'v87.0',
     titleEn: "What's New in v87.0 — Durable Multi-Distributor Checkout Recovery, Complete Button Click-Through E2E, Cashier 4-Step Zero-Training Bar & Spark Delete/Storage Guardrails",

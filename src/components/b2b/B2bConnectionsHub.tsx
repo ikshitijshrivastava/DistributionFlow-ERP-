@@ -34,6 +34,7 @@ import { getIstDateTimeIso } from '../../lib/istDate';
 import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine';
 import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
 import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
+import { B2bInvitesAndKycRepoPanel } from './B2bInvitesAndKycRepoPanel';
 import { B2bKycOnboardingModal } from './B2bKycOnboardingModal';
 import { B2bHistoricalRequestsPanel } from './B2bHistoricalRequestsPanel';
 import { captureB2bInviteFromWindowLocation, clearPendingB2bDeepLink } from '../../lib/b2bInviteDeepLink';
@@ -1158,6 +1159,8 @@ export const B2bConnectionsHub: React.FC<Props> = ({
           onClose={() => setKycReviewTarget(null)}
         />
       )}
+
+      <B2bInvitesAndKycRepoPanel role={role} user={user} dataMode={dataMode} invitations={store.invitations} connections={store.connections} lang={lang} onNotify={onNotify} />
 
       {declineInviteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
