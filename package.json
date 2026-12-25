@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "93.0.0-full-audit-ux-and-vendor-command",
+  "version": "93.0.1-full-audit-ux-and-vendor-command",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import {
   AccountCode,
+  AppLanguage,
   BankReconciliationRecord,
   CreditNote,
   DebitNote,
@@ -40,6 +41,7 @@ type SubView = 'trial_balance' | 'balance_sheet' | 'supplier_ledger' | 'bank_rec
 
 interface Props {
   user: UserProfile;
+  lang?: AppLanguage;
   principals: PrincipalCompany[];
   retailers: Retailer[];
   products: ProductSKU[];
@@ -59,6 +61,7 @@ interface Props {
 
 export const AccountingPanel: React.FC<Props> = ({
   user,
+  lang = 'en',
   principals,
   retailers,
   products,
@@ -80,6 +83,7 @@ export const AccountingPanel: React.FC<Props> = ({
 
   const [jDate, setJDate] = useState<string>(getIstDateIso());
   const [jNarration, setJNarration] = useState<string>('');
+  const [reverseJournalTarget, setReverseJournalTarget] = useState<JournalEntry | null>(null);
   const [jDebitAcc, setJDebitAcc] = useState<AccountCode>('1010');
   const [jCreditAcc, setJCreditAcc] = useState<AccountCode>('3000');
   const [jAmount, setJAmount] = useState<number>(50000);

@@ -749,6 +749,7 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
       {IS_DISTRIBUTIONFLOW_INCLUDED && activeTab === 'accounting' && (
         <AccountingPanel
           user={user}
+          lang={lang}
           principals={principals}
           retailers={retailers}
           products={products}
