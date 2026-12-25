@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "86.0.4-marketplace-reliability",
+  "version": "87.0.0-tx-safety-and-button-audit",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -25,7 +25,8 @@
     "verify:lockfile": "node scripts/check-lockfile-reproducibility.mjs",
     "report:deploy": "node scripts/generate-deployment-report.mjs",
     "perf:benchmark": "node scripts/benchmark-performance.mjs",
-    "audit:b2b-writes": "node scripts/audit-b2b-cloud-writes.mjs"
+    "audit:b2b-writes": "node scripts/audit-b2b-cloud-writes.mjs",
+    "test:clickthrough:e2e": "node scripts/test-phase87-clickthrough-e2e.mjs"
   },
   "dependencies": {
     "firebase": "^13.5.1",

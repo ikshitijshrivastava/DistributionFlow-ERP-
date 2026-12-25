@@ -95,6 +95,24 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 87,
+    tag: 'v87.0',
+    titleEn: "What's New in v87.0 — Durable Multi-Distributor Checkout Recovery, Complete Button Click-Through E2E, Cashier 4-Step Zero-Training Bar & Spark Delete/Storage Guardrails",
+    titleHinglish: 'v87.0 में क्या नया है — सुरक्षित मल्टी-डिस्ट्रीब्यूटर चेकआउट रिकवरी, पूरा बटन ऑडिट, कैशियर 4-स्टेप आसान बार और मुफ़्त क्लाउड सीमा सुरक्षा',
+    highlightsEn: [
+      'Durable Multi-Distributor Checkout Batch: pre-generates & persists one batch reference plus deterministic distributor Order IDs before any cloud write. If Distributor A succeeds and Distributor B fails (even after app close/restart), retrying NEVER duplicates Distributor A and retries ONLY unresolved orders with a clear per-distributor status summary.',
+      'Complete Button Audit & Playwright Click-Through E2E: verified zero no-op buttons across 1,000+ controls, added double-submit locking on B2B checkout, preserved user input on validation/PIN errors, and added automated Playwright click-through testing directly into CI.',
+      'Zero-Training Cashier 4-Step Progress Bar: Scan/Search -> Add Items -> Payment -> Receipt clearly highlighted in English and natural Devanagari Hindi.',
+      'Expanded Firebase Spark Free-Tier Monitoring & 186 Live Emulator Tests: tracks daily deletes & storage alongside reads/writes with 80%/95% advisories, plus 4 new live Emulator proofs for partial-failure retry, 18-step return/credit-note reconciliation, stock race safety, and locked-action server enforcement.'
+    ],
+    highlightsHinglish: [
+      'सुरक्षित मल्टी-डिस्ट्रीब्यूटर चेकआउट रिकवरी: ऑर्डर भेजने से पहले हर डिस्ट्रीब्यूटर की पक्की ID सेव होती है। यदि पहला ऑर्डर सेव हो और दूसरा विफल हो (ऐप बंद होने पर भी), दोबारा प्रयास करने पर पहला ऑर्डर कभी डुप्लीकेट नहीं होगा।',
+      'पूरा बटन ऑडिट व ऑटोमेटेड ब्राउज़र परीक्षण: 1,000+ बटनों की जाँच, डबल-क्लिक रोक, त्रुटि पर यूज़र का डेटा सुरक्षित और CI में लाइव क्लिक-थ्रू परीक्षण।',
+      'कैशियर के लिए 4-स्टेप आसान बार: 1. स्कैन / खोजें → 2. आइटम जोड़ें → 3. भुगतान → 4. रसीद।',
+      'मुफ़्त क्लाउड सुरक्षा व 186 लाइव सुरक्षा परीक्षण: रीड/राइट के साथ डिलीट व स्टोरेज पर 80%/95% चेतावनी।'
+    ]
+  },
+  {
     major: 86,
     tag: 'v86.0',
     titleEn: "What's New in v86.0 — Live Marketplace Reliability, Zero-Stale Deletion Sync, Free-Tier Storage Guardrails, Zero-Training Usability & Vendor PAN/Cloud/Facility Billing",

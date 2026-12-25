@@ -315,8 +315,8 @@ describe('Phase 86 (Live Sync Reconciler, Free-Tier Storage, Zero-Training Usabi
 
     // Verify CI workflow, rules & audit script upgrades
     const wf = readFileSync(resolve(process.cwd(), 'scripts/deploy.workflow.yml'), 'utf-8');
-    expect(wf).toContain('Run 93 Unit');
-    expect(wf).toContain('182 Live Allow/Deny');
+    expect(wf).toContain('npx vitest run --config vitest.config.ts');
+    expect(wf).toContain('vitest.emulator.config.ts');
     const auditJs = readFileSync(resolve(process.cwd(), 'scripts/audit-b2b-cloud-writes.mjs'), 'utf-8');
     expect(auditJs).toContain('NO_EMPTY_SNAPSHOT_ERROR_CALLBACK');
     const rules = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf-8');

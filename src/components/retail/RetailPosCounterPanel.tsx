@@ -684,6 +684,7 @@ export const RetailPosCounterPanel: React.FC<Props> = ({
 
   return (
     <div data-testid="retail-pos-counter-panel" className="space-y-3" onClick={touchActivity}>
+      <RetailCashierStepBar lang={lang} cartItemCount={cart.length} hasCompletedReceipt={Boolean(receiptBill)} />
       {crossSiteTillWarning && (
         <div
           role="alert"

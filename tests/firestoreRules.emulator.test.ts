@@ -110,7 +110,7 @@ beforeEach(async () => {
   });
 });
 
-describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (182 Live Tests)', () => {
+describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Security Suite (186 Live Tests)', () => {
   it('1. Enforces strict cross-tenant isolation', async () => {
     const ownerA = testEnv.authenticatedContext('owner-a').firestore();
     await assertSucceeds(getDoc(doc(ownerA, 'tenants', TENANT_A, 'retailers', 'ret-01')));
@@ -5314,5 +5314,162 @@ describe('Phase 59 Real Firebase Emulator Hardened RetailFlow & Multi-Device Sec
     expect(distView.exists()).toBe(true);
     expect(retView.exists()).toBe(true);
     expect((distView.data() as { summary: string }).summary).toBe((retView.data() as { summary: string }).summary);
+  });
+
+  it('183. Phase 87 LIVE Multi-Distributor Partial Failure, App Restart & Safe Retry (Emulator): Dist A saves, Dist B fails -> restart -> retry keeps Dist A at exact 1 record & creates Dist B exact once', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tenants', 'dist-b-87', 'users', 'owner-db-87'), {
+        uid: 'owner-db-87', role: 'distributor_owner', active: true, tenantId: 'dist-b-87'
+      });
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+        status: 'ACTIVE', terms: { creditLimitINR: 100000, paymentTermsDays: 14 }, dataMode: 'LIVE'
+      });
+      // Dist B initially SUSPENDED to force a real server-side partial failure on order 2!
+      await setDoc(doc(db, 'b2b_connections', `dist-b-87__${TENANT_B}`), {
+        id: `dist-b-87__${TENANT_B}`, distributorTenantId: 'dist-b-87', retailerTenantId: TENANT_B,
+        status: 'SUSPENDED', terms: { creditLimitINR: 75000, paymentTermsDays: 21 }, dataMode: 'LIVE'
+      });
+    });
+
+    const retSession1 = testEnv.authenticatedContext('owner-b').firestore();
+    const orderA = {
+      id: 'b2bord_87_batch_da', idempotencyKey: 'b2bord_87_batch_da', transactionRef: 'B2B-TX-87-DA',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED', grandTotalINR: 1450, version: 1, dataMode: 'LIVE'
+    };
+    const orderB = {
+      id: 'b2bord_87_batch_db', idempotencyKey: 'b2bord_87_batch_db', transactionRef: 'B2B-TX-87-DB',
+      distributorTenantId: 'dist-b-87', retailerTenantId: TENANT_B, status: 'SUBMITTED', grandTotalINR: 2300, version: 1, dataMode: 'LIVE'
+    };
+
+    // Attempt 1: Dist A succeeds, Dist B fails!
+    await assertSucceeds(setDoc(doc(retSession1, 'b2b_orders', orderA.id), orderA));
+    await assertFails(setDoc(doc(retSession1, 'b2b_orders', orderB.id), orderB));
+
+    // Dist B connection becomes ACTIVE; App closes & reopens with a fresh authenticated session!
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'b2b_connections', `dist-b-87__${TENANT_B}`), { status: 'ACTIVE' });
+    });
+    const retSession2 = testEnv.authenticatedContext('owner-b').firestore();
+
+    // Retry reuses EXACT pre-generated IDs: Dist A duplicate create is strictly blocked (remains 1 record); Dist B succeeds exact once!
+    await assertFails(setDoc(doc(retSession2, 'b2b_orders', orderA.id), orderA));
+    await assertSucceeds(setDoc(doc(retSession2, 'b2b_orders', orderB.id), orderB));
+
+    const distADb = testEnv.authenticatedContext('owner-a').firestore();
+    const distBDb = testEnv.authenticatedContext('owner-db-87').firestore();
+    const distAOrders = await assertSucceeds(getDocs(query(collection(distADb, 'b2b_orders'), where('distributorTenantId', '==', TENANT_A))));
+    const distBOrders = await assertSucceeds(getDocs(query(collection(distBDb, 'b2b_orders'), where('distributorTenantId', '==', 'dist-b-87'))));
+    const retOrders = await assertSucceeds(getDocs(query(collection(retSession2, 'b2b_orders'), where('retailerTenantId', '==', TENANT_B))));
+
+    expect(distAOrders.docs.filter((d) => d.id === orderA.id)).toHaveLength(1);
+    expect(distBOrders.docs.filter((d) => d.id === orderB.id)).toHaveLength(1);
+    expect(retOrders.size).toBe(2);
+  });
+
+  it('184. Phase 87 LIVE Full 18-Step Lifecycle incl. Return Claim, Credit Note & Zero-Balance Reconciliation (Emulator)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'b2b_connections', `${TENANT_A}__${TENANT_B}`), {
+        id: `${TENANT_A}__${TENANT_B}`, distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'ACTIVE', dataMode: 'LIVE'
+      });
+    });
+
+    const distA = testEnv.authenticatedContext('owner-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+
+    // Order -> Invoice (₹2,000) -> Partial Payment (₹1,500) -> Return Claim (₹500) -> Credit Note (₹500) -> Reconciled ₹0 Due!
+    await assertSucceeds(setDoc(doc(retB, 'b2b_orders', 'ord_87_full18'), {
+      id: 'ord_87_full18', idempotencyKey: 'ord_87_full18', transactionRef: 'TX-87-FULL18',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED', grandTotalINR: 2000, version: 1, dataMode: 'LIVE'
+    }));
+    await assertSucceeds(updateDoc(doc(distA, 'b2b_orders', 'ord_87_full18'), { status: 'DISPATCHED', version: 2 }));
+    await assertSucceeds(updateDoc(doc(retB, 'b2b_orders', 'ord_87_full18'), { status: 'DELIVERED', version: 3 }));
+
+    await assertSucceeds(setDoc(doc(distA, 'b2b_invoices', 'inv_87_full18'), {
+      id: 'inv_87_full18', idempotencyKey: 'inv_87_full18', transactionRef: 'TX-87-FULL18',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, grandTotalINR: 2000,
+      amountPaidINR: 0, balanceDueINR: 2000, paymentStatus: 'INVOICED', version: 1, dataMode: 'LIVE'
+    }));
+    await assertSucceeds(setDoc(doc(retB, 'b2b_payments', 'pay_87_full18'), {
+      id: 'pay_87_full18', idempotencyKey: 'pay_87_full18', invoiceId: 'inv_87_full18',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, recordedByTenantId: TENANT_B,
+      amountPaidINR: 1500, mode: 'UPI', dataMode: 'LIVE'
+    }));
+    await assertSucceeds(setDoc(doc(retB, 'b2b_claims', 'clm_87_full18'), {
+      id: 'clm_87_full18', idempotencyKey: 'clm_87_full18', transactionRef: 'TX-87-FULL18',
+      distributorTenantId: TENANT_A, retailerTenantId: TENANT_B, status: 'SUBMITTED',
+      claimedAmountINR: 500, version: 1, dataMode: 'LIVE'
+    }));
+    await assertSucceeds(updateDoc(doc(distA, 'b2b_claims', 'clm_87_full18'), {
+      status: 'SETTLED', approvedAmountINR: 500, version: 2
+    }));
+    await assertSucceeds(setDoc(doc(distA, 'b2b_credit_notes', 'cn_87_full18'), {
+      id: 'cn_87_full18', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+      totalCreditINR: 500, transactionRef: 'TX-87-FULL18', dataMode: 'LIVE'
+    }));
+    await assertSucceeds(updateDoc(doc(distA, 'b2b_invoices', 'inv_87_full18'), {
+      amountPaidINR: 1500, creditNoteAdjustedINR: 500, balanceDueINR: 0, paymentStatus: 'PAID', version: 2
+    }));
+    await assertSucceeds(setDoc(doc(distA, 'b2b_reconciliation', 'TX-87-FULL18'), {
+      transactionRef: 'TX-87-FULL18', distributorTenantId: TENANT_A, retailerTenantId: TENANT_B,
+      invoicedTotalINR: 2000, settledTotalINR: 2000, status: 'MATCHED', dataMode: 'LIVE'
+    }));
+
+    const recon = (await assertSucceeds(getDoc(doc(retB, 'b2b_reconciliation', 'TX-87-FULL18')))).data() as { status: string; settledTotalINR: number };
+    expect(recon.status).toBe('MATCHED');
+    expect(recon.settledTotalINR).toBe(2000);
+  });
+
+  it('185. Phase 87 LIVE Simultaneous Stock Allocation & Payment Concurrency Stress Test (Emulator): Strictly prevents negative stock & lost updates', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'b2b_catalog_items', `${TENANT_A}__RACE87`), {
+        id: `${TENANT_A}__RACE87`, distributorTenantId: TENANT_A, skuCode: 'RACE87',
+        name: 'Limited Pack', availableQty: 10, version: 1, published: true, dataMode: 'LIVE'
+      });
+    });
+
+    const distA1 = testEnv.authenticatedContext('owner-a').firestore();
+    const distA2 = testEnv.authenticatedContext('acc-a').firestore();
+
+    const tryAllocate8 = async (dbInst: typeof distA1) =>
+      runTransaction(dbInst, async (tx) => {
+        const ref = doc(dbInst, 'b2b_catalog_items', `${TENANT_A}__RACE87`);
+        const snap = await tx.get(ref);
+        const cur = snap.data() as { availableQty: number; version: number };
+        if (cur.availableQty < 8) {
+          throw new Error('INSUFFICIENT_STOCK');
+        }
+        tx.set(ref, { ...(snap.data() as Record<string, unknown>), availableQty: cur.availableQty - 8, version: cur.version + 1 });
+        return cur.availableQty - 8;
+      });
+
+    const results = await Promise.allSettled([tryAllocate8(distA1), tryAllocate8(distA2)]);
+    const fulfilled = results.filter((r) => r.status === 'fulfilled');
+    const rejected = results.filter((r) => r.status === 'rejected');
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+
+    const after = (await assertSucceeds(getDoc(doc(distA1, 'b2b_catalog_items', `${TENANT_A}__RACE87`)))).data() as { availableQty: number; version: number };
+    expect(after.availableQty).toBe(2);
+    expect(after.version).toBe(2);
+  });
+
+  it('186. Phase 87 LIVE Locked & Unauthorized Action Server-Side Enforcement (Emulator): Denies bypassed UI attempts on negative stock without exception, cross-tenant invoice reads & credit limit tampering', async () => {
+    const repA = testEnv.authenticatedContext('rep-a').firestore();
+    const retB = testEnv.authenticatedContext('owner-b').firestore();
+
+    // 1. Direct negative stock write without valid NEGATIVE_STOCK exceptionOverride is strictly DENIED
+    await assertFails(updateDoc(doc(repA, 'tenants', TENANT_A, 'inventory_batches', 'bat-01'), {
+      qtyAvailable: -5
+    }));
+    // 2. Sales rep attempting to alter retailer creditLimit is strictly DENIED
+    await assertFails(updateDoc(doc(repA, 'tenants', TENANT_A, 'retailers', 'ret-01'), {
+      creditLimit: 999999
+    }));
+    // 3. Cross-tenant direct read of Alpha's private tenant invoice is strictly DENIED
+    await assertFails(getDoc(doc(retB, 'tenants', TENANT_A, 'invoices', 'inv-1')));
   });
 });

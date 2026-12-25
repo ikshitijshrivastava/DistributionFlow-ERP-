@@ -12,7 +12,7 @@ import {
   type Unsubscribe
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebase';
-import { recordFirestoreReads, recordFirestoreWrites } from './sparkQuotaEngine';
+import { recordFirestoreDeletes, recordFirestoreReads, recordFirestoreWrites } from './sparkQuotaEngine';
 import { createMultiQueryReconciler, verifyOptimisticRecordVersion } from './b2bConcurrencyControlEngine';
 import type { B2bCloudCommitOutcome } from './b2bLiveCommitGuard';
 import { getIstDateTimeIso } from './istDate';
@@ -884,7 +884,7 @@ export async function deleteB2bMarketplaceDocInFirestore(docItem: B2bMarketplace
   if (!gate.ready) return gate.result;
   try {
     await deleteDoc(doc(db!, 'b2b_marketplace_docs', docItem.id));
-    recordFirestoreWrites(docItem.distributorTenantId, 1);
+    recordFirestoreDeletes(docItem.distributorTenantId, 1);
     return { ok: true, cloudConfirmed: true, outcome: 'UPDATED' };
   } catch (err: unknown) {
     return { ok: false, cloudConfirmed: false, outcome: 'FAILED', error: err instanceof Error ? err.message : 'Failed to delete marketplace file.' };

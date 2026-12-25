@@ -866,3 +866,49 @@ export interface B2bMarketplaceDocument {
   cloudSyncStatus?: B2bCloudSyncRecordState;
   dataMode: B2bDataMode;
 }
+
+// ===== PHASE 87: DURABLE MULTI-DISTRIBUTOR CHECKOUT BATCH =====
+
+export type B2bCheckoutOrderState =
+  | 'PENDING'
+  | 'CONFIRMED'
+  | 'FAILED_RETRYABLE'
+  | 'FAILED_FINAL'
+  | 'CANCELLED';
+
+export interface B2bCheckoutBatchLineSnapshot {
+  catalogItem: B2bCatalogItem;
+  qty: number;
+  scheme?: B2bTradeScheme | null;
+}
+
+export interface B2bCheckoutBatchEntry {
+  distributorTenantId: string;
+  distributorBusinessName: string;
+  preGeneratedOrderId: string;
+  idempotencyKey: string;
+  transactionRef: string;
+  retailerPoNumber: string;
+  estimatedGrandTotalINR: number;
+  paymentTermsDays: number;
+  paymentMode: PaymentMode;
+  isCreditOrder: boolean;
+  itemsSnapshot: B2bCheckoutBatchLineSnapshot[];
+  orderSnapshot?: B2bSharedOrder;
+  status: B2bCheckoutOrderState;
+  attemptCount: number;
+  lastError?: string;
+  confirmedAtIst?: string;
+  cloudOutcome?: 'CREATED' | 'DUPLICATE_ALREADY_PROCESSED' | 'DEMO_SAVED';
+}
+
+export interface B2bCheckoutBatch {
+  batchId: string;
+  batchRef: string;
+  retailerTenantId: string;
+  dataMode: B2bDataMode;
+  createdAtIst: string;
+  updatedAtIst: string;
+  entries: B2bCheckoutBatchEntry[];
+  overallStatus: 'IN_PROGRESS' | 'COMPLETED_ALL' | 'PARTIAL_FAILURE' | 'FAILED_ALL' | 'CANCELLED';
+}

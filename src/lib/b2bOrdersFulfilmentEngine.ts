@@ -126,6 +126,8 @@ export function createAndSubmitB2bOrder(input: {
   notes?: string;
   submitImmediately?: boolean;
   idempotencyKey?: string;
+  preGeneratedTransactionRef?: string;
+  preGeneratedPoNumber?: string;
   existingOrders?: readonly B2bSharedOrder[];
   createdByUid: string;
   createdByName: string;
@@ -205,8 +207,8 @@ export function createAndSubmitB2bOrder(input: {
 
   const seq = String((input.existingOrders?.length ?? 0) + 1).padStart(5, '0');
   const dateCompact = orderDateIso.replace(/-/g, '');
-  const transactionRef = `B2B-TX-${dateCompact}-${seq}`;
-  const retailerPoNumber = `PO-${dateCompact.slice(2)}-${seq}`;
+  const transactionRef = (input.preGeneratedTransactionRef || `B2B-TX-${dateCompact}-${seq}`).trim();
+  const retailerPoNumber = (input.preGeneratedPoNumber || `PO-${dateCompact.slice(2)}-${seq}`).trim();
   const distributorSoNumber = `SO-${dateCompact.slice(2)}-${seq}`;
   const initialState = input.submitImmediately === false ? 'DRAFT' : 'SUBMITTED';
 

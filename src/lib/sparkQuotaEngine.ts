@@ -184,10 +184,30 @@ export interface DailyWritesSnapshot {
   status: 'SAFE' | 'MODERATE' | 'HIGH';
 }
 
+export const SPARK_DAILY_DELETE_LIMIT = 20_000;
+export const SPARK_STORAGE_LIMIT_MIB = 1024;
+
+export interface DailyDeletesSnapshot {
+  date: string;
+  deletes: number;
+  limit: number;
+  percentUsed: number;
+  status: 'SAFE' | 'MODERATE' | 'HIGH';
+}
+
+export interface StorageUsageSnapshot {
+  estimatedMiB: number;
+  limitMiB: number;
+  percentUsed: number;
+  status: 'SAFE' | 'MODERATE' | 'HIGH';
+}
+
 export interface SparkQuotaMonitorReport {
   date: string;
   reads: DailyReadsSnapshot;
   writes: DailyWritesSnapshot;
+  deletes: DailyDeletesSnapshot;
+  storage: StorageUsageSnapshot;
   highestPercentUsed: number;
   warningAt80Percent: boolean;
   nearFreeLimit: boolean;
@@ -272,10 +292,55 @@ export function resetDailyWritesStore(): void {
   }
 }
 
+
+const memoryDeleteStore = new Map<string, number>();
+const memoryStorageStore = new Map<string, number>();
+
+export function recordFirestoreDeletes(tenantId: string, count: number, referenceDate?: string): number {
+  const delta = Math.max(0, Math.floor(count));
+  const date = getTodayIsoDate(referenceDate);
+  const key = `${tenantId || 'default'}::${date}`;
+  const prev = memoryDeleteStore.get(key) ?? 0;
+  const next = prev + delta;
+  memoryDeleteStore.set(key, next);
+  return next;
+}
+
+export function getDailyFirestoreDeletes(tenantId: string, referenceDate?: string): DailyDeletesSnapshot {
+  const date = getTodayIsoDate(referenceDate);
+  const key = `${tenantId || 'default'}::${date}`;
+  const deletes = memoryDeleteStore.get(key) ?? 0;
+  const percentUsed = Math.min(100, Number(((deletes / SPARK_DAILY_DELETE_LIMIT) * 100).toFixed(1)));
+  const status: DailyDeletesSnapshot['status'] =
+    percentUsed >= SPARK_WARNING_THRESHOLD_PCT ? 'HIGH' : percentUsed >= 50 ? 'MODERATE' : 'SAFE';
+  return { date, deletes, limit: SPARK_DAILY_DELETE_LIMIT, percentUsed, status };
+}
+
+export function recordEstimatedFirestoreStorageMiB(tenantId: string, estimatedMiB: number): number {
+  const clean = Math.max(0, Math.round(estimatedMiB * 10) / 10);
+  memoryStorageStore.set(tenantId || 'default', clean);
+  return clean;
+}
+
+export function getEstimatedFirestoreStorage(tenantId: string): StorageUsageSnapshot {
+  const estimatedMiB = memoryStorageStore.get(tenantId || 'default') ?? 0;
+  const percentUsed = Math.min(100, Number(((estimatedMiB / SPARK_STORAGE_LIMIT_MIB) * 100).toFixed(1)));
+  const status: StorageUsageSnapshot['status'] =
+    percentUsed >= SPARK_WARNING_THRESHOLD_PCT ? 'HIGH' : percentUsed >= 50 ? 'MODERATE' : 'SAFE';
+  return { estimatedMiB, limitMiB: SPARK_STORAGE_LIMIT_MIB, percentUsed, status };
+}
+
+export function resetDailyDeletesAndStorageStore(): void {
+  memoryDeleteStore.clear();
+  memoryStorageStore.clear();
+}
+
 export function getSparkQuotaMonitorReport(tenantId: string, referenceDate?: string): SparkQuotaMonitorReport {
   const reads = getDailyFirestoreReads(tenantId, referenceDate);
   const writes = getDailyFirestoreWrites(tenantId, referenceDate);
-  const highestPercentUsed = Math.max(reads.percentUsed, writes.percentUsed);
+  const deletes = getDailyFirestoreDeletes(tenantId, referenceDate);
+  const storage = getEstimatedFirestoreStorage(tenantId);
+  const highestPercentUsed = Math.max(reads.percentUsed, writes.percentUsed, deletes.percentUsed, storage.percentUsed);
   const warningAt80Percent = highestPercentUsed >= SPARK_WARNING_THRESHOLD_PCT;
   const nearFreeLimit = highestPercentUsed >= SPARK_NEAR_LIMIT_THRESHOLD_PCT;
   const severity: SparkQuotaMonitorReport['severity'] = nearFreeLimit
@@ -299,6 +364,8 @@ export function getSparkQuotaMonitorReport(tenantId: string, referenceDate?: str
     date: reads.date,
     reads,
     writes,
+    deletes,
+    storage,
     highestPercentUsed,
     warningAt80Percent,
     nearFreeLimit,

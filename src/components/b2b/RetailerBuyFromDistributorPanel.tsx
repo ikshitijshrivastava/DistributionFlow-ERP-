@@ -15,6 +15,7 @@ import type {
   AppLanguage,
   B2bBusinessConnection,
   B2bCatalogItem,
+  B2bCheckoutBatch,
   B2bDataMode,
   B2bPriceList,
   B2bRetailerOfferComparisonRow,
@@ -36,7 +37,6 @@ import {
 import { formatINR } from '../../lib/indianFormat';
 import { getIstDateTimeIso } from '../../lib/istDate';
 import {
-  createAndSubmitB2bOrder,
   loadLocalB2bOrdersStore,
   prepareRepeatB2bOrderWithPriceCheck,
   saveLocalB2bOrdersStore,
@@ -50,6 +50,15 @@ import type { B2bCloudBannerState } from '../../lib/b2bConcurrencyControlEngine'
 import { executeStrictB2bCloudWrite } from '../../lib/b2bLiveCommitGuard';
 import { B2bCloudSyncStatusBanner } from './B2bCloudSyncStatusBanner';
 import { B2bMarketplaceDocsPanel } from './B2bMarketplaceDocsPanel';
+import { B2bCheckoutBatchSummaryCard } from './B2bCheckoutBatchSummaryCard';
+import {
+  cancelCheckoutBatchEntry,
+  clearActiveB2bCheckoutBatch,
+  executeDurableB2bCheckoutBatch,
+  loadActiveB2bCheckoutBatch,
+  prepareOrResumeB2bCheckoutBatch,
+  type B2bCheckoutCloudSubmitResult
+} from '../../lib/b2bCheckoutBatchEngine';
 
 interface Props {
   user: UserProfile;
@@ -62,6 +71,7 @@ interface Props {
   schemesOverride?: readonly B2bTradeScheme[];
   onOpenConnections?: () => void;
   onSelectOfferForOrder?: (offer: B2bRetailerOfferComparisonRow) => void;
+  submitOrderToCloudOverride?: (order: B2bSharedOrder) => Promise<B2bCheckoutCloudSubmitResult>;
   onNotify?: (msg: string) => void;
 }
 
@@ -76,11 +86,23 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
   schemesOverride,
   onOpenConnections,
   onSelectOfferForOrder,
+  submitOrderToCloudOverride,
   onNotify
 }) => {
   const [activeSubView, setActiveSubView] = useState<'BROWSE' | 'MY_ORDERS' | 'FINANCE' | 'CLAIMS_BI' | 'DEMO_NET'>(initialSubView);
   useEffect(() => { setActiveSubView(initialSubView); }, [initialSubView]);
-  const [cartsByDist, setCartsByDist] = useState<Record<string, B2bOrderCartLineInput[]>>({});
+  const [cartsByDist, setCartsByDist] = useState<Record<string, B2bOrderCartLineInput[]>>(() => {
+    const mode: B2bDataMode = demoMode ? 'DEMO_SANDBOX' : 'LIVE';
+    const loaded = loadActiveB2bCheckoutBatch(mode, user.tenantId);
+    if (!loaded || loaded.overallStatus === 'COMPLETED_ALL' || loaded.overallStatus === 'CANCELLED') return {};
+    const restored: Record<string, B2bOrderCartLineInput[]> = {};
+    for (const entry of loaded.entries) {
+      if (entry.status !== 'CONFIRMED' && entry.status !== 'CANCELLED' && entry.itemsSnapshot.length > 0) {
+        restored[entry.distributorTenantId] = entry.itemsSnapshot;
+      }
+    }
+    return restored;
+  });
   const cartEntries = useMemo(
     () => Object.entries(cartsByDist).filter(([, lines]) => lines.length > 0),
     [cartsByDist]
@@ -94,6 +116,13 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
   const [cartPayMode, setCartPayMode] = useState<PaymentMode>('UPI');
   const [cartIsCredit, setCartIsCredit] = useState<boolean>(true);
   const [cartError, setCartError] = useState<string | null>(null);
+  const [submittingCheckout, setSubmittingCheckout] = useState<boolean>(false);
+  const [activeCheckoutBatch, setActiveCheckoutBatch] = useState<B2bCheckoutBatch | null>(() => {
+    const mode: B2bDataMode = demoMode ? 'DEMO_SANDBOX' : 'LIVE';
+    const loaded = loadActiveB2bCheckoutBatch(mode, user.tenantId);
+    if (!loaded || loaded.overallStatus === 'COMPLETED_ALL' || loaded.overallStatus === 'CANCELLED') return null;
+    return loaded;
+  });
   const [repeatAlerts, setRepeatAlerts] = useState<B2bRepeatOrderPriceAlert[]>([]);
   const [orders, setOrders] = useState<B2bSharedOrder[]>(() =>
     loadLocalB2bOrdersStore(demoMode ? 'DEMO_SANDBOX' : 'LIVE').orders
@@ -314,74 +343,136 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
     );
   };
 
+  const executeCheckoutBatchRun = async (batchToRun: B2bCheckoutBatch, onlyDistributorId?: string) => {
+    if (submittingCheckout) return;
+    setSubmittingCheckout(true);
+    setCartError(null);
+    try {
+      const execRes = await executeDurableB2bCheckoutBatch({
+        batch: batchToRun,
+        connections,
+        priceLists,
+        existingOrders: orders,
+        createdByUid: user.uid,
+        createdByName: user.displayName,
+        onlyDistributorId,
+        onProgress: (snap) => setActiveCheckoutBatch(snap),
+        submitOrderToCloud:
+          dataMode === 'LIVE'
+            ? async (orderToSave) => {
+                if (submitOrderToCloudOverride) {
+                  return submitOrderToCloudOverride(orderToSave);
+                }
+                const cloudRes = await executeStrictB2bCloudWrite({
+                  dataMode,
+                  actionLabelEn: `B2B Order ${orderToSave.retailerPoNumber}`,
+                  actionLabelHinglish: `B2B ऑर्डर ${orderToSave.retailerPoNumber}`,
+                  onBannerChange: setCloudBanner,
+                  onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
+                  retryCallback: () => { void handleRetryCheckoutBatch(orderToSave.distributorTenantId); },
+                  runCloudWrite: async () =>
+                    (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(orderToSave, { isCreate: true })
+                });
+                return cloudRes.ok
+                  ? { ok: true, duplicateAlreadyProcessed: cloudRes.duplicateAlreadyProcessed }
+                  : { ok: false, error: cloudRes.error };
+              }
+            : undefined
+      });
+
+      setActiveCheckoutBatch(execRes.batch);
+
+      if (execRes.confirmedOrders.length > 0) {
+        const mergedOrders = [...orders];
+        for (const co of execRes.confirmedOrders) {
+          const idx = mergedOrders.findIndex((o) => o.id === co.id);
+          if (idx >= 0) mergedOrders[idx] = co;
+          else mergedOrders.unshift(co);
+        }
+        setOrders(mergedOrders);
+        saveLocalB2bOrdersStore(dataMode, { orders: mergedOrders });
+      }
+
+      // CRITICAL: Remove ONLY CONFIRMED distributors from cart; preserve unresolved/failed distributors!
+      if (execRes.confirmedDistributorIds.length > 0) {
+        setCartsByDist((prev) => {
+          const next = { ...prev };
+          for (const did of execRes.confirmedDistributorIds) delete next[did];
+          return next;
+        });
+      }
+
+      if (execRes.batch.overallStatus === 'COMPLETED_ALL') {
+        setRepeatAlerts([]);
+        const confirmedRefs = execRes.batch.entries
+          .filter((e) => e.status === 'CONFIRMED')
+          .map((e) => e.retailerPoNumber);
+        if (dataMode === 'DEMO_SANDBOX') {
+          setCloudBanner({
+            status: 'DEMO_SANDBOX',
+            messageEn: `Confirmed ${confirmedRefs.length} Demo Sandbox order(s).`,
+            messageHinglish: `${confirmedRefs.length} डेमो सैंडबॉक्स ऑर्डर सेव हुए।`
+          });
+        }
+        onNotify?.(
+          b2bText(
+            lang,
+            `All ${confirmedRefs.length} distributor order(s) confirmed (${execRes.batch.batchRef}): ${confirmedRefs.join(', ')}.`,
+            `सभी ${confirmedRefs.length} डिस्ट्रीब्यूटर ऑर्डर कन्फ़र्म हुए (${execRes.batch.batchRef}): ${confirmedRefs.join(', ')}।`
+          )
+        );
+      } else {
+        const failedNames = execRes.batch.entries
+          .filter((e) => e.status === 'FAILED_RETRYABLE' || e.status === 'FAILED_FINAL')
+          .map((e) => e.distributorBusinessName);
+        setCartError(
+          b2bText(
+            lang,
+            `Partial checkout (${execRes.batch.batchRef}): ${execRes.confirmedDistributorIds.length} confirmed, ${failedNames.length} failed (${failedNames.join(', ')}). Retry only the failed order(s) below — confirmed orders will NOT be duplicated.`,
+            `आंशिक चेकआउट (${execRes.batch.batchRef}): ${execRes.confirmedDistributorIds.length} कन्फ़र्म, ${failedNames.length} विफल (${failedNames.join(', ')})। नीचे केवल विफल ऑर्डर फिर भेजें — कन्फ़र्म ऑर्डर दोबारा नहीं बनेंगे।`
+          )
+        );
+      }
+    } finally {
+      setSubmittingCheckout(false);
+    }
+  };
+
   const handlePlaceB2bOrder = async (onlyDistributorId?: string) => {
+    if (submittingCheckout) return;
     setCartError(null);
     const targetEntries = onlyDistributorId
       ? cartEntries.filter(([distId]) => distId === onlyDistributorId)
       : cartEntries;
     if (targetEntries.length === 0) return;
 
-    let runningOrders = [...orders];
-    const submittedOrderNums: string[] = [];
-    const submittedDistIds: string[] = [];
+    const targetGroups = targetEntries
+      .map(([distId, lines]) => {
+        const conn = connections.find((c) => c.distributorTenantId === distId);
+        if (!conn || lines.length === 0) return null;
+        const effectivePayMode =
+          conn.terms.allowedPaymentModes?.includes(cartPayMode)
+            ? cartPayMode
+            : (conn.terms.allowedPaymentModes?.[0] ?? cartPayMode);
+        return { connection: conn, items: lines, paymentMode: effectivePayMode, isCreditOrder: cartIsCredit };
+      })
+      .filter((g): g is NonNullable<typeof g> => g !== null);
 
-    for (const [distId, lines] of targetEntries) {
-      const conn = connections.find((c) => c.distributorTenantId === distId);
-      if (!conn || lines.length === 0) continue;
-      const effectivePayMode =
-        conn.terms.allowedPaymentModes?.includes(cartPayMode)
-          ? cartPayMode
-          : (conn.terms.allowedPaymentModes?.[0] ?? cartPayMode);
-      const res = createAndSubmitB2bOrder({
-        connection: conn,
-        items: lines,
-        priceLists,
-        paymentMode: effectivePayMode,
-        isCreditOrder: cartIsCredit,
-        existingOrders: runningOrders,
-        createdByUid: user.uid,
-        createdByName: user.displayName
-      });
-      if (!res.ok) {
-        setCartError(`${conn.distributorBusinessName}: ${res.error}`);
-        return;
-      }
-      if (dataMode === 'LIVE') {
-        const cloudRes = await executeStrictB2bCloudWrite({
-          dataMode,
-          actionLabelEn: `B2B Order ${res.order.retailerPoNumber} (${conn.distributorBusinessName})`,
-          actionLabelHinglish: `B2B ऑर्डर ${res.order.retailerPoNumber} (${conn.distributorBusinessName})`,
-          onBannerChange: setCloudBanner,
-          onRegisterRetry: (fn) => setRetryCloudAction(() => fn),
-          retryCallback: () => { void handlePlaceB2bOrder(distId); },
-          runCloudWrite: async () => (await import('../../lib/storageB2bCommerceService')).saveB2bOrderInFirestore(res.order, { isCreate: true })
-        });
-        if (!cloudRes.ok) { setCartError(cloudRes.error); return; }
-      } else {
-        setCloudBanner({ status: 'DEMO_SANDBOX', messageEn: `Order ${res.order.retailerPoNumber} saved in Demo Sandbox.`, messageHinglish: `ऑर्डर ${res.order.retailerPoNumber} डेमो सैंडबॉक्स में सेव हुआ।` });
-      }
-      runningOrders = [res.order, ...runningOrders.filter((o) => o.id !== res.order.id)];
-      submittedOrderNums.push(res.order.retailerPoNumber);
-      submittedDistIds.push(distId);
-    }
+    if (targetGroups.length === 0) return;
 
-    if (submittedOrderNums.length === 0) return;
-    setOrders(runningOrders);
-    saveLocalB2bOrdersStore(dataMode, { orders: runningOrders });
-    setCartsByDist((prev) => {
-      const next = { ...prev };
-      for (const did of submittedDistIds) delete next[did];
-      return next;
+    const batch = prepareOrResumeB2bCheckoutBatch({
+      retailerTenantId: user.tenantId,
+      dataMode,
+      targetGroups,
+      existingBatch: activeCheckoutBatch
     });
-    setRepeatAlerts([]);
-    setActiveSubView('MY_ORDERS');
-    onNotify?.(
-      b2bText(
-        lang,
-        `Submitted ${submittedOrderNums.length} B2B order(s): ${submittedOrderNums.join(', ')}.`,
-        `${submittedOrderNums.length} B2B ऑर्डर भेज दिए गए: ${submittedOrderNums.join(', ')}।`
-      )
-    );
+    setActiveCheckoutBatch(batch);
+    await executeCheckoutBatchRun(batch, onlyDistributorId);
+  };
+
+  const handleRetryCheckoutBatch = async (onlyDistributorId?: string) => {
+    if (!activeCheckoutBatch || submittingCheckout) return;
+    await executeCheckoutBatchRun(activeCheckoutBatch, onlyDistributorId);
   };
 
   const handleRepeatOrder = (prevOrd: B2bSharedOrder) => {
@@ -548,6 +639,30 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
         onNotify={onNotify}
       />
 
+      {activeCheckoutBatch && (
+        <B2bCheckoutBatchSummaryCard
+          batch={activeCheckoutBatch}
+          lang={lang}
+          submitting={submittingCheckout}
+          onRetryAllFailed={() => void handleRetryCheckoutBatch()}
+          onRetryOne={(distId) => void handleRetryCheckoutBatch(distId)}
+          onCancelEntry={(distId) => {
+            const nextBatch = cancelCheckoutBatchEntry(activeCheckoutBatch, distId);
+            setActiveCheckoutBatch(nextBatch);
+            setCartsByDist((prev) => {
+              const copy = { ...prev };
+              delete copy[distId];
+              return copy;
+            });
+          }}
+          onDismissCompleted={() => {
+            clearActiveB2bCheckoutBatch(dataMode, user.tenantId);
+            setActiveCheckoutBatch(null);
+            setActiveSubView('MY_ORDERS');
+          }}
+        />
+      )}
+
       {totalCartItemsCount > 0 && (
         <div data-testid="b2b-retailer-cart-card" className="rounded-2xl border-2 border-indigo-300 bg-white p-4 shadow-sm space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -654,6 +769,7 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
                     <button
                       type="button"
                       data-testid={`b2b-place-order-dist-${grp.distId}`}
+                      disabled={submittingCheckout}
                       onClick={() => void handlePlaceB2bOrder(grp.distId)}
                       className="min-h-[38px] rounded-xl bg-indigo-700 px-3 py-1 font-extrabold text-white"
                     >

@@ -63,6 +63,8 @@ const RETAILFLOW_PRECACHE_IGNORE_SUBSTRINGS = [
   'B2bMarketplaceDocsPanel',
   'b2bSparkAndVendorQuotaEngine',
   'VendorPanStorageBillingPanel',
+  'b2bCheckoutBatchEngine',
+  'B2bCheckoutBatchSummaryCard',
   'b2bDemoNetworkEngine',
   'b2bDemoProductCatalogData',
   'storageB2bCommerceService',
