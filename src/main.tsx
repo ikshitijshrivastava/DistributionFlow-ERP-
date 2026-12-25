@@ -4,12 +4,14 @@ import { AuthProvider } from './context/AuthContext';
 import { GlobalErrorBoundary } from './components/GlobalErrorBoundary';
 import { installGlobalErrorHandlers } from './lib/errorLogEngine';
 import { installSwUpdateWatcher } from './lib/swUpdateManager';
+import { installVitePreloadErrorGuard } from './lib/chunkErrorRecovery';
 import { IS_RETAILFLOW_ONLY_BUILD } from './lib/productBuildMode';
 import { loadBootShellSnapshot } from './lib/bootCacheEngine';
 import './index.css';
 
 installGlobalErrorHandlers();
 installSwUpdateWatcher();
+installVitePreloadErrorGuard();
 
 const RootApp =
   typeof __PRODUCT_BUILD_MODE__ !== 'undefined' && __PRODUCT_BUILD_MODE__ === 'retailflow'

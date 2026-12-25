@@ -483,7 +483,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
           </div>
 
           {/* Search + Quick Mode & Language Bar */}
-          <div className="space-y-2.5 border-b border-slate-200 bg-white px-4 py-3">
+          <div className="space-y-1.5 border-b border-slate-200 bg-white px-3 py-2">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
               <input
@@ -498,7 +498,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
             </div>
 
             {onSwitchProduct && ((enabledProducts?.length ?? 1) > 1 || onOpenSuiteHome) && (
-              <div data-testid="mobile-more-product-switcher" className="flex flex-wrap items-center gap-1.5">
+              <div data-testid="mobile-more-product-switcher" className="flex items-center gap-1.5 overflow-x-auto pb-0.5 rf-independent-scroll">
                 {(['DISTRIBUTIONFLOW', 'RETAILFLOW'] as const).map((pid) => {
                   const isActive = activeProduct === pid;
                   const isEntitled = !enabledProducts || enabledProducts.includes(pid);
@@ -506,13 +506,14 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                     <button
                       key={pid}
                       type="button"
+                      data-compact-touch="true"
                       data-testid={`more-switch-product-${pid}`}
                       onClick={() => {
                         setMoreGridOpen(false);
                         if (isEntitled) onSwitchProduct(pid);
                         else onOpenSuiteHome?.();
                       }}
-                      className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold ${
+                      className={`flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-extrabold ${
                         isActive ? 'border-indigo-600 bg-indigo-600 text-white' : isEntitled ? 'border-slate-200 bg-slate-50 text-slate-800' : 'border-amber-200 bg-amber-50 text-amber-900'
                       }`}
                     >
@@ -525,9 +526,10 @@ export const AppSidebar: React.FC<SidebarProps> = ({
                 {onOpenSuiteHome && (
                   <button
                     type="button"
+                    data-compact-touch="true"
                     data-testid="more-open-suite-home-btn"
                     onClick={() => { setMoreGridOpen(false); onOpenSuiteHome(); }}
-                    className="flex min-h-[44px] items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800"
+                    className="flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-800"
                   >
                     <Grid className="h-3.5 w-3.5" />
                     <span>Suite Home</span>
@@ -537,13 +539,14 @@ export const AppSidebar: React.FC<SidebarProps> = ({
             )}
 
             {/* Relocated 1-Tap Simple/Advanced & Quick EN/हिंदी Controls */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 rf-independent-scroll">
               {canToggleSimpleMode && (
                 <button
                   type="button"
+                  data-compact-touch="true"
                   data-testid="mobile-menu-simple-toggle"
                   onClick={onToggleSimpleMode}
-                  className={`flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${
+                  className={`flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold ${
                     simpleMode
                       ? 'border-indigo-200 bg-indigo-50 text-indigo-800'
                       : 'border-slate-800 bg-slate-900 text-white'
@@ -557,12 +560,13 @@ export const AppSidebar: React.FC<SidebarProps> = ({
               {businessProfile && onOpenBusinessProfile && (
                 <button
                   type="button"
+                  data-compact-touch="true"
                   data-testid="mobile-business-profile-btn"
                   onClick={() => {
                     setMoreGridOpen(false);
                     onOpenBusinessProfile();
                   }}
-                  className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800"
+                  className="flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-800"
                 >
                   <Store className="h-3.5 w-3.5" />
                   <span>

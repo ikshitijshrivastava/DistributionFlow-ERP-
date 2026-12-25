@@ -2,6 +2,7 @@ import React from 'react';
 import { AlertTriangle, CheckCircle2, Copy, RefreshCw, ShieldCheck } from 'lucide-react';
 import { APP_VERSION_INFO, buildPrivacySafeDiagnostics } from '../lib/appVersion';
 import { buildShareableErrorLogText, recordAppError } from '../lib/errorLogEngine';
+import { attemptAutoChunkRecovery, clearStaleCachesAndReload, isDynamicChunkLoadError } from '../lib/chunkErrorRecovery';
 import type { AppLanguage } from '../types/domain';
 
 function loadSavedLanguageLight(): AppLanguage {
@@ -50,6 +51,9 @@ export class GlobalErrorBoundary extends React.Component<Props, State> {
       message: error?.message || 'Unexpected render error',
       stack: error?.stack || info?.componentStack || undefined
     });
+    if (isDynamicChunkLoadError(error) && !this.props.onReload && typeof navigator !== 'undefined' && !/jsdom/i.test(navigator.userAgent || '')) {
+      attemptAutoChunkRecovery();
+    }
   }
 
   handleReload = (): void => {
@@ -58,7 +62,11 @@ export class GlobalErrorBoundary extends React.Component<Props, State> {
       return;
     }
     if (typeof window !== 'undefined') {
-      window.location.reload();
+      if (isDynamicChunkLoadError(this.state.errorMessage)) {
+        clearStaleCachesAndReload();
+      } else {
+        window.location.reload();
+      }
     }
   };
 

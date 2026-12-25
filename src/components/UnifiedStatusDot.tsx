@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Cloud, Printer, RefreshCw, Wifi, WifiOff, X } from 'lucide-react';
 import type { AppLanguage } from '../types/domain';
 
@@ -21,6 +21,28 @@ export const UnifiedStatusDot: React.FC<Props> = ({
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
   const [open, setOpen] = useState(false);
+  const statusContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return;
+    const handleOutside = (ev: MouseEvent | TouchEvent) => {
+      const target = ev.target as Node | null;
+      if (statusContainerRef.current && target && !statusContainerRef.current.contains(target)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [open]);
 
   const hasError = !isOnline || syncStatus === 'SYNC_ERROR';
   const hasAttention = unsyncedBillsCount > 0 || syncStatus === 'CLOUD_SYNCING' || syncStatus === 'OFFLINE_QUEUED' || !printerReady;
@@ -38,7 +60,7 @@ export const UnifiedStatusDot: React.FC<Props> = ({
       : isHi ? 'सब तैयार' : 'All good';
 
   return (
-    <div className="relative">
+    <div ref={statusContainerRef} className="relative">
       <button
         type="button"
         data-testid="unified-header-status-dot"
@@ -56,7 +78,7 @@ export const UnifiedStatusDot: React.FC<Props> = ({
           role="dialog"
           aria-label={isHi ? 'सिस्टम स्थिति विवरण' : 'System status details'}
           data-testid="unified-status-popover"
-          className="absolute right-0 top-12 z-50 w-80 max-w-[90vw] rounded-2xl border-2 border-slate-300 bg-white p-4 text-xs shadow-2xl space-y-3"
+          className="fixed inset-x-3 top-14 sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 z-50 w-auto sm:w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border-2 border-slate-300 bg-white p-4 text-xs shadow-2xl space-y-3"
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
             <p className="text-sm font-extrabold text-slate-900">

@@ -72,6 +72,8 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [retailerFilter, setRetailerFilter] = useState<string>('ALL');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [allocatingOrderId, setAllocatingOrderId] = useState<string | null>(null);
+  const [orderInlineAlerts, setOrderInlineAlerts] = useState<Record<string, { message: string; allowDirectFallback?: boolean }>>({});
   const [allowPartialBackorder, setAllowPartialBackorder] = useState<boolean>(true);
   const [retryCloudAction, setRetryCloudAction] = useState<(() => void) | null>(null);
   const [cloudBanner, setCloudBanner] = useState<B2bCloudBannerState>(() => ({ status: demoMode ? 'DEMO_SANDBOX' : 'IDLE', messageEn: demoMode ? 'Practice orders isolated from LIVE.' : 'Connected to live B2B order cloud.', messageHinglish: demoMode ? 'अभ्यास ऑर्डर असली लाइव डेटा से अलग हैं।' : 'लाइव B2B ऑर्डर क्लाउड से जुड़ा है।' }));
@@ -316,29 +318,56 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
     onNotify(b2bText(lang, `Rejected order ${res.updatedOrder.distributorSoNumber}.`, `ऑर्डर ${res.updatedOrder.distributorSoNumber} अस्वीकार किया गया।`));
   };
 
-  const handleAllocate = async (ord: B2bSharedOrder) => {
+  const handleAllocate = async (ord: B2bSharedOrder, useDirectCatalogFallback = false) => {
     setErrorMsg(null);
-    // If warehouse batches don't match custom demo SKUs yet, fall back to full catalog stock pool for demo UX
-    const poolsToUse: B2bWarehouseStockPool[] =
-      warehousePools.some((w) => Object.keys(w.qtyBySkuCode).length > 0)
-        ? warehousePools
-        : [
-            {
-              warehouseId: branches[0]?.id || 'wh-main',
-              warehouseName: branches[0]?.name || 'Main Warehouse',
-              qtyBySkuCode: Object.fromEntries(ord.lines.map((l) => [l.skuCode.toUpperCase(), l.acceptedQty]))
-            }
-          ];
-
-    const res = allocateB2bOrderMultiWarehouse({
-      order: ord,
-      warehouses: poolsToUse,
-      allowPartialFulfilment: allowPartialBackorder,
-      createBackorderForShortage: allowPartialBackorder,
-      actorTenantId: user.tenantId,
-      actorName: user.displayName
+    setOrderInlineAlerts((prev) => {
+      const copy = { ...prev };
+      delete copy[ord.id];
+      return copy;
     });
-    if (!res.ok) { setErrorMsg(res.error); return; }
+    setAllocatingOrderId(ord.id);
+    try {
+      const hasAnyMatchingWarehouseStock = warehousePools.some((w) =>
+        ord.lines.some((ln) => (w.qtyBySkuCode[ln.skuCode.toUpperCase()] ?? 0) > 0)
+      );
+      const poolsToUse: B2bWarehouseStockPool[] =
+        !useDirectCatalogFallback && warehousePools.some((w) => Object.keys(w.qtyBySkuCode).length > 0)
+          ? warehousePools
+          : [
+              {
+                warehouseId: branches[0]?.id || 'wh-main',
+                warehouseName: useDirectCatalogFallback
+                  ? `${branches[0]?.name || 'Main Warehouse'} (Direct Catalog Stock)`
+                  : (branches[0]?.name || 'Main Warehouse'),
+                qtyBySkuCode: Object.fromEntries(ord.lines.map((l) => [l.skuCode.toUpperCase(), l.acceptedQty]))
+              }
+            ];
+
+      const res = allocateB2bOrderMultiWarehouse({
+        order: ord,
+        warehouses: poolsToUse,
+        allowPartialFulfilment: allowPartialBackorder,
+        createBackorderForShortage: allowPartialBackorder,
+        actorTenantId: user.tenantId,
+        actorName: user.displayName
+      });
+      if (!res.ok) {
+        const shortageNames = ord.lines.map((l) => `${l.itemName} (need ${l.acceptedQty})`).join(', ');
+        const friendlyMsg = !hasAnyMatchingWarehouseStock
+          ? b2bText(
+              lang,
+              `0 warehouse batch stock found for ${shortageNames}. Receive stock via Purchase/GRN or tap "Allocate Using Direct Catalog Stock" below.`,
+              `${shortageNames} के लिए गोदाम बैच स्टॉक 0 है। Purchase/GRN से स्टॉक दर्ज करें या नीचे "डायरेक्ट कैटलॉग स्टॉक से आवंटित करें" दबाएँ।`
+            )
+          : res.error;
+        setErrorMsg(friendlyMsg);
+        setOrderInlineAlerts((prev) => ({
+          ...prev,
+          [ord.id]: { message: friendlyMsg, allowDirectFallback: true }
+        }));
+        onNotify(friendlyMsg);
+        return;
+      }
     if (dataMode === 'LIVE') {
       const cloudRes = await executeStrictB2bCloudWrite({
         dataMode,
@@ -354,7 +383,12 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
             decrementCatalogStock: true
           })
       });
-      if (!cloudRes.ok) { setErrorMsg(cloudRes.error); return; }
+      if (!cloudRes.ok) {
+        setErrorMsg(cloudRes.error);
+        setOrderInlineAlerts((prev) => ({ ...prev, [ord.id]: { message: cloudRes.error } }));
+        onNotify(cloudRes.error);
+        return;
+      }
     }
     persistOrders([
       ...(res.backorder ? [res.backorder] : []),
@@ -365,6 +399,9 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
         ? b2bText(lang, `Allocated partial stock for ${ord.distributorSoNumber} + created Backorder ${res.backorder.distributorSoNumber}.`, `${ord.distributorSoNumber} का आंशिक स्टॉक आवंटित + बैकऑर्डर ${res.backorder.distributorSoNumber} बना।`)
         : b2bText(lang, `Allocated full warehouse stock for ${ord.distributorSoNumber}.`, `${ord.distributorSoNumber} का पूरा स्टॉक आवंटित हो गया।`)
     );
+    } finally {
+      setAllocatingOrderId(null);
+    }
   };
 
   const handleConfirmDispatch = async (e: React.FormEvent) => {
@@ -698,15 +735,49 @@ export const DistributorB2bOrdersPanel: React.FC<Props> = ({
                 )}
 
                 {ord.status === 'ACCEPTED' && (
-                  <button
-                    type="button"
-                    data-testid={`b2b-allocate-order-${ord.id}`}
-                    onClick={() => void handleAllocate(ord)}
-                    className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-indigo-700 px-4 py-2 font-extrabold text-white hover:bg-indigo-800"
-                  >
-                    <Boxes className="h-4 w-4" />
-                    <span>{b2bText(lang, 'Allocate Warehouse Stock', 'गोदाम स्टॉक आवंटित करें')}</span>
-                  </button>
+                  <div className="w-full space-y-2">
+                    <button
+                      type="button"
+                      data-testid={`b2b-allocate-order-${ord.id}`}
+                      disabled={allocatingOrderId === ord.id}
+                      onClick={() => void handleAllocate(ord, false)}
+                      className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-indigo-700 px-4 py-2 font-extrabold text-white hover:bg-indigo-800 disabled:opacity-60"
+                    >
+                      <Boxes className="h-4 w-4" />
+                      <span>
+                        {allocatingOrderId === ord.id
+                          ? b2bText(lang, 'Allocating stock...', 'स्टॉक आवंटित हो रहा है...')
+                          : b2bText(lang, 'Allocate Warehouse Stock', 'गोदाम स्टॉक आवंटित करें')}
+                      </span>
+                    </button>
+                    {orderInlineAlerts[ord.id] && (
+                      <div
+                        role="alert"
+                        data-testid={`b2b-allocate-inline-alert-${ord.id}`}
+                        className="rounded-xl border-2 border-amber-300 bg-amber-50 p-3 text-[11px] font-bold text-amber-950 space-y-2"
+                      >
+                        <p>{orderInlineAlerts[ord.id].message}</p>
+                        {orderInlineAlerts[ord.id].allowDirectFallback && (
+                          <button
+                            type="button"
+                            data-testid={`b2b-allocate-direct-fallback-${ord.id}`}
+                            disabled={allocatingOrderId === ord.id}
+                            onClick={() => void handleAllocate(ord, true)}
+                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-emerald-800 disabled:opacity-60"
+                          >
+                            <Boxes className="h-4 w-4" />
+                            <span>
+                              {b2bText(
+                                lang,
+                                'Allocate Using Direct Catalog Stock',
+                                'डायरेक्ट कैटलॉग स्टॉक से आवंटित करें'
+                              )}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 {ord.status === 'ALLOCATED' && (

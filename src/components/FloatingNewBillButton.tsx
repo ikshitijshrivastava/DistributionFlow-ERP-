@@ -4,6 +4,7 @@ import { AppLanguage, UserProfile } from '../types/domain';
 import { AppTabId } from '../lib/helpIndex';
 import { hasPermission } from '../lib/rbac';
 import { t } from '../lib/i18n';
+import { DraggableFloatingButton } from './DraggableFloatingButton';
 
 export const FLOATING_NEW_BILL_TABS: readonly AppTabId[] = [
   'dashboard',
@@ -44,15 +45,25 @@ export const FloatingNewBillButton: React.FC<Props> = ({
   }
 
   return (
-    <button
-      type="button"
-      data-testid="floating-new-bill-btn"
-      aria-label={t(lang, 'floatingNewBillBtn')}
-      onClick={onStartNewBill}
-      className="fixed right-4 z-30 flex min-h-[48px] items-center gap-1.5 rounded-full bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-xl transition hover:bg-indigo-700 active:scale-95 md:hidden print:hidden fab-safe-bottom"
+    <DraggableFloatingButton
+      storageId="floating-new-bill"
+      defaultCorner="bottom-right"
+      defaultBottomOffsetPx={78}
+      defaultSideOffsetPx={12}
+      testId="floating-new-bill-host"
+      className="md:hidden"
     >
-      <Plus className="h-4 w-4 shrink-0" />
-      <span>{t(lang, 'floatingNewBillBtn').replace(/^\+\s*/, '')}</span>
-    </button>
+      <button
+        type="button"
+        data-compact-touch="true"
+        data-testid="floating-new-bill-btn"
+        aria-label={t(lang, 'floatingNewBillBtn')}
+        onClick={onStartNewBill}
+        className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-indigo-600 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-xl transition hover:bg-indigo-700 active:scale-95"
+      >
+        <Plus className="h-4 w-4 shrink-0" />
+        <span>{t(lang, 'floatingNewBillBtn').replace(/^\+\s*/, '')}</span>
+      </button>
+    </DraggableFloatingButton>
   );
 };

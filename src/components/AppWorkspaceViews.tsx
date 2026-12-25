@@ -1,4 +1,5 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
+import { scheduleIdlePreload } from '../lib/modulePreloader';
 
 import { isOwnerLevelRole } from '../lib/rbac';
 
@@ -14,12 +15,15 @@ const RetailFlowWorkspacePanel =
     : lazy(() => import('./RetailFlowWorkspacePanel').then((m) => ({ default: m.RetailFlowWorkspacePanel })));
 
 const OwnerConsolePanel = lazy(() => import('./OwnerConsolePanel').then((m) => ({ default: m.OwnerConsolePanel })));
-const DashboardPanel = lazy(() => import('./DashboardPanel').then((m) => ({ default: m.DashboardPanel })));
+const loadDashboardPanel = () => import('./DashboardPanel');
+const DashboardPanel = lazy(() => loadDashboardPanel().then((m) => ({ default: m.DashboardPanel })));
 const SalesOrderPortalPanel = lazy(() => import('./SalesOrderPortalPanel').then((m) => ({ default: m.SalesOrderPortalPanel })));
-const B2bTradeHubPanel = lazy(() => import('./b2b/B2bTradeHubPanel').then((m) => ({ default: m.B2bTradeHubPanel })));
+const loadB2bTradeHubPanel = () => import('./b2b/B2bTradeHubPanel');
+const B2bTradeHubPanel = lazy(() => loadB2bTradeHubPanel().then((m) => ({ default: m.B2bTradeHubPanel })));
 const SupplierPayablesPanel = lazy(() => import('./SupplierPayablesPanel').then((m) => ({ default: m.SupplierPayablesPanel })));
 const SchemesAndTransferPanel = lazy(() => import('./SchemesAndTransferPanel').then((m) => ({ default: m.SchemesAndTransferPanel })));
-const GstBillingPanel = lazy(() => import('./GstBillingPanel').then((m) => ({ default: m.GstBillingPanel })));
+const loadGstBillingPanel = () => import('./GstBillingPanel');
+const GstBillingPanel = lazy(() => loadGstBillingPanel().then((m) => ({ default: m.GstBillingPanel })));
 const TeamManagementPanel = lazy(() => import('./TeamManagementPanel').then((m) => ({ default: m.TeamManagementPanel })));
 const CompanySettingsPanel = lazy(() => import('./CompanySettingsPanel').then((m) => ({ default: m.CompanySettingsPanel })));
 const SubscriptionLicenseWidget = lazy(() => import('./SubscriptionLicenseWidget').then((m) => ({ default: m.SubscriptionLicenseWidget })));
@@ -259,6 +263,13 @@ export const AppWorkspaceViews: React.FC<WorkspaceViewsProps> = ({
   onAudit,
   onNotify
 }) => {
+  useEffect(() => {
+    const c1 = scheduleIdlePreload('df-dashboard', loadDashboardPanel, 1200);
+    const c2 = scheduleIdlePreload('df-billing', loadGstBillingPanel, 2200);
+    const c3 = scheduleIdlePreload('df-b2b-hub', loadB2bTradeHubPanel, 3400);
+    return () => { c1(); c2(); c3(); };
+  }, []);
+
   return (
     <Suspense fallback={<PanelLoadingFallback />}>
       <ScreenEmptyStateGuide

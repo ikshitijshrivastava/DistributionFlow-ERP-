@@ -69,6 +69,10 @@ export interface PlatformCommercialConfig {
   vendorBankDetails?: string;
   customPlans?: Partial<Record<SubscriptionPlanId, SubscriptionPlan>>;
   latestAppVersion?: string;
+  /** Phase 94: Vendor Console master switch controlling whether customers see the "Update Available" refresh banner. */
+  customerUpdatePromptEnabled?: boolean;
+  customerUpdateNoticeEn?: string;
+  customerUpdateNoticeHinglish?: string;
   whatsNew?: {
     version: string;
     enabled: boolean;

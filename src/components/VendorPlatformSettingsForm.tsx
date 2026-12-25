@@ -194,6 +194,57 @@ export const VendorPlatformSettingsForm: React.FC<Props> = ({
                 />
               </div>
             </div>
+            <div className="rounded-xl border border-emerald-200 bg-white p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-xs font-extrabold text-slate-900">
+                  <input
+                    type="checkbox"
+                    data-testid="vendor-update-prompt-toggle"
+                    checked={Boolean(cfgForm.customerUpdatePromptEnabled)}
+                    onChange={(e) => setCfgForm({ ...cfgForm, customerUpdatePromptEnabled: e.target.checked })}
+                  />
+                  <span>
+                    {lang === 'hinglish' || lang === 'hi'
+                      ? 'ग्राहकों को "नया अपडेट उपलब्ध है" बैनर दिखाएँ (वेंडर नियंत्रण)'
+                      : 'Show "Update Available" refresh banner to customers (Vendor Controlled)'}
+                  </span>
+                </label>
+                <button
+                  type="button"
+                  data-compact-touch="true"
+                  data-testid="vendor-sync-current-version-btn"
+                  onClick={() =>
+                    setCfgForm({
+                      ...cfgForm,
+                      latestAppVersion: APP_VERSION_INFO.version,
+                      customerUpdatePromptEnabled: true
+                    })
+                  }
+                  className="min-h-[34px] rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-[11px] font-extrabold text-indigo-900 hover:bg-indigo-100"
+                >
+                  {lang === 'hinglish' || lang === 'hi'
+                    ? `मौजूदा बिल्ड (${APP_VERSION_INFO.version}) लागू करें`
+                    : `Publish Current Build (${APP_VERSION_INFO.version})`}
+                </button>
+              </div>
+              <div className="grid gap-2 md:grid-cols-2">
+                <input
+                  data-testid="vendor-update-notice-en"
+                  value={cfgForm.customerUpdateNoticeEn ?? ''}
+                  onChange={(e) => setCfgForm({ ...cfgForm, customerUpdateNoticeEn: e.target.value })}
+                  placeholder="Optional customer update message (English)"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
+                />
+                <input
+                  data-testid="vendor-update-notice-hi"
+                  value={cfgForm.customerUpdateNoticeHinglish ?? ''}
+                  onChange={(e) => setCfgForm({ ...cfgForm, customerUpdateNoticeHinglish: e.target.value })}
+                  placeholder="वैकल्पिक ग्राहक अपडेट संदेश (देवनागरी हिंग्लिश)"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
+                />
+              </div>
+            </div>
+
             <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
               <input
                 type="checkbox"

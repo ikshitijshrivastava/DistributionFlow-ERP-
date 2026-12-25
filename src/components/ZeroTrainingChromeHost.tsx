@@ -12,6 +12,7 @@ import { RoleHomeScreen } from './RoleHomeScreen';
 import { GuidedFirstRunOverlay } from './GuidedFirstRunOverlay';
 import { UndoActionBanner } from './UndoActionBanner';
 import { PilotFeedbackWidget } from './PilotFeedbackWidget';
+import { DraggableFloatingButton } from './DraggableFloatingButton';
 
 interface Props {
   user: UserProfile;
@@ -102,9 +103,16 @@ export const ZeroTrainingChromeHost: React.FC<Props> = ({
 
       <UndoActionBanner lang={lang} />
       {!recordingMode && (
-        <div data-testid="floating-feedback-host" className="fixed fab-safe-bottom left-3 z-20 md:bottom-4 md:left-4 print:hidden">
+        <DraggableFloatingButton
+          storageId="floating-feedback"
+          defaultCorner="bottom-left"
+          defaultBottomOffsetPx={78}
+          defaultSideOffsetPx={8}
+          testId="floating-feedback-host"
+          className="fab-safe-bottom z-20"
+        >
           <PilotFeedbackWidget lang={lang} screen="app-workspace" product="DISTRIBUTIONFLOW" role={user.role} compact={true} />
-        </div>
+        </DraggableFloatingButton>
       )}
     </>
   );

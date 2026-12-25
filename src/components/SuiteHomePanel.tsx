@@ -96,11 +96,14 @@ export const SuiteHomePanel: React.FC<Props> = ({
             <div
               key={prod.id}
               data-testid={`suite-product-card-${prod.id}`}
-              className={`flex flex-col justify-between rounded-2xl border-2 bg-white p-5 shadow-sm transition ${
+              className={`flex flex-col justify-between rounded-2xl border-2 bg-white p-4 sm:p-5 shadow-sm transition ${
                 isCurrent ? 'border-indigo-600 ring-2 ring-indigo-100' : isLocked ? 'border-slate-200 opacity-95' : prod.borderColor
               }`}
             >
-              <div className="space-y-3">
+              <div
+                onClick={!isLocked ? () => onSelectProduct(prod.id) : undefined}
+                className={`space-y-3 ${!isLocked ? 'cursor-pointer' : ''}`}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${prod.badgeBg} ${prod.badgeText}`}>
                     <Icon className="h-6 w-6" />

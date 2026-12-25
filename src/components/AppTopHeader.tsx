@@ -111,6 +111,29 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
         ? 'border-amber-200 bg-amber-50 text-amber-800'
         : 'border-emerald-200 bg-emerald-50 text-emerald-700';
 
+  const profileContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!profileMenuOpen || typeof document === 'undefined') return;
+    const handleOutside = (ev: MouseEvent | TouchEvent) => {
+      const target = ev.target as Node | null;
+      if (profileContainerRef.current && target && !profileContainerRef.current.contains(target)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const handleKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setProfileMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [profileMenuOpen, setProfileMenuOpen]);
+
   return (
     <header
       data-testid="app-top-header"
@@ -313,7 +336,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
         </button>
 
         {/* Compact Profile Popover Trigger */}
-        <div className="relative">
+        <div ref={profileContainerRef} className="relative">
           <button
             type="button"
             data-testid="header-profile-btn"
@@ -337,7 +360,7 @@ export const AppTopHeader: React.FC<TopHeaderProps> = ({
           </button>
 
           {profileMenuOpen && (
-            <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl space-y-3 text-xs z-50">
+            <div data-testid="header-profile-dropdown" className="fixed inset-x-3 top-14 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 w-auto sm:w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl space-y-3 text-xs z-50">
               <div className="border-b border-slate-100 pb-2.5">
                 <p className="font-bold text-slate-900">{user.displayName}</p>
                 <p className="truncate text-[11px] text-slate-500">{user.email}</p>

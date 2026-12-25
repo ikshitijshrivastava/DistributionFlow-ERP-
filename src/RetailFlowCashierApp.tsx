@@ -31,7 +31,7 @@ import { PilotFeedbackWidget } from './components/PilotFeedbackWidget';
 import { SendDiagnosticsWhatsAppButton } from './components/SendDiagnosticsWhatsAppButton';
 import { UndoActionBanner } from './components/UndoActionBanner';
 import { SuiteHomePanel } from './components/SuiteHomePanel';
-import type { AppLanguage, BranchWarehouse, CompanySettings, InventoryBatch, ProductCatalogItem, ProductSKU, SaasFeatureFlag, StockAvailabilityItem, TenantOrganisation, VendorSupportTicket } from './types/domain';
+import type { AppLanguage, BranchWarehouse, CompanySettings, InventoryBatch, PlatformCommercialConfig, ProductCatalogItem, ProductSKU, SaasFeatureFlag, StockAvailabilityItem, TenantOrganisation, VendorSupportTicket } from './types/domain';
 
 const LoginScreen = lazy(() => import('./components/LoginScreen').then((m) => ({ default: m.LoginScreen })));
 const RetailFlowWorkspacePanel = lazy(() =>
@@ -58,6 +58,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
   const [liveProducts, setLiveProducts] = useState<ProductSKU[]>([]);
   const [liveBatches, setLiveBatches] = useState<InventoryBatch[]>([]);
   const [liveBranches, setLiveBranches] = useState<BranchWarehouse[]>([]);
+  const [livePlatformConfig, setLivePlatformConfig] = useState<PlatformCommercialConfig | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -104,8 +105,10 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
     }
     if (!user || demoMode) return;
     let unsub: (() => void) | undefined;
+    const extraUnsubs: Array<() => void> = [];
     let cancelled = false;
-    void import('./lib/storageService').then(({ subscribeCurrentTenantOrg, updateTenantOrganisationInFirestore }) => {
+    void import('./lib/storageService').then(({ subscribeCurrentTenantOrg, subscribePlatformConfig, updateTenantOrganisationInFirestore }) => {
+      if (!cancelled) extraUnsubs.push(subscribePlatformConfig((cfg) => setLivePlatformConfig(cfg)));
       if (cancelled) return;
       unsub = subscribeCurrentTenantOrg(user.tenantId, (org) => {
         setCurrentTenantOrg(org);
@@ -124,7 +127,6 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
         }
       });
     });
-    const extraUnsubs: Array<() => void> = [];
     const isLiveTenant = user.tenantId !== 'demo-kirana-annapurna';
     if (isLiveTenant) {
       const canReadCostMasters =
@@ -400,7 +402,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
       </header>
 
       <main className={`mx-auto flex w-full max-w-[1680px] min-h-0 flex-1 flex-col gap-1.5 px-2 py-1.5 sm:gap-2 sm:px-3 sm:py-2 ${(effectiveView === 'SUITE_HOME' || effectiveView === 'LOCKED') ? 'overflow-y-auto rf-independent-scroll pb-8' : 'overflow-hidden'}`}>
-        {isSuperAdmin && <AppUpdateNoticeBar tenantId={user.tenantId} lang={lang} />}
+        <AppUpdateNoticeBar tenantId={user.tenantId} lang={lang} isSuperAdmin={isSuperAdmin} platformConfig={livePlatformConfig} />
         {demoMode && (
           <div data-testid="retailflow-demo-practice-banner" className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-950">
             <span className="truncate">

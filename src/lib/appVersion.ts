@@ -95,6 +95,24 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 94,
+    tag: 'v94.0',
+    titleEn: "What's New in v94.0 — Commercial Launch UX, Auto Chunk-Error Recovery, Movable Floating Buttons, Click-Outside Menus, Responsive Stock Allocation & Vendor-Controlled Updates",
+    titleHinglish: 'v94.0 में क्या नया है — ऑटो अपडेट रिकवरी, चल सकने वाले फ्लोटिंग बटन, बाहर टैप पर मेनू बंद, स्टॉक आवंटन सुधार और वेंडर-नियंत्रित अपडेट बैनर',
+    highlightsEn: [
+      'Automatic Stale-Build Chunk Recovery: eliminates "Failed to fetch dynamically imported module" crashes after new deployments by clearing stale PWA caches and reloading cleanly once onto the exact same screen.',
+      'Fixed Suite Home Purple Button & B2B Allocate Warehouse Stock: wired onSelectProduct in App.tsx so Suite Home cards open immediately, and added inline busy spinner, shortage breakdown & 1-tap Direct Catalog Stock allocation right inside each B2B order card.',
+      'Movable Floating Buttons + Click-Outside Popovers + Phone Space Optimization: + New Bill and Feedback buttons can now be dragged anywhere on phone/tablet/laptop screens; Profile Card, System Status (fixed left-edge phone clipping), and Voice popover close automatically when tapping anywhere outside; compacted mobile All Screens drawer and widened workspace auto-fit.',
+      'Vendor-Controlled "Update Available" Banner + Idle Preloading: Vendor Console now controls whether customers see the Update Available refresh prompt with custom bilingual messaging, while idle preloading accelerates Dashboard, Billing, and B2B Hub switching.'
+    ],
+    highlightsHinglish: [
+      'ऑटोमैटिक चंक एरर रिकवरी: नए अपडेट के बाद पुराने कैश से होने वाला क्रैश अब अपने-आप ठीक होकर उसी स्क्रीन पर ताज़ा लोड होता है।',
+      'Suite Home और गोदाम स्टॉक आवंटन सुधार: Suite Home कार्ड तुरंत खुलते हैं और B2B ऑर्डर कार्ड में ही स्टॉक की कमी का स्पष्ट संदेश व 1-टैप डायरेक्ट आवंटन विकल्प दिखता है।',
+      'मूवेबल फ्लोटिंग बटन व क्लीन मोबाइल पॉपअप: नया बिल और फ़ीडबैक बटन स्क्रीन पर कहीं भी खिसकाए जा सकते हैं; प्रोफ़ाइल व सिस्टम स्टेटस कार्ड बाहर टैप करते ही बंद होते हैं।',
+      'वेंडर-नियंत्रित अपडेट बैनर: वेंडर कंसोल से ग्राहकों को "नया अपडेट उपलब्ध है" बैनर चालू/बंद और कस्टम संदेश सेट किया जा सकता है।'
+    ]
+  },
+  {
     major: 93,
     tag: 'v93.0',
     titleEn: "What's New in v93.0 — Full Integrated QA Audit Fixes, Live RetailFlow Cloud Sync & Data Isolation, Zero Native Prompts & Vendor Commercial Command Center",
