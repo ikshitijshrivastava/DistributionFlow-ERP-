@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "87.0.1-tx-safety-and-button-audit",
+  "version": "87.0.2-tx-safety-and-button-audit",
   "type": "module",
   "scripts": {
     "dev": "vite",

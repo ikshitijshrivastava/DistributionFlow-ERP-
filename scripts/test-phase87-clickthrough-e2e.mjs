@@ -2,10 +2,11 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
-const PORT = 4179;
+const ROOT = process.cwd();
+const PORT = Number(process.env.CLICKTHROUGH_E2E_PORT || 4181);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
-async function waitForServer(url, timeoutMs = 20_000) {
+async function waitForServer(url, timeoutMs = 25_000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     try {
@@ -19,18 +20,38 @@ async function waitForServer(url, timeoutMs = 20_000) {
   throw new Error(`Preview server did not start at ${url} within ${timeoutMs}ms`);
 }
 
-async function runClickThroughSuite() {
-  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--host', '127.0.0.1', '--strictPort'], {
-    stdio: 'pipe',
-    env: { ...process.env }
-  });
+function stopServer(child) {
+  if (!child || !child.pid) return;
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    try { child.kill('SIGKILL'); } catch { /* ignore */ }
+  }
+}
 
+async function runClickThroughSuite() {
+  const server = spawn(
+    'npx',
+    ['vite', 'preview', '--port', String(PORT), '--host', '127.0.0.1', '--strictPort'],
+    { cwd: ROOT, stdio: 'ignore', detached: true, env: { ...process.env } }
+  );
+  server.unref();
+
+  let browser = null;
   const checks = [];
   const pageErrors = [];
 
+  // Hard 90-second safety watchdog so CI can NEVER hang on an orphaned process
+  const watchdog = setTimeout(() => {
+    stopServer(server);
+    console.error('::error::Phase 87 Playwright Click-Through E2E exceeded 90s watchdog timeout.');
+    process.exit(1);
+  }, 90_000);
+  watchdog.unref();
+
   try {
     await waitForServer(BASE_URL);
-    const browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
 
@@ -61,7 +82,7 @@ async function runClickThroughSuite() {
     }
     checks.push({ id: 'CLICK-03', name: 'Quick-Key Add Item updates cart & advances 4-step cashier progress', status: 'PASS' });
 
-    // 4. Complete Bill -> Receipt modal appears -> Active step advances to Receipt (Step 4) -> Close receipt
+    // 4. Complete Bill -> Receipt modal appears -> Close receipt
     await page.locator('[data-testid="retail-complete-bill-btn"]').click();
     await page.locator('[data-testid="retail-receipt-modal"]').waitFor({ state: 'visible', timeout: 10_000 });
     await page.locator('[data-testid="retail-receipt-close-btn"]').click();
@@ -76,7 +97,6 @@ async function runClickThroughSuite() {
     await page.locator('[data-testid="retail-return-reason-input"]').fill('Broken seal checked at counter');
     await page.locator('[data-testid="retail-return-manager-pin-input"]').fill('9999');
     await page.locator('[data-testid="retail-return-confirm-btn"]').click();
-    // Modal MUST remain open and preserve user's entered reason!
     const preservedReason = await page.locator('[data-testid="retail-return-reason-input"]').inputValue();
     if (!preservedReason.includes('Broken seal')) {
       throw new Error('Failed PIN validation lost the user-entered return reason!');
@@ -117,18 +137,23 @@ async function runClickThroughSuite() {
     };
     writeFileSync('clickthrough-e2e-report.json', JSON.stringify(report, null, 2) + '\n', 'utf-8');
     console.log(`Phase 87 Playwright Click-Through E2E PASSED (${checks.length}/${checks.length} checks, 0 page errors).`);
-    await browser.close();
   } finally {
-    server.kill('SIGTERM');
+    clearTimeout(watchdog);
+    if (browser) {
+      await browser.close().catch(() => {});
+    }
+    stopServer(server);
   }
 }
 
-runClickThroughSuite().catch((err) => {
-  console.error('::error::Phase 87 Playwright Click-Through E2E FAILED:', err);
-  writeFileSync(
-    'clickthrough-e2e-report.json',
-    JSON.stringify({ schema: 'PHASE87_CLICKTHROUGH_E2E_REPORT', passed: false, error: String(err) }, null, 2) + '\n',
-    'utf-8'
-  );
-  process.exit(1);
-});
+runClickThroughSuite()
+  .then(() => process.exit(0))
+  .catch((err) => {
+    console.error('::error::Phase 87 Playwright Click-Through E2E FAILED:', err);
+    writeFileSync(
+      'clickthrough-e2e-report.json',
+      JSON.stringify({ schema: 'PHASE87_CLICKTHROUGH_E2E_REPORT', passed: false, error: String(err) }, null, 2) + '\n',
+      'utf-8'
+    );
+    process.exit(1);
+  });
