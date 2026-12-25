@@ -49,7 +49,8 @@ describe('Phase 90 (Automatic deploy.yml Workflow Update from Uploaded ZIP with 
     const validWf = readFileSync(resolve(process.cwd(), 'scripts/deploy.workflow.yml'), 'utf-8');
 
     try {
-      const oldWf = validWf.replace('v90 CI/CD', 'v89 CI/CD');
+      const oldWf = validWf.replace(/^name:.*$/m, 'name: DistributionFlow-ERP Previous Version CI/CD');
+      expect(oldWf).not.toBe(validWf);
       rmSync(stageDir, { recursive: true, force: true });
       rmSync(targetDir, { recursive: true, force: true });
       const fsInit = compareAndStageWorkflowUpdates({ stageDir, targetDir, apply: false });

@@ -65,6 +65,10 @@ async function runClickThroughSuite() {
     // 2. Click RetailFlow Demo Login -> lands cleanly on RetailFlow workspace with Cashier 4-Step bar
     await page.locator('[data-testid="login-retailflow-demo-btn"]').click();
     await page.locator('[data-testid="retailflow-workspace-panel"]').waitFor({ state: 'visible', timeout: 15_000 });
+    await page
+      .locator('[data-testid="retail-pos-counter-panel"], [data-testid="retail-wizard-save-btn"]')
+      .first()
+      .waitFor({ state: 'visible', timeout: 15_000 });
     const wizBtn = page.locator('[data-testid="retail-wizard-save-btn"]');
     if (await wizBtn.isVisible().catch(() => false)) {
       await wizBtn.click();

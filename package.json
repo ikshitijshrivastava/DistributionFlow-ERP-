@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "91.0.0-retailflow-scroll-refresh-layout",
+  "version": "91.0.1-retailflow-scroll-refresh-layout",
   "type": "module",
   "scripts": {
     "dev": "vite",

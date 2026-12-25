@@ -124,7 +124,7 @@ async function run() {
     // Wait for either LoginScreen or Counter POS to hydrate from offline cache, then re-enter RetailFlow Demo if on LoginScreen!
     const demoBtnAfterReload = page.locator('[data-testid="login-retailflow-demo-btn"]');
     await page
-      .locator('[data-testid="login-retailflow-demo-btn"], [data-testid="retail-pos-counter-panel"]')
+      .locator('[data-testid="login-retailflow-demo-btn"], [data-testid="retail-pos-counter-panel"], [data-testid="retail-wizard-save-btn"]')
       .first()
       .waitFor({ state: 'visible', timeout: 15_000 });
     if (await demoBtnAfterReload.isVisible().catch(() => false)) {

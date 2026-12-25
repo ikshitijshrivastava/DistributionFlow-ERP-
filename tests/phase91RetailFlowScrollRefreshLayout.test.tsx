@@ -179,6 +179,7 @@ describe('Phase 91 (RetailFlow Independent Menu/Main Scroll, Pull-to-Refresh Scr
     expect(css).toContain('.rf-independent-scroll');
 
     const wfSrc = readFileSync(resolve(process.cwd(), 'scripts/deploy.workflow.yml'), 'utf-8');
-    expect(wfSrc).toContain('Run 98 Unit');
+    expect(wfSrc).toContain('npx vitest run --config vitest.config.ts');
+    expect(wfSrc).toContain('vitest.emulator.config.ts');
   });
 });
