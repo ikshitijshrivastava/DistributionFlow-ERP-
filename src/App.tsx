@@ -686,7 +686,7 @@ export default function App() {
           <DemoSampleRibbon
             visible={urlDemoMode || demoMode}
             lang={lang}
-            recordingMode={urlDemoCfg.recordingMode} hideFloatingFeedback={activeTab === 'ownerConsole'}
+            recordingMode={urlDemoCfg.recordingMode}
             onResetDemo={urlDemoMode ? adminHandlers.handleResetPracticeData : undefined}
           />
         </div>
@@ -792,7 +792,7 @@ export default function App() {
             lang={lang}
             companyName={activeCompanyTitle}
             isHomeScreen={isHome}
-            recordingMode={urlDemoCfg.recordingMode}
+            recordingMode={urlDemoCfg.recordingMode} hideFloatingFeedback={activeTab === 'ownerConsole'}
             onNavigate={(tab) => navigateToTab(tab)}
             onNotify={(m) => setStatusBanner(m)}
           />
