@@ -1,4 +1,4 @@
-name: DistributionFlow-ERP v86 CI/CD (Backup, Reproducible QA, Dual-Site Deploy & Live Verification)
+name: DistributionFlow-ERP v87 CI/CD (Backup, Reproducible QA, Dual-Site Deploy & Live Verification)
 
 on:
   push:
@@ -122,7 +122,7 @@ jobs:
         id: b2b_write_audit
         run: npm run audit:b2b-writes
 
-      - name: Run 93 Unit, UI, E2E, Financial, i18n, DevOps & A11y Test Suites (Excludes Emulator)
+      - name: Run 94 Unit, UI, E2E, Financial, i18n, DevOps & A11y Test Suites (Excludes Emulator)
         id: unit_tests
         run: npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json
 
@@ -130,7 +130,7 @@ jobs:
         id: perf_bench
         run: npm run perf:benchmark
 
-      - name: Run Real Firebase Firestore Emulator Security Rules Suite (182 Live Allow/Deny & Concurrency Tests)
+      - name: Run Real Firebase Firestore Emulator Security Rules Suite (186 Live Allow/Deny & Concurrency Tests)
         id: emulator_tests
         run: |
           set -euo pipefail
@@ -153,6 +153,7 @@ jobs:
           VITE_PRODUCT_MODE=retailflow node scripts/report-bundle-sizes.mjs
           npx playwright install --with-deps chromium
           SKIP_BUILD=1 npm run test:offline:e2e
+          npm run test:clickthrough:e2e
 
       - name: Build Production PWA (DistributionFlow & Suite Budgets)
         id: prod_builds
@@ -292,7 +293,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phase86-marketplace-reliability-qa-security-perf-reports
+          name: phase87-tx-safety-button-audit-qa-security-perf-reports
           path: |
             deployment-release-report.md
             deployment-release-report.json
@@ -307,6 +308,7 @@ jobs:
             bundle-size-report-retailflow.md
             bundle-size-report-distributionflow.md
             offline-e2e-report.json
+            clickthrough-e2e-report.json
             performance-benchmark-report.json
             performance-benchmark-report.md
             b2b-cloud-write-audit.json
