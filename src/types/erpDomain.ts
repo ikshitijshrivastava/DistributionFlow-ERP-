@@ -810,6 +810,12 @@ export interface TenantOrganisation {
   supportNotes?: TenantSupportNote[];
   syncErrorCount?: number;
   unsyncedBillsCount?: number;
+  panNumber?: string;
+  maxCompaniesPerPanOrGstin?: number;
+  allocatedCloudStorageMb?: number;
+  usedCloudStorageMb?: number;
+  allocatedDailyCloudOps?: number;
+  additionalFacilityAllocations?: VendorFacilityAllocation[];
 }
 
 export type AppLanguage = 'en' | 'hi' | 'hinglish' | 'kn' | 'ta';

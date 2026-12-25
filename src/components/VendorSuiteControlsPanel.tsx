@@ -1027,7 +1027,9 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
           tenants={tenants}
           lang={lang}
           onUpdateTenant={(tenantId, patch, reason) => {
-            onUpdateTenant(tenantId, patch);
+            const target = tenants.find((t) => t.tenantId === tenantId);
+            if (!target) return;
+            void onUpdateTenant({ ...target, ...patch, lastOverrideReason: reason });
             onNotify(reason);
           }}
           onNotify={onNotify}

@@ -264,7 +264,7 @@ describe('Phase 86 (Live Sync Reconciler, Free-Tier Storage, Zero-Training Usabi
     expect(s3.estimatedDailyReads).toBeGreaterThan(s2.estimatedDailyReads);
 
     const t1: TenantOrganisation = {
-      tenantId: 't-pan-1', companyName: 'Deccan Main', ownerUid: 'u1', ownerEmail: 'a@b.in', ownerName: 'Owner 1',
+      tenantId: 't-pan-1', companyName: 'Deccan Main', ownerUid: 'u1', ownerEmail: 'a@b.in',
       gstin: '29ABCDE1234F1Z5', stateCode: '29', planId: 'GROWTH', status: 'ACTIVE', createdAt: '2026-01-01',
       activeUsersCount: 3, warehousesCount: 1, monthlyInvoicesCount: 50,
       maxCompaniesPerPanOrGstin: 1, allocatedCloudStorageMb: 250, usedCloudStorageMb: 120, allocatedDailyCloudOps: 15000
