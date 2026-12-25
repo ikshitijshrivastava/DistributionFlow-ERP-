@@ -1,4 +1,4 @@
-# Lenovo Tab P12 No-Code Handbook — Unified B2B Commerce, RetailFlow POS & DistributionFlow-ERP (v88.0 — English & हिंग्लिश)
+# Lenovo Tab P12 No-Code Handbook — Unified B2B Commerce, RetailFlow POS & DistributionFlow-ERP (v90.0 — English & हिंग्लिश)
 
 Everything you need to set up, connect distributors & retailers, test safely in the 3D×5R Demo Sandbox, run daily operations, take backups, upload updates, and roll back — **100% from Chrome on your Lenovo Tab P12**, with zero coding, zero terminal commands, and zero credit-card tools.
 
@@ -72,3 +72,17 @@ Everything you need to set up, connect distributors & retailers, test safely in 
 * Every ZIP upload automatically creates a verified remote backup branch (`backup/pre-YYYYMMDD-HHMMSS`) **before** extracting any file.
 * You also have complete local restore backups saved from every stage, including the pre-B2B standalone baseline (`COMPLETE-BACKUP-PRE-B2B-COMMERCE-v73.0.1.zip` / `distributionflow-erp-phase73-usability-and-docs-final.zip`) and `backup-before-phase88-live-b2b-workflow-enhancements.zip`. Simply upload the desired backup ZIP via **GitHub → Add file → Upload files → Commit changes** to restore cleanly.
 * *Shopkeeper Tablet Safety Rule:* Before reloading a shop tablet after a rollback, confirm the top status dot shows **0 pending offline bills**, then reload once online.
+
+---
+
+## Automatic `deploy.yml` Updates from Uploaded ZIP (One-Time 2-Minute Setup — 100% Free)
+
+GitHub blocks the default `GITHUB_TOKEN` from modifying `.github/workflows/deploy.yml`. To let future ZIP uploads update `deploy.yml` automatically without ever copy-pasting YAML again:
+
+1. In Chrome on your Lenovo Tab P12, open **GitHub → Profile icon (top-right) → Settings → Developer settings (bottom-left) → Personal access tokens → Tokens (classic) → Generate new token (classic)**.
+2. Set Note: `DistributionFlow Workflow Sync`, Expiration: **No expiration** (or 1 year), and tick **ONLY** `repo` and `workflow` → tap **Generate token** → copy the `ghp_...` token.
+3. Open your **`distributionflow-erp`** repository → **Settings → Secrets and variables → Actions → New repository secret**:
+   - Name: **`WORKFLOW_SYNC_PAT`**
+   - Secret: paste your `ghp_...` token → tap **Add secret**.
+4. Paste **`deploy-v90.yml`** once into `.github/workflows/deploy.yml` and commit.
+5. From every future ZIP onward, simply upload the ZIP to `main` — GitHub Actions backs up the old commit (including old `deploy.yml`), validates the new workflow, updates `.github/workflows/deploy.yml`, and automatically launches a fresh run with the new workflow!

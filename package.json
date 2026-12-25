@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "88.0.1-live-b2b-workflow-enhancements",
+  "version": "90.0.0-auto-workflow-sync",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -26,7 +26,8 @@
     "report:deploy": "node scripts/generate-deployment-report.mjs",
     "perf:benchmark": "node scripts/benchmark-performance.mjs",
     "audit:b2b-writes": "node scripts/audit-b2b-cloud-writes.mjs",
-    "test:clickthrough:e2e": "node scripts/test-phase87-clickthrough-e2e.mjs"
+    "test:clickthrough:e2e": "node scripts/test-phase87-clickthrough-e2e.mjs",
+    "validate:workflow": "node scripts/validate-workflow-sync.mjs --stage-dir .github/workflows --target-dir .github/workflows"
   },
   "dependencies": {
     "firebase": "^13.5.1",

@@ -95,6 +95,38 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 90,
+    tag: 'v90.0',
+    titleEn: "What's New in v90.0 — Automatic GitHub Actions deploy.yml Updates Directly from Uploaded ZIP Packages",
+    titleHinglish: 'v90.0 में क्या नया है — अपलोड किए गए ZIP पैकेज से deploy.yml वर्कफ़्लो का स्वचालित अपडेट',
+    highlightsEn: [
+      'Automatic deploy.yml Sync from ZIP: after a 1-time free GitHub Personal Access Token secret (WORKFLOW_SYNC_PAT), uploading any future phase ZIP automatically validates and updates .github/workflows/deploy.yml and immediately triggers a fresh run using the new workflow.',
+      'Built-In YAML Safety Validator (scripts/validate-workflow-sync.mjs): blocks tabs, syntax truncation, or missing CI/security steps before touching .github/workflows/deploy.yml so a bad archive can never break deployments.',
+      'Zero-Breakage Fallback: if WORKFLOW_SYNC_PAT is not set or expires, the pipeline warns clearly and still extracts, tests, and deploys all application files normally using GITHUB_TOKEN.'
+    ],
+    highlightsHinglish: [
+      'ZIP से ऑटोमैटिक deploy.yml अपडेट: एक बार मुफ़्त WORKFLOW_SYNC_PAT सीक्रेट जोड़ने के बाद, भविष्य के किसी भी ZIP को अपलोड करने पर deploy.yml अपने-आप अपडेट होकर नई पाइपलाइन चलाएगा।',
+      'YAML सुरक्षा जाँच: अपडेट से पहले सिंटैक्स व सभी सुरक्षा चरणों की पुष्टि होती है ताकि गलत फ़ाइल कभी डिप्लॉयमेंट न रोक सके।',
+      'सुरक्षित फ़ॉलबैक: यदि सीक्रेट न हो तो भी ऐप कोड बिना रुके डिप्लॉय होता रहता है।'
+    ]
+  },
+  {
+    major: 89,
+    tag: 'v89.0',
+    titleEn: "What's New in v89.0 — RetailFlow Ergonomic Left-Panel Utility Cards & Focused Center Data-Entry Workspace (Mobile, Tablet & Desktop)",
+    titleHinglish: 'v89.0 में क्या नया है — RetailFlow में बाएँ पैनल पर सभी उपयोगिता कार्ड और बीच में साफ़ बिलिंग व डेटा एंट्री स्क्रीन (मोबाइल, टैबलेट और डेस्कटॉप)',
+    highlightsEn: [
+      'Left-Aligned Scrollable Utility Rail on Tablets & Desktops: moved all 13 RetailFlow Shop Utility Cards, quick workspace tools, and B2B Marketplace shortcuts into a sticky, independently scrollable left panel with instant utility search filtering.',
+      'Distraction-Free Center Action & Data Entry Area: replaced the tall multi-row top button cluster and bottom 13-card matrix with a slim single-row screen header so Counter POS, Today, Purchases, Stock, Day Close, and B2B Buy fill the center workspace immediately.',
+      'Effortless Mobile Scrolling: compact quick-switch bar + collapsible All Utilities drawer keeps phone screens clean and automatically scrolls directly to the active data-entry screen when a utility is tapped.'
+    ],
+    highlightsHinglish: [
+      'टैबलेट व डेस्कटॉप पर बाएँ पैनल में सभी 13 उपयोगिता कार्ड: अब बाएँ स्क्रॉल होने वाले पैनल में B2B मार्केटप्लेस, दैनिक काउंटर टूल्स और सभी 13 दुकान उपयोगिता कार्ड खोज बॉक्स के साथ एक जगह मिलते हैं।',
+      'बीच में पूरा एक्शन व डेटा एंट्री एरिया: ऊपर के बड़े बटन क्लस्टर और नीचे के 13 कार्ड ग्रिड को हटाकर काउंटर POS, खरीद, स्टॉक व डे क्लोज़ को तुरंत बीच की मुख्य स्क्रीन पर लाया गया।',
+      'मोबाइल पर आसान स्क्रॉलिंग: फ़ोन पर ऊपर छोटा क्विक बार और खुलने-बंद होने वाला सभी कार्ड पैनल दिया गया है।'
+    ]
+  },
+  {
     major: 88,
     tag: 'v88.0',
     titleEn: "What's New in v88.0 — Live Permission Sync Fixes, Inline Cart Qty Stepper, Distributor Order Qty Revision → Retailer Approval, Retailer Groups, KYC Digital Repository & Books Approval Queue",

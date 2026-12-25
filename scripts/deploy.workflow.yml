@@ -1,4 +1,4 @@
-name: DistributionFlow-ERP v88 CI/CD (Backup, Reproducible QA, Dual-Site Deploy & Live Verification)
+name: DistributionFlow-ERP v90 CI/CD (Auto-Workflow Sync, Backup, Reproducible QA, Dual-Site Deploy & Live Verification)
 
 on:
   push:
@@ -23,10 +23,20 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Auto-backup Repository Before Extracting Uploaded ZIP
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Auto-backup Repository & Auto-Update Workflows Before Extracting Uploaded ZIP
         id: backup_extract
+        env:
+          WORKFLOW_SYNC_PAT: ${{ secrets.WORKFLOW_SYNC_PAT }}
         run: |
           set -euo pipefail
+          echo "workflow_retriggered=false" >> "$GITHUB_OUTPUT"
+          echo "workflow_updated=false" >> "$GITHUB_OUTPUT"
+
           PRE_SHA=$(git rev-parse HEAD)
           ZIP_FILE=$(ls -t distributionflow-erp-phase*.zip 2>/dev/null | head -n 1 || true)
           if [ -n "$ZIP_FILE" ]; then
@@ -41,15 +51,32 @@ jobs:
             echo "Verified remote backup branch: $BACKUP_BRANCH (commit $PRE_SHA)"
 
             rm -f src/lib/phase11Engine.ts src/lib/phase12Engine.ts src/lib/phase15Engine.ts src/lib/phase16Engine.ts src/lib/phase18Engine.ts src/components/SaasSuperAdminPanel.tsx src/hooks/useFormAutoSave.ts COMMERCIAL_LAUNCH_READINESS_REPORT_V20.md QA_FINANCIAL_AND_I18N_REPORT_V20.md SECURITY_AND_ROLE_MATRIX_V20.md SECURITY_HARDENING_REPORT_V21.md USABILITY_GUIDE_AND_DEPLOYMENT_V20.md
-            # Extract repository files while preserving committed package-lock.json and GitHub workflow security boundaries
+
+            # 1. Extract all application files while staging any workflow files separately for validation
+            WF_STAGE=$(mktemp -d)
+            trap 'rm -rf "$WF_STAGE"' EXIT
             unzip -o "$ZIP_FILE" -x ".github/workflows/*" -d .
+
+            # Extract .github/workflows/*.yml from ZIP into staging dir if present
+            if unzip -l "$ZIP_FILE" ".github/workflows/*" >/dev/null 2>&1; then
+              unzip -o -j "$ZIP_FILE" ".github/workflows/*.yml" -d "$WF_STAGE" >/dev/null 2>&1 || true
+            fi
+            # Fallback: if deploy.yml was not packaged under .github/workflows/, use scripts/deploy.workflow.yml
+            if [ ! -f "$WF_STAGE/deploy.yml" ] && [ -f "scripts/deploy.workflow.yml" ]; then
+              cp scripts/deploy.workflow.yml "$WF_STAGE/deploy.yml"
+            fi
+
+            # 2. Validate candidate workflow files and check if any changed
+            WF_CHECK_JSON=$(node scripts/validate-workflow-sync.mjs --stage-dir "$WF_STAGE" --target-dir ".github/workflows")
+            WF_CHANGED_COUNT=$(node -e 'const d = JSON.parse(process.argv[1]); process.stdout.write(String((d.changedFiles || []).length));' "$WF_CHECK_JSON")
+            echo "Workflow sync check: $WF_CHECK_JSON"
+
             rm -f distributionflow-erp-phase*.zip
-            git add -A
-            if ! git diff --cached --quiet; then
-              git commit -m "chore: auto-extract $ZIP_FILE (backup: $BACKUP_BRANCH)"
+
+            PUSH_WITH_GITHUB_TOKEN() {
               for attempt in 1 2 3; do
                 if git push origin main; then
-                  break
+                  return 0
                 fi
                 if [ "$attempt" -eq 3 ]; then
                   echo "::error::Failed to push extracted ZIP commit to main after 3 rebase attempts."
@@ -59,19 +86,76 @@ jobs:
                 git fetch origin main
                 git rebase -X theirs origin/main
               done
+            }
+
+            PUSH_WITH_WORKFLOW_PAT() {
+              set +x
+              local PAT_URL="https://x-access-token:${WORKFLOW_SYNC_PAT}@github.com/${GITHUB_REPOSITORY}.git"
+              for attempt in 1 2 3; do
+                if git push "$PAT_URL" HEAD:main >/dev/null 2>&1; then
+                  return 0
+                fi
+                if [ "$attempt" -eq 3 ]; then
+                  return 1
+                fi
+                git fetch origin main
+                git rebase -X theirs origin/main
+              done
+              return 1
+            }
+
+            WF_AUTO_UPDATED="false"
+            if [ "$WF_CHANGED_COUNT" -gt 0 ]; then
+              if [ -n "${WORKFLOW_SYNC_PAT:-}" ]; then
+                echo "Applying $WF_CHANGED_COUNT validated workflow update(s) from ZIP..."
+                node scripts/validate-workflow-sync.mjs --stage-dir "$WF_STAGE" --target-dir ".github/workflows" --apply
+                git add -A
+                if ! git diff --cached --quiet; then
+                  git commit -m "chore: auto-extract $ZIP_FILE + auto-update workflow (backup: $BACKUP_BRANCH)"
+                  if PUSH_WITH_WORKFLOW_PAT; then
+                    WF_AUTO_UPDATED="true"
+                    echo "workflow_updated=true" >> "$GITHUB_OUTPUT"
+                    echo "workflow_retriggered=true" >> "$GITHUB_OUTPUT"
+                    echo "Automatically updated .github/workflows/ from ZIP and triggered fresh run with new workflow!"
+                  else
+                    echo "::warning::WORKFLOW_SYNC_PAT could not push .github/workflows/ updates (verify the token has 'workflow' permission and has not expired). Falling back to app-only extraction using GITHUB_TOKEN."
+                    git checkout "$PRE_SHA" -- .github/workflows
+                    git add -A
+                    git commit --amend -m "chore: auto-extract $ZIP_FILE (backup: $BACKUP_BRANCH)"
+                    PUSH_WITH_GITHUB_TOKEN
+                  fi
+                fi
+              else
+                echo "::warning::Uploaded ZIP contains updated workflow file(s), but repository secret WORKFLOW_SYNC_PAT is not set. Add WORKFLOW_SYNC_PAT (with repo + workflow scopes) once in GitHub Settings -> Secrets -> Actions to enable automatic deploy.yml updates."
+                git add -A
+                if ! git diff --cached --quiet; then
+                  git commit -m "chore: auto-extract $ZIP_FILE (backup: $BACKUP_BRANCH)"
+                  PUSH_WITH_GITHUB_TOKEN
+                fi
+              fi
+            else
+              git add -A
+              if ! git diff --cached --quiet; then
+                git commit -m "chore: auto-extract $ZIP_FILE (backup: $BACKUP_BRANCH)"
+                PUSH_WITH_GITHUB_TOKEN
+              fi
             fi
-            printf '{"zipFile":"%s","backupBranch":"%s","preExtractCommitSha":"%s","createdAtIso":"%s"}\n' "$ZIP_FILE" "$BACKUP_BRANCH" "$PRE_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > backup-metadata.json
+
+            printf '{"zipFile":"%s","backupBranch":"%s","preExtractCommitSha":"%s","workflowAutoUpdated":%s,"createdAtIso":"%s"}\n' "$ZIP_FILE" "$BACKUP_BRANCH" "$PRE_SHA" "$WF_AUTO_UPDATED" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > backup-metadata.json
           else
             echo "No new ZIP archive found; building current repository files."
-            printf '{"zipFile":null,"backupBranch":"N/A (direct push / workflow_dispatch)","preExtractCommitSha":"%s","createdAtIso":"%s"}\n' "$PRE_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > backup-metadata.json
+            printf '{"zipFile":null,"backupBranch":"N/A (direct push / workflow_dispatch)","preExtractCommitSha":"%s","workflowAutoUpdated":false,"createdAtIso":"%s"}\n' "$PRE_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > backup-metadata.json
           fi
 
-      - name: Setup Node.js 24
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
+      - name: Workflow Auto-Updated — Handed Off to Fresh Pipeline Run
+        if: steps.backup_extract.outputs.workflow_retriggered == 'true'
+        run: |
+          echo "### Workflow Auto-Updated Automatically from ZIP" >> "$GITHUB_STEP_SUMMARY"
+          echo "- \`.github/workflows/deploy.yml\` was validated and updated automatically on \`main\`." >> "$GITHUB_STEP_SUMMARY"
+          echo "- A fresh GitHub Actions run has been triggered automatically to run all tests, Firestore rules deployment, and dual Cloudflare Pages deployments using the **new** workflow." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Setup Java 17 (Required for Firebase Firestore Emulator)
+        if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
@@ -79,6 +163,7 @@ jobs:
 
       - name: Reproducible Dependency Installation (Strict package-lock.json + npm ci)
         id: install_deps
+        if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         run: |
           set -euo pipefail
           if [ ! -f package-lock.json ] || ! node scripts/check-lockfile-reproducibility.mjs; then
@@ -109,6 +194,7 @@ jobs:
 
       - name: Run npm audit Security Check (Production Dependencies)
         id: npm_audit
+        if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         run: |
           set -euo pipefail
           npm audit --omit=dev --json > npm-audit-report.json || true
@@ -116,22 +202,27 @@ jobs:
 
       - name: TypeScript Strict Type Check
         id: typecheck
+        if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         run: npm run typecheck
 
       - name: Static Audit — Zero Fire-and-Forget or Bypassed LIVE B2B Cloud Writes
         id: b2b_write_audit
+        if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         run: npm run audit:b2b-writes
 
-      - name: Run 95 Unit, UI, E2E, Financial, i18n, DevOps & A11y Test Suites (Excludes Emulator)
+      - name: Run 97 Unit, UI, E2E, Financial, i18n, DevOps & A11y Test Suites (Excludes Emulator)
         id: unit_tests
+        if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         run: npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile=test-report.json
 
       - name: Run 10,500+ SKU & 1,000-Order Performance Benchmark
         id: perf_bench
+        if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         run: npm run perf:benchmark
 
       - name: Run Real Firebase Firestore Emulator Security Rules Suite (189 Live Allow/Deny & Concurrency Tests)
         id: emulator_tests
+        if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         run: |
           set -euo pipefail
           npx --yes firebase-tools@13.29.1 emulators:exec --project distributionflow-erp-test --only firestore \
@@ -139,6 +230,7 @@ jobs:
 
       - name: Build RetailFlow & Run Playwright Offline E2E Test (Install -> Offline -> Reload -> Bill, Return & Day Close)
         id: offline_e2e
+        if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         env:
           VITE_PRODUCT_MODE: retailflow
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
@@ -157,6 +249,7 @@ jobs:
 
       - name: Build Production PWA (DistributionFlow & Suite Budgets)
         id: prod_builds
+        if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         env:
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
@@ -175,6 +268,7 @@ jobs:
 
       - name: Deploy Firestore Security Rules (firebase deploy --only firestore:rules)
         id: deploy_firestore_rules
+        if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
@@ -215,6 +309,7 @@ jobs:
 
       - name: Deploy Site 1 — DistributionFlow Suite (distributionflow-erp.pages.dev)
         id: deploy_df
+        if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -228,6 +323,7 @@ jobs:
 
       - name: Build & Deploy Site 2 — RetailFlow (retailflow-erp.pages.dev)
         id: deploy_rf
+        if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         env:
           VITE_PRODUCT_MODE: retailflow
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
@@ -256,6 +352,7 @@ jobs:
 
       - name: Independently Verify BOTH Live Deployed Websites (HTTP, Root Mount, JS Bundle & PWA Manifest)
         id: verify_live
+        if: steps.backup_extract.outputs.workflow_retriggered != 'true'
         env:
           DISTRIBUTIONFLOW_LIVE_URL: https://distributionflow-erp.pages.dev
           RETAILFLOW_LIVE_URL: https://retailflow-erp.pages.dev
@@ -267,7 +364,7 @@ jobs:
           node scripts/verify-live-deployments.mjs
 
       - name: Generate Unified QA, Security & Dual-Site Deployment Release Reports
-        if: always()
+        if: always() && steps.backup_extract.outputs.workflow_retriggered != 'true'
         env:
           OUTCOME_BACKUP: ${{ steps.backup_extract.outcome }}
           OUTCOME_INSTALL: ${{ steps.install_deps.outcome }}
@@ -290,10 +387,10 @@ jobs:
           node scripts/generate-deployment-report.mjs
 
       - name: Upload Downloadable Deployment, Verification, QA, Emulator & Bundle Reports
-        if: always()
+        if: always() && steps.backup_extract.outputs.workflow_retriggered != 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: phase88-live-b2b-workflow-qa-security-perf-reports
+          name: phase90-auto-workflow-sync-qa-security-perf-reports
           path: |
             deployment-release-report.md
             deployment-release-report.json
