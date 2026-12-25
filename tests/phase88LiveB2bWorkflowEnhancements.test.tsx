@@ -157,8 +157,8 @@ describe('Phase 88 (Live Sync Fixes, Inline Cart Stepper, Distributor Qty Edit -
     if (!ordRes.ok) return;
 
     const prod: ProductSKU = {
-      id: 'sku-oil-88', skuCode: 'OIL88', name: 'Fortune Oil 1L', brand: 'Fortune', category: 'Oil',
-      hsnCode: '1512', gstRate: 5, uom: 'LTR', mrp: 155, purchasePrice: 120, sellingPrice: 132, reorderLevel: 5, active: true
+      id: 'sku-oil-88', skuCode: 'OIL88', barcode: '8908802', name: 'Fortune Oil 1L', brand: 'Fortune', category: 'Oil',
+      principalId: 'pr-88', hsnCode: '1512', gstRate: 5, cessRate: 0, uom: 'LTR', mrp: 155, purchasePrice: 120, sellingPrice: 132, reorderLevel: 5, active: true
     };
     const batch: InventoryBatch = {
       id: 'bat-88', skuId: 'sku-oil-88', warehouseId: WH_88.id, batchNumber: 'B88',
@@ -166,8 +166,8 @@ describe('Phase 88 (Live Sync Fixes, Inline Cart Stepper, Distributor Qty Edit -
     };
     const sfaOrder: SalesOrder = {
       id: 'sfa-88', orderNumber: 'SO-SFA-1', orderDate: '2026-12-25', retailerId: 'ret-1', retailerName: 'Local Shop',
-      salespersonUid: 'rep-1', salespersonName: 'Rep', status: 'APPROVED', estimatedTotal: 1320,
-      lines: [{ skuId: 'sku-oil-88', qty: 10, unitPrice: 132, schemeDiscountPercent: 0 }]
+      warehouseId: WH_88.id, source: 'SFA_FIELD', createdBy: 'Rep', status: 'APPROVED', estimatedTotal: 1320,
+      lines: [{ skuId: 'sku-oil-88', qty: 10, unitPrice: 132, discountPercent: 0 }]
     };
 
     const demandMap = computeOverallStockVsMultiSourceDemand({
@@ -209,10 +209,10 @@ describe('Phase 88 (Live Sync Fixes, Inline Cart Stepper, Distributor Qty Edit -
     const connB = makeConn88(RET_88_B, 'Balaji Mart');
     const nowMs = Date.now();
     const invs: B2bBusinessInvitation[] = [
-      { id: 'I1', inviteCode: 'I1', secureToken: 'TOK111', direction: 'DISTRIBUTOR_TO_RETAILER', initiatorTenantId: DIST_88.tenantId, initiatorBusinessName: 'Deccan', initiatorRole: 'DISTRIBUTOR', status: 'PENDING_INVITEE', createdAtIst: '2026-12-25T09:00:00+05:30', expiresAtIso: '2027-01-01', expiresAtMs: nowMs + 86400000, dataMode: 'DEMO_SANDBOX' },
-      { id: 'I2', inviteCode: 'I2', secureToken: 'TOK222', direction: 'DISTRIBUTOR_TO_RETAILER', initiatorTenantId: DIST_88.tenantId, initiatorBusinessName: 'Deccan', initiatorRole: 'DISTRIBUTOR', status: 'APPROVED', createdAtIst: '2026-12-24T09:00:00+05:30', expiresAtIso: '2027-01-01', expiresAtMs: nowMs + 86400000, dataMode: 'DEMO_SANDBOX' },
-      { id: 'I3', inviteCode: 'I3', secureToken: 'TOK333', direction: 'DISTRIBUTOR_TO_RETAILER', initiatorTenantId: DIST_88.tenantId, initiatorBusinessName: 'Deccan', initiatorRole: 'DISTRIBUTOR', status: 'REJECTED', createdAtIst: '2026-12-23T09:00:00+05:30', expiresAtIso: '2027-01-01', expiresAtMs: nowMs + 86400000, dataMode: 'DEMO_SANDBOX' },
-      { id: 'I4', inviteCode: 'I4', secureToken: 'TOK444', direction: 'DISTRIBUTOR_TO_RETAILER', initiatorTenantId: DIST_88.tenantId, initiatorBusinessName: 'Deccan', initiatorRole: 'DISTRIBUTOR', status: 'PENDING_INVITEE', createdAtIst: '2026-12-01T09:00:00+05:30', expiresAtIso: '2026-12-10', expiresAtMs: nowMs - 86400000, dataMode: 'DEMO_SANDBOX' }
+      { id: 'I1', inviteCode: 'I1', secureToken: 'TOK111', direction: 'DISTRIBUTOR_TO_RETAILER', initiatorTenantId: DIST_88.tenantId, initiatorBusinessName: 'Deccan', initiatorRole: 'DISTRIBUTOR', status: 'PENDING_INVITEE', createdAtIst: '2026-12-25T09:00:00+05:30', expiresAtIso: '2027-01-01', expiresAtMs: nowMs + 86400000, createdByUid: DIST_88.uid, createdByName: DIST_88.displayName, dataMode: 'DEMO_SANDBOX' },
+      { id: 'I2', inviteCode: 'I2', secureToken: 'TOK222', direction: 'DISTRIBUTOR_TO_RETAILER', initiatorTenantId: DIST_88.tenantId, initiatorBusinessName: 'Deccan', initiatorRole: 'DISTRIBUTOR', status: 'APPROVED', createdAtIst: '2026-12-24T09:00:00+05:30', expiresAtIso: '2027-01-01', expiresAtMs: nowMs + 86400000, createdByUid: DIST_88.uid, createdByName: DIST_88.displayName, dataMode: 'DEMO_SANDBOX' },
+      { id: 'I3', inviteCode: 'I3', secureToken: 'TOK333', direction: 'DISTRIBUTOR_TO_RETAILER', initiatorTenantId: DIST_88.tenantId, initiatorBusinessName: 'Deccan', initiatorRole: 'DISTRIBUTOR', status: 'REJECTED', createdAtIst: '2026-12-23T09:00:00+05:30', expiresAtIso: '2027-01-01', expiresAtMs: nowMs + 86400000, createdByUid: DIST_88.uid, createdByName: DIST_88.displayName, dataMode: 'DEMO_SANDBOX' },
+      { id: 'I4', inviteCode: 'I4', secureToken: 'TOK444', direction: 'DISTRIBUTOR_TO_RETAILER', initiatorTenantId: DIST_88.tenantId, initiatorBusinessName: 'Deccan', initiatorRole: 'DISTRIBUTOR', status: 'PENDING_INVITEE', createdAtIst: '2026-12-01T09:00:00+05:30', expiresAtIso: '2026-12-10', expiresAtMs: nowMs - 86400000, createdByUid: DIST_88.uid, createdByName: DIST_88.displayName, dataMode: 'DEMO_SANDBOX' }
     ];
     const buckets = categorizeB2bInvitations(invs, nowMs);
     expect(buckets.PENDING).toHaveLength(1);

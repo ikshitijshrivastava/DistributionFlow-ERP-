@@ -953,7 +953,6 @@ service cloud.firestore {
       allow list: if isSignedIn()
         && callerDirectoryTenantId() != ''
         && isTenantMember(callerDirectoryTenantId())
-        && resource.data.visibleToRetailerTenantIds is list
         && callerDirectoryTenantId() in resource.data.visibleToRetailerTenantIds;
       allow create, update: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
@@ -987,7 +986,6 @@ service cloud.firestore {
       allow list: if isSignedIn()
         && callerDirectoryTenantId() != ''
         && isTenantMember(callerDirectoryTenantId())
-        && resource.data.visibleToRetailerTenantIds is list
         && callerDirectoryTenantId() in resource.data.visibleToRetailerTenantIds;
       allow create, update: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'
@@ -1024,7 +1022,6 @@ service cloud.firestore {
       allow list: if isSignedIn()
         && callerDirectoryTenantId() != ''
         && isTenantMember(callerDirectoryTenantId())
-        && resource.data.visibleToRetailerTenantIds is list
         && callerDirectoryTenantId() in resource.data.visibleToRetailerTenantIds;
       allow create, update: if isSignedIn()
         && request.resource.data.dataMode == 'LIVE'

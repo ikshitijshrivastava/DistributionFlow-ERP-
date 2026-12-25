@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "88.0.0-live-b2b-workflow-enhancements",
+  "version": "88.0.1-live-b2b-workflow-enhancements",
   "type": "module",
   "scripts": {
     "dev": "vite",
