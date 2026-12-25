@@ -686,7 +686,7 @@ export default function App() {
           <DemoSampleRibbon
             visible={urlDemoMode || demoMode}
             lang={lang}
-            recordingMode={urlDemoCfg.recordingMode}
+            recordingMode={urlDemoCfg.recordingMode} hideFloatingFeedback={activeTab === 'ownerConsole'}
             onResetDemo={urlDemoMode ? adminHandlers.handleResetPracticeData : undefined}
           />
         </div>
@@ -697,14 +697,14 @@ export default function App() {
         {practiceMode && !urlDemoMode && (
             <div
               data-testid="practice-mode-top-banner"
-              className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-purple-300 bg-purple-50 px-4 py-3 text-xs font-bold text-purple-950 shadow-sm print:hidden"
+              className="mb-2 sm:mb-4 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 rounded-xl sm:rounded-2xl border-2 border-purple-300 bg-purple-50 px-3 py-2 sm:px-4 sm:py-3 text-[11px] sm:text-xs font-bold text-purple-950 shadow-sm print:hidden"
             >
               <span>{t(lang, 'practiceModeActiveBanner')}</span>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={adminHandlers.handleResetPracticeData}
-                  className="min-h-[40px] rounded-xl border border-purple-300 bg-white px-3.5 py-2 text-xs font-bold text-purple-900 hover:bg-purple-100"
+                  data-compact-touch="true" className="min-h-[34px] sm:min-h-[40px] rounded-lg sm:rounded-xl border border-purple-300 bg-white px-2.5 py-1 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-bold text-purple-900 hover:bg-purple-100"
                 >
                   {t(lang, 'resetPracticeDataBtn')}
                 </button>
@@ -712,7 +712,7 @@ export default function App() {
                   type="button"
                   data-testid="wipe-practice-mode-btn"
                   onClick={adminHandlers.handleWipePracticeMode}
-                  className="min-h-[40px] rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
+                  data-compact-touch="true" className="min-h-[34px] sm:min-h-[40px] rounded-lg sm:rounded-xl bg-rose-600 px-3 py-1 sm:px-4 sm:py-2 text-[11px] sm:text-xs font-bold text-white hover:bg-rose-700"
                 >
                   {t(lang, 'wipePracticeDataBtn')}
                 </button>

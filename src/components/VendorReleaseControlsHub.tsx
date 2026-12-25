@@ -864,7 +864,7 @@ export const VendorReleaseControlsHub: React.FC<Props> = ({
 
       {consentTargetOrg && (
         <div role="dialog" aria-modal="true" data-testid="support-preview-consent-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rf-independent-scroll rounded-2xl bg-white p-5 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2 text-indigo-700 font-extrabold text-sm">
                 <ShieldAlert className="h-5 w-5" />

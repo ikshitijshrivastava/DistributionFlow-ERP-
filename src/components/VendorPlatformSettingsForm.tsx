@@ -89,8 +89,8 @@ export const VendorPlatformSettingsForm: React.FC<Props> = ({
                 className="w-full rounded-xl border border-slate-200 px-3 py-2"
               />
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              <div className="col-span-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="sm:col-span-2">
                 <label className="mb-1 block font-medium text-slate-700">{tUi(lang, 'ui_vendor_gstin_15_char_3c03')}</label>
                 <input
                   value={cfgForm.vendorGstin ?? ''}

@@ -20,6 +20,7 @@ interface Props {
   companyName: string;
   isHomeScreen: boolean;
   recordingMode?: boolean;
+  hideFloatingFeedback?: boolean;
   onNavigate: (tab: AppTabId, retailSubView?: string) => void;
   onNotify: (msg: string) => void;
 }
@@ -30,6 +31,7 @@ export const ZeroTrainingChromeHost: React.FC<Props> = ({
   companyName,
   isHomeScreen,
   recordingMode = false,
+  hideFloatingFeedback = false,
   onNavigate,
   onNotify
 }) => {
@@ -102,7 +104,7 @@ export const ZeroTrainingChromeHost: React.FC<Props> = ({
       />
 
       <UndoActionBanner lang={lang} />
-      {!recordingMode && (
+      {!recordingMode && !hideFloatingFeedback && (
         <DraggableFloatingButton
           storageId="floating-feedback"
           defaultCorner="bottom-left"

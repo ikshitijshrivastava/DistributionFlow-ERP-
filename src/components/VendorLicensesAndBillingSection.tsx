@@ -262,71 +262,89 @@ export const VendorLicensesAndBillingSection: React.FC<Props> = ({
           {canManageRevenue && (
             <form onSubmit={handleRecordBilling} className="rounded-2xl bg-white p-5 shadow-sm space-y-3 text-xs lg:col-span-2">
               <h3 className="text-sm font-bold text-slate-900">{tUi(lang, 'ui_record_customer_subscription_payme_ab55')}</h3>
-              <select
-                value={billTenantId || organisations[0]?.tenantId || ''}
-                onChange={(e) => setBillTenantId(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2"
-              >
-                {organisations.map((o) => (
-                  <option key={o.tenantId} value={o.tenantId}>{o.companyName} ({o.tenantId})</option>
-                ))}
-              </select>
-              <div className="grid grid-cols-2 gap-2">
+              <label className="block space-y-1">
+                <span className="font-semibold text-slate-600">{lang === 'hinglish' || lang === 'hi' ? 'ग्राहक संस्था' : 'Customer Organisation'}</span>
                 <select
-                  value={billPlan}
-                  onChange={(e) => {
-                    const nextPlan = e.target.value as SubscriptionPlanId;
-                    setBillPlan(nextPlan);
-                    setBillBaseAmount(calculatePlanPrice(effectivePlans[nextPlan], billDays).netBaseINR);
-                  }}
-                  className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                  value={billTenantId || organisations[0]?.tenantId || ''}
+                  onChange={(e) => setBillTenantId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2"
                 >
-                  <option value="STARTER">{effectivePlans.STARTER.name}</option>
-                  <option value="GROWTH">{effectivePlans.GROWTH.name}</option>
-                  <option value="ENTERPRISE">{effectivePlans.ENTERPRISE.name}</option>
+                  {organisations.map((o) => (
+                    <option key={o.tenantId} value={o.tenantId}>{o.companyName} ({o.tenantId})</option>
+                  ))}
                 </select>
-                <NumericInput
-                  min={1}
-                  value={billDays}
-                  onChange={(d) => {
-                    setBillDays(d);
-                    if (d >= 1) {
-                      setBillBaseAmount(calculatePlanPrice(effectivePlans[billPlan], d).netBaseINR);
-                    }
-                  }}
-                  placeholder="Cycle Days"
-                  ariaLabel="Billing Cycle Days"
-                  className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
-                />
+              </label>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label className="block space-y-1">
+                  <span className="font-semibold text-slate-600">{lang === 'hinglish' || lang === 'hi' ? 'सब्सक्रिप्शन प्लान' : 'Subscription Plan'}</span>
+                  <select
+                    value={billPlan}
+                    onChange={(e) => {
+                      const nextPlan = e.target.value as SubscriptionPlanId;
+                      setBillPlan(nextPlan);
+                      setBillBaseAmount(calculatePlanPrice(effectivePlans[nextPlan], billDays).netBaseINR);
+                    }}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                  >
+                    <option value="STARTER">{effectivePlans.STARTER.name}</option>
+                    <option value="GROWTH">{effectivePlans.GROWTH.name}</option>
+                    <option value="ENTERPRISE">{effectivePlans.ENTERPRISE.name}</option>
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-semibold text-slate-600">{lang === 'hinglish' || lang === 'hi' ? 'अवधि (दिन)' : 'Billing Cycle (Days)'}</span>
+                  <NumericInput
+                    min={1}
+                    value={billDays}
+                    onChange={(d) => {
+                      setBillDays(d);
+                      if (d >= 1) {
+                        setBillBaseAmount(calculatePlanPrice(effectivePlans[billPlan], d).netBaseINR);
+                      }
+                    }}
+                    placeholder="Cycle Days"
+                    ariaLabel="Billing Cycle Days"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                  />
+                </label>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <NumericInput
-                  min={0}
-                  allowDecimal
-                  value={billBaseAmount}
-                  onChange={setBillBaseAmount}
-                  placeholder="Base Fee (Excl. 18% GST)"
-                  ariaLabel="Base SaaS Fee"
-                  className="rounded-xl border border-slate-200 px-3 py-2 font-semibold"
-                />
-                <select
-                  value={billMode}
-                  onChange={(e) => setBillMode(e.target.value as PaymentMode)}
-                  className="rounded-xl border border-slate-200 px-3 py-2"
-                >
-                  <option value="UPI">UPI</option>
-                  <option value="BANK_TRANSFER">NEFT / IMPS</option>
-                  <option value="CHEQUE">Cheque</option>
-                  <option value="CASH">Cash</option>
-                </select>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label className="block space-y-1">
+                  <span className="font-semibold text-slate-600">{lang === 'hinglish' || lang === 'hi' ? 'बेस शुल्क (₹, बिना GST)' : 'Base SaaS Fee (₹ excl. GST)'}</span>
+                  <NumericInput
+                    min={0}
+                    allowDecimal
+                    value={billBaseAmount}
+                    onChange={setBillBaseAmount}
+                    placeholder="Base Fee (Excl. 18% GST)"
+                    ariaLabel="Base SaaS Fee"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-semibold text-slate-600">{lang === 'hinglish' || lang === 'hi' ? 'भुगतान माध्यम' : 'Payment Mode'}</span>
+                  <select
+                    value={billMode}
+                    onChange={(e) => setBillMode(e.target.value as PaymentMode)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                  >
+                    <option value="UPI">UPI</option>
+                    <option value="BANK_TRANSFER">NEFT / IMPS</option>
+                    <option value="CHEQUE">Cheque</option>
+                    <option value="CASH">Cash</option>
+                  </select>
+                </label>
               </div>
-              <input
-                required
-                value={billRef}
-                onChange={(e) => setBillRef(e.target.value)}
-                placeholder="UPI UTR / Bank Ref No *"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2"
-              />
+              <label className="block space-y-1">
+                <span className="font-semibold text-slate-600">{lang === 'hinglish' || lang === 'hi' ? 'UPI UTR / बैंक रेफ़रेंस *' : 'UPI UTR / Bank Reference No *'}</span>
+                <input
+                  required
+                  value={billRef}
+                  onChange={(e) => setBillRef(e.target.value)}
+                  placeholder="UPI UTR / Bank Ref No *"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                />
+              </label>
               <div className="rounded-xl bg-slate-50 p-3 space-y-1">
                 <div className="flex justify-between"><span>{tUi(lang, 'ui_base_saas_fee_72db')}</span><span>{formatINR(billBaseAmount)}</span></div>
                 <div className="flex justify-between"><span>GST @18% (SAC 998314):</span><span>{formatINR(billBaseAmount * 0.18)}</span></div>

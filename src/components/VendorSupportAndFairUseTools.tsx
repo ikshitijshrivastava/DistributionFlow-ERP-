@@ -124,7 +124,7 @@ export const VendorRenewalsAndLedgerView: React.FC<RenewalsAndLedgerProps> = ({
               {vText(lang, 'Export CSV', 'CSV डाउनलोड')}
             </button>
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div className="rounded-xl bg-slate-50 p-3 border border-slate-200">
               <p className="text-[11px] text-slate-500">{vText(lang, 'Taxable', 'कर योग्य')}</p>
               <p className="text-sm font-black text-slate-900">{formatINR(ledger.totalTaxableINR)}</p>

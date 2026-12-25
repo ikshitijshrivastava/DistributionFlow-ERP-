@@ -655,7 +655,7 @@ export const OwnerConsolePanel: React.FC<Props> = ({
   const systemHealth = computeVendorSystemHealth({ organisations, platformConfig, tickets: vendorTickets });
 
   return (
-    <div className="space-y-5 pb-16 lg:pb-0">
+    <div className="space-y-3.5 sm:space-y-5 pb-24 md:pb-16 lg:pb-2">
       <VendorEnvironmentBanner
         demoMode={demoMode}
         lang={lang}

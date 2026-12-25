@@ -778,7 +778,8 @@ export const AppSidebar: React.FC<SidebarProps> = ({
         </div>
       )}
 
-      {/* Mobile Bottom Navigation Bar: Home, Bill, Stock, Collect + More (Safe-Area Padded, 44px+ Targets) */}
+      {/* Mobile Bottom Navigation Bar: Home, Bill, Stock, Collect + More (Hidden inside Parent Vendor Console so Vendor Bottom Nav never overlaps!) */}
+      {activeTab !== 'ownerConsole' && (
       <nav
         aria-label="Mobile Bottom Navigation"
         data-testid="mobile-bottom-nav"
@@ -829,6 +830,7 @@ export const AppSidebar: React.FC<SidebarProps> = ({
           <span>{t(lang, 'moreTabLabel')}</span>
         </button>
       </nav>
+      )}
     </>
   );
 };

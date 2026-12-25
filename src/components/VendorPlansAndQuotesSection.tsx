@@ -321,7 +321,7 @@ export const VendorPlansAndQuotesSection: React.FC<Props> = ({
                         </div>
                       </div>
                       {pid !== 'TRIAL' && (
-                        <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 border-t border-slate-100 pt-2">
                           <div>
                             <label className="text-[10px] text-slate-500">{tUi(lang, 'ui_90d_disc_237e')}</label>
                             <NumericInput

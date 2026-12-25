@@ -62,15 +62,18 @@ export const ScreenNavigationBar: React.FC<Props> = ({
             </div>
           </div>
 
-          <ShowMeHowClipButton tab={activeTab} lang={lang} compact={true} />
+          {activeTab !== 'ownerConsole' && (
+            <ShowMeHowClipButton tab={activeTab} lang={lang} compact={true} />
+          )}
           <button
             type="button"
+            data-compact-touch="true"
             data-testid="phone-goto-btn"
             onClick={onOpenGoTo}
-            className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700"
+            className="flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-700"
           >
             <Search className="h-3.5 w-3.5" />
-            <span>{isHi ? 'Go to…' : 'Go to…'}</span>
+            <span>{isHi ? 'खोजें' : 'Go to…'}</span>
           </button>
         </div>
       )}

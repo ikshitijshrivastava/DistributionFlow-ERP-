@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 95,
+    tag: 'v95.0',
+    titleEn: "What's New in v95.0 — Vendor Console Mobile Alignment: Zero Double Bottom Nav Overlap, Crisp Environment Banner, Collapsible KPIs & Labeled Billing Forms",
+    titleHinglish: 'v95.0 में क्या नया है — वेंडर कंसोल मोबाइल सुधार: दोहरे बॉटम मेनू का ओवरलैप खत्म, साफ़ लाइव बैनर, खुलने-बंद होने वाले KPI और स्पष्ट फॉर्म लेबल',
+    highlightsEn: [
+      'Eliminated Double Bottom Navigation Overlap on Phones: customer bottom tabs (Home/Bill/Stock/Collect/More) now hide automatically inside Vendor Console while Vendor Quick Navigation (Home/Customers/Revenue/Support/Health) docks cleanly at the bottom edge with safe-area padding.',
+      'Fixed Crushed Live Production Banner & Reclaimed ~580px of Mobile Height: stacked the environment banner vertically on narrow phones with a single-line non-wrapping badge and collapsible Info details, made the dark Executive KPI strip collapsible on phones (always open on tablets/laptops), compacted the Practice Mode bar, and hid the customer Feedback pill inside Vendor Console so Export CSV is never obscured.',
+      'Beyond-Screenshot Mobile Ergonomics Across All Vendor Sub-Panels: added explicit bilingual labels to every SaaS subscription payment input, converted 3-column mobile grids (Tenants Radar, Revenue Ledger summary, Plan Discounts, GSTIN/State) to responsive 1-col -> 3-col stacks, and added scrollable viewport guards to support consent dialogs.'
+    ],
+    highlightsHinglish: [
+      'बॉटम मेनू ओवरलैप पूरी तरह खत्म: वेंडर कंसोल में फ़ोन पर अब केवल एक साफ़ वेंडर बॉटम बार दिखता है और ग्राहक फ़ीडबैक बटन Export CSV को नहीं ढकता।',
+      '~580px अधिक मोबाइल कार्यक्षेत्र: लाइव प्रोडक्शन बैनर व एक्ज़ीक्यूटिव KPI को मोबाइल पर कॉम्पैक्ट व खुलने-बंद होने वाला बनाया गया है।',
+      'हर वेंडर स्क्रीन का मोबाइल सुधार: सब्सक्रिप्शन भुगतान फॉर्म में स्पष्ट लेबल जोड़े गए और 3-कॉलम ग्रिड व पॉपअप को मोबाइल के अनुकूल बनाया गया।'
+    ]
+  },
+  {
     major: 94,
     tag: 'v94.0',
     titleEn: "What's New in v94.0 — Commercial Launch UX, Auto Chunk-Error Recovery, Movable Floating Buttons, Click-Outside Menus, Responsive Stock Allocation & Vendor-Controlled Updates",

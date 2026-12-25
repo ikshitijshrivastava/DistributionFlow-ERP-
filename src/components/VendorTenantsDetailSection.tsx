@@ -159,7 +159,7 @@ export const VendorTenantsDetailSection: React.FC<Props> = ({
             onNotify={onNotify}
           />
           {organisations.length > 0 && (
-            <div className="grid grid-cols-3 gap-3 rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 rounded-2xl border border-indigo-100 bg-white p-3.5 sm:p-4 shadow-sm text-xs">
               <div className="rounded-xl bg-amber-50 p-3">
                 <p className="text-amber-700">{tUi(lang, 'ui_renewal_expiring_7d_8903')}</p>
                 <p className="mt-0.5 text-lg font-bold text-amber-900">{radar.expiringSoonCount}</p>
