@@ -95,6 +95,22 @@ export interface ReleaseHistoryEntry {
 
 export const RELEASE_NOTES_HISTORY: readonly ReleaseHistoryEntry[] = [
   {
+    major: 92,
+    tag: 'v92.0',
+    titleEn: "What's New in v92.0 — Mobile Phone Action-First UI: Collapsible Header Tools, Single-Row Menu Strip, Zero Duplicate Buttons & Bottom-Nav Safe Feedback",
+    titleHinglish: 'v92.0 में क्या नया है — मोबाइल फ़ोन के लिए एक्शन-फ़र्स्ट UI: खुलने-बंद होने वाला टूल्स ड्रॉअर, 1-लाइन मेनू बार, डुप्लिकेट बटन हटाए गए और सुरक्षित फ़ीडबैक बटन',
+    highlightsEn: [
+      'Reclaimed ~440px of Vertical Action Space on Mobile Phones: collapsed the 4-row RetailFlow phone header into a single 48px row with a collapsible Tools drawer, compacted the Demo Mode bar into 1 row, and merged the 2-row mobile utility bar into a single Menu (13) + quick-pills row.',
+      'Zero Duplicate Buttons & Zero Clipped Forms on Phones: removed duplicate Ready-for-Offline and Show-Me-How buttons from the standalone RetailFlow center bar and made the center title bar non-sticky on narrow phones so setup wizards, Counter POS, and Today summary scroll freely.',
+      'Fixed Mobile Bottom Navigation Overlap on DistributionFlow: moved the floating Feedback pill safely above the mobile bottom navigation bar (fab-safe-bottom) so the Home tab is always 100% accessible.'
+    ],
+    highlightsHinglish: [
+      'मोबाइल फ़ोन पर ~440px अधिक काम की जगह: 4-लाइन हेडर को 1 लाइन + खुलने-बंद होने वाले टूल्स ड्रॉअर में बदला, डेमो बार व मेनू बार को 1-1 लाइन में समेटा।',
+      'डुप्लिकेट बटन और कटी हुई स्क्रीन खत्म: अब काउंटर POS व सेटअप विज़ार्ड पूरी मोबाइल स्क्रीन पर साफ़ दिखते हैं।',
+      'मोबाइल बॉटम नेविगेशन सुधार: DistributionFlow में फ़ीडबैक बटन को होम टैब के ऊपर सुरक्षित स्थान पर शिफ्ट किया गया।'
+    ]
+  },
+  {
     major: 91,
     tag: 'v91.0',
     titleEn: "What's New in v91.0 — RetailFlow Independent Menu/Main Scrolling, Refresh-Safe Screen Persistence & Smart Multi-Device Space Utilization",

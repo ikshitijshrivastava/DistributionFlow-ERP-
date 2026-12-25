@@ -102,7 +102,7 @@ export const ZeroTrainingChromeHost: React.FC<Props> = ({
 
       <UndoActionBanner lang={lang} />
       {!recordingMode && (
-        <div className="fixed bottom-4 left-4 z-40 print:hidden">
+        <div data-testid="floating-feedback-host" className="fixed fab-safe-bottom left-3 z-20 md:bottom-4 md:left-4 print:hidden">
           <PilotFeedbackWidget lang={lang} screen="app-workspace" product="DISTRIBUTIONFLOW" role={user.role} compact={true} />
         </div>
       )}

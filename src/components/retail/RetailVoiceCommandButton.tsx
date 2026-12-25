@@ -88,9 +88,10 @@ export const RetailVoiceCommandButton: React.FC<Props> = ({
     <div className="relative inline-flex items-center">
       <button
         type="button"
+        data-compact-touch="true"
         data-testid="retail-voice-command-btn"
         onClick={() => setOpen((v) => !v)}
-        className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold ${
+        className={`inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1 rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold ${
           listening
             ? 'border-rose-600 bg-rose-600 text-white'
             : 'border-indigo-300 bg-indigo-50 text-indigo-950 hover:bg-indigo-100'

@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "91.0.1-retailflow-scroll-refresh-layout",
+  "version": "92.0.0-mobile-phone-action-first-ui",
   "type": "module",
   "scripts": {
     "dev": "vite",

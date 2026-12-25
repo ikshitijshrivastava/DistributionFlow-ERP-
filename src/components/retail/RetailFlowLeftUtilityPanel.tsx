@@ -135,28 +135,31 @@ export const RetailFlowLeftUtilityPanel: React.FC<Props> = ({
         menuCollapsed ? 'md:w-14' : 'md:w-56 lg:w-64 xl:w-72'
       }`}
     >
-      {/* Mobile-only Compact Sticky Strip + Collapsible Menu Toggle (< 768px) */}
-      <div className="mb-1.5 flex shrink-0 flex-col gap-1.5 rounded-xl border border-emerald-200 bg-white p-2 shadow-sm md:hidden">
-        <div className="flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1.5 text-[11px] font-black text-emerald-950">
-            <LayoutGrid className="h-3.5 w-3.5 text-emerald-700" />
-            <span>{isHi ? 'दुकान मेनू और कार्ड' : 'Shop Menu & Utilities'}</span>
+      {/* Mobile-only Ultra-Slim Single-Row Menu & Quick Switch Bar (< 768px) */}
+      <div
+        data-testid="retailflow-mobile-compact-bar"
+        className="flex shrink-0 items-center gap-1.5 rounded-xl border border-emerald-200 bg-white p-1.5 shadow-sm md:hidden"
+      >
+        <button
+          type="button"
+          data-compact-touch="true"
+          data-testid="retailflow-mobile-utilities-toggle"
+          onClick={onToggleMobileOpen}
+          className={`inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold shadow-sm ${
+            mobileOpen
+              ? 'bg-slate-900 text-white'
+              : 'bg-emerald-700 text-white'
+          }`}
+        >
+          <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+          <span>
+            {mobileOpen
+              ? (isHi ? 'बंद' : 'Close')
+              : (isHi ? `मेनू (${retailModules.length})` : `Menu (${retailModules.length})`)}
           </span>
-          <button
-            type="button"
-            data-testid="retailflow-mobile-utilities-toggle"
-            onClick={onToggleMobileOpen}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-extrabold text-emerald-950"
-          >
-            <span>
-              {mobileOpen
-                ? (isHi ? 'मेनू छिपाएँ' : 'Hide Menu')
-                : (isHi ? `सभी कार्ड (${retailModules.length})` : `All Cards (${retailModules.length})`)}
-            </span>
-            {mobileOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-          </button>
-        </div>
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5 rf-independent-scroll">
+          {mobileOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+        </button>
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rf-independent-scroll">
           {mobileQuickStrip.map((item) => (
             <button
               key={item.mode}

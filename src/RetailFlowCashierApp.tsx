@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { tUi } from './lib/uiTextDictionary';
-import { ExternalLink, Grid, LogOut, Store } from 'lucide-react';
+import { ChevronDown, ChevronUp, ExternalLink, Grid, LogOut, SlidersHorizontal, Store } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { APP_VERSION_INFO } from './lib/appVersion';
 import { buildKiranaDemoBatches, buildKiranaDemoProducts, buildKiranaDemoTenantOrg, KIRANA_DEMO_COMPANY_SETTINGS, KIRANA_DEMO_OUTLETS } from './lib/retailKiranaDemoData';
@@ -48,6 +48,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
   const [viewScreen, setViewScreen] = useState<'AUTO' | 'RETAIL' | 'SUITE_HOME'>(() => loadStandaloneRetailScreen());
   useEffect(() => { saveStandaloneRetailScreen(viewScreen); }, [viewScreen]);
   const [logoutWarningMsg, setLogoutWarningMsg] = useState<string | null>(null);
+  const [mobileHeaderToolsOpen, setMobileHeaderToolsOpen] = useState<boolean>(false);
 
   const siteBrand = getCurrentSiteBrand('retailflow');
   const kiranaProducts = React.useMemo(() => buildKiranaDemoProducts(), []);
@@ -141,80 +142,59 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
 
   return (
     <div data-testid="retailflow-standalone-shell" className="flex h-[100dvh] flex-col overflow-hidden overscroll-y-contain bg-emerald-50/40 text-slate-900">
-      <header className="z-30 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-emerald-200 bg-white px-3 py-2 shadow-sm sm:px-4">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-sm">
-            <Store className="h-5 w-5" />
+      <header className="z-30 flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b-2 border-emerald-200 bg-white px-2.5 py-1.5 shadow-sm md:px-4 md:py-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2 md:flex-initial">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-sm md:h-10 md:w-10">
+            <Store className="h-4 w-4 md:h-5 md:w-5" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-extrabold text-slate-900">{companyName || siteBrand.appName}</p>
-            <p className="text-[10px] font-bold text-emerald-800">
+            <p className="truncate text-xs font-extrabold text-slate-900 md:text-sm">{companyName || siteBrand.appName}</p>
+            <p className="hidden truncate text-[10px] font-bold text-emerald-800 sm:block">
               {demoMode ? 'RetailFlow Practice Demo • Annapurna Kirana' : siteBrand.appName}{isSuperAdmin ? ` • v${APP_VERSION_INFO.version}` : ''}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {(landing.hasDistributionFlow || isSuperAdmin) && (
-            <button
-              type="button"
-              data-testid="retailflow-site-suite-home-btn"
-              onClick={() => setViewScreen((v) => (v === 'SUITE_HOME' ? 'RETAIL' : 'SUITE_HOME'))}
-              className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-900"
-            >
-              <Grid className="h-4 w-4" />
-              <span>{effectiveView === 'SUITE_HOME' ? 'Open RetailFlow' : 'Suite Home'}</span>
-            </button>
-          )}
-          <a
-            href={DISTRIBUTIONFLOW_SITE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="retailflow-header-switch-df-link"
-            title="Sessions are separate per site — sign in on DistributionFlow when switching."
-            className="hidden sm:inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-bold text-slate-800 hover:bg-slate-100"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            <span>{tUi(lang, 'ui_open_in_distributionflow_55ca')}</span>
-          </a>
-          <OfflineReadyBadge lang={lang} />
+        {/* Always-visible slim quick cluster (Status + Language + Mobile Collapsible Tools toggle) */}
+        <div className="flex shrink-0 items-center gap-1 md:order-3">
           <UnifiedStatusDot
             lang={lang}
             isOnline={typeof navigator !== 'undefined' ? navigator.onLine : true}
             syncStatus={demoMode ? 'DEMO_LOCAL' : 'CLOUD_LIVE'}
             unsyncedBillsCount={getCachedRetailSummary(user.tenantId)?.pendingSyncCount ?? 0}
           />
-          <ShowMeHowClipButton tab="retail" lang={lang} compact={true} />
-          <PilotFeedbackWidget lang={lang} screen="retail-counter" product="RETAILFLOW" role={user.role} syncCloud={!demoMode} compact={true} />
-          <SendDiagnosticsWhatsAppButton lang={lang} tenantId={user.tenantId} compact={true} />
           <button
             type="button"
-            data-testid="per-user-text-size-btn"
-            onClick={() => {
-              const order: UserTextSize[] = ['normal', 'large', 'extra_large'];
-              const nextSize = order[(order.indexOf(textSize) + 1) % order.length];
-              setTextSize(nextSize);
-              savePerUserLanguageAndTextSize(user.uid, user.role, { textSize: nextSize });
-            }}
-            className="min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-2.5 text-xs font-extrabold text-slate-900"
-            title="Per-user text size"
-          >
-            {textSize === 'normal' ? 'A' : textSize === 'large' ? 'A+' : 'A++'}
-          </button>
-          <button
-            type="button"
+            data-compact-touch="true"
             data-testid="per-user-lang-btn"
             onClick={() => {
               const nextLang: 'en' | 'hinglish' = lang === 'en' ? 'hinglish' : 'en';
               setLang(nextLang);
               savePerUserLanguageAndTextSize(user.uid, user.role, { language: nextLang });
             }}
-            className="min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-bold text-slate-800"
+            className="min-h-[36px] rounded-xl border border-slate-300 bg-slate-50 px-2.5 text-xs font-bold text-slate-800 md:min-h-[42px] md:px-3"
           >
             {lang === 'en' ? 'हिंदी' : 'EN'}
           </button>
           <button
             type="button"
+            data-compact-touch="true"
+            data-testid="retailflow-header-tools-toggle"
+            aria-expanded={mobileHeaderToolsOpen}
+            onClick={() => setMobileHeaderToolsOpen((v) => !v)}
+            className={`inline-flex min-h-[36px] items-center gap-1 rounded-xl border px-2.5 text-[11px] font-extrabold md:hidden ${
+              mobileHeaderToolsOpen
+                ? 'border-emerald-700 bg-emerald-700 text-white'
+                : 'border-emerald-300 bg-emerald-50 text-emerald-950'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+            <span>{lang === 'hinglish' || lang === 'hi' ? 'टूल्स' : 'Tools'}</span>
+            {mobileHeaderToolsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
+          <button
+            type="button"
+            data-compact-touch="true"
             onClick={() => {
               const pend = getCachedRetailSummary(user.tenantId)?.pendingSyncCount ?? 0;
               const guard = evaluateUnsyncedBillsGuard(pend);
@@ -225,28 +205,107 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
               void logout();
             }}
             aria-label="Sign out"
-            className="flex min-h-[44px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-800"
+            className="hidden md:flex min-h-[42px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-800"
           >
             <LogOut className="h-4 w-4" />
           </button>
         </div>
+
+        {/* Collapsible Secondary Tools Drawer on Phones (< md); always inline on Tablets/Desktop (md+) */}
+        <div
+          data-testid="retailflow-header-tools-drawer"
+          data-open={mobileHeaderToolsOpen ? 'true' : 'false'}
+          className={`${
+            mobileHeaderToolsOpen ? 'flex' : 'hidden'
+          } md:flex md:order-2 w-full md:w-auto flex-wrap items-center gap-1.5 border-t border-emerald-100 pt-2 mt-1 md:mt-0 md:border-t-0 md:pt-0`}
+        >
+          {(landing.hasDistributionFlow || isSuperAdmin) && (
+            <button
+              type="button"
+              data-compact-touch="true"
+              data-testid="retailflow-site-suite-home-btn"
+              onClick={() => {
+                setViewScreen((v) => (v === 'SUITE_HOME' ? 'RETAIL' : 'SUITE_HOME'));
+                setMobileHeaderToolsOpen(false);
+              }}
+              className="flex min-h-[38px] md:min-h-[42px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 text-xs font-extrabold text-emerald-900"
+            >
+              <Grid className="h-4 w-4" />
+              <span>{effectiveView === 'SUITE_HOME' ? (lang === 'hinglish' || lang === 'hi' ? 'RetailFlow खोलें' : 'Open RetailFlow') : (lang === 'hinglish' || lang === 'hi' ? 'Suite होम' : 'Suite Home')}</span>
+            </button>
+          )}
+          <a
+            href={DISTRIBUTIONFLOW_SITE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="retailflow-header-switch-df-link"
+            title="Sessions are separate per site — sign in on DistributionFlow when switching."
+            className="inline-flex min-h-[38px] md:min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-2.5 text-xs font-bold text-slate-800 hover:bg-slate-100"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            <span>{tUi(lang, 'ui_open_in_distributionflow_55ca')}</span>
+          </a>
+          <OfflineReadyBadge lang={lang} />
+          <ShowMeHowClipButton tab="retail" lang={lang} compact={true} />
+          <PilotFeedbackWidget lang={lang} screen="retail-counter" product="RETAILFLOW" role={user.role} syncCloud={!demoMode} compact={true} />
+          <SendDiagnosticsWhatsAppButton lang={lang} tenantId={user.tenantId} compact={true} />
+          <button
+            type="button"
+            data-compact-touch="true"
+            data-testid="per-user-text-size-btn"
+            onClick={() => {
+              const order: UserTextSize[] = ['normal', 'large', 'extra_large'];
+              const nextSize = order[(order.indexOf(textSize) + 1) % order.length];
+              setTextSize(nextSize);
+              savePerUserLanguageAndTextSize(user.uid, user.role, { textSize: nextSize });
+            }}
+            className="min-h-[38px] md:min-h-[42px] rounded-xl border border-slate-300 bg-slate-50 px-2.5 text-xs font-extrabold text-slate-900"
+            title="Per-user text size"
+          >
+            {textSize === 'normal' ? 'A' : textSize === 'large' ? 'A+' : 'A++'}
+          </button>
+          <button
+            type="button"
+            data-compact-touch="true"
+            onClick={() => {
+              const pend = getCachedRetailSummary(user.tenantId)?.pendingSyncCount ?? 0;
+              const guard = evaluateUnsyncedBillsGuard(pend);
+              if (guard.warnBeforeLogout) {
+                setLogoutWarningMsg(lang === 'hinglish' ? guard.logoutWarningHinglish : guard.logoutWarningEn);
+                return;
+              }
+              void logout();
+            }}
+            aria-label="Sign out"
+            className="flex md:hidden min-h-[38px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 text-xs font-bold text-rose-800"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>{lang === 'hinglish' || lang === 'hi' ? 'लॉगआउट' : 'Sign out'}</span>
+          </button>
+        </div>
       </header>
 
-      <main className={`mx-auto flex w-full max-w-[1680px] min-h-0 flex-1 flex-col gap-2 px-2 py-2 sm:px-3 ${(effectiveView === 'SUITE_HOME' || effectiveView === 'LOCKED') ? 'overflow-y-auto rf-independent-scroll pb-8' : 'overflow-hidden'}`}>
+      <main className={`mx-auto flex w-full max-w-[1680px] min-h-0 flex-1 flex-col gap-1.5 px-2 py-1.5 sm:gap-2 sm:px-3 sm:py-2 ${(effectiveView === 'SUITE_HOME' || effectiveView === 'LOCKED') ? 'overflow-y-auto rf-independent-scroll pb-8' : 'overflow-hidden'}`}>
         {isSuperAdmin && <AppUpdateNoticeBar tenantId={user.tenantId} lang={lang} />}
         {demoMode && (
-          <div data-testid="retailflow-demo-practice-banner" className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-950">
-            <span>
-              {lang === 'hinglish' || lang === 'hi'
-                ? 'डेमो मोड – अन्नपूर्णा किराना (अभ्यास डेटा — असली ग्राहक या पेमेंट नहीं)'
-                : 'DEMO MODE – Annapurna Kirana & General Store (Practice Data — Not Real Sales)'}
+          <div data-testid="retailflow-demo-practice-banner" className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-950">
+            <span className="truncate">
+              <span className="sm:hidden">
+                {lang === 'hinglish' || lang === 'hi' ? 'डेमो मोड' : 'DEMO MODE'}
+              </span>
+              <span className="hidden sm:inline">
+                {lang === 'hinglish' || lang === 'hi'
+                  ? 'डेमो मोड – अन्नपूर्णा किराना (अभ्यास डेटा — असली ग्राहक या पेमेंट नहीं)'
+                  : 'DEMO MODE – Annapurna Kirana & General Store (Practice Data — Not Real Sales)'}
+              </span>
             </span>
             <select
               aria-label="Switch RetailFlow Demo Role"
+              data-compact-touch="true"
               data-testid="retailflow-demo-role-select"
               value={user.role}
               onChange={(e) => switchDemoRole(e.target.value as 'retail_owner' | 'retail_manager' | 'retail_cashier' | 'retail_delivery_boy')}
-              className="min-h-[40px] rounded-xl border border-emerald-300 bg-white px-3 py-1 text-xs font-extrabold text-emerald-950"
+              className="min-h-[34px] max-w-[175px] shrink-0 rounded-lg border border-emerald-300 bg-white px-2 py-0.5 text-xs font-extrabold text-emerald-950 sm:max-w-none sm:px-3"
             >
               <option value="retail_owner">{tUi(lang, 'ui_shop_owner_demo_9dfa')}</option>
               <option value="retail_manager">{tUi(lang, 'ui_shop_manager_demo_22d9')}</option>
@@ -291,6 +350,7 @@ export default function RetailFlowCashierApp({ orgOverrideForTests }: RetailFlow
               branches={KIRANA_DEMO_OUTLETS}
               outletId={KIRANA_DEMO_OUTLETS[0]?.id ?? 'shop-main-01'}
               isOnline={typeof navigator !== 'undefined' ? navigator.onLine : true}
+              standaloneMode={true}
               onAskVendorToEnable={handleRequestEnable}
               onNavigateTab={() => {}}
               onNotify={(m) => setToast(m)}

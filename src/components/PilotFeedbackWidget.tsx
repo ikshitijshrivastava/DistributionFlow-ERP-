@@ -63,12 +63,13 @@ export const PilotFeedbackWidget: React.FC<Props> = ({
       <button
         type="button"
         data-testid="pilot-feedback-open-btn"
+        data-compact-touch={compact ? 'true' : undefined}
         onClick={() => {
           setDoneMsg(null);
           setOpen(true);
         }}
-        className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 font-extrabold text-amber-950 hover:bg-amber-100 ${
-          compact ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-xs'
+        className={`inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 font-extrabold text-amber-950 shadow-sm hover:bg-amber-100 ${
+          compact ? 'min-h-[36px] px-2.5 py-1 text-[11px]' : 'min-h-[44px] px-3.5 py-2 text-xs'
         }`}
       >
         <MessageSquarePlus className="h-4 w-4 shrink-0 text-amber-700" />

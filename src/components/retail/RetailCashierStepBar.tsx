@@ -27,7 +27,7 @@ export const RetailCashierStepBar: React.FC<Props> = ({
     <div
       data-testid="cashier-4step-bar"
       data-active-step={activeStep}
-      className="grid grid-cols-4 gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-2 text-[11px]"
+      className="grid grid-cols-4 gap-1 sm:gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-1.5 sm:p-2 text-[10px] sm:text-[11px]"
     >
       {steps.map(({ step, en, hi, Icon }) => {
         const done = step < activeStep || (step === 2 && cartItemCount > 0);
@@ -36,7 +36,7 @@ export const RetailCashierStepBar: React.FC<Props> = ({
           <div
             key={step}
             data-testid={`cashier-step-${step}`}
-            className={`flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-center font-extrabold ${
+            className={`flex items-center justify-center gap-1 rounded-lg px-1 py-1 sm:px-2 sm:py-1.5 text-center font-extrabold ${
               current
                 ? 'bg-emerald-700 text-white shadow-sm'
                 : done

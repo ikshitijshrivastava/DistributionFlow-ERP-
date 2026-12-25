@@ -81,6 +81,7 @@ interface Props {
   branches?: BranchWarehouse[];
   outletId?: string;
   isOnline?: boolean;
+  standaloneMode?: boolean;
   onSyncRetailDoc?: (collectionName: string, docId: string, record: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
   onPostSharedStockMovements?: (movements: StockMovement[]) => void;
   onPostSharedJournal?: (entry: JournalEntry) => void;
@@ -107,6 +108,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
   branches = EMPTY_BRANCHES,
   outletId = 'shop-main-01',
   isOnline = true,
+  standaloneMode = false,
   onSyncRetailDoc,
   onPostSharedStockMovements,
   onPostSharedJournal,
@@ -284,7 +286,7 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
     <div
       data-testid="retailflow-workspace-panel"
       data-active-view={viewMode}
-      className="flex h-[calc(100dvh-5.25rem)] md:h-[calc(100dvh-4.5rem)] w-full min-w-0 max-w-full flex-1 min-h-0 flex-col gap-2 overflow-hidden overscroll-y-contain md:flex-row md:items-stretch md:gap-3"
+      className={standaloneMode ? "flex h-full w-full min-w-0 max-w-full flex-1 min-h-0 flex-col gap-1.5 overflow-hidden overscroll-y-contain md:flex-row md:items-stretch md:gap-3" : "flex h-[calc(100dvh-5.25rem)] md:h-[calc(100dvh-4.5rem)] w-full min-w-0 max-w-full flex-1 min-h-0 flex-col gap-1.5 overflow-hidden overscroll-y-contain md:flex-row md:items-stretch md:gap-3"}
     >
       <RetailFlowLeftUtilityPanel
         lang={lang}
@@ -317,7 +319,10 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
         data-testid="retailflow-center-workspace"
         className="min-w-0 max-w-full flex-1 min-h-0 h-full overflow-y-auto rf-independent-scroll space-y-2.5 pr-0.5 pb-6"
       >
-        <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-emerald-200 bg-white/95 backdrop-blur-sm px-3 py-2 shadow-sm">
+        <div
+          data-testid="retailflow-center-header"
+          className="md:sticky md:top-0 z-20 flex items-center justify-between gap-2 rounded-xl md:rounded-2xl border border-emerald-200 md:border-2 bg-white/95 backdrop-blur-sm px-2.5 py-1.5 md:px-3 md:py-2 shadow-sm"
+        >
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
@@ -328,20 +333,22 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
             >
               {menuCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
             </button>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+            <div className="hidden sm:flex h-8 w-8 md:h-9 md:w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
               <Store className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <span className="inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
-                {`RetailFlow • ${companyName}`}
-              </span>
-              <h1 data-testid="retailflow-active-screen-title" className="truncate text-sm font-extrabold text-slate-900 sm:text-base">
+              {!standaloneMode && (
+                <span className="hidden sm:inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                  {`RetailFlow • ${companyName}`}
+                </span>
+              )}
+              <h1 data-testid="retailflow-active-screen-title" className="truncate text-xs font-extrabold text-slate-900 sm:text-sm md:text-base">
                 {activeScreenTitle}
               </h1>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             {coreBillingEnabled && (
               <>
                 <RetailVoiceCommandButton
@@ -360,8 +367,12 @@ export const RetailFlowWorkspacePanel: React.FC<Props> = ({
                     onNotify?.(isHi ? match.feedbackHinglish : match.feedbackEn);
                   }}
                 />
-                <OfflineReadyBadge lang={lang} />
-                <ShowMeHowClipButton tab="retail" retailSubView={viewMode} lang={lang} compact={true} />
+                {!standaloneMode && (
+                  <div className="hidden sm:flex items-center gap-1.5">
+                    <OfflineReadyBadge lang={lang} />
+                    <ShowMeHowClipButton tab="retail" retailSubView={viewMode} lang={lang} compact={true} />
+                  </div>
+                )}
               </>
             )}
           </div>
