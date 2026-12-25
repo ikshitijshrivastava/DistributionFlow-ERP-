@@ -62,6 +62,12 @@ export const B2bTradeHubPanel: React.FC<Props> = ({
 }) => {
   const [activeSection, setActiveSection] = useState<B2bHubSectionId>(initialSection);
   const [retailerQuickSubView, setRetailerQuickSubView] = useState<'BROWSE' | 'MY_ORDERS' | 'FINANCE' | 'CLAIMS_BI' | 'DEMO_NET'>('BROWSE');
+  const [retailerNavTick, setRetailerNavTick] = useState(0);
+  const jumpRetailerCatalog = (sub: 'BROWSE' | 'MY_ORDERS') => {
+    setRetailerQuickSubView(sub);
+    setRetailerNavTick((n) => n + 1);
+    setActiveSection('CATALOG');
+  };
   const demoMode = user.tenantId.includes('demo');
 
   const navItems: Array<{
@@ -159,15 +165,15 @@ export const B2bTradeHubPanel: React.FC<Props> = ({
           </div>
         ) : (
           <div data-testid="b2b-retailer-zero-training-bar" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-            <button type="button" data-testid="b2b-ret-quick-buy" onClick={() => { setRetailerQuickSubView('BROWSE'); setActiveSection('CATALOG'); }} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-emerald-200 bg-emerald-50/80 px-3 py-2 text-left hover:bg-emerald-100">
+            <button type="button" data-testid="b2b-ret-quick-buy" onClick={() => jumpRetailerCatalog('BROWSE')} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-emerald-200 bg-emerald-50/80 px-3 py-2 text-left hover:bg-emerald-100">
               <span className="flex items-center gap-1 text-xs font-black text-emerald-950"><ShoppingBag className="h-3.5 w-3.5 text-emerald-700 shrink-0" />खरीदें</span>
               <span className="text-[10px] font-bold text-emerald-800">Buy from Distributor</span>
             </button>
-            <button type="button" data-testid="b2b-ret-quick-compare" onClick={() => { setRetailerQuickSubView('BROWSE'); setActiveSection('CATALOG'); }} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-cyan-200 bg-cyan-50/80 px-3 py-2 text-left hover:bg-cyan-100">
+            <button type="button" data-testid="b2b-ret-quick-compare" onClick={() => jumpRetailerCatalog('BROWSE')} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-cyan-200 bg-cyan-50/80 px-3 py-2 text-left hover:bg-cyan-100">
               <span className="flex items-center gap-1 text-xs font-black text-cyan-950"><Tag className="h-3.5 w-3.5 text-cyan-700 shrink-0" />बेहतर रेट देखें</span>
               <span className="text-[10px] font-bold text-cyan-800">Compare Prices</span>
             </button>
-            <button type="button" data-testid="b2b-ret-quick-track" onClick={() => { setRetailerQuickSubView('MY_ORDERS'); setActiveSection('CATALOG'); }} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-indigo-200 bg-indigo-50/80 px-3 py-2 text-left hover:bg-indigo-100">
+            <button type="button" data-testid="b2b-ret-quick-track" onClick={() => jumpRetailerCatalog('MY_ORDERS')} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-indigo-200 bg-indigo-50/80 px-3 py-2 text-left hover:bg-indigo-100">
               <span className="flex items-center gap-1 text-xs font-black text-indigo-950"><Truck className="h-3.5 w-3.5 text-indigo-700 shrink-0" />ऑर्डर ट्रैक करें</span>
               <span className="text-[10px] font-bold text-indigo-800">Track Orders</span>
             </button>
@@ -175,7 +181,7 @@ export const B2bTradeHubPanel: React.FC<Props> = ({
               <span className="flex items-center gap-1 text-xs font-black text-slate-950"><FileText className="h-3.5 w-3.5 text-slate-700 shrink-0" />बिल और भुगतान</span>
               <span className="text-[10px] font-bold text-slate-700">Bills & Payments</span>
             </button>
-            <button type="button" data-testid="b2b-ret-quick-repeat" onClick={() => { setRetailerQuickSubView('MY_ORDERS'); setActiveSection('CATALOG'); }} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-amber-200 bg-amber-50/80 px-3 py-2 text-left hover:bg-amber-100">
+            <button type="button" data-testid="b2b-ret-quick-repeat" onClick={() => jumpRetailerCatalog('MY_ORDERS')} className="flex min-h-[58px] flex-col items-start justify-center rounded-2xl border-2 border-amber-200 bg-amber-50/80 px-3 py-2 text-left hover:bg-amber-100">
               <span className="flex items-center gap-1 text-xs font-black text-amber-950"><RefreshCw className="h-3.5 w-3.5 text-amber-700 shrink-0" />फिर से ऑर्डर करें</span>
               <span className="text-[10px] font-bold text-amber-800">Repeat Order</span>
             </button>
@@ -217,6 +223,7 @@ export const B2bTradeHubPanel: React.FC<Props> = ({
 
           {activeSection === 'CATALOG' && role === 'RETAILER' && (
             <RetailerBuyFromDistributorPanel
+              key={`ret-buy-${retailerQuickSubView}-${retailerNavTick}`}
               user={user}
               lang={lang}
               demoMode={demoMode}

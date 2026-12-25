@@ -1,7 +1,7 @@
 {
   "name": "distributionflow-erp",
   "private": true,
-  "version": "86.0.1-marketplace-reliability",
+  "version": "86.0.3-marketplace-reliability",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -173,9 +173,10 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
         belowMinOrder,
         paymentTermsDays: conn?.terms.paymentTermsDays ?? 0,
         creditLimitINR: conn?.terms.creditLimitINR ?? 0,
-        expectedDeliveryNote: conn?.terms.deliveryRoute
-          ? `Route: ${conn.terms.deliveryRoute} (1–2 days)`
-          : 'Standard Dispatch (1–2 days)'
+        expectedDeliveryNote: conn?.terms.deliveryScheduleNote
+          || (conn?.terms.deliveryTerritory
+            ? `Territory: ${conn.terms.deliveryTerritory} (1–2 days)`
+            : 'Standard Dispatch (1–2 days)')
       };
     });
   }, [cartEntries, connections]);
@@ -878,7 +879,7 @@ export const RetailerBuyFromDistributorPanel: React.FC<Props> = ({
       )}
 
       {/* Multi-Distributor Price & Scheme Side-by-Side Comparison Modal */}
-      {offers.length > visibleOfferGroupsLimit && (
+      {activeSubView === 'BROWSE' && offers.length > visibleOfferGroupsLimit && (
         <div className="flex justify-center">
           <button
             type="button"

@@ -3,6 +3,7 @@ import { tUi } from '../lib/uiTextDictionary';
 import {
   Activity,
   AlertTriangle,
+  Building2,
   CheckCircle2,
   Download,
   Eye,
@@ -60,6 +61,7 @@ import { ROLE_LABELS } from '../lib/rbac';
 import { getIstDateIso } from '../lib/istDate';
 import { formatINR } from '../lib/indianFormat';
 import { buildVendorSiteTelemetryRows } from '../lib/vendorSiteTelemetry';
+import { VendorPanStorageBillingPanel } from './VendorPanStorageBillingPanel';
 
 interface Props {
   user: UserProfile;
@@ -287,6 +289,7 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
           ['UPSELL', `${vText(lang, 'Upsell Trials', 'अपसेल ट्रायल')} (${upsellOpps.length})`, Sparkles],
           ['HEALTH', vText(lang, 'Usage & Health', 'उपयोग व हेल्थ'), Activity],
           ['SITES', vText(lang, 'Sites & Versions', 'साइट व वर्ज़न'), Smartphone],
+          ['PAN_BILLING', vText(lang, 'PAN Cap, Cloud Space & Billing', 'PAN सीमा, क्लाउड स्पेस और बिलिंग'), Building2],
           ['HISTORY', `${vText(lang, 'Change History', 'बदलाव लॉग')} (${changeLogs.length})`, History]
         ] as const).map(([id, lbl, Icon]) => (
           <button
@@ -1024,10 +1027,10 @@ export const VendorSuiteControlsPanel: React.FC<Props> = ({
 
       {subTab === 'PAN_BILLING' && (
         <VendorPanStorageBillingPanel
-          tenants={tenants}
+          tenants={organisations}
           lang={lang}
           onUpdateTenant={(tenantId, patch, reason) => {
-            const target = tenants.find((t) => t.tenantId === tenantId);
+            const target = organisations.find((t) => t.tenantId === tenantId);
             if (!target) return;
             void onUpdateTenant({ ...target, ...patch, lastOverrideReason: reason });
             onNotify(reason);

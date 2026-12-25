@@ -321,5 +321,8 @@ describe('Phase 86 (Live Sync Reconciler, Free-Tier Storage, Zero-Training Usabi
     expect(auditJs).toContain('NO_EMPTY_SNAPSHOT_ERROR_CALLBACK');
     const rules = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf-8');
     expect(rules).toContain('allocatedCloudStorageMb');
+    const vscSrc = readFileSync(resolve(process.cwd(), 'src/components/VendorSuiteControlsPanel.tsx'), 'utf-8');
+    expect(vscSrc).toContain("'PAN_BILLING'");
+    expect(vscSrc).toContain('VendorPanStorageBillingPanel');
   });
 });

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Building2, Calculator, Cloud, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import type {
   AppLanguage,
@@ -38,10 +38,10 @@ export const VendorPanStorageBillingPanel: React.FC<Props> = ({
 }) => {
   const isHi = lang === 'hinglish' || lang === 'hi';
   const [selectedTenantId, setSelectedTenantId] = useState<string>(tenants[0]?.tenantId ?? '');
-  const [panInput, setPanInput] = useState('');
-  const [maxCompaniesInput, setMaxCompaniesInput] = useState<number>(1);
-  const [storageMbInput, setStorageMbInput] = useState<number>(100);
-  const [dailyOpsInput, setDailyOpsInput] = useState<number>(5000);
+  const [panInput, setPanInput] = useState<string>(tenants[0]?.panNumber || '');
+  const [maxCompaniesInput, setMaxCompaniesInput] = useState<number>(tenants[0]?.maxCompaniesPerPanOrGstin ?? 1);
+  const [storageMbInput, setStorageMbInput] = useState<number>(tenants[0]?.allocatedCloudStorageMb ?? 100);
+  const [dailyOpsInput, setDailyOpsInput] = useState<number>(tenants[0]?.allocatedDailyCloudOps ?? 5000);
   const [facilityKey, setFacilityKey] = useState<VendorFacilityAllocationKey>('CLOUD_STORAGE_100MB');
   const [facilityQty, setFacilityQty] = useState<number>(1);
   const [facilityCustomRate, setFacilityCustomRate] = useState<string>('');
@@ -53,6 +53,14 @@ export const VendorPanStorageBillingPanel: React.FC<Props> = ({
     () => tenants.find((t) => t.tenantId === selectedTenantId) ?? tenants[0] ?? null,
     [tenants, selectedTenantId]
   );
+
+  useEffect(() => {
+    if (!selectedTenant) return;
+    setPanInput(selectedTenant.panNumber || '');
+    setMaxCompaniesInput(selectedTenant.maxCompaniesPerPanOrGstin ?? 1);
+    setStorageMbInput(selectedTenant.allocatedCloudStorageMb ?? 100);
+    setDailyOpsInput(selectedTenant.allocatedDailyCloudOps ?? 5000);
+  }, [selectedTenant?.tenantId]);
 
   const panSummaries = useMemo(() => summarizeCompaniesByPanOrGstin(tenants, 1), [tenants]);
   const cloudStatuses = useMemo(() => tenants.map((t) => evaluateTenantCloudSpaceAndOps(t)), [tenants]);
@@ -276,7 +284,7 @@ export const VendorPanStorageBillingPanel: React.FC<Props> = ({
                     type="button"
                     onClick={() => setBillingCycle(cyc)}
                     className={`min-h-[34px] rounded-lg border px-2.5 text-[11px] font-extrabold ${
-                      billingCycle === cy ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-300 bg-white text-slate-700'
+                      billingCycle === cyc ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-300 bg-white text-slate-700'
                     }`}
                   >
                     {cyc}
